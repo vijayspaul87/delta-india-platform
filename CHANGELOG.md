@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+### Phase 3 acceptance on demo.delta.exchange: PASS (2026-12-10)
+- Place, modify, cancel, market buy and close via the CLI: all `done`, matching the exchange.
+- Double-submit with the same `--key`: one intent, one order.
+- Over-limit (1000 contracts) and fat-finger (24% from mark) orders rejected with reasons,
+  nothing sent.
+- Dead-man: trading agents stopped with an order resting; Delta cancelled it after the TTL.
+- Kill switch: position closed, resting order cancelled (after the fix below), new orders
+  rejected with `kill_switch` until released.
+- Ran alongside the Phase 2 24 h run without restarting the market data agent.
+
+### Findings from the live demo API
+- Order `created_at`/`updated_at` are ISO 8601, not the µs strings shown in the docs.
+- `DELETE /v2/orders/all` without a filter answers success but leaves orders open.
+- Market orders come back with a protective `limit_price` set by Delta (about 2x the price
+  for buys, 0.9x for sells); they still fill at market.
+- `POST /v2/heartbeat/create` with impact `contracts` works as documented.
+
 ### Fixed
 - First live order on demo: the order was placed, but recording it failed because the live
   API returns order timestamps as ISO 8601 (`2026-12-10T12:34:31Z`), not the µs strings shown

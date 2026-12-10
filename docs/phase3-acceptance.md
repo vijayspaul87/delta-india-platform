@@ -56,7 +56,13 @@ the mark price (the fat-finger band).
 
 ## 2. Place, modify, cancel, close
 
-Replace `P` with a price about 2% below the current BTCUSD mark price.
+Replace `P` with a price about 2% below the current BTCUSD mark price. A **buy** limit at or
+above the market fills immediately (like a market order); to rest on the book it must be
+below. Get the mark price and P with:
+
+```bash
+curl -s https://cdn-ind.testnet.deltaex.org/v2/tickers/BTCUSD | python3 -c "import json,sys; t=json.load(sys.stdin)['result']; m=float(t['mark_price']); print('mark', m, '| P =', round(m*0.98, 1), '| P2 =', round(m*0.985, 1))"
+```
 
 ```bash
 bash scripts/local.sh trade place BTCUSD buy 1 --limit P
@@ -133,8 +139,8 @@ shows the current limits (testnet defaults are deliberately small). To change on
 ## 5. Dead-man switch cancels orders when the connection is cut
 
 1. Place a resting order (step 2) and confirm it is open on demo.delta.exchange.
-2. Cut the connection: turn Wi-Fi off (or stop the execution agent with
-   `bash scripts/local.sh trading-down`).
+2. Cut the connection: `bash scripts/local.sh trading-down` (stops only the trading agents),
+   or turn Wi-Fi off (this also interrupts the market data feed; avoid during a 24 h run).
 3. Wait about 45 seconds (TTL 30 s plus margin).
 4. Turn Wi-Fi back on. Look at demo.delta.exchange → Open Orders: the order is **cancelled**
    by Delta, because the Execution agent stopped acknowledging its heartbeat.

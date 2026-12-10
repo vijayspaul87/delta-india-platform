@@ -2,8 +2,8 @@
 
 Spec and phase plan: [PLAN.md](PLAN.md). Progress: [CHANGELOG.md](CHANGELOG.md).
 
-**Status:** Phase 3 (risk, execution, reconciliation) built and tested against a fake
-exchange; awaiting the demo acceptance run. Testnet only. Acceptance steps:
+**Status:** Phase 3 (risk, execution, reconciliation) accepted on demo.delta.exchange;
+Phase 2 24 h report pending. Testnet only. Acceptance steps:
 [Phase 2](docs/phase2-acceptance.md), then [Phase 3](docs/phase3-acceptance.md).
 
 ## Quick start (your Mac, Delta demo exchange)
