@@ -9,30 +9,28 @@ Run this on your own computer (its IP is whitelisted on your testnet read key).
 
 ## 1. Start the stack
 
-`.env` needs (besides your testnet read key):
-
-```
-POSTGRES_PASSWORD=<any long random string>
-REDIS_PASSWORD=<another long random string>
-```
+One-time setup (installs Docker etc. and creates `.env` with local passwords):
 
 ```bash
 git pull
-docker compose -f infra/docker-compose.yml --env-file .env up -d --build
-docker compose -f infra/docker-compose.yml logs -f market_data
+bash scripts/setup_local_mac.sh
+bash scripts/local.sh up
+bash scripts/local.sh logs
 ```
 
 Within a minute you should see `ws connected ws=public n=1` and `ws connected ws=private n=1`.
 If the private feed logs `ws auth failed` or a subscription error, send me the log line.
+Press Ctrl-C to stop following the logs (the agent keeps running).
 
-## 2. Watch health (optional)
+## 2. Check health
 
 ```bash
-docker compose -f infra/docker-compose.yml exec redis sh -c 'redis-cli -a "$REDIS_PASSWORD" --no-auth-warning get health:market_data'
+bash scripts/local.sh status
 ```
 
 `public_connected` and `private_connected` should be `true`, `stale_symbols` empty and
-`books_ready` all `true`.
+`books_ready` all `true`. Keep the Mac awake (System Settings → Battery/Energy: prevent
+sleep, or run `caffeinate -dims` in a spare terminal) for the 24-hour run.
 
 ## 3. Kill the connection (criterion 2)
 
@@ -46,7 +44,7 @@ cut), then reconnect lines once the network is back. The outage appears in the r
 ## 4. After 24 hours, run the report (criteria 1 and 3)
 
 ```bash
-docker compose -f infra/docker-compose.yml run --rm market_data python -m engine.scripts.md_gap_report --hours 24
+bash scripts/local.sh report 24
 ```
 
 It should end with `PHASE 2 DATA CHECK: PASS`: every closed candle stored, none differing
@@ -58,7 +56,7 @@ Paste me the full report output.
 ## Stop
 
 ```bash
-docker compose -f infra/docker-compose.yml down
+bash scripts/local.sh down
 ```
 
 Data stays in the `pgdata` volume. Add `-v` only if you want to delete it.

@@ -42,6 +42,8 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy
+      - name: shellcheck
+        run: uvx --from shellcheck-py shellcheck scripts/*.sh
       - run: uv run pytest -q
       - name: pip-audit
         run: uv export --format requirements-txt --no-hashes --no-emit-project > /tmp/req.txt && uv run pip-audit -r /tmp/req.txt

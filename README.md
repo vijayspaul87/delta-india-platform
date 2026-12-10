@@ -4,21 +4,23 @@ Spec and phase plan: [PLAN.md](PLAN.md). Progress: [CHANGELOG.md](CHANGELOG.md).
 
 **Status:** Phase 2 (market data), testnet only. Acceptance steps: [docs/phase2-acceptance.md](docs/phase2-acceptance.md).
 
-## Quick start (local, testnet)
+## Quick start (your Mac, Delta demo exchange)
 
-Requires Python 3.12+, [uv](https://docs.astral.sh/uv/), Docker.
+Everything runs locally against Delta's **demo** exchange (demo.delta.exchange, which the API
+docs call "testnet"). Nothing needs a server until Phase 7.
 
 ```bash
-cp .env.example .env          # then fill in TESTNET read key (testnet.delta.exchange → API keys)
-uv sync
-uv run pytest                 # unit tests (no network)
-docker compose -f infra/docker-compose.yml --env-file .env up -d
-uv run python -m engine.scripts.phase1_smoke   # Phase 1 acceptance check against testnet
-DELTA_RUN_TESTNET=1 uv run pytest -m testnet  # same, as tests
+bash scripts/setup_local_mac.sh     # installs Homebrew, git, uv, Docker Desktop; creates .env
+# paste your demo READ key into .env (DELTA_READ_API_KEY / DELTA_READ_API_SECRET)
+bash scripts/local.sh smoke         # Phase 1 check against demo
+bash scripts/local.sh up            # postgres + redis + market data agent
+bash scripts/local.sh status        # containers and agent health
+bash scripts/local.sh test          # all checks incl. integration tests on the local DB
 ```
 
-Create testnet API keys with **read** permission for `DELTA_READ_*`. Do not create the trade key
-until Phase 3. Never enable withdrawal permission on any key.
+Create demo API keys at demo.delta.exchange → API Keys: **read** permission for
+`DELTA_READ_*`, whitelisted to your public IP. No trade key until Phase 3. Never enable
+withdrawals on any key.
 
 ## Market Data agent
 
