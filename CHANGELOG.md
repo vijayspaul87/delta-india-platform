@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+- Alerts: Mattermost incoming webhook replaces the Telegram bot (`MATTERMOST_WEBHOOK_URL`;
+  Slack-compatible, so a Slack webhook URL also works). `TELEGRAM_*` settings removed.
+
 ## [0.4.0] Phase 4: Control API and Alert agent, 2026-12-10 (built and tested; acceptance on demo pending)
 
 ### Added

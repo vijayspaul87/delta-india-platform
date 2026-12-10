@@ -8,7 +8,7 @@ import signal
 import httpx
 
 from engine.agents.alerts.agent import AlertAgent
-from engine.agents.alerts.channels import Healthchecks, Pushover, Telegram, WebPush
+from engine.agents.alerts.channels import Healthchecks, Mattermost, Pushover, WebPush
 from engine.common.bus import RedisBus
 from engine.common.config import AgentRole, get_settings
 from engine.common.db import connect_pool, migrate
@@ -18,7 +18,7 @@ from engine.common.logging import register_secret, setup_logging
 async def main() -> None:
     s = get_settings().model_copy(update={"agent_role": AgentRole.ALERTS})
     setup_logging(s.log_level, s.log_format)
-    for secret in (s.telegram_bot_token, s.pushover_app_token, s.pushover_user_key,
+    for secret in (s.mattermost_webhook_url, s.pushover_app_token, s.pushover_user_key,
                    s.vapid_private_key, s.healthchecks_url):  # fmt: skip
         if secret:
             register_secret(secret)
@@ -29,7 +29,7 @@ async def main() -> None:
         agent = AlertAgent(
             pool,
             bus,
-            telegram=Telegram(s, http),
+            mattermost=Mattermost(s, http),
             webpush=WebPush(s, pool),
             pushover=Pushover(s, http),
             healthchecks=Healthchecks(s, http),

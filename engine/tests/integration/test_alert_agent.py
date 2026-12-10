@@ -8,7 +8,7 @@ import httpx
 import orjson
 
 from engine.agents.alerts.agent import AlertAgent
-from engine.agents.alerts.channels import Alert, Healthchecks, Pushover, Telegram, WebPush
+from engine.agents.alerts.channels import Alert, Healthchecks, Mattermost, Pushover, WebPush
 from engine.common.config import Settings
 
 
@@ -34,7 +34,7 @@ class HC:
 
 
 def make(pool, bus, **kw):
-    ch = {"telegram": Rec(), "webpush": Rec(), "pushover": Rec(), "healthchecks": HC()}
+    ch = {"mattermost": Rec(), "webpush": Rec(), "pushover": Rec(), "healthchecks": HC()}
     agent = AlertAgent(pool, bus, **ch, **kw)
     return agent, ch
 
@@ -52,7 +52,7 @@ async def test_routing_by_severity_and_alert_log(pg_pool, bus):
         {"intent_id": "x", "status": "rejected", "reason": "max_order_size"},
     )
     await agent.handle("alerts", "kill.manual", {"severity": "critical", "by": "user:vijay"})
-    assert [a.kind for a in ch["telegram"].got] == ["fill", "risk.rejected", "kill.manual"]
+    assert [a.kind for a in ch["mattermost"].got] == ["fill", "risk.rejected", "kill.manual"]
     assert [a.kind for a in ch["webpush"].got] == ["risk.rejected", "kill.manual"]
     assert [a.kind for a in ch["pushover"].got] == ["kill.manual"]
     assert ch["pushover"].got[0].title == "KILL SWITCH activated by user:vijay"
@@ -63,7 +63,7 @@ async def test_routing_by_severity_and_alert_log(pg_pool, bus):
         ("critical", "kill.manual"),
     ]
     assert orjson.loads(rows[2]["channels"]) == {
-        "telegram": "sent",
+        "mattermost": "sent",
         "webpush": "sent",
         "pushover": "sent",
     }
@@ -71,11 +71,11 @@ async def test_routing_by_severity_and_alert_log(pg_pool, bus):
 
 async def test_channel_failure_is_isolated_and_logged(pg_pool, bus):
     agent, ch = make(pg_pool, bus)
-    ch["telegram"].result = RuntimeError("boom")
+    ch["mattermost"].result = RuntimeError("boom")
     await agent.handle("alerts", "recon.mismatch", {"agent": "reconciliation"})
     assert len(ch["pushover"].got) == 1
     chans = orjson.loads(await pg_pool.fetchval("SELECT channels FROM alert_log"))
-    assert chans["telegram"] == "error: RuntimeError" and chans["pushover"] == "sent"
+    assert chans["mattermost"] == "error: RuntimeError" and chans["pushover"] == "sent"
 
 
 async def test_dedupe(pg_pool, bus):
@@ -104,7 +104,7 @@ async def test_positions_open_close_and_liquidation_risk(pg_pool, bus):
         "position_update",
         {"symbol": "BTCUSD", "size": "0", "liquidation_price": None},
     )
-    kinds = [a.kind for a in ch["telegram"].got]
+    kinds = [a.kind for a in ch["mattermost"].got]
     assert kinds == ["position.opened", "liquidation.risk", "position.closed"]
     assert [a.kind for a in ch["pushover"].got] == ["liquidation.risk"]
 
@@ -139,7 +139,7 @@ async def test_agent_down_and_recovered_and_healthchecks(pg_pool, bus):
     await agent.ping_healthchecks()
     await bus.heartbeat("risk", {"ok": True}, ttl_s=1)
     await agent.check_agents()
-    assert [a.kind for a in ch["telegram"].got] == ["agent.down", "agent.recovered"]
+    assert [a.kind for a in ch["mattermost"].got] == ["agent.down", "agent.recovered"]
     assert [a.kind for a in ch["pushover"].got] == ["agent.down"]
     assert ch["healthchecks"].pings == [True, False]
 
@@ -166,7 +166,7 @@ def mock_http(handler):
     return httpx.AsyncClient(transport=httpx.MockTransport(handler))
 
 
-async def test_telegram_pushover_healthchecks_requests():
+async def test_mattermost_pushover_healthchecks_requests():
     seen: list[httpx.Request] = []
 
     def handler(req):
@@ -174,30 +174,30 @@ async def test_telegram_pushover_healthchecks_requests():
         return httpx.Response(200, json={"ok": True})
 
     s = Settings(
-        telegram_bot_token="123:abc",
-        telegram_chat_id="42",
+        mattermost_webhook_url="https://chat.example/hooks/abc",
         pushover_app_token="app",
         pushover_user_key="usr",
         healthchecks_url="https://hc-ping.com/uuid",
     )
     a = Alert("critical", "kill.manual", "KILL", "body", {})
     async with mock_http(handler) as http:
-        assert await Telegram(s, http).send(a) == "sent"
+        assert await Mattermost(s, http).send(a) == "sent"
         assert await Pushover(s, http).send(a) == "sent"
         assert await Healthchecks(s, http).ping(False, "down: risk") == "sent"
     tg, po, hc = seen
-    assert str(tg.url) == "https://api.telegram.org/bot123:abc/sendMessage"
-    assert orjson.loads(tg.content)["chat_id"] == "42"
+    assert str(tg.url) == "https://chat.example/hooks/abc"
+    body = orjson.loads(tg.content)["text"]
+    assert body.startswith(":rotating_light: **CRITICAL** **KILL**") and body.endswith("body")
     form = dict(httpx.QueryParams(po.content.decode()))
     assert form["priority"] == "2" and form["retry"] == "60" and form["expire"] == "3600"
     assert str(hc.url) == "https://hc-ping.com/uuid/fail"
 
 
 async def test_channel_errors_never_leak_token_and_unconfigured_skips(pg_pool):
-    s = Settings(telegram_bot_token="123:SECRET", telegram_chat_id="42")
+    s = Settings(mattermost_webhook_url="https://chat.example/hooks/SECRET")
     a = Alert("info", "fill", "t", "b", {})
     async with mock_http(lambda r: httpx.Response(401)) as http:
-        res = await Telegram(s, http).send(a)
+        res = await Mattermost(s, http).send(a)
         assert res == "error: HTTP 401" and "SECRET" not in res
         assert (await Pushover(Settings(), http).send(a)).startswith("skipped")
         assert (await Healthchecks(Settings(), http).ping(True)).startswith("skipped")

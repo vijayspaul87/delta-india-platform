@@ -14,35 +14,39 @@ Keep the trading agents running for the order steps (`bash scripts/local.sh trad
                                                                                   │ intents
                                                                                   ▼
                                               Risk agent ──▶ Execution agent ──▶ Delta demo
- alerts stream, outcomes, fills, positions ──▶ Alert agent ──▶ Telegram / Web Push / Pushover
+ alerts stream, outcomes, fills, positions ──▶ Alert agent ──▶ Mattermost / Web Push / Pushover
                                                      └──── every minute ──▶ Healthchecks.io
 ```
 
 | Service | Secrets it receives | Job |
 |---|---|---|
 | api | none from Delta; DB + Redis only | login, sessions, step-up, order intents, views, WS stream |
-| alerts | Telegram, Pushover, VAPID, Healthchecks | route alerts by severity, watch agent health |
+| alerts | Mattermost webhook, Pushover, VAPID, Healthchecks | route alerts by severity, watch agent health |
 | cloudflared | `TUNNEL_TOKEN` only | outbound tunnel to Cloudflare; no ports opened |
 
 Alert routing (each severity also goes to the channels below it):
 
 | Severity | Channels | Examples |
 |---|---|---|
-| info | Telegram | fills |
+| info | Mattermost | fills |
 | important | + Web Push | position opened/closed, risk reject, order failed, agent recovered, kill released |
 | critical | + Pushover (emergency: repeats every 60 s until acknowledged) | kill switch, liquidation risk, forced liquidation fill, reconciliation mismatch, agent down, new-device login, dead-man failure |
 
 ## 1. Set up the alert channels (all values go into `.env`, never into chat)
 
-1. **Telegram**: in Telegram, open `@BotFather`, send `/newbot`, follow the prompts, copy the
-   token into `TELEGRAM_BOT_TOKEN`. Send any message to your new bot, then open
-   `https://api.telegram.org/bot<TOKEN>/getUpdates` in your browser and copy
-   `"chat":{"id": ...}` into `TELEGRAM_CHAT_ID`.
+1. **Mattermost**: you need a Mattermost server you can sign in to (yours or your team's;
+   Mattermost is free to self-host). Create a channel, e.g. `trading-alerts`. Then
+   *Main menu → Integrations → Incoming Webhooks → Add Incoming Webhook*, pick that channel,
+   save, and copy the URL (`https://<server>/hooks/<id>`) into `MATTERMOST_WEBHOOK_URL`.
+   If *Integrations* is missing, an admin enables it in *System Console → Integrations →
+   Integration Management → Enable Incoming Webhooks*. Install the Mattermost phone app and
+   turn on notifications for that channel. Treat the URL like a password: anyone with it can
+   post into the channel. (A Slack incoming-webhook URL works here too.)
 2. **Pushover**: install the Pushover app (free trial, then a one-time fee), sign in at
    pushover.net, copy *Your User Key* into `PUSHOVER_USER_KEY`, then *Create an
    Application/API Token* and copy it into `PUSHOVER_APP_TOKEN`.
 3. **Healthchecks.io**: create a check with period 1 minute, grace 3 minutes; copy its ping URL
-   into `HEALTHCHECKS_URL`. Under *Integrations*, add email and/or Telegram so it can reach you
+   into `HEALTHCHECKS_URL`. Under *Integrations*, add email (and Mattermost or the phone app) so it can reach you
    when this machine is down.
 4. **Web Push keys**:
    ```bash
@@ -65,11 +69,11 @@ Add the setup key to an authenticator app (Google Authenticator, 1Password, ...)
 **http://localhost:8000/ui in Chrome** (Safari may drop the session cookie on plain
 `http://localhost`; the tunnel in step 6 is HTTPS and works in any browser).
 
-- [ ] Sign in with username + 6-digit code. Telegram/Pushover/Web Push get a *new device
+- [ ] Sign in with username + 6-digit code. Mattermost/Pushover/Web Push get a *new device
       login* alert (critical) the first time.
 - [ ] *Add a passkey on this device* (Touch ID). Sign out, then *Sign in with passkey*.
 - [ ] *Enable alerts on this device*, allow notifications.
-- [ ] *Send test alert* with info, then important, then critical: info arrives on Telegram;
+- [ ] *Send test alert* with info, then important, then critical: info arrives in Mattermost;
       important also as a browser notification; critical also on Pushover with the
       emergency sound, repeating until you acknowledge it in the app.
 

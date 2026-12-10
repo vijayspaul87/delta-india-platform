@@ -107,8 +107,7 @@ class Settings(BaseSettings):
     api_trust_cf_ip_header: bool = False  # True behind Cloudflare Tunnel: use CF-Connecting-IP
 
     # Phase 4: alerts (all optional; a channel without credentials is skipped and logged)
-    telegram_bot_token: str = ""
-    telegram_chat_id: str = ""
+    mattermost_webhook_url: str = ""  # incoming webhook; Slack-compatible URLs also work
     pushover_app_token: str = ""
     pushover_user_key: str = ""
     healthchecks_url: str = ""  # e.g. https://hc-ping.com/<uuid>

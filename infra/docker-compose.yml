@@ -26,7 +26,7 @@ x-engine-env: &engine-env
   # Non-Delta secrets are blanked for every engine service; only the service that needs one
   # sets it again (alert tokens: alerts; tunnel token: cloudflared, which has no .env).
   TUNNEL_TOKEN: ""
-  TELEGRAM_BOT_TOKEN: ""
+  MATTERMOST_WEBHOOK_URL: ""
   PUSHOVER_APP_TOKEN: ""
   PUSHOVER_USER_KEY: ""
   VAPID_PRIVATE_KEY: ""
@@ -157,7 +157,7 @@ services:
       DELTA_READ_API_SECRET: ""
       DELTA_TRADE_API_KEY: ""
       DELTA_TRADE_API_SECRET: ""
-      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      MATTERMOST_WEBHOOK_URL: ${MATTERMOST_WEBHOOK_URL:-}
       PUSHOVER_APP_TOKEN: ${PUSHOVER_APP_TOKEN:-}
       PUSHOVER_USER_KEY: ${PUSHOVER_USER_KEY:-}
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}

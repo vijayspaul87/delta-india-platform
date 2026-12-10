@@ -2,7 +2,7 @@
 
 Routing (each severity also goes to the lower-severity channels, so nothing is missed if a
 channel is down or not configured):
-  info      -> Telegram                       (fills, risk rejects of bots, daily notes)
+  info      -> Mattermost                     (fills)
   important -> + Web Push                     (positions opened/closed, risk rejects,
                                                agent recovered, kill released)
   critical  -> + Pushover emergency priority  (kill switch, liquidation risk, reconciliation
@@ -96,7 +96,7 @@ class AlertAgent:
         pool: asyncpg.Pool,
         bus: RedisBus,
         *,
-        telegram: Channel,
+        mattermost: Channel,
         webpush: Channel,
         pushover: Channel,
         healthchecks: Pinger,
@@ -108,9 +108,13 @@ class AlertAgent:
     ) -> None:
         self.pool, self.bus = pool, bus
         self.routes: dict[str, list[tuple[str, Channel]]] = {
-            "info": [("telegram", telegram)],
-            "important": [("telegram", telegram), ("webpush", webpush)],
-            "critical": [("telegram", telegram), ("webpush", webpush), ("pushover", pushover)],
+            "info": [("mattermost", mattermost)],
+            "important": [("mattermost", mattermost), ("webpush", webpush)],
+            "critical": [
+                ("mattermost", mattermost),
+                ("webpush", webpush),
+                ("pushover", pushover),
+            ],
         }
         self.hc = healthchecks
         self.agent_down_s = agent_down_s

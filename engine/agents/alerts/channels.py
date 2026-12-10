@@ -1,6 +1,6 @@
 """Alert delivery channels. Each returns a short status string for alert_log:
 "sent", "skipped: not configured", or "error: <reason>". Errors never include URLs or
-tokens (the Telegram token is part of its URL path)."""
+tokens (a webhook URL is itself a secret)."""
 
 from __future__ import annotations
 
@@ -17,7 +17,6 @@ from engine.common.config import Settings
 
 log = logging.getLogger(__name__)
 
-TELEGRAM_API = "https://api.telegram.org"
 PUSHOVER_API = "https://api.pushover.net/1/messages.json"
 NOT_CONFIGURED = "skipped: not configured"
 
@@ -37,23 +36,22 @@ def _err(e: Exception) -> str:
     return f"error: {type(e).__name__}"
 
 
-class Telegram:
+class Mattermost:
+    """Mattermost incoming webhook (Integrations -> Incoming Webhooks). The URL itself is the
+    secret. The body is Slack-compatible ({"text": ...}), so a Slack webhook URL works too."""
+
     def __init__(self, s: Settings, http: httpx.AsyncClient) -> None:
-        self.token, self.chat_id, self.http = s.telegram_bot_token, s.telegram_chat_id, http
+        self.url, self.http = s.mattermost_webhook_url, http
 
     async def send(self, a: Alert) -> str:
-        if not (self.token and self.chat_id):
+        if not self.url:
             return NOT_CONFIGURED
-        icon = {"critical": "[CRITICAL]", "important": "[!]"}.get(a.severity, "[i]")
+        tag = {"critical": ":rotating_light: **CRITICAL**", "important": ":warning:"}.get(
+            a.severity, ":information_source:"
+        )
+        text = f"{tag} **{a.title}**" + (f"\n{a.body}" if a.body else "")
         try:
-            r = await self.http.post(
-                f"{TELEGRAM_API}/bot{self.token}/sendMessage",
-                json={
-                    "chat_id": self.chat_id,
-                    "text": f"{icon} {a.title}\n{a.body}"[:4000],
-                    "disable_web_page_preview": True,
-                },
-            )
+            r = await self.http.post(self.url, json={"text": text[:16000]})
             r.raise_for_status()
         except Exception as e:
             return _err(e)

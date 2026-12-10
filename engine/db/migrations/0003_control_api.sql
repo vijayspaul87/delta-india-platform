@@ -95,7 +95,7 @@ CREATE TABLE IF NOT EXISTS alert_log (
     kind      TEXT NOT NULL,
     title     TEXT NOT NULL,
     body      TEXT,
-    channels  JSONB NOT NULL,             -- {"telegram": "sent", "pushover": "error: ..."}
+    channels  JSONB NOT NULL,             -- {"mattermost": "sent", "pushover": "error: ..."}
     payload   JSONB
 );
 CREATE INDEX IF NOT EXISTS alert_log_ts_idx ON alert_log (ts);
