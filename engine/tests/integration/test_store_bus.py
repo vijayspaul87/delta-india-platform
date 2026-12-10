@@ -1,3 +1,4 @@
+import time
 from datetime import UTC, datetime
 from decimal import Decimal
 
@@ -11,6 +12,11 @@ from engine.common.marketdata.events import (
 )
 from engine.common.marketdata.store import MarketDataStore
 from engine.common.products import Product
+
+# Rows in ticks/mark_prices/orderbook_snapshots older than the Timescale retention window are
+# deleted by a background job, so these tests use current timestamps.
+NOW_S = int(time.time())
+NOW_US = NOW_S * 1_000_000 + 937_759
 
 
 def candle(start, close="100", source_closed=True):
@@ -49,10 +55,10 @@ async def test_migrations_idempotent(pg_pool):
 
 async def test_trades_marks_batched_and_deduped(pg_pool):
     s = MarketDataStore(pg_pool)
-    t = Trade("BTCUSD", Decimal("48161.5"), Decimal("30"), "taker", 1796901157937759)
+    t = Trade("BTCUSD", Decimal("48161.5"), Decimal("30"), "taker", NOW_US)
     s.add_trade(t)
     s.add_trade(t)  # replay after reconnect
-    s.add_mark(MarkPrice("BTCUSD", Decimal("48152.49534565"), 1796901158354230))
+    s.add_mark(MarkPrice("BTCUSD", Decimal("48152.49534565"), NOW_US + 1))
     assert s.pending == 3
     await s.flush()
     assert s.pending == 0
@@ -62,7 +68,7 @@ async def test_trades_marks_batched_and_deduped(pg_pool):
         assert await c.fetchval("SELECT count(*) FROM ticks") == 1
         assert await c.fetchval("SELECT price FROM mark_prices") == Decimal("48152.49534565")
         ts = await c.fetchval("SELECT ts FROM ticks")
-    assert ts == datetime(2026, 12, 10, 11, 12, 37, 937759, tzinfo=UTC)
+    assert ts == datetime.fromtimestamp(NOW_S, tz=UTC).replace(microsecond=937_759)
 
 
 async def test_rest_candle_wins_over_ws(pg_pool):
@@ -87,10 +93,8 @@ async def test_last_closed_candle(pg_pool):
 
 async def test_snapshot_funding_gaps_products(pg_pool):
     s = MarketDataStore(pg_pool)
-    await s.add_book_snapshot(BookSnapshot("BTCUSD", 5, [("100", "1")], [("101", "2")], 10**15))
-    await s.add_funding(
-        FundingRate("BTCUSD", Decimal("0.01"), 28800, 1796918400000000, 1796901204323417)
-    )
+    await s.add_book_snapshot(BookSnapshot("BTCUSD", 5, [("100", "1")], [("101", "2")], NOW_US))
+    await s.add_funding(FundingRate("BTCUSD", Decimal("0.01"), 28800, NOW_US + 10**9, NOW_US))
     gid = await s.open_gap("ws_public", datetime(2026, 1, 1, tzinfo=UTC), "heartbeat timeout")
     await s.close_gap(gid, datetime(2026, 1, 1, 0, 1, tzinfo=UTC), backfilled=True)
     await s.open_gap("ws_private", datetime(2026, 1, 2, tzinfo=UTC), "crash")

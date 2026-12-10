@@ -57,8 +57,10 @@ class FakePublic:
         if self.skip_seq_once:
             self.skip_seq_once = False
             msgs = msgs[:5] + msgs[6:]  # drop one update -> seq gap
+        now_us = int(time.time() * 1_000_000)
         for m in msgs:
-            await ws.send(json.dumps(m))
+            # current timestamps, so Timescale retention can't drop the rows mid-test
+            await ws.send(json.dumps({**m, "ts": now_us}))
 
     async def _send_market(self, ws):
         now = int(time.time())
