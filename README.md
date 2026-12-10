@@ -3,8 +3,9 @@
 Spec and phase plan: [PLAN.md](PLAN.md). Progress: [CHANGELOG.md](CHANGELOG.md).
 
 **Status:** Phase 3 (risk, execution, reconciliation) accepted on demo.delta.exchange;
-Phase 2 24 h report pending. Testnet only. Acceptance steps:
-[Phase 2](docs/phase2-acceptance.md), then [Phase 3](docs/phase3-acceptance.md).
+Phase 4 (control API, alerts) built and tested, acceptance on demo pending; Phase 2 24 h
+report pending. Testnet only. Acceptance steps: [Phase 2](docs/phase2-acceptance.md),
+[Phase 3](docs/phase3-acceptance.md), [Phase 4](docs/phase4-acceptance.md).
 
 ## Quick start (your Mac, Delta demo exchange)
 
@@ -48,6 +49,19 @@ reason, and only the Execution agent (the only holder of the trade key) talks to
 order endpoints. `--key K` makes a submit idempotent. Delta's heartbeat dead-man cancels
 resting orders if Execution stops acknowledging. Full runbook: `docs/phase3-acceptance.md`.
 
+## Control API and alerts (Phase 4)
+
+```bash
+bash scripts/local.sh control-up          # api on http://localhost:8000/ui + alert agent
+bash scripts/local.sh add-user vijay      # prints a TOTP setup key once
+bash scripts/local.sh tunnel-up           # optional: Cloudflare Tunnel (TUNNEL_TOKEN in .env)
+```
+
+Login with TOTP or a passkey; sensitive actions need a fresh code (step-up), the kill switch
+never does. Alerts: info → Telegram, important → + Web Push, critical → + Pushover
+(emergency). Healthchecks.io notices if the whole machine dies. Full runbook:
+`docs/phase4-acceptance.md`.
+
 ## Safety rails in code
 
 - Testnet is the default; production requires two explicit flags.
@@ -57,6 +71,8 @@ resting orders if Execution stops acknowledging. Full runbook: `docs/phase3-acce
 - Docker compose blanks each service's keys except the ones it needs (trade key: execution only).
 - Never resend on an uncertain order outcome: look up by client order id instead.
 - Kill switch: cancels and flattens; never needs step-up; the audit log is append-only (DB trigger).
+- The API holds no Delta keys; users are created only from the server shell; every change
+  needs a session, a matching Origin and an Idempotency-Key, and is audited.
 
 ## Dev checks
 

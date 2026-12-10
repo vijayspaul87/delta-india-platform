@@ -1,0 +1,375 @@
+"""Alert agent (PLAN.md §4.7): consumes alerts and account events, routes by severity.
+
+Routing (each severity also goes to the lower-severity channels, so nothing is missed if a
+channel is down or not configured):
+  info      -> Telegram                       (fills, risk rejects of bots, daily notes)
+  important -> + Web Push                     (positions opened/closed, risk rejects,
+                                               agent recovered, kill released)
+  critical  -> + Pushover emergency priority  (kill switch, liquidation risk, reconciliation
+                                               mismatch, agent down, new-device login)
+Every alert is written to alert_log with the per-channel result. Duplicates (same kind and
+subject) within `dedupe_s` are suppressed. Watched agents that stop reporting health for
+`alert_agent_down_s` raise `agent.down`. Healthchecks.io gets a ping every minute (to /fail
+while an agent is down), so a dead server is noticed from outside.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+import socket
+import time
+from datetime import UTC, datetime
+from decimal import Decimal
+from typing import Any, Protocol
+
+import asyncpg
+import orjson
+
+from engine.agents.alerts.channels import Alert
+from engine.common.bus import RedisBus
+from engine.common.trading.limits import LimitStore
+from engine.common.trading.state import latest_mark
+from engine.common.trading.streams import ALERTS, OUTCOMES
+
+log = logging.getLogger(__name__)
+
+AGENT = "alerts"
+GROUP = "alerts"
+STREAMS = [ALERTS, OUTCOMES, "acct.fills", "acct.positions"]
+WATCHED = ("market_data", "risk", "execution", "reconciliation")
+SEVERITIES = ("info", "important", "critical")
+
+# Default severity per kind when the publisher does not say.
+DEFAULT_SEVERITY: dict[str, str] = {
+    "kill.manual": "critical",
+    "kill.auto": "critical",
+    "kill.executed": "critical",
+    "kill.released": "important",
+    "recon.mismatch": "critical",
+    "auth.new_device": "critical",
+    "deadman.register_failed": "critical",
+    "execution.unknown_outcome": "critical",
+    "agent.down": "critical",
+    "agent.recovered": "important",
+    "liquidation.risk": "critical",
+    "position.opened": "important",
+    "position.closed": "important",
+    "risk.rejected": "important",
+    "intent.failed": "important",
+    "fill": "info",
+}
+
+
+class Channel(Protocol):
+    async def send(self, a: Alert) -> str: ...
+
+
+class Pinger(Protocol):
+    async def ping(self, ok: bool, body: str = "") -> str: ...
+
+
+def _num(v: Any) -> Decimal | None:
+    if v is None or v == "":
+        return None
+    try:
+        return Decimal(str(v))
+    except ArithmeticError:
+        return None
+
+
+def _fmt(data: dict[str, Any]) -> str:
+    skip = {"severity", "agent"}
+    parts = []
+    for k, v in data.items():
+        if k in skip or v is None:
+            continue
+        s = v if isinstance(v, str) else orjson.dumps(v, default=str).decode()
+        parts.append(f"{k}: {s}")
+    return "\n".join(parts)[:1500]
+
+
+class AlertAgent:
+    def __init__(
+        self,
+        pool: asyncpg.Pool,
+        bus: RedisBus,
+        *,
+        telegram: Channel,
+        webpush: Channel,
+        pushover: Channel,
+        healthchecks: Pinger,
+        agent_down_s: float = 60,
+        dedupe_s: float = 60,
+        check_interval_s: float = 15,
+        hc_interval_s: float = 60,
+        health_interval_s: float = 5,
+    ) -> None:
+        self.pool, self.bus = pool, bus
+        self.routes: dict[str, list[tuple[str, Channel]]] = {
+            "info": [("telegram", telegram)],
+            "important": [("telegram", telegram), ("webpush", webpush)],
+            "critical": [("telegram", telegram), ("webpush", webpush), ("pushover", pushover)],
+        }
+        self.hc = healthchecks
+        self.agent_down_s = agent_down_s
+        self.dedupe_s = dedupe_s
+        self.check_interval_s = check_interval_s
+        self.hc_interval_s = hc_interval_s
+        self.health_interval_s = health_interval_s
+        self.consumer = f"{socket.gethostname()}-{os.getpid()}"
+        self._stop = asyncio.Event()
+        self._recent: dict[str, float] = {}
+        self._positions: dict[str, Decimal] = {}
+        self._last_seen: dict[str, float] = {}  # agent -> monotonic time last healthy
+        self._down: set[str] = set()
+        self.stats: dict[str, int] = {"received": 0, "sent": 0, "suppressed": 0, "errors": 0}
+        self.hc_status = ""
+
+    def stop(self) -> None:
+        self._stop.set()
+
+    async def run(self) -> None:
+        for s in STREAMS:
+            await self.bus.ensure_group(s, GROUP)
+        rows = await self.pool.fetch("SELECT symbol, size FROM positions")
+        self._positions = {r["symbol"]: Decimal(r["size"]) for r in rows}
+        tasks = [
+            asyncio.create_task(self._consume(), name="alerts_consume"),
+            asyncio.create_task(self._every(self.check_interval_s, self.check_agents)),
+            asyncio.create_task(self._every(self.hc_interval_s, self.ping_healthchecks)),
+            asyncio.create_task(self._every(self.health_interval_s, self._health)),
+        ]
+        log.info("alert agent started")
+        await self._stop.wait()
+        for t in tasks:
+            t.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        log.info("alert agent stopped")
+
+    # ------------------------------------------------------------------ consume
+
+    async def _consume(self) -> None:
+        backoff = 0.5
+        while not self._stop.is_set():
+            try:
+                entries = await self.bus.read_group(GROUP, self.consumer, STREAMS, block_ms=1000)
+                for stream, entry_id, kind, data in entries:
+                    try:
+                        await self.handle(stream, kind, data)
+                    except Exception:
+                        self.stats["errors"] += 1
+                        log.exception("alert handling failed", extra={"kind": kind})
+                    await self.bus.ack(stream, GROUP, entry_id)
+                backoff = 0.5
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                self.stats["errors"] += 1
+                log.exception("alert consume loop error; retrying")
+                await asyncio.sleep(backoff)
+                backoff = min(backoff * 2, 10)
+
+    async def handle(self, stream: str, kind: str, data: dict[str, Any]) -> None:
+        self.stats["received"] += 1
+        if stream == ALERTS:
+            who = data.get("symbol") or data.get("agent") or data.get("by") or ""
+            subject = f"{who}|{data.get('severity', '')}"
+            await self.emit(kind, self._title(kind, data), _fmt(data), data, subject=subject)
+        elif stream == OUTCOMES:
+            await self._outcome(data)
+        elif stream == "acct.fills":
+            await self._fill(data)
+        elif stream == "acct.positions":
+            await self._position(data)
+
+    @staticmethod
+    def _title(kind: str, data: dict[str, Any]) -> str:
+        titles = {
+            "kill.manual": f"KILL SWITCH activated by {data.get('by', '?')}",
+            "kill.auto": "KILL SWITCH activated automatically",
+            "kill.executed": "Kill executed: " + ("flat" if data.get("flat") else "NOT FLAT"),
+            "kill.released": f"Kill switch released by {data.get('by', '?')}",
+            "recon.mismatch": "Reconciliation mismatch with exchange",
+            "auth.new_device": f"New device login: {data.get('user', '?')}",
+            "deadman.register_failed": "Dead-man switch registration failed",
+            "execution.unknown_outcome": "Order outcome unknown",
+            "test": f"Test alert ({data.get('severity', 'info')})",
+        }
+        return titles.get(kind, kind)
+
+    async def _outcome(self, d: dict[str, Any]) -> None:
+        status = d.get("status")
+        if status == "rejected":
+            await self.emit(
+                "risk.rejected",
+                "Order rejected by risk",
+                f"reason: {d.get('reason')}\nintent: {d.get('intent_id')}",
+                d,
+                subject=str(d.get("intent_id")),
+            )
+        elif status == "failed":
+            await self.emit(
+                "intent.failed",
+                "Order failed at exchange",
+                f"error: {d.get('error')}\nintent: {d.get('intent_id')}",
+                d,
+                subject=str(d.get("intent_id")),
+            )
+
+    async def _fill(self, d: dict[str, Any]) -> None:
+        reason = d.get("reason")
+        forced = reason in ("liquidation", "adl")
+        await self.emit(
+            "liquidation.fill" if forced else "fill",
+            f"{'FORCED ' + str(reason).upper() + ' ' if forced else ''}Fill: {d.get('side')}"
+            f" {d.get('size')} {d.get('symbol')} @ {d.get('price')}",
+            f"role: {d.get('role')}\nposition after: {d.get('position_after')}",
+            d,
+            severity="critical" if forced else "info",
+            subject=str(d.get("fill_id")),
+        )
+
+    async def _position(self, d: dict[str, Any]) -> None:
+        sym = str(d.get("symbol"))
+        size = _num(d.get("size")) or Decimal(0)
+        prev = self._positions.get(sym, Decimal(0))
+        self._positions[sym] = size
+        if prev == 0 and size != 0:
+            await self.emit(
+                "position.opened",
+                f"Position opened: {sym} {'long' if size > 0 else 'short'} {abs(size)}",
+                f"entry: {d.get('entry_price')}\nliquidation: {d.get('liquidation_price')}",
+                d,
+                subject=f"{sym}:{size}",
+            )
+        elif prev != 0 and size == 0:
+            await self.emit("position.closed", f"Position closed: {sym}", "", d, subject=sym)
+        elif prev != 0 and (prev > 0) != (size > 0):
+            await self.emit("position.opened", f"Position flipped: {sym} now {size}", "", d,
+                            subject=f"{sym}:{size}")  # fmt: skip
+        liq = _num(d.get("liquidation_price"))
+        if size != 0 and liq:
+            mark = await latest_mark(self.pool, sym, datetime.now(UTC))
+            if mark is not None and mark.price:
+                dist = abs(mark.price - liq) / mark.price * 100
+                limit = (await LimitStore(self.pool).load(sym)).min_liq_distance_pct
+                if dist < limit:
+                    await self.emit(
+                        "liquidation.risk",
+                        f"LIQUIDATION RISK {sym}: {dist:.2f}% from liquidation",
+                        f"mark: {mark.price}\nliquidation: {liq}\nsize: {size}",
+                        d,
+                        subject=sym,
+                        dedupe_s=300,
+                    )
+
+    # ------------------------------------------------------------------ emit
+
+    async def emit(
+        self,
+        kind: str,
+        title: str,
+        body: str,
+        payload: dict[str, Any],
+        *,
+        severity: str | None = None,
+        subject: str = "",
+        dedupe_s: float | None = None,
+    ) -> dict[str, str] | None:
+        sev = severity or payload.get("severity") or DEFAULT_SEVERITY.get(kind, "important")
+        if sev not in SEVERITIES:
+            sev = "important"
+        key = f"{kind}|{subject}"
+        now = time.monotonic()
+        window = self.dedupe_s if dedupe_s is None else dedupe_s
+        self._recent = {k: t for k, t in self._recent.items() if now - t < 3600}
+        last = self._recent.get(key)
+        if last is not None and now - last < window:
+            self.stats["suppressed"] += 1
+            return None
+        self._recent[key] = now
+        alert = Alert(sev, kind, title, body, payload)
+        results: dict[str, str] = {}
+        sent = await asyncio.gather(*(ch.send(alert) for _, ch in self.routes[sev]),
+                                    return_exceptions=True)  # fmt: skip
+        for (name, _), res in zip(self.routes[sev], sent, strict=True):
+            results[name] = res if isinstance(res, str) else f"error: {type(res).__name__}"
+        if any(r == "sent" or r.startswith("sent ") for r in results.values()):
+            self.stats["sent"] += 1
+        if any(r.startswith("error") or "error:" in r for r in results.values()):
+            log.warning("alert channel error", extra={"kind": kind, "channels": results})
+        await self.pool.execute(
+            "INSERT INTO alert_log (severity, kind, title, body, channels, payload)"
+            " VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb)",
+            sev,
+            kind,
+            title,
+            body,
+            orjson.dumps(results).decode(),
+            orjson.dumps(payload, default=str).decode(),
+        )
+        log.info("alert", extra={"severity": sev, "kind": kind, "channels": results})
+        return results
+
+    # ------------------------------------------------------------------ watchdogs
+
+    async def check_agents(self) -> None:
+        """An agent is watched once it has reported health; it is down if no report for
+        agent_down_s. Agents never started (e.g. trading profile off) are not alerted."""
+        now = time.monotonic()
+        for name in WATCHED:
+            h = await self.bus.health(name)
+            if h is not None:
+                self._last_seen[name] = now
+                if name in self._down:
+                    self._down.discard(name)
+                    await self.emit("agent.recovered", f"Agent recovered: {name}", "",
+                                    {"agent": name}, subject=name, dedupe_s=0)  # fmt: skip
+                continue
+            seen = self._last_seen.get(name)
+            if seen is not None and now - seen >= self.agent_down_s and name not in self._down:
+                self._down.add(name)
+                await self.emit(
+                    "agent.down",
+                    f"AGENT DOWN: {name}",
+                    f"no health report for {int(now - seen)} s",
+                    {"agent": name},
+                    subject=name,
+                    dedupe_s=0,
+                )
+
+    async def ping_healthchecks(self) -> None:
+        ok = not self._down
+        body = "ok" if ok else "down: " + ", ".join(sorted(self._down))
+        self.hc_status = await self.hc.ping(ok, body)
+
+    def health(self) -> dict[str, Any]:
+        return {
+            "agent": AGENT,
+            "ts": time.time(),
+            "watching": sorted(self._last_seen),
+            "down": sorted(self._down),
+            **self.stats,
+            "hc": self.hc_status,
+        }
+
+    async def _health(self) -> None:
+        await self.bus.heartbeat(
+            AGENT, self.health(), ttl_s=max(15, int(self.health_interval_s * 3))
+        )
+
+    async def _every(self, interval_s: float, fn: Any) -> None:
+        while not self._stop.is_set():
+            try:
+                await fn()
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                self.stats["errors"] += 1
+                log.exception("periodic task failed", extra={"task": fn.__name__})
+            try:
+                await asyncio.wait_for(self._stop.wait(), timeout=interval_s)
+            except TimeoutError:
+                pass

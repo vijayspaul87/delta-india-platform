@@ -13,6 +13,7 @@ WORKDIR /app
 COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-dev --no-install-project
 COPY engine ./engine
+COPY api ./api
 RUN uv sync --locked --no-dev
 
 RUN useradd --system --uid 10001 --home /nonexistent --shell /usr/sbin/nologin engine

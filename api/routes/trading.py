@@ -1,0 +1,357 @@
+"""Order actions, kill switch, risk limits, leverage, strategy state.
+
+Every order action becomes an order intent (origin=manual) that goes Risk -> Execution; the
+API never calls Delta's order endpoints and holds no API keys.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import time
+from decimal import Decimal
+from typing import Any, Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from pydantic import BaseModel, Field
+
+from api.deps import Ctx, ctx, rate_limit_orders
+from engine.common.products import UnknownProductError
+from engine.common.trading.intents import IntentRecord, IntentStore
+from engine.common.trading.killswitch import get_kill_state, set_kill_state
+from engine.common.trading.limits import FIELDS, LimitStore, RiskLimits
+from engine.common.trading.models import Action, OrderIntent, PlaceParams
+from engine.common.trading.orders import notional_usd
+from engine.common.trading.state import latest_mark
+from engine.common.trading.streams import ALERTS, CONTROL, submit_intent
+
+router = APIRouter(tags=["trading"])
+
+STRATEGY_STATES = ("research", "backtested", "paper", "live_small", "live")
+
+
+class PlaceOrderBody(PlaceParams):
+    symbol: str = Field(min_length=1, max_length=40)
+
+
+class ModifyBody(BaseModel):
+    symbol: str
+    size: int | None = Field(default=None, gt=0)
+    limit_price: Decimal | None = Field(default=None, gt=0)
+    stop_price: Decimal | None = Field(default=None, gt=0)
+
+
+class CloseBody(BaseModel):
+    percent: Decimal = Field(default=Decimal(100), gt=0, le=100)
+
+
+class LeverageBody(BaseModel):
+    symbol: str
+    leverage: Decimal = Field(gt=0)
+
+
+class KillBody(BaseModel):
+    active: bool = True
+    reason: str = Field(default="kill switch from API", max_length=500)
+
+
+class StrategyStateBody(BaseModel):
+    state: Literal["research", "backtested", "paper", "live_small", "live"] | None = None
+    paused: bool | None = None
+
+
+async def _submit(
+    c: Ctx, resp: Response, action: Action, symbol: str | None, wait_s: float, **params: Any
+) -> dict[str, Any]:
+    await rate_limit_orders(c)
+    key = f"api:{c.session.user.id}:{c.idempotency_key}"
+    try:
+        intent = OrderIntent.create("manual", action, symbol, idempotency_key=key, **params)
+    except ValueError as e:
+        raise HTTPException(422, {"error": "invalid_order", "detail": str(e)}) from None
+    rec, created = await submit_intent(c.st.pool, c.st.bus, intent, actor=c.actor)
+    if created:
+        await c.audit(f"api.{action.value}", str(intent.id), symbol=symbol, params=intent.params)
+        resp.status_code = 201
+    else:
+        resp.headers["Idempotent-Replay"] = "true"
+    final = await _wait(IntentStore(c.st.pool), rec, wait_s)
+    return final.summary() | {"replayed": not created}
+
+
+async def _wait(store: IntentStore, rec: IntentRecord, wait_s: float) -> IntentRecord:
+    deadline = time.monotonic() + wait_s
+    cur = rec
+    while not cur.status.final and time.monotonic() < deadline:
+        await asyncio.sleep(0.2)
+        cur = await store.get(rec.intent.id) or cur
+    return cur
+
+
+async def _order_notional(c: Ctx, symbol: str, size: int, price: Decimal | None) -> Decimal:
+    try:
+        product = c.st.products.by_symbol(symbol)
+    except UnknownProductError:
+        await c.st.refresh_products()
+        try:
+            product = c.st.products.by_symbol(symbol)
+        except UnknownProductError:
+            raise HTTPException(422, {"error": "unknown_symbol", "detail": symbol}) from None
+    if price is None:
+        from datetime import UTC, datetime
+
+        mark = await latest_mark(c.st.pool, symbol, datetime.now(UTC))
+        if mark is None:
+            return Decimal(0)  # Risk will reject: no mark price
+        price = mark.price
+    return notional_usd(product, size, price)
+
+
+# ------------------------------------------------------------------ orders
+
+
+@router.post("/orders")
+async def place_order(
+    body: PlaceOrderBody,
+    resp: Response,
+    wait_s: float = Query(5.0, ge=0, le=15),
+    c: Ctx = Depends(ctx),  # noqa: B008
+) -> dict[str, Any]:
+    notional = await _order_notional(c, body.symbol, body.size, body.limit_price or body.stop_price)
+    if notional > Decimal(str(c.st.settings.api_stepup_order_notional)) and not body.reduce_only:
+        c.require_stepup(f"an order of {notional:.0f} USD notional")
+    params = body.model_dump(mode="json", exclude={"symbol"}, exclude_none=True)
+    return await _submit(c, resp, Action.PLACE, body.symbol, wait_s, **params)
+
+
+@router.patch("/orders/{order_id}")
+async def modify_order(
+    order_id: int,
+    body: ModifyBody,
+    resp: Response,
+    wait_s: float = Query(5.0, ge=0, le=15),
+    c: Ctx = Depends(ctx),  # noqa: B008
+) -> dict[str, Any]:
+    if body.size is not None:
+        notional = await _order_notional(c, body.symbol, body.size, body.limit_price)
+        if notional > Decimal(str(c.st.settings.api_stepup_order_notional)):
+            c.require_stepup(f"an order of {notional:.0f} USD notional")
+    return await _submit(
+        c,
+        resp,
+        Action.MODIFY,
+        body.symbol,
+        wait_s,
+        order_id=order_id,
+        size=body.size,
+        limit_price=body.limit_price,
+        stop_price=body.stop_price,
+    )
+
+
+@router.delete("/orders/{order_id}")
+async def cancel_order(
+    order_id: int,
+    resp: Response,
+    symbol: str = Query(...),
+    wait_s: float = Query(5.0, ge=0, le=15),
+    c: Ctx = Depends(ctx),  # noqa: B008
+) -> dict[str, Any]:
+    return await _submit(c, resp, Action.CANCEL, symbol, wait_s, order_id=order_id)
+
+
+@router.delete("/orders")
+async def cancel_all(
+    resp: Response,
+    symbol: str | None = Query(None),
+    wait_s: float = Query(5.0, ge=0, le=15),
+    c: Ctx = Depends(ctx),  # noqa: B008
+) -> dict[str, Any]:
+    return await _submit(c, resp, Action.CANCEL_ALL, symbol, wait_s)
+
+
+# ------------------------------------------------------------------ positions
+
+
+@router.post("/positions/close-all")
+async def close_all(
+    resp: Response,
+    wait_s: float = Query(10.0, ge=0, le=15),
+    c: Ctx = Depends(ctx),  # noqa: B008
+) -> dict[str, Any]:
+    return await _submit(c, resp, Action.CLOSE_ALL, None, wait_s)
+
+
+@router.post("/positions/{symbol}/close")
+async def close_position(
+    symbol: str,
+    resp: Response,
+    body: CloseBody | None = None,
+    wait_s: float = Query(5.0, ge=0, le=15),
+    c: Ctx = Depends(ctx),  # noqa: B008
+) -> dict[str, Any]:
+    pct = (body or CloseBody()).percent
+    return await _submit(c, resp, Action.CLOSE_POSITION, symbol, wait_s, percent=pct)
+
+
+@router.post("/leverage")
+async def set_leverage(
+    body: LeverageBody,
+    resp: Response,
+    wait_s: float = Query(5.0, ge=0, le=15),
+    c: Ctx = Depends(ctx),  # noqa: B008
+) -> dict[str, Any]:
+    c.require_stepup("changing leverage")
+    return await _submit(c, resp, Action.SET_LEVERAGE, body.symbol, wait_s, leverage=body.leverage)
+
+
+# ------------------------------------------------------------------ kill switch
+
+
+@router.get("/kill-switch")
+async def kill_state(c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
+    k = await get_kill_state(c.st.pool)
+    return {
+        "active": k.active,
+        "reason": k.reason,
+        "changed_by": k.changed_by,
+        "changed_at": k.changed_at,
+    }
+
+
+@router.post("/kill-switch")
+async def kill_switch(body: KillBody, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
+    """Activating never requires step-up (PLAN.md §8). Releasing it does."""
+    if body.active:
+        st = await set_kill_state(c.st.pool, True, actor=c.actor, reason=body.reason)
+        await c.st.bus.publish_json(CONTROL, "kill", {"reason": body.reason, "by": c.actor})
+        await c.st.bus.publish_json(
+            ALERTS,
+            "kill.manual",
+            {
+                "severity": "critical",
+                "by": c.actor,
+                "reason": body.reason,
+                "ip": c.ip,
+            },
+        )
+    else:
+        c.require_stepup("releasing the kill switch")
+        st = await set_kill_state(c.st.pool, False, actor=c.actor, reason=body.reason)
+        await c.st.bus.publish_json(
+            ALERTS,
+            "kill.released",
+            {
+                "severity": "important",
+                "by": c.actor,
+            },
+        )
+    return {"active": st.active, "reason": st.reason}
+
+
+# ------------------------------------------------------------------ risk limits
+
+
+@router.get("/risk-limits")
+async def get_limits(
+    symbol: str | None = None,
+    c: Ctx = Depends(ctx),  # noqa: B008
+) -> dict[str, Any]:
+    return (await LimitStore(c.st.pool).load(symbol)).model_dump(mode="json")
+
+
+def _is_loosening(name: str, old: Any, new: Any) -> bool:
+    """Lowering a numeric limit only makes trading safer (except the liquidation-distance
+    minimum, where lowering is looser); any other change counts as loosening."""
+    if name == "min_liq_distance_pct":
+        return Decimal(str(new)) < Decimal(str(old))
+    if isinstance(old, int | float | Decimal) or (isinstance(old, str) and _num(old)):
+        return Decimal(str(new)) > Decimal(str(old))
+    return bool(new != old)
+
+
+def _num(v: str) -> bool:
+    try:
+        Decimal(v)
+    except ArithmeticError:
+        return False
+    return True
+
+
+@router.put("/risk-limits")
+async def put_limits(
+    changes: dict[str, Any],
+    symbol: str = Query("*"),
+    c: Ctx = Depends(ctx),  # noqa: B008
+) -> dict[str, Any]:
+    unknown = set(changes) - FIELDS
+    if unknown:
+        raise HTTPException(422, {"error": "unknown_limits", "detail": sorted(unknown)})
+    store = LimitStore(c.st.pool)
+    current = (await store.load(None if symbol == "*" else symbol)).model_dump(mode="json")
+    try:
+        RiskLimits.model_validate({**current, **changes})
+    except ValueError as e:
+        raise HTTPException(422, {"error": "invalid_limits", "detail": str(e)}) from None
+    if any(_is_loosening(k, current[k], v) for k, v in changes.items()):
+        c.require_stepup("raising a risk limit")
+    for k, v in changes.items():
+        await store.set(k, v, actor=c.actor, scope=symbol)
+    await c.audit("api.risk_limits", symbol, changes=changes)
+    return (await store.load(None if symbol == "*" else symbol)).model_dump(mode="json")
+
+
+# ------------------------------------------------------------------ strategies (Phase 6)
+
+
+@router.get("/strategies")
+async def strategies(c: Ctx = Depends(ctx)) -> list[dict[str, Any]]:  # noqa: B008
+    rows = await c.st.pool.fetch("SELECT * FROM strategies ORDER BY name")
+    return [dict(r) for r in rows]
+
+
+@router.get("/strategies/{name}/state")
+async def strategy_state(name: str, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
+    r = await c.st.pool.fetchrow("SELECT * FROM strategies WHERE name = $1", name)
+    if r is None:
+        raise HTTPException(404, {"error": "unknown_strategy"})
+    return dict(r)
+
+
+@router.put("/strategies/{name}/state")
+async def put_strategy_state(
+    name: str,
+    body: StrategyStateBody,
+    c: Ctx = Depends(ctx),  # noqa: B008
+) -> dict[str, Any]:
+    c.require_stepup("changing strategy state")
+    before = await c.st.pool.fetchrow("SELECT * FROM strategies WHERE name = $1", name)
+    if before is None:
+        raise HTTPException(404, {"error": "unknown_strategy"})
+    r = await c.st.pool.fetchrow(
+        "UPDATE strategies SET state = COALESCE($2, state), paused = COALESCE($3, paused),"
+        " updated_at = now(), updated_by = $4 WHERE name = $1 RETURNING *",
+        name,
+        body.state,
+        body.paused,
+        c.actor,
+    )
+    await c.audit(
+        "api.strategy_state",
+        name,
+        before={"state": before["state"], "paused": before["paused"]},
+        after=body.model_dump(exclude_none=True),
+    )
+    return dict(r)
+
+
+# ------------------------------------------------------------------ backtests (Phase 6)
+
+
+@router.post("/backtests", status_code=501)
+async def create_backtest(c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
+    return {"error": "not_implemented", "detail": "backtests arrive in Phase 6"}
+
+
+@router.get("/backtests/{backtest_id}", status_code=501)
+async def get_backtest(backtest_id: str, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
+    return {"error": "not_implemented", "detail": "backtests arrive in Phase 6"}

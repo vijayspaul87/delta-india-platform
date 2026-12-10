@@ -150,6 +150,7 @@ class Strategy:
   - **Important** → Web Push (position opened/closed, risk reject, agent restart)
   - **Critical** → Pushover emergency priority (kill switch, liquidation risk, reconciliation mismatch, engine down, new-device login, GuardDuty finding)
 - External heartbeat to Healthchecks.io every minute (alerts even if server is dead).
+- *Implementation notes (Phase 4):* each severity also goes to the lower-severity channels (critical = Telegram + Web Push + Pushover), so one missing channel never silences an alert. Pushover critical uses emergency priority (retry 60 s, expire 1 h). Duplicates (same kind and subject) within 60 s are suppressed. Agents that have reported health and then stay silent for `ALERT_AGENT_DOWN_S` raise *agent down*; while any is down Healthchecks gets `/fail` pings. Every alert is stored in `alert_log` with the per-channel result.
 
 ### 4.8 (Optional, later) LLM analyst agent
 - Summarizes news/sentiment into a score feature. Read-only. Never places orders.
@@ -180,6 +181,7 @@ class Strategy:
   - `WS /stream` — live positions, orders, fills, PnL, agent health
 - Manual orders → create `order_intent(origin=manual)` → Risk → Execution. API never talks to Delta order endpoints directly.
 - Idempotency key on all mutating requests; per-user rate limit on order actions (e.g. 10/min).
+- *Implementation notes (Phase 4):* "all audited" means every change, every login/logout/step-up/passkey event and every CSV export is written to the append-only `audit_log` (actor `user:<name>`); plain reads are not (they would flood the log). Users are created only from the server shell (`python -m api.admin add-user`), never over HTTP. Sessions: opaque tokens stored as SHA-256 hashes; `sid` (15 min idle, 12 h max), `rt` refresh cookie scoped to `/auth/refresh` and rotated on use (a reused old refresh token revokes the session); all cookies httpOnly, Secure, SameSite=Strict. CSRF: every change needs an `Origin` equal to `API_ORIGIN` plus an `Idempotency-Key` header. Step-up lasts 5 min; a fresh login counts as one. TOTP codes are single-use; 5 failed logins per user or IP lock for 15 min. A login from a new device raises a critical alert. Manual order intents use idempotency key `api:<user id>:<Idempotency-Key>`. `POST /backtests` returns 501 until Phase 6. Extra endpoints: `/auth/*`, `/push/*` (Web Push subscriptions, test alert), `GET /intents`, `GET /audit`, `GET /health/agents`, `GET /kill-switch`, and a minimal `/ui` page (login, passkeys, alerts, kill switch) until the PWA (Phase 5).
 
 ---
 

@@ -2,6 +2,33 @@
 
 ## [Unreleased]
 
+## [0.4.0] Phase 4: Control API and Alert agent, 2026-12-10 (built and tested; acceptance on demo pending)
+
+### Added
+- `api/`: FastAPI control API. Login with TOTP (single-use codes, lockout after 5 failures)
+  or passkeys (WebAuthn); opaque sessions (15 min idle, 12 h max) with rotating refresh
+  cookies and reuse detection; httpOnly Secure SameSite=Strict cookies; step-up (5 min) for
+  large orders, leverage, raising risk limits, strategy state, releasing the kill switch and
+  adding a passkey. Activating the kill switch never needs step-up.
+- All PLAN.md §6 endpoints. Order actions become intents (Risk -> Execution); the API holds no
+  Delta keys. Idempotency-Key and Origin required on every change; 10 order actions/min per
+  user; new-device login alert; every change audited.
+- `WS /stream`: snapshot, live orders/positions/fills/outcomes/alerts, agent health.
+- Closed positions and realized PnL derived from fills (`engine/common/trading/pnl.py`).
+- `/ui`: minimal page for login, passkeys, Web Push opt-in, test alerts and the kill switch.
+- `python -m api.admin`: add-user, reset-totp, revoke-sessions, disable/enable-user,
+  list-users, vapid.
+- Alert agent: Telegram, Web Push (VAPID), Pushover emergency priority, Healthchecks.io
+  heartbeat; severity routing, dedupe, agent-down detection, liquidation-risk and forced
+  liquidation alerts, `alert_log`.
+- `engine/db/migrations/0003_control_api.sql`: users, webauthn_credentials, auth_challenges,
+  devices, sessions, api_idempotency, strategies, push_subscriptions, alert_log.
+- Compose services `api` and `alerts` (profile `control`) and `cloudflared` (profile
+  `tunnel`); `local.sh` control-up/down, add-user, admin, tunnel-up/down.
+  Non-Delta secrets are now blanked per service too: alert tokens reach only `alerts`, the
+  tunnel token only `cloudflared`.
+- `docs/phase4-acceptance.md`.
+
 ### Phase 3 acceptance on demo.delta.exchange: PASS (2026-12-10)
 - Place, modify, cancel, market buy and close via the CLI: all `done`, matching the exchange.
 - Double-submit with the same `--key`: one intent, one order.

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Delta India - sign in</title>
+<link rel="stylesheet" href="/ui/app.css">
+</head>
+<body>
+<main>
+  <h1>Delta India control</h1>
+  <p class="muted">Temporary page for sign-in and passkeys. The full app arrives in Phase 5.</p>
+
+  <section id="signed-out">
+    <h2>Sign in</h2>
+    <label>Username <input id="username" autocomplete="username webauthn"></label>
+    <label>Authenticator code <input id="code" inputmode="numeric" maxlength="6"
+      autocomplete="one-time-code"></label>
+    <button id="login-totp">Sign in with code</button>
+    <button id="login-passkey">Sign in with passkey</button>
+  </section>
+
+  <section id="signed-in" hidden>
+    <h2>Signed in as <span id="who"></span></h2>
+    <p id="session"></p>
+    <label>Authenticator code (to add a passkey) <input id="stepup-code" inputmode="numeric"
+      maxlength="6" autocomplete="one-time-code"></label>
+    <label>Passkey name <input id="pk-name" placeholder="e.g. iPhone"></label>
+    <button id="add-passkey">Add a passkey on this device</button>
+    <button id="push-on">Enable alerts on this device</button>
+    <label>Test alert <select id="test-sev"><option>info</option><option>important</option>
+      <option>critical</option></select></label>
+    <button id="push-test">Send test alert</button>
+    <button id="kill" class="danger">KILL SWITCH</button>
+    <button id="logout">Sign out</button>
+  </section>
+
+  <pre id="out"></pre>
+</main>
+<script src="/ui/app.js"></script>
+</body>
+</html>

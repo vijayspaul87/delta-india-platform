@@ -93,6 +93,30 @@ class Settings(BaseSettings):
     recon_mismatch_alert_after: int = Field(default=2, ge=1)  # consecutive position mismatches
     recon_mismatch_kill_after: int = Field(default=6, ge=1)  # ... before the kill switch fires
 
+    # Phase 4: control API
+    api_origin: str = "http://localhost:8000"  # browser origin (scheme://host[:port]) for WebAuthn
+    api_rp_id: str = "localhost"  # WebAuthn relying party id = the domain, no scheme/port
+    api_cookie_secure: bool = True  # browsers and curl treat http://localhost as secure
+    api_session_idle_min: int = Field(default=15, ge=1)
+    api_session_max_h: int = Field(default=12, ge=1)
+    api_refresh_days: int = Field(default=7, ge=1)
+    api_stepup_min: int = Field(default=5, ge=1)
+    api_order_rate_per_min: int = Field(default=10, ge=1)
+    api_stepup_order_notional: float = Field(default=2000.0, gt=0)  # USD; above -> step-up
+    api_login_max_failures: int = Field(default=5, ge=1)  # per 15 min per user and per IP
+    api_trust_cf_ip_header: bool = False  # True behind Cloudflare Tunnel: use CF-Connecting-IP
+
+    # Phase 4: alerts (all optional; a channel without credentials is skipped and logged)
+    telegram_bot_token: str = ""
+    telegram_chat_id: str = ""
+    pushover_app_token: str = ""
+    pushover_user_key: str = ""
+    healthchecks_url: str = ""  # e.g. https://hc-ping.com/<uuid>
+    vapid_private_key: str = ""  # Web Push; generate with: python -m api.admin vapid
+    vapid_public_key: str = ""
+    vapid_subject: str = "mailto:admin@localhost"
+    alert_agent_down_s: int = Field(default=60, ge=15)
+
     redis_url: str = "redis://localhost:6379/0"
     postgres_dsn: str = "postgresql://delta@localhost:5432/delta"
 

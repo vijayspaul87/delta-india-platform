@@ -1,0 +1,109 @@
+"""Control API application factory (PLAN.md §6)."""
+
+from __future__ import annotations
+
+import contextlib
+import logging
+from collections.abc import AsyncIterator, Awaitable, Callable
+from typing import Any
+
+from fastapi import FastAPI, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+
+from api.auth import AuthStore
+from api.deps import AppState
+from engine.common.bus import RedisBus
+from engine.common.config import Settings
+from engine.common.db import connect_pool, migrate
+from engine.common.products import ProductCache
+
+log = logging.getLogger(__name__)
+
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+    "Permissions-Policy": "geolocation=(), camera=(), microphone=()",
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Cache-Control": "no-store",
+}
+API_CSP = "default-src 'none'; frame-ancestors 'none'"
+PAGE_CSP = (
+    "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
+    "img-src 'self' data:; worker-src 'self'; manifest-src 'self'; frame-ancestors 'none'; "
+    "base-uri 'none'; form-action 'none'"
+)
+
+
+def create_app(
+    settings: Settings,
+    *,
+    pool: Any = None,
+    bus: RedisBus | None = None,
+) -> FastAPI:
+    """Pass pool/bus to share existing connections (tests); otherwise they are created and
+    the DB is migrated on startup."""
+
+    @contextlib.asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        own_pool = pool is None
+        own_bus = bus is None
+        p = pool or await connect_pool(settings.postgres_dsn, max_size=10)
+        if own_pool:
+            await migrate(p)
+        b = bus or RedisBus.from_url(settings.redis_url)
+        core = AppState(settings, p, b, AuthStore(p, settings), ProductCache())
+        await core.refresh_products()
+        app.state.core = core
+        try:
+            yield
+        finally:
+            if own_bus:
+                await b.aclose()
+            if own_pool:
+                await p.close()
+
+    app = FastAPI(
+        title="Delta India control API",
+        version="0.4.0",
+        lifespan=lifespan,
+        docs_url="/docs" if settings.delta_env.value == "testnet" else None,
+        redoc_url=None,
+    )
+
+    @app.middleware("http")
+    async def security_headers(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        resp = await call_next(request)
+        for k, v in SECURITY_HEADERS.items():
+            resp.headers.setdefault(k, v)
+        is_page = request.url.path.startswith(("/ui", "/docs", "/openapi.json"))
+        if not request.url.path.startswith(("/docs", "/openapi.json")):
+            resp.headers.setdefault("Content-Security-Policy", PAGE_CSP if is_page else API_CSP)
+        return resp
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
+        errs = [{"loc": e.get("loc"), "msg": e.get("msg")} for e in exc.errors()]
+        return JSONResponse({"error": "invalid_request", "detail": errs}, status_code=422)
+
+    @app.exception_handler(ValueError)
+    async def value_error(request: Request, exc: ValueError) -> JSONResponse:
+        return JSONResponse({"error": "invalid_request", "detail": str(exc)}, status_code=422)
+
+    @app.get("/health", tags=["meta"])
+    async def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    from api.routes import auth, data, push, stream, trading, ui
+
+    app.include_router(auth.router)
+    app.include_router(trading.router)
+    app.include_router(data.router)
+    app.include_router(stream.router)
+    app.include_router(push.router)
+    app.include_router(ui.router)
+    return app

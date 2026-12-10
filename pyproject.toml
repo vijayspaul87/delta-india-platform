@@ -13,6 +13,11 @@ dependencies = [
   "websockets>=13",
   "redis>=5.0",
   "asyncpg>=0.29",
+  "fastapi>=0.115",
+  "uvicorn>=0.32",
+  "webauthn>=2.2",
+  "pyotp>=2.9",
+  "pywebpush>=2.0",
 ]
 
 [project.optional-dependencies]
@@ -26,6 +31,7 @@ dev = [
   "ruff>=0.5",
   "mypy>=1.10",
   "pip-audit>=2.7",
+  "httpx>=0.27",
 ]
 
 [build-system]
@@ -33,10 +39,10 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["engine"]
+packages = ["engine", "api"]
 
 [tool.pytest.ini_options]
-testpaths = ["engine/tests"]
+testpaths = ["engine/tests", "api/tests"]
 asyncio_mode = "auto"
 markers = ["testnet: hits the real Delta India testnet (needs DELTA_RUN_TESTNET=1 and keys)"]
 addopts = "-m 'not testnet'"
@@ -53,13 +59,14 @@ ignore = ["S101"]
 
 [tool.ruff.lint.per-file-ignores]
 "engine/tests/**" = ["S105", "S106", "S110", "ASYNC109", "ASYNC110"]
+"api/tests/**" = ["S105", "S106", "S110", "ASYNC109", "ASYNC110"]
 
 [tool.mypy]
 python_version = "3.12"
 strict = true
-packages = ["engine"]
-exclude = ["engine/tests/"]
+packages = ["engine", "api"]
+exclude = ["engine/tests/", "api/tests/"]
 
 [[tool.mypy.overrides]]
-module = ["delta_rest_client.*", "boto3.*", "botocore.*", "asyncpg.*"]
+module = ["delta_rest_client.*", "boto3.*", "botocore.*", "asyncpg.*", "pywebpush.*"]
 ignore_missing_imports = true

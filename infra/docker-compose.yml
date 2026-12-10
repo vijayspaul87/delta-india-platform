@@ -23,6 +23,14 @@ x-engine: &engine
 x-engine-env: &engine-env
   POSTGRES_DSN: postgresql://delta:${POSTGRES_PASSWORD}@postgres:5432/delta
   REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+  # Non-Delta secrets are blanked for every engine service; only the service that needs one
+  # sets it again (alert tokens: alerts; tunnel token: cloudflared, which has no .env).
+  TUNNEL_TOKEN: ""
+  TELEGRAM_BOT_TOKEN: ""
+  PUSHOVER_APP_TOKEN: ""
+  PUSHOVER_USER_KEY: ""
+  VAPID_PRIVATE_KEY: ""
+  HEALTHCHECKS_URL: ""
 
 services:
   postgres:
@@ -116,6 +124,58 @@ services:
       AGENT_ROLE: reconciliation
       DELTA_TRADE_API_KEY: ""     # read key only
       DELTA_TRADE_API_SECRET: ""
+
+  # ---- Phase 4 control plane: profile "control" (bash scripts/local.sh control-up) ----
+  api:
+    <<: *engine
+    profiles: [control]
+    command: ["python", "-m", "api"]
+    ports:
+      - "127.0.0.1:8000:8000"   # local only; remote access goes through the tunnel
+    environment:
+      <<: *engine-env
+      AGENT_ROLE: api             # holds NO Delta keys: orders go Risk -> Execution
+      DELTA_READ_API_KEY: ""
+      DELTA_READ_API_SECRET: ""
+      DELTA_TRADE_API_KEY: ""
+      DELTA_TRADE_API_SECRET: ""
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+  alerts:
+    <<: *engine
+    profiles: [control]
+    command: ["python", "-m", "engine.agents.alerts"]
+    environment:
+      <<: *engine-env
+      AGENT_ROLE: alerts          # alert channel tokens only, no Delta keys
+      DELTA_READ_API_KEY: ""
+      DELTA_READ_API_SECRET: ""
+      DELTA_TRADE_API_KEY: ""
+      DELTA_TRADE_API_SECRET: ""
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      PUSHOVER_APP_TOKEN: ${PUSHOVER_APP_TOKEN:-}
+      PUSHOVER_USER_KEY: ${PUSHOVER_USER_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      HEALTHCHECKS_URL: ${HEALTHCHECKS_URL:-}
+
+  # Cloudflare Tunnel: outbound-only connection, zero inbound ports (PLAN.md §8). In the
+  # Cloudflare dashboard, point the tunnel's public hostname at http://api:8000 and put a
+  # Cloudflare Access policy in front of it. Profile "tunnel" (bash scripts/local.sh tunnel-up).
+  cloudflared:
+    image: cloudflare/cloudflared:2024.12.2
+    profiles: [tunnel]
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
 
 volumes:
   pgdata:

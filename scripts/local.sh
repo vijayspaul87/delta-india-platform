@@ -15,6 +15,14 @@
 #   bash scripts/local.sh trade ARGS     trading CLI, e.g.: trade place BTCUSD buy 1 --limit 49000
 #   bash scripts/local.sh kill           KILL SWITCH: cancel all orders, close all positions
 #   bash scripts/local.sh trading-down   stop the trading agents (dead-man cancels orders)
+#
+# Phase 4 (control API on http://localhost:8000/ui, and the Alert agent):
+#   bash scripts/local.sh add-user NAME  create a login; prints the TOTP secret ONCE
+#   bash scripts/local.sh admin ARGS     user admin, e.g.: admin list-users | admin vapid
+#   bash scripts/local.sh control-up     start the API and the Alert agent
+#   bash scripts/local.sh control-down   stop them
+#   bash scripts/local.sh tunnel-up      start the Cloudflare Tunnel (needs TUNNEL_TOKEN)
+#   bash scripts/local.sh tunnel-down    stop the tunnel
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -24,6 +32,8 @@ cd "$(dirname "$0")/.."
 export DOCKER_CLI_HINTS=false
 COMPOSE=(docker compose -f infra/docker-compose.yml --env-file .env)
 TRADING=(risk execution reconciliation)
+CONTROL=(api alerts)
+ALL_PROFILES=(--profile trading --profile control --profile tunnel)
 no_prod() { grep -qE '^DELTA_ENV=production' .env && { echo "Refusing: .env points at production."; exit 1; } || true; }
 envval() { grep -E "^$1=" .env | head -1 | cut -d= -f2-; }
 
@@ -34,9 +44,9 @@ case "${1:-}" in
     echo "Started. Give it a minute, then: bash scripts/local.sh status"
     ;;
   status)
-    "${COMPOSE[@]}" --profile trading ps
+    "${COMPOSE[@]}" "${ALL_PROFILES[@]}" ps
     echo
-    for agent in market_data "${TRADING[@]}"; do
+    for agent in market_data "${TRADING[@]}" alerts; do
       echo "== ${agent}"
       # \$REDIS_PASSWORD is expanded inside the redis container, not here
       "${COMPOSE[@]}" exec -T redis sh -c \
@@ -45,7 +55,7 @@ case "${1:-}" in
     done
     ;;
   logs)
-    "${COMPOSE[@]}" --profile trading logs -f --tail 100 "${2:-market_data}"
+    "${COMPOSE[@]}" "${ALL_PROFILES[@]}" logs -f --tail 100 "${2:-market_data}"
     ;;
   trading-up)
     no_prod
@@ -57,6 +67,30 @@ case "${1:-}" in
   trading-down)
     "${COMPOSE[@]}" --profile trading stop "${TRADING[@]}"
     echo "Stopped. Delta's dead-man switch cancels open orders within ~30 s."
+    ;;
+  control-up)
+    no_prod
+    "${COMPOSE[@]}" --profile control build "${CONTROL[@]}"
+    "${COMPOSE[@]}" --profile control up -d --no-deps "${CONTROL[@]}"
+    echo "API: http://localhost:8000/ui   (create a login first: bash scripts/local.sh add-user NAME)"
+    ;;
+  control-down)
+    "${COMPOSE[@]}" --profile control stop "${CONTROL[@]}"
+    ;;
+  add-user)
+    [[ -n "${2:-}" ]] || { echo "usage: add-user NAME"; exit 1; }
+    "${COMPOSE[@]}" --profile control run --rm --no-deps api python -m api.admin add-user "$2"
+    ;;
+  admin)
+    shift
+    "${COMPOSE[@]}" --profile control run --rm --no-deps api python -m api.admin "$@"
+    ;;
+  tunnel-up)
+    grep -qE '^TUNNEL_TOKEN=.+' .env || { echo "TUNNEL_TOKEN missing in .env"; exit 1; }
+    "${COMPOSE[@]}" --profile tunnel up -d --no-deps cloudflared
+    ;;
+  tunnel-down)
+    "${COMPOSE[@]}" --profile tunnel stop cloudflared
     ;;
   trade)
     shift
