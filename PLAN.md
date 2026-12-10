@@ -25,7 +25,7 @@
 | REST base (prod) | `https://api.india.delta.exchange` |
 | REST base (testnet) | `https://cdn-ind.testnet.deltaex.org` (testnet site: testnet.delta.exchange) |
 | API keys | Testnet keys work only on testnet; prod keys only on prod |
-| Exchange location | AWS Tokyo → host engine in **AWS ap-northeast-1** |
+| Exchange location | Matching engine in AWS Tokyo, but Delta India only accepts **Indian IPs** in key whitelists → host engine in **AWS ap-south-1 (Mumbai)** (see §9) |
 | Engine language | **Python 3.12**, asyncio, uvloop, orjson |
 | Official client | `delta-rest-client` (wrap it; add our own async layer where needed) |
 | UI language | **TypeScript**, Next.js (App Router), installable **PWA** for web + phone |
@@ -201,7 +201,7 @@ class Strategy:
 
 **Exchange keys**
 - Trade permission only, **withdrawals never enabled**.
-- IP-whitelist keys to the EC2 Elastic IP.
+- IP-whitelist keys to the EC2 Elastic IP (must be an Indian IP: Delta India rejects non-Indian whitelist entries, hence Mumbai).
 - Separate keys: read-only (data, reconciliation, API) vs trade (Execution only).
 - Rotate every 60–90 days; runbook in `/docs`.
 - Delta account: 2FA + anti-phishing on.
@@ -236,13 +236,15 @@ class Strategy:
 
 | Component | Where |
 |---|---|
-| Engine (all agents, Redis, Postgres) | EC2 in **ap-northeast-1 (Tokyo)**, 2–4 vCPU / 8 GB to start, Elastic IP |
+| Engine (all agents, Redis, Postgres) | EC2 in **ap-south-1 (Mumbai)**, 2–4 vCPU / 8 GB to start, Elastic IP (Indian IP, whitelisted on Delta keys) |
 | Secrets | AWS Secrets Manager + KMS |
 | Backups | S3 (versioned, Object Lock) |
 | Control API exposure | Cloudflare Tunnel + Cloudflare Access |
 | Web/PWA | Vercel or Cloudflare Pages |
 | Metrics/dashboards | Grafana Cloud (free tier) or self-hosted Grafana via tunnel |
 | Uptime heartbeat | Healthchecks.io |
+
+**Why Mumbai, not Tokyo:** Delta India API key IP whitelists only accept Indian IP addresses, so a Tokyo Elastic IP cannot be whitelisted. Mumbai adds roughly 70–120 ms per round trip to the Tokyo matching engine (estimate; measure in Phase 7). Acceptable for candle-based strategies on minute+ timeframes; not suitable for latency-sensitive market making. Revisit only if Delta changes the whitelist rule.
 
 ---
 
@@ -296,7 +298,7 @@ Tools: vectorbt, own simulator, Optuna (with walk-forward only), QuantStats.
 - ✅ Sample strategy: backtest report → paper on testnet → live-vs-backtest comparison shown in UI.
 
 **Phase 7 — Production hardening & go-live**
-- Terraform/EC2 Tokyo, Secrets Manager, KMS, S3 backups, CloudTrail, GuardDuty, runbooks, security review, load/failure tests (restart mid-order, WS drop, API errors, rate-limit bursts).
+- Terraform/EC2 Mumbai (ap-south-1), Secrets Manager, KMS, S3 backups, CloudTrail, GuardDuty, runbooks, security review, load/failure tests (restart mid-order, WS drop, API errors, rate-limit bursts).
 - ✅ Security checklist (Section 8) all ticked; prod keys IP-whitelisted, no withdrawal permission; live at minimum size.
 
 **Phase 8 — Later**

@@ -1,6 +1,6 @@
 """Live testnet checks (Phase 1 acceptance). Opt-in:
 
-    DELTA_RUN_TESTNET=1 uv run pytest -m testnet
+DELTA_RUN_TESTNET=1 uv run pytest -m testnet
 """
 
 import os

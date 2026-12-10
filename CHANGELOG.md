@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+- Hosting region moved from AWS ap-northeast-1 (Tokyo) to **ap-south-1 (Mumbai)**:
+  Delta India API key IP whitelists only accept Indian IP addresses, so a Tokyo Elastic IP
+  cannot be whitelisted. Trade-off: about 70–120 ms added per round trip to the exchange
+  (estimate, to be measured). PLAN.md §1, §8, §9, §12 updated; default `AWS_REGION` is now
+  `ap-south-1`.
+
 ## [0.1.0] Phase 1: Foundations (testnet), 2026-12-10
 
 ### Added

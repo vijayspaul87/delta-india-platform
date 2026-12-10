@@ -50,7 +50,7 @@ class Settings(BaseSettings):
     agent_role: AgentRole = AgentRole.SCRIPT
 
     secrets_backend: Literal["env", "aws"] = "env"
-    aws_region: str = "ap-northeast-1"
+    aws_region: str = "ap-south-1"  # Mumbai: Delta India whitelists Indian IPs only
     # Secrets Manager secret *names* (not values), one per key role.
     # Each secret's value is JSON: {"api_key": "...", "api_secret": "..."}.
     aws_secret_read_key: str = "delta/testnet/read"  # noqa: S105 - a name, not a secret
