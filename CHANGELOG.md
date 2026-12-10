@@ -39,6 +39,7 @@
   per-endpoint weights (`DELTA_RATE_LIMITS.verified = False`, conservative placeholders);
   the 429 reset header; the signature validity window; products pagination.
 - Rate limiter is in-process. Phase 3 needs a Redis-backed shared limiter (same interface).
-- Phase 1 acceptance "fetch products, tickers, wallet on testnet" has not been run yet:
-  the build environment could not reach the testnet host and has no testnet keys.
-  Run `uv run python -m engine.scripts.phase1_smoke` locally.
+- Phase 1 acceptance **PASSED** on Delta India testnet (2026-12-10, run locally with a
+  read-only key whitelisted to an Indian IP): 703 products, 703 tickers, 4 wallet balances
+  (USD, INR, BTC, ETH). The signed wallet call confirms request signing works against the
+  live API.
