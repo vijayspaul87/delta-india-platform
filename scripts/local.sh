@@ -19,6 +19,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 [[ -f .env ]] || { echo "No .env. Run: bash scripts/setup_local_mac.sh"; exit 1; }
+# Exit code 1 from the trade CLI means "rejected", not a Docker problem: hide Docker
+# Desktop's "What's next" hint that it prints after any non-zero exit.
+export DOCKER_CLI_HINTS=false
 COMPOSE=(docker compose -f infra/docker-compose.yml --env-file .env)
 TRADING=(risk execution reconciliation)
 no_prod() { grep -qE '^DELTA_ENV=production' .env && { echo "Refusing: .env points at production."; exit 1; } || true; }
