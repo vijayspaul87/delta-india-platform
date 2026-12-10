@@ -265,3 +265,57 @@ class DeltaClient:
 
     async def get_positions(self) -> list[dict[str, Any]]:
         return list(await self.request("GET", "/v2/positions/margined", auth=True))
+
+    async def get_order(self, order_id: int) -> dict[str, Any]:
+        result: dict[str, Any] = await self.request("GET", f"/v2/orders/{order_id}", auth=True)
+        return result
+
+    async def get_order_by_client_oid(self, client_order_id: str) -> dict[str, Any] | None:
+        """None if no order has this client_order_id (HTTP 404)."""
+        try:
+            result: dict[str, Any] = await self.request(
+                "GET", f"/v2/orders/client_order_id/{client_order_id}", auth=True
+            )
+        except DeltaAPIError as e:
+            if e.status == 404:
+                return None
+            raise
+        return result
+
+    # ------------------------------------------------ trading (trade key only)
+    # Paths and bodies from docs.delta.exchange (Orders, Heartbeat Management), 2026-12-10.
+
+    async def place_order(self, body: dict[str, Any]) -> dict[str, Any]:
+        result: dict[str, Any] = await self.request("POST", "/v2/orders", body=body, auth=True)
+        return result
+
+    async def edit_order(self, body: dict[str, Any]) -> dict[str, Any]:
+        result: dict[str, Any] = await self.request("PUT", "/v2/orders", body=body, auth=True)
+        return result
+
+    async def cancel_order(self, body: dict[str, Any]) -> dict[str, Any]:
+        result: dict[str, Any] = await self.request("DELETE", "/v2/orders", body=body, auth=True)
+        return result
+
+    async def cancel_all_orders(self, product_id: int | None = None) -> None:
+        body: dict[str, Any] = {} if product_id is None else {"product_id": product_id}
+        await self.request_envelope("DELETE", "/v2/orders/all", body=body, auth=True)
+
+    async def set_leverage(self, product_id: int, leverage: str) -> dict[str, Any]:
+        result: dict[str, Any] = await self.request(
+            "POST", f"/v2/products/{product_id}/orders/leverage",
+            body={"leverage": leverage}, auth=True,
+        )  # fmt: skip
+        return result
+
+    async def create_heartbeat(self, body: dict[str, Any]) -> dict[str, Any]:
+        result: dict[str, Any] = await self.request(
+            "POST", "/v2/heartbeat/create", body=body, auth=True
+        )
+        return result
+
+    async def ack_heartbeat(self, heartbeat_id: str, ttl_ms: int) -> dict[str, Any]:
+        result: dict[str, Any] = await self.request(
+            "POST", "/v2/heartbeat", body={"heartbeat_id": heartbeat_id, "ttl": ttl_ms}, auth=True
+        )
+        return result

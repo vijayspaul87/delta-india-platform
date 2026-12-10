@@ -1,0 +1,255 @@
+"""Execution agent against the fake exchange + real Postgres/Redis (PLAN.md §12 Phase 3)."""
+
+import asyncio
+import uuid
+
+import pytest
+
+from engine.agents.execution.agent import ExecutionAgent
+from engine.common.delta.client import DeltaClient
+from engine.common.products import ProductCache
+from engine.common.secrets import DeltaCredentials, KeyKind
+from engine.common.trading.intents import IntentStore
+from engine.common.trading.killswitch import set_kill_state
+from engine.common.trading.models import Action, OrderIntent, Status
+from engine.common.trading.streams import ALERTS, APPROVED, CONTROL, OUTCOMES
+from engine.tests.fakes.fake_delta import PRODUCTS, FakeDelta
+
+TRADE = DeltaCredentials(KeyKind.TRADE, "test-key", "test-secret")
+
+
+@pytest.fixture
+async def exch():
+    fake = FakeDelta()
+    client = DeltaClient("https://fake.delta", TRADE, transport=fake, backoff_base_s=0.01)
+    yield fake, client
+    await client.aclose()
+
+
+def make_agent(pg_pool, bus, client, **kw):
+    pc = ProductCache()
+    pc.load(PRODUCTS)
+    kw.setdefault("lookup_delay_s", 0.01)
+    kw.setdefault("kill_settle_s", 0.01)
+    return ExecutionAgent(pg_pool, bus, client, products=pc, **kw)
+
+
+async def approved(pg_pool, intent: OrderIntent) -> uuid.UUID:
+    store = IntentStore(pg_pool)
+    rec, _ = await store.insert(intent)
+    assert await store.transition(rec.intent.id, Status.PENDING_RISK, Status.APPROVED)
+    return rec.intent.id
+
+
+def limit_buy(size=1, price="49000.04"):
+    return OrderIntent.create("manual", Action.PLACE, "BTCUSD", side="buy", size=size,
+                              limit_price=price)  # fmt: skip
+
+
+async def test_place_limit_order(pg_pool, bus, exch):
+    fake, client = exch
+    agent = make_agent(pg_pool, bus, client)
+    iid = await approved(pg_pool, limit_buy())
+    assert await agent.execute(iid) is Status.DONE
+    [body] = fake.placed()
+    assert body["limit_price"] == "49000" and body["order_type"] == "limit_order"
+    assert len(body["client_order_id"]) == 32
+    assert fake.unsigned_requests == 0
+    row = await pg_pool.fetchrow("SELECT state, origin, intent_id FROM orders")
+    assert (row["state"], row["origin"], row["intent_id"]) == ("open", "manual", iid)
+    rec = await agent.intents.get(iid)
+    assert rec.result["order"]["state"] == "open"
+    assert [d["status"] for _, _, d in await bus.read(OUTCOMES)] == ["done"]
+
+
+async def test_redelivery_and_concurrency_send_one_order(pg_pool, bus, exch):
+    fake, client = exch
+    agent = make_agent(pg_pool, bus, client)
+    other = make_agent(pg_pool, bus, client)  # a second instance racing the first
+    iid = await approved(pg_pool, limit_buy())
+    results = await asyncio.gather(agent.execute(iid), other.execute(iid), agent.execute(iid))
+    assert Status.DONE in results
+    assert len(fake.placed()) == 1
+
+
+async def test_timeout_after_accept_is_recovered_not_resent(pg_pool, bus, exch):
+    fake, client = exch
+    fake.faults.append(("POST", "/v2/orders", "timeout_after_accept"))
+    agent = make_agent(pg_pool, bus, client)
+    iid = await approved(pg_pool, limit_buy())
+    assert await agent.execute(iid) is Status.DONE
+    assert len(fake.placed()) == 1  # looked up by client_order_id, not resent
+    rec = await agent.intents.get(iid)
+    assert "recovered" in rec.result
+    assert await pg_pool.fetchval("SELECT count(*) FROM orders") == 1
+
+
+async def test_timeout_before_arrival_is_unknown_and_not_resent(pg_pool, bus, exch):
+    fake, client = exch
+    fake.faults.append(("POST", "/v2/orders", "timeout_before"))
+    agent = make_agent(pg_pool, bus, client, lookup_attempts=2)
+    iid = await approved(pg_pool, limit_buy())
+    assert await agent.execute(iid) is Status.UNKNOWN
+    assert len(fake.placed()) == 1 and not fake.orders
+    rec = await agent.intents.get(iid)
+    assert "NOT resent" in rec.error
+    alerts = await bus.read(ALERTS)
+    assert alerts and alerts[0][1] == "execution.unknown_outcome"
+
+
+async def test_5xx_after_accept_is_recovered(pg_pool, bus, exch):
+    fake, client = exch
+    fake.faults.append(("POST", "/v2/orders", "500_after_accept"))
+    agent = make_agent(pg_pool, bus, client)
+    iid = await approved(pg_pool, limit_buy())
+    assert await agent.execute(iid) is Status.DONE
+    assert len(fake.orders) == 1
+
+
+async def test_exchange_rejection_fails(pg_pool, bus, exch):
+    fake, client = exch
+    fake.faults.append(("POST", "/v2/orders", "reject:insufficient_margin"))
+    agent = make_agent(pg_pool, bus, client)
+    iid = await approved(pg_pool, limit_buy())
+    assert await agent.execute(iid) is Status.FAILED
+    rec = await agent.intents.get(iid)
+    assert "insufficient_margin" in rec.error
+
+
+async def test_crash_mid_submit_recovers_by_lookup(pg_pool, bus, exch):
+    fake, client = exch
+    agent = make_agent(pg_pool, bus, client)
+    intent = limit_buy()
+    iid = await approved(pg_pool, intent)
+    # simulate: previous process moved it to submitting, sent it, then died
+    await agent.intents.transition(iid, Status.APPROVED, Status.SUBMITTING)
+    sent = {"product_id": 84, "side": "buy", "size": 1, "order_type": "limit_order",
+            "limit_price": "49000", "client_order_id": intent.client_order_id}  # fmt: skip
+    fake._place(sent)
+    await agent.recover()
+    assert (await agent.intents.get(iid)).status is Status.DONE
+    assert len(fake.placed()) == 0  # nothing new was sent
+
+
+async def test_modify_cancel_close_and_leverage(pg_pool, bus, exch):
+    fake, client = exch
+    agent = make_agent(pg_pool, bus, client)
+    await agent.execute(await approved(pg_pool, limit_buy(size=2)))
+    oid = next(iter(fake.orders))
+
+    mod = OrderIntent.create("manual", Action.MODIFY, "BTCUSD", order_id=oid,
+                             limit_price="49500")  # fmt: skip
+    assert await agent.execute(await approved(pg_pool, mod)) is Status.DONE
+    assert fake.orders[oid]["limit_price"] == "49500" and fake.orders[oid]["size"] == 2
+
+    cancel = OrderIntent.create("manual", Action.CANCEL, "BTCUSD", order_id=oid)
+    assert await agent.execute(await approved(pg_pool, cancel)) is Status.DONE
+    assert fake.orders[oid]["state"] == "cancelled"
+    assert await pg_pool.fetchval("SELECT state FROM orders WHERE id = $1", oid) == "cancelled"
+
+    buy = OrderIntent.create("manual", Action.PLACE, "BTCUSD", side="buy", size=4, kind="market")
+    await agent.execute(await approved(pg_pool, buy))
+    assert fake.positions["BTCUSD"] == 4
+    half = OrderIntent.create("manual", Action.CLOSE_POSITION, "BTCUSD", percent=50)
+    assert await agent.execute(await approved(pg_pool, half)) is Status.DONE
+    assert fake.positions["BTCUSD"] == 2
+    assert fake.placed()[-1]["reduce_only"] is True
+    full = OrderIntent.create("manual", Action.CLOSE_POSITION, "BTCUSD")
+    await agent.execute(await approved(pg_pool, full))
+    assert fake.positions["BTCUSD"] == 0
+    again = OrderIntent.create("manual", Action.CLOSE_POSITION, "BTCUSD")
+    assert await agent.execute(await approved(pg_pool, again)) is Status.DONE
+    assert (await agent.intents.get(again.id)).result["closed"] is False
+
+    lev = OrderIntent.create("manual", Action.SET_LEVERAGE, "BTCUSD", leverage=5)
+    assert await agent.execute(await approved(pg_pool, lev)) is Status.DONE
+    assert fake.leverage[84] == "5"
+
+
+async def test_kill_cancels_and_flattens(pg_pool, bus, exch):
+    fake, client = exch
+    agent = make_agent(pg_pool, bus, client)
+    fake.positions = {"BTCUSD": 3, "ETHUSD": -5}
+    fake.external_order("BTCUSD", "buy", 1, "40000")
+    await agent.execute(await approved(pg_pool, limit_buy()))
+    report = await agent.kill("drill")
+    assert report["flat"]
+    assert not fake.open_orders()
+    assert fake.positions == {"BTCUSD": 0, "ETHUSD": 0}
+    closes = [b for b in fake.placed() if b.get("reduce_only")]
+    assert {(b["product_symbol"], b["side"], b["size"]) for b in closes} == {
+        ("BTCUSD", "sell", 3), ("ETHUSD", "buy", 5),
+    }  # fmt: skip
+    assert await pg_pool.fetchval("SELECT count(*) FROM audit_log WHERE action='kill.execute'")
+
+
+async def test_approved_intent_blocked_if_kill_hit_after_approval(pg_pool, bus, exch):
+    fake, client = exch
+    agent = make_agent(pg_pool, bus, client)
+    iid = await approved(pg_pool, limit_buy())
+    await set_kill_state(pg_pool, True, actor="t")
+    assert await agent.execute(iid) is Status.FAILED
+    assert not fake.placed()
+
+
+async def test_exchange_deadman_cancels_when_acks_stop(pg_pool, bus, exch):
+    fake, client = exch
+    agent = make_agent(pg_pool, bus, client, heartbeat_ttl_ms=200)
+    await agent.register_deadman()
+    assert agent.deadman_registered
+    assert fake.heartbeat["config"] == [{"action": "cancel_orders", "unhealthy_count": 1}]
+    assert fake.heartbeat["impact"] == "contracts"
+    await agent.execute(await approved(pg_pool, limit_buy()))
+    assert len(fake.open_orders()) == 1
+    assert not fake.check_heartbeat()  # still within TTL
+    await asyncio.sleep(0.3)  # agent "loses connection": no acks
+    assert fake.check_heartbeat()
+    assert not fake.open_orders() and fake.deadman_cancels == 1
+
+
+async def test_local_deadman_cancels_when_bus_lost(pg_pool, bus, exch):
+    fake, client = exch
+    agent = make_agent(pg_pool, bus, client, local_deadman_s=0.1)
+    await agent.execute(await approved(pg_pool, limit_buy()))
+    await asyncio.sleep(0.15)  # no successful bus reads since construction
+    await agent._local_deadman_check()
+    assert not fake.open_orders()
+    assert agent.stats["local_deadman_fired"] == 1
+    await agent._local_deadman_check()  # fires once per outage
+    assert agent.stats["local_deadman_fired"] == 1
+
+
+async def test_run_loop_consumes_approved_and_kill(pg_pool, bus, exch):
+    fake, client = exch
+    agent = make_agent(pg_pool, bus, client, health_interval_s=0.1)
+    task = asyncio.create_task(agent.run())
+    try:
+        iid = await approved(pg_pool, limit_buy())
+        await bus.publish_json(APPROVED, "intent", {"intent_id": str(iid)})
+        for _ in range(50):
+            if (await agent.intents.get(iid)).status is Status.DONE:
+                break
+            await asyncio.sleep(0.05)
+        assert (await agent.intents.get(iid)).status is Status.DONE
+        assert fake.heartbeat is not None  # dead-man registered at startup
+
+        await bus.publish_json(CONTROL, "kill", {"reason": "test"})
+        for _ in range(50):
+            if not fake.open_orders():
+                break
+            await asyncio.sleep(0.05)
+        assert not fake.open_orders()
+        health = await bus.health("execution")
+        assert health["deadman_registered"] is True
+    finally:
+        agent.stop()
+        await task
+
+
+async def test_trade_key_required(pg_pool, bus):
+    from engine.common.delta.errors import TradePermissionError
+
+    read = DeltaCredentials(KeyKind.READ, "k", "s")
+    async with DeltaClient("https://fake.delta", read, transport=FakeDelta()) as c:
+        with pytest.raises(TradePermissionError):
+            await c.place_order({"product_id": 84})

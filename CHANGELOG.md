@@ -4,6 +4,60 @@
 
 _Nothing yet._
 
+## [0.3.0] Phase 3: Risk, Execution, Reconciliation, 2026-12-10
+
+### Added
+- `engine/db/migrations/0002_trading.sql`: order_intents, orders, order_events, fills,
+  positions, wallet_snapshots, risk_limits, kill_switch, and an append-only audit_log
+  (UPDATE, DELETE and TRUNCATE are refused by trigger).
+- `engine.common.trading`: intent models (market, limit, stop-market/limit, take-profit,
+  trailing, bracket TP/SL, post-only, reduce-only, GTC/IOC; modify, cancel, cancel-all, close,
+  close-all, leverage), idempotent intent store with single-winner status transitions, Delta
+  order bodies (prices rounded to tick), risk limits (defaults + audited DB overrides), kill
+  switch, audit helper, state projection.
+- Pure risk engine: max order size and notional, max position per symbol (counting open
+  orders and in-flight approvals), total exposure, correlated-group exposure, leverage, daily
+  loss, open-order count, order rate, liquidation distance, fat-finger band, stale or missing
+  mark price, product state. Fails closed; cancels and reduce-only closes always pass,
+  including under the kill switch.
+- Risk agent (no keys): consumer group on `trade.intents`, sweep for lost messages, reasons
+  stored on the intent and in the audit log.
+- Execution agent (only holder of the trade key): single submit per intent; on an uncertain
+  outcome looks the order up by client order ID and never resends; crash recovery for intents
+  left `submitting`; kill = cancel all + reduce-only flatten with retries; Delta heartbeat
+  dead-man (`cancel_orders`, TTL 30 s) plus a local cancel-all when the bus is lost.
+- Reconciliation agent (read key): projects the private WS into orders/positions/fills,
+  compares with REST every 5 s, records `external` orders, fetches final states, stores wallet
+  snapshots, settles `unknown` intents, alerts on mismatch and fires the kill switch on a
+  persistent one.
+- `DeltaClient`: order, edit, cancel, cancel-all, leverage, order lookup (by id and client
+  order ID), heartbeat create/ack. Same guards: withdrawal paths refused, writes need the
+  trade key. `RedisBus`: consumer groups with reclaim of stale entries.
+- Trading CLI `python -m engine.scripts.trade` (`bash scripts/local.sh trade ...`), plus
+  `local.sh trading-up | trading-down | kill`.
+- Compose services `risk`, `execution`, `reconciliation` (profile `trading`). Each service
+  only receives the keys it needs; the trade key is blank everywhere except execution.
+- Fake Delta exchange for tests (`engine/tests/fakes/fake_delta.py`) with fault injection.
+- `docs/phase3-acceptance.md`.
+
+### Findings from the docs
+- `client_order_id` is at most 32 characters and unique only among open orders, so it cannot
+  by itself stop a resend after the first order filled; hence lookup-before-resend, never
+  resend.
+- Delta's wallet `balance` excludes unrealized PnL; equity for the daily-loss limit adds the
+  unrealized PnL of open positions.
+- Heartbeat (dead-man) API: `POST /v2/heartbeat/create` (impact `contracts` needs
+  `contract_types`), `POST /v2/heartbeat` with `ttl` in ms (0 disables).
+
+### Verification
+- 169 tests pass (unit + integration on local Postgres 16 and Redis), including end-to-end
+  runs of the real CLI → Risk → Execution → Reconciliation against the fake exchange: place,
+  modify, cancel, close; triple concurrent double-submit sends one order; over-limit and
+  fat-finger rejected with reasons; kill flattens and blocks; dead-man cancels when acks stop;
+  lost responses recovered by lookup without resend.
+- Not yet run: the demo acceptance run (needs your trade key and an Indian IP). See
+  `docs/phase3-acceptance.md`.
+
 ## [0.2.0] Phase 2: Market data, 2026-12-10
 
 ### Added

@@ -1,0 +1,527 @@
+"""Execution agent (PLAN.md §4.5): the ONLY component that holds the trade key.
+
+- Consumes trade.approved (intents the Risk agent approved) and trade.control (kill switch).
+- Exactly one submit per intent: status approved -> submitting is a single-winner DB update.
+- Never resends on an uncertain outcome (timeout, 5xx, crash mid-request). It looks the order
+  up by client_order_id instead; if it still cannot tell, the intent is marked `unknown` and
+  reconciliation settles it. A resend could double the order; a lookup cannot.
+- Dead-man switches:
+    exchange  Delta heartbeat (cancel_orders when not acknowledged within the TTL). Acks stop
+              if this agent hangs, crashes, loses the network, or loses the Redis bus.
+    local     if the bus is unreachable for `local_deadman_s`, cancel all orders via REST.
+- Kill switch: cancel all orders, then close every position with reduce-only market orders.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+import uuid
+from decimal import Decimal
+from typing import Any
+
+import asyncpg
+import httpx
+
+from engine.common.bus import RedisBus
+from engine.common.delta.client import DeltaClient
+from engine.common.delta.errors import DeltaAPIError
+from engine.common.products import ProductCache
+from engine.common.trading.audit import audit
+from engine.common.trading.intents import IntentRecord, IntentStore
+from engine.common.trading.killswitch import get_kill_state
+from engine.common.trading.models import (
+    Action,
+    CancelParams,
+    ClosePositionParams,
+    ModifyParams,
+    OrderIntent,
+    PlaceParams,
+    SetLeverageParams,
+    Status,
+)
+from engine.common.trading.orders import close_body, edit_body, place_body
+from engine.common.trading.risk import RISK_REDUCING
+from engine.common.trading.state import upsert_order
+from engine.common.trading.streams import ALERTS, APPROVED, CONTROL, EXECUTION_GROUP, OUTCOMES
+
+log = logging.getLogger(__name__)
+AGENT = "execution"
+
+DEFAULT_DEADMAN_CONTRACT_TYPES = [
+    "perpetual_futures",
+    "futures",
+    "call_options",
+    "put_options",
+    "move_options",
+]
+
+
+class UncertainOutcomeError(Exception):
+    """The request may or may not have reached the exchange."""
+
+
+def _order_summary(o: dict[str, Any]) -> dict[str, Any]:
+    keys = ("id", "client_order_id", "product_symbol", "side", "size", "unfilled_size",
+            "order_type", "limit_price", "stop_price", "state", "average_fill_price")  # fmt: skip
+    return {k: o.get(k) for k in keys if k in o}
+
+
+def _derived_coid(seed: uuid.UUID, symbol: str) -> str:
+    return uuid.uuid5(seed, symbol).hex
+
+
+class ExecutionAgent:
+    def __init__(
+        self,
+        pool: asyncpg.Pool,
+        bus: RedisBus,
+        rest: DeltaClient,
+        *,
+        products: ProductCache | None = None,
+        consumer: str = "exec-1",
+        heartbeat_id: str = "delta-india-exec",
+        heartbeat_ttl_ms: int = 30_000,
+        deadman_contract_types: list[str] | None = None,
+        local_deadman_s: float = 30.0,
+        lookup_attempts: int = 4,
+        lookup_delay_s: float = 1.0,
+        sweep_interval_s: float = 5.0,
+        sweep_min_age_s: float = 5.0,
+        health_interval_s: float = 5.0,
+        kill_flatten_attempts: int = 3,
+        kill_settle_s: float = 2.0,
+    ) -> None:
+        self.pool = pool
+        self.bus = bus
+        self.rest = rest
+        self.products = products or ProductCache()
+        self.intents = IntentStore(pool)
+        self.consumer = consumer
+        self.heartbeat_id = heartbeat_id
+        self.heartbeat_ttl_ms = heartbeat_ttl_ms
+        self.deadman_contract_types = deadman_contract_types or DEFAULT_DEADMAN_CONTRACT_TYPES
+        self.local_deadman_s = local_deadman_s
+        self.lookup_attempts = lookup_attempts
+        self.lookup_delay_s = lookup_delay_s
+        self.sweep_interval_s = sweep_interval_s
+        self.sweep_min_age_s = sweep_min_age_s
+        self.health_interval_s = health_interval_s
+        self.kill_flatten_attempts = kill_flatten_attempts
+        self.kill_settle_s = kill_settle_s
+
+        self._lock = asyncio.Lock()
+        self._stop = asyncio.Event()
+        self._bus_ok_at = time.monotonic()
+        self._local_deadman_fired = False
+        self.deadman_registered = False
+        self.last_heartbeat_ack: float | None = None
+        self.stats = {"done": 0, "failed": 0, "unknown": 0, "errors": 0, "kills": 0,
+                      "local_deadman_fired": 0, "heartbeat_errors": 0}  # fmt: skip
+
+    def stop(self) -> None:
+        self._stop.set()
+
+    # ------------------------------------------------------------------ lifecycle
+
+    async def run(self) -> None:
+        if not len(self.products):
+            await self.products.refresh(self.rest)
+        await self.bus.ensure_group(APPROVED, EXECUTION_GROUP)
+        await self.bus.ensure_group(CONTROL, EXECUTION_GROUP)
+        await self.register_deadman()
+        await self.recover()
+        if (await get_kill_state(self.pool)).active:
+            await self.kill("kill switch active at startup")
+
+        tasks = [
+            asyncio.create_task(self._consume(), name="exec_consume"),
+            asyncio.create_task(self._heartbeat_loop(), name="exec_heartbeat"),
+            asyncio.create_task(self._every(1.0, self._local_deadman_check)),
+            asyncio.create_task(self._every(self.sweep_interval_s, self.sweep)),
+            asyncio.create_task(self._every(self.health_interval_s, self._health)),
+            asyncio.create_task(self._every(3600.0, self._refresh_products)),
+        ]
+        log.info("execution agent started", extra={"heartbeat_id": self.heartbeat_id})
+        await self._stop.wait()
+        for t in tasks:
+            t.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        # The exchange heartbeat is deliberately NOT disabled here: once acks stop, Delta
+        # cancels open orders after the TTL. Nothing should rest on the book unattended.
+        log.info("execution agent stopped; dead-man will cancel open orders after TTL")
+
+    async def recover(self) -> None:
+        """Intents left in `submitting` by a crash: we cannot know whether the request went
+        out, so resolve them by lookup, never by resending."""
+        for rec in await self.intents.in_status(Status.SUBMITTING):
+            log.warning("recovering in-flight intent", extra={"intent_id": str(rec.intent.id)})
+            await self._resolve_uncertain(rec.intent, "agent restarted mid-submit")
+
+    async def sweep(self) -> None:
+        """Approved intents whose stream message was lost."""
+        now = time.time()
+        for rec in await self.intents.in_status(Status.APPROVED):
+            if now - rec.updated_at.timestamp() >= self.sweep_min_age_s:
+                await self.execute(rec.intent.id)
+
+    # ------------------------------------------------------------------ consuming
+
+    async def _consume(self) -> None:
+        backoff = 0.5
+        while not self._stop.is_set():
+            try:
+                entries = await self.bus.read_group(
+                    EXECUTION_GROUP, self.consumer, [CONTROL, APPROVED], block_ms=1000
+                )
+                self._bus_ok()
+                # Control (kill) messages first, whatever order they arrived in.
+                entries.sort(key=lambda e: e[0] != CONTROL)
+                for stream, entry_id, kind, data in entries:
+                    if stream == CONTROL:
+                        if kind == "kill":
+                            await self.kill(str(data.get("reason") or "kill command"))
+                    else:
+                        await self.execute(uuid.UUID(str(data["intent_id"])))
+                    await self.bus.ack(stream, EXECUTION_GROUP, entry_id)
+                backoff = 0.5
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                self.stats["errors"] += 1
+                log.exception("execution consume loop error; retrying")
+                await asyncio.sleep(backoff)
+                backoff = min(backoff * 2, 10)
+
+    def _bus_ok(self) -> None:
+        self._bus_ok_at = time.monotonic()
+        if self._local_deadman_fired:
+            log.warning("bus reachable again; local dead-man re-armed")
+            self._local_deadman_fired = False
+
+    # ------------------------------------------------------------------ executing
+
+    async def execute(self, intent_id: uuid.UUID) -> Status | None:
+        async with self._lock:
+            rec = await self.intents.get(intent_id)
+            if rec is None:
+                return None
+            if rec.status is Status.SUBMITTING:
+                # Redelivered after a crash mid-submit: look up, never resend.
+                return await self._resolve_uncertain(rec.intent, "redelivered while submitting")
+            if rec.status is not Status.APPROVED:
+                return rec.status
+            if not await self.intents.transition(intent_id, Status.APPROVED, Status.SUBMITTING):
+                cur = await self.intents.get(intent_id)
+                return cur.status if cur else None
+            return await self._submit(rec)
+
+    async def _submit(self, rec: IntentRecord) -> Status:
+        intent = rec.intent
+        if await self._blocked_by_kill(intent):
+            return await self._finish(intent, Status.FAILED, error="kill switch active")
+        try:
+            result = await self._do(intent)
+        except DeltaAPIError as e:
+            if e.status >= 500:
+                return await self._resolve_uncertain(intent, str(e))
+            # 4xx (incl. 429): the exchange refused it. Nothing was placed.
+            return await self._finish(intent, Status.FAILED, error=f"{e}: {e.error}")
+        except (httpx.TransportError, TimeoutError, UncertainOutcomeError) as e:
+            return await self._resolve_uncertain(intent, f"{type(e).__name__}: {e}")
+        except Exception as e:
+            log.exception("execution failed", extra={"intent_id": str(intent.id)})
+            if intent.action in (Action.PLACE, Action.CLOSE_POSITION):
+                return await self._resolve_uncertain(intent, f"{type(e).__name__}: {e}")
+            return await self._finish(intent, Status.FAILED, error=f"{type(e).__name__}: {e}")
+        return await self._finish(intent, Status.DONE, result=result)
+
+    async def _blocked_by_kill(self, intent: OrderIntent) -> bool:
+        """The kill switch may have been hit after Risk approved this intent."""
+        if intent.action in RISK_REDUCING:
+            return False
+        if intent.action is Action.PLACE and intent.params.get("reduce_only"):
+            return False
+        return (await get_kill_state(self.pool)).active
+
+    async def _do(self, intent: OrderIntent) -> dict[str, Any]:
+        rest = self.rest
+        symbol = intent.symbol
+        product = self.products.by_symbol(symbol) if symbol else None
+        a = intent.action
+
+        if a is Action.PLACE:
+            assert product is not None and intent.client_order_id
+            p = PlaceParams.model_validate(intent.params)
+            o = await rest.place_order(place_body(p, product, intent.client_order_id))
+            await upsert_order(self.pool, o, origin=intent.origin, intent_id=intent.id)
+            return {"order": _order_summary(o)}
+
+        if a is Action.MODIFY:
+            assert product is not None
+            m = ModifyParams.model_validate(intent.params)
+            current = await rest.get_order(m.order_id)
+            body = edit_body(m, product, int(Decimal(str(current["size"]))))
+            o = await rest.edit_order(body)
+            await upsert_order(self.pool, o)
+            return {"order": _order_summary(o)}
+
+        if a is Action.CANCEL:
+            assert product is not None
+            c = CancelParams.model_validate(intent.params)
+            cancel: dict[str, Any] = {"product_id": product.id}
+            if c.order_id is not None:
+                cancel["id"] = c.order_id
+            else:
+                cancel["client_order_id"] = c.client_order_id
+            o = await rest.cancel_order(cancel)
+            await upsert_order(self.pool, o)
+            return {"order": _order_summary(o)}
+
+        if a is Action.CANCEL_ALL:
+            await rest.cancel_all_orders(product.id if product else None)
+            return {"cancelled_all": symbol or "*"}
+
+        if a is Action.CLOSE_POSITION:
+            assert product is not None and symbol and intent.client_order_id
+            cp = ClosePositionParams.model_validate(intent.params)
+            size = await self._position_size(symbol)
+            if size == 0:
+                return {"closed": False, "reason": f"no open position in {symbol}"}
+            o = await rest.place_order(
+                close_body(size, product, cp.percent, intent.client_order_id)
+            )
+            await upsert_order(self.pool, o, origin=intent.origin, intent_id=intent.id)
+            return {"order": _order_summary(o), "position_before": size}
+
+        if a is Action.CLOSE_ALL:
+            await rest.cancel_all_orders()
+            return {"closed": await self._flatten(intent.id, intent.origin)}
+
+        if a is Action.SET_LEVERAGE:
+            assert product is not None
+            lev = SetLeverageParams.model_validate(intent.params).leverage
+            r = await rest.set_leverage(product.id, format(lev.normalize(), "f"))
+            return {"leverage": r}
+
+        raise ValueError(f"unsupported action {a}")
+
+    async def _position_size(self, symbol: str) -> int:
+        for p in await self.rest.get_positions():
+            if (p.get("product_symbol") or p.get("symbol")) == symbol:
+                return int(Decimal(str(p.get("size") or 0)))
+        return 0
+
+    async def _flatten(self, seed: uuid.UUID, origin: str) -> list[dict[str, Any]]:
+        """Reduce-only market close of every open position (REST positions are authoritative).
+        Each close uses a client_order_id derived from `seed` and the symbol, so a retry
+        within the same run can be told apart from a new order."""
+        out: list[dict[str, Any]] = []
+        for p in await self.rest.get_positions():
+            size = int(Decimal(str(p.get("size") or 0)))
+            symbol = p.get("product_symbol") or p.get("symbol")
+            if size == 0 or not symbol:
+                continue
+            product = self.products.by_symbol(symbol)
+            coid = _derived_coid(seed, symbol)
+            try:
+                o = await self.rest.place_order(close_body(size, product, Decimal(100), coid))
+                await upsert_order(self.pool, o, origin=origin)
+                out.append({"symbol": symbol, "size": size, "order": _order_summary(o)})
+            except Exception as e:  # keep going: close what we can
+                log.exception("flatten failed", extra={"symbol": symbol})
+                out.append({"symbol": symbol, "size": size, "error": str(e)})
+        return out
+
+    async def _resolve_uncertain(self, intent: OrderIntent, why: str) -> Status:
+        if intent.action not in (Action.PLACE, Action.CLOSE_POSITION) or not intent.client_order_id:
+            # cancels/edits/leverage: state is settled by reconciliation from exchange truth
+            return await self._finish(intent, Status.UNKNOWN, error=f"uncertain outcome: {why}")
+        coid = intent.client_order_id
+        for attempt in range(self.lookup_attempts):
+            try:
+                o = await self.rest.get_order_by_client_oid(coid)
+            except Exception:
+                log.warning("lookup by client_order_id failed", exc_info=True)
+                o = None
+            if o is not None:
+                await upsert_order(self.pool, o, origin=intent.origin, intent_id=intent.id)
+                return await self._finish(
+                    intent, Status.DONE, result={"order": _order_summary(o), "recovered": why}
+                )
+            await asyncio.sleep(self.lookup_delay_s * (2**attempt))
+        return await self._finish(
+            intent,
+            Status.UNKNOWN,
+            error=f"uncertain outcome ({why}); not found by client_order_id after "
+            f"{self.lookup_attempts} lookups; NOT resent - reconciliation will settle it",
+        )
+
+    async def _finish(
+        self,
+        intent: OrderIntent,
+        status: Status,
+        *,
+        result: Any = None,
+        error: str | None = None,
+    ) -> Status:
+        await self.intents.transition(
+            intent.id, Status.SUBMITTING, status, result=result, error=error
+        )
+        self.stats[status.value] = self.stats.get(status.value, 0) + 1
+        await audit(
+            self.pool, AGENT, f"execution.{status.value}", str(intent.id),
+            details={"action": intent.action.value, "symbol": intent.symbol,
+                     "result": result, "error": error},
+        )  # fmt: skip
+        level = logging.INFO if status is Status.DONE else logging.WARNING
+        extra = {"intent_id": str(intent.id), "status": status.value, "error": error}
+        log.log(level, "intent finished", extra=extra)
+        try:
+            await self.bus.publish_json(
+                OUTCOMES, "intent",
+                {"intent_id": str(intent.id), "status": status.value, "error": error},
+            )  # fmt: skip
+            if status is Status.UNKNOWN:
+                await self._alert("execution.unknown_outcome", {"intent_id": str(intent.id),
+                                                                 "error": error})  # fmt: skip
+        except Exception:
+            log.warning("outcome publish failed", exc_info=True)
+        return status
+
+    # ------------------------------------------------------------------ kill switch
+
+    async def kill(self, reason: str) -> dict[str, Any]:
+        """Cancel everything, then flatten. Retries until flat or attempts run out."""
+        async with self._lock:
+            self.stats["kills"] += 1
+            run_id = uuid.uuid4()
+            log.warning("KILL: cancelling all orders and flattening", extra={"reason": reason})
+            report: dict[str, Any] = {"reason": reason, "rounds": []}
+            for attempt in range(self.kill_flatten_attempts):
+                round_: dict[str, Any] = {}
+                try:
+                    await self.rest.cancel_all_orders()
+                    round_["cancel_all"] = "ok"
+                except Exception as e:
+                    round_["cancel_all"] = f"error: {e}"
+                    log.exception("kill: cancel all failed")
+                try:
+                    round_["closed"] = await self._flatten(
+                        uuid.uuid5(run_id, str(attempt)), "system"
+                    )
+                except Exception as e:
+                    round_["closed"] = f"error: {e}"
+                    log.exception("kill: flatten failed")
+                report["rounds"].append(round_)
+                if round_.get("closed") == []:  # nothing left open
+                    break
+                await asyncio.sleep(self.kill_settle_s)
+            report["flat"] = report["rounds"][-1].get("closed") == []
+            await audit(self.pool, AGENT, "kill.execute", "account", details=report)
+            await self._alert("kill.executed", report)
+            return report
+
+    # ------------------------------------------------------------------ dead-man
+
+    async def register_deadman(self) -> None:
+        body = {
+            "heartbeat_id": self.heartbeat_id,
+            "impact": "contracts",
+            "contract_types": self.deadman_contract_types,
+            "default_ttl": self.heartbeat_ttl_ms,
+            "config": [{"action": "cancel_orders", "unhealthy_count": 1}],
+        }
+        try:
+            await self.rest.create_heartbeat(body)
+            self.deadman_registered = True
+            await self._ack_heartbeat()
+            log.info("exchange dead-man registered", extra={"ttl_ms": self.heartbeat_ttl_ms})
+        except Exception as e:
+            self.deadman_registered = False
+            log.exception("exchange dead-man registration FAILED")
+            await self._alert("deadman.register_failed", {"error": str(e)})
+
+    async def _ack_heartbeat(self) -> None:
+        await self.rest.ack_heartbeat(self.heartbeat_id, self.heartbeat_ttl_ms)
+        self.last_heartbeat_ack = time.time()
+
+    async def _heartbeat_loop(self) -> None:
+        interval = self.heartbeat_ttl_ms / 1000 / 3
+        while not self._stop.is_set():
+            bus_age = time.monotonic() - self._bus_ok_at
+            if not self.deadman_registered:
+                await self.register_deadman()
+            elif bus_age < self.local_deadman_s:
+                # Only vouch for liveness while we can actually receive commands.
+                try:
+                    await self._ack_heartbeat()
+                except asyncio.CancelledError:
+                    raise
+                except Exception:
+                    self.stats["heartbeat_errors"] += 1
+                    log.warning("heartbeat ack failed", exc_info=True)
+            try:
+                await asyncio.wait_for(self._stop.wait(), timeout=interval)
+            except TimeoutError:
+                pass
+
+    async def _local_deadman_check(self) -> None:
+        age = time.monotonic() - self._bus_ok_at
+        if age < self.local_deadman_s or self._local_deadman_fired:
+            return
+        self._local_deadman_fired = True
+        self.stats["local_deadman_fired"] += 1
+        log.error("bus unreachable; local dead-man cancelling all orders", extra={"age_s": age})
+        try:
+            await self.rest.cancel_all_orders()
+        except Exception:
+            log.exception("local dead-man cancel_all failed")
+            self._local_deadman_fired = False  # try again next tick
+            return
+        try:
+            await audit(self.pool, AGENT, "deadman.local_fired", "account",
+                        details={"bus_age_s": round(age, 1)})  # fmt: skip
+        except Exception:
+            log.warning("could not audit local dead-man", exc_info=True)
+
+    # ------------------------------------------------------------------ misc
+
+    async def _alert(self, kind: str, data: dict[str, Any]) -> None:
+        try:
+            await self.bus.publish_json(ALERTS, kind, {"agent": AGENT, **data})
+        except Exception:
+            log.warning("alert publish failed", extra={"kind": kind})
+
+    async def _refresh_products(self) -> None:
+        await self.products.refresh(self.rest)
+
+    def health(self) -> dict[str, Any]:
+        return {
+            "agent": AGENT,
+            "ts": time.time(),
+            "deadman_registered": self.deadman_registered,
+            "last_heartbeat_ack": self.last_heartbeat_ack,
+            "bus_age_s": round(time.monotonic() - self._bus_ok_at, 1),
+            **self.stats,
+        }
+
+    async def _health(self) -> None:
+        await self.bus.heartbeat(
+            AGENT, self.health(), ttl_s=max(15, int(self.health_interval_s * 3))
+        )
+
+    async def _every(self, interval_s: float, fn: Any) -> None:
+        while not self._stop.is_set():
+            try:
+                await fn()
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                self.stats["errors"] += 1
+                log.exception("periodic task failed", extra={"task": fn.__name__})
+            try:
+                await asyncio.wait_for(self._stop.wait(), timeout=interval_s)
+            except TimeoutError:
+                pass

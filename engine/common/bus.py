@@ -88,6 +88,60 @@ class RedisBus:
                 )
         return out
 
+    async def publish_json(self, stream: str, kind: str, data: dict[str, Any]) -> bytes:
+        return await self.publish_raw(stream, kind, orjson.dumps(data, default=str))
+
+    # ------------------------------------------------------- consumer groups
+    # At-least-once delivery: entries stay pending until acked, and entries left pending by a
+    # crashed consumer are reclaimed after `min_idle_ms`. Handlers must be idempotent.
+
+    async def ensure_group(self, stream: str, group: str) -> None:
+        try:
+            await self.redis.xgroup_create(self._s(stream), group, id="0", mkstream=True)
+        except Exception as e:  # BUSYGROUP: already exists
+            if "BUSYGROUP" not in str(e):
+                raise
+
+    async def read_group(
+        self,
+        group: str,
+        consumer: str,
+        streams: list[str],
+        *,
+        count: int = 50,
+        block_ms: int | None = 1000,
+        min_idle_ms: int = 30_000,
+    ) -> list[tuple[str, str, str, dict[str, Any]]]:
+        """Returns (stream, entry_id, kind, data). Reclaimed stale entries come first."""
+        out: list[tuple[str, str, str, dict[str, Any]]] = []
+        for stream in streams:
+            res = await self.redis.xautoclaim(
+                self._s(stream), group, consumer, min_idle_time=min_idle_ms, count=count
+            )
+            for entry_id, fields in res[1] if len(res) > 1 else []:
+                if fields:
+                    out.append((stream, *self._decode(entry_id, fields)))
+        if out:
+            return out
+        res2 = cast(
+            list[tuple[bytes, list[tuple[bytes, dict[bytes, bytes]]]]],
+            await self.redis.xreadgroup(
+                group, consumer, {self._s(s): ">" for s in streams}, count=count, block=block_ms
+            ),
+        )
+        for stream_name, entries in res2 or []:
+            name = stream_name.decode()[len(self.prefix) :]
+            for entry_id, fields in entries:
+                out.append((name, *self._decode(entry_id, fields)))
+        return out
+
+    @staticmethod
+    def _decode(entry_id: bytes, fields: dict[bytes, bytes]) -> tuple[str, str, dict[str, Any]]:
+        return entry_id.decode(), fields[b"kind"].decode(), orjson.loads(fields[b"data"])
+
+    async def ack(self, stream: str, group: str, entry_id: str) -> None:
+        await self.redis.xack(self._s(stream), group, entry_id)
+
     async def heartbeat(self, agent: str, status: dict[str, Any], ttl_s: int = 30) -> None:
         await self.redis.set(self._s(f"health:{agent}"), orjson.dumps(status), ex=ttl_s)
 

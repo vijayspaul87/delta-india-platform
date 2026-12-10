@@ -2,7 +2,9 @@
 
 Spec and phase plan: [PLAN.md](PLAN.md). Progress: [CHANGELOG.md](CHANGELOG.md).
 
-**Status:** Phase 2 (market data), testnet only. Acceptance steps: [docs/phase2-acceptance.md](docs/phase2-acceptance.md).
+**Status:** Phase 3 (risk, execution, reconciliation) built and tested against a fake
+exchange; awaiting the demo acceptance run. Testnet only. Acceptance steps:
+[Phase 2](docs/phase2-acceptance.md), then [Phase 3](docs/phase3-acceptance.md).
 
 ## Quick start (your Mac, Delta demo exchange)
 
@@ -19,8 +21,8 @@ bash scripts/local.sh test          # all checks incl. integration tests on the 
 ```
 
 Create demo API keys at demo.delta.exchange → API Keys: **read** permission for
-`DELTA_READ_*`, whitelisted to your public IP. No trade key until Phase 3. Never enable
-withdrawals on any key.
+`DELTA_READ_*`, whitelisted to your public IP; a separate key with **trade** permission for
+`DELTA_TRADE_*` (Phase 3). Never enable withdrawals on any key.
 
 ## Market Data agent
 
@@ -32,12 +34,29 @@ uv run python -m engine.scripts.md_gap_report --hours 24
 
 Configure symbols and candle resolutions with `MD_*` variables in `.env` (see `.env.example`).
 
+## Trading (Phase 3)
+
+```bash
+bash scripts/local.sh trading-up                              # risk, execution, reconciliation
+bash scripts/local.sh trade place BTCUSD buy 1 --limit 49000  # -> Risk -> Execution -> Delta
+bash scripts/local.sh trade status                            # orders, positions, agents
+bash scripts/local.sh kill                                    # cancel all + flatten
+```
+
+Every order, manual or bot, is an *intent*: the Risk agent approves or rejects it with a
+reason, and only the Execution agent (the only holder of the trade key) talks to Delta's
+order endpoints. `--key K` makes a submit idempotent. Delta's heartbeat dead-man cancels
+resting orders if Execution stops acknowledging. Full runbook: `docs/phase3-acceptance.md`.
+
 ## Safety rails in code
 
 - Testnet is the default; production requires two explicit flags.
 - Withdrawal endpoints are refused by the client regardless of key.
 - State-changing requests require the trade key, which only the `execution` role can load.
 - Secrets are masked in all log output.
+- Docker compose blanks each service's keys except the ones it needs (trade key: execution only).
+- Never resend on an uncertain order outcome: look up by client order id instead.
+- Kill switch: cancels and flattens; never needs step-up; the audit log is append-only (DB trigger).
 
 ## Dev checks
 

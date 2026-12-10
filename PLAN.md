@@ -142,6 +142,7 @@ class Strategy:
 - Every few seconds: compare DB state vs exchange (orders, positions, wallet).
 - Detect orders placed outside the platform → record as `external`.
 - Mismatch → critical alert; persistent mismatch → trigger kill switch.
+- *Implementation notes (Phase 3):* intents live in `order_intents` (idempotent on `idempotency_key`; `client_order_id` = intent UUID hex, 32 chars) and move `pending_risk → approved|rejected → submitting → done|failed|unknown`; each move is a single-winner conditional update. Streams: `trade.intents` → Risk, `trade.approved` and `trade.control` (kill) → Execution, `trade.outcomes`, `alerts`. On an uncertain outcome (timeout/5xx/crash mid-submit) Execution looks the order up by client order ID and never resends; still unknown → `unknown`, settled by Reconciliation. Dead-man: Delta's `POST /v2/heartbeat/create` with `cancel_orders` (TTL 30 s), acknowledged every 10 s only while the bus is reachable, plus a local cancel-all if the bus is lost for 30 s. Reconciliation corrects the DB to the exchange every cycle; consecutive position mismatches → critical alert (2) → kill switch (6). Daily loss = wallet balance + unrealized PnL (Delta's wallet balance excludes open PnL). Pausing strategies on kill arrives with the strategy runner (Phase 5).
 
 ### 4.7 Alert agent
 - Consumes events, routes by severity:

@@ -3,6 +3,27 @@
 # Ports bind to 127.0.0.1 only. Nothing is exposed publicly (PLAN.md §8).
 name: delta-india
 
+x-engine: &engine
+  build:
+    context: ..
+    dockerfile: infra/docker/engine.Dockerfile
+  image: delta-india-engine:local
+  restart: unless-stopped
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+  env_file: ../.env
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+x-engine-env: &engine-env
+  POSTGRES_DSN: postgresql://delta:${POSTGRES_PASSWORD}@postgres:5432/delta
+  REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+
 services:
   postgres:
     image: timescale/timescaledb:2.17.2-pg16
@@ -55,25 +76,46 @@ services:
     security_opt: ["no-new-privileges:true"]
 
   market_data:
-    build:
-      context: ..
-      dockerfile: infra/docker/engine.Dockerfile
-    restart: unless-stopped
+    <<: *engine
     command: ["python", "-m", "engine.agents.market_data"]
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    env_file: ../.env
     environment:
+      <<: *engine-env
       AGENT_ROLE: market_data
-      POSTGRES_DSN: postgresql://delta:${POSTGRES_PASSWORD}@postgres:5432/delta
-      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
-    read_only: true
-    tmpfs: [/tmp]
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
+      DELTA_TRADE_API_KEY: ""     # read key only
+      DELTA_TRADE_API_SECRET: ""
+
+  # ---- Phase 3 trading agents: profile "trading" (bash scripts/local.sh trading-up) ----
+  risk:
+    <<: *engine
+    profiles: [trading]
+    command: ["python", "-m", "engine.agents.risk"]
+    environment:
+      <<: *engine-env
+      AGENT_ROLE: risk
+      DELTA_READ_API_KEY: ""      # no keys at all: public endpoints only
+      DELTA_READ_API_SECRET: ""
+      DELTA_TRADE_API_KEY: ""
+      DELTA_TRADE_API_SECRET: ""
+
+  execution:
+    <<: *engine
+    profiles: [trading]
+    command: ["python", "-m", "engine.agents.execution"]
+    environment:
+      <<: *engine-env
+      AGENT_ROLE: execution       # the ONLY service that receives the trade key
+      DELTA_READ_API_KEY: ""
+      DELTA_READ_API_SECRET: ""
+
+  reconciliation:
+    <<: *engine
+    profiles: [trading]
+    command: ["python", "-m", "engine.agents.reconciliation"]
+    environment:
+      <<: *engine-env
+      AGENT_ROLE: reconciliation
+      DELTA_TRADE_API_KEY: ""     # read key only
+      DELTA_TRADE_API_SECRET: ""
 
 volumes:
   pgdata:

@@ -1,0 +1,174 @@
+from decimal import Decimal
+
+import pytest
+
+from engine.common.products import Product
+from engine.common.trading.limits import RiskLimits
+from engine.common.trading.models import Action, OrderIntent, Side
+from engine.common.trading.risk import (
+    MarkView,
+    OpenOrderView,
+    PositionView,
+    RiskContext,
+    evaluate,
+)
+
+BTC = Product.model_validate(
+    {"id": 84, "symbol": "BTCUSD", "tick_size": "0.1", "contract_value": "0.001",
+     "notional_type": "vanilla", "state": "live"}
+)  # fmt: skip
+ETH = Product.model_validate(
+    {"id": 85, "symbol": "ETHUSD", "tick_size": "0.01", "contract_value": "0.01",
+     "notional_type": "vanilla", "state": "live"}
+)  # fmt: skip
+# 1 BTC contract at 50k = $50 notional; 1 ETH contract at 3k = $30.
+
+
+def ctx(**kw) -> RiskContext:
+    base = dict(
+        kill_active=False,
+        products={"BTCUSD": BTC, "ETHUSD": ETH},
+        marks={"BTCUSD": MarkView(Decimal(50000), 1.0), "ETHUSD": MarkView(Decimal(3000), 1.0)},
+        positions={},
+        open_orders=[],
+        equity_now=Decimal(1000),
+        equity_day_start=Decimal(1000),
+        orders_last_minute=0,
+        limits=RiskLimits(),
+    )
+    base.update(kw)
+    return RiskContext(**base)
+
+
+def buy(size=1, price="50000", symbol="BTCUSD", **kw) -> OrderIntent:
+    params = {"side": "buy", "size": size, **kw}
+    if params.get("kind", "limit") in ("limit", "stop_limit", "take_profit_limit"):
+        params.setdefault("limit_price", price)
+    return OrderIntent.create("manual", Action.PLACE, symbol, **params)
+
+
+def sell(size=1, **kw) -> OrderIntent:
+    return OrderIntent.create("manual", Action.PLACE, "BTCUSD", side="sell", size=size, **kw)
+
+
+def failed(d) -> set[str]:
+    return {c.name for c in d.checks if not c.ok}
+
+
+def test_small_order_approved():
+    d = evaluate(buy(), ctx())
+    assert d.approved, d.reason
+    assert d.reason is None
+
+
+def test_max_order_size():
+    d = evaluate(buy(10), ctx(limits=RiskLimits(max_order_size=5)))
+    assert not d.approved and "max_order_size" in failed(d)
+    assert "10 > 5" in (d.reason or "")
+
+
+def test_max_order_notional():
+    d = evaluate(buy(101), ctx())  # 101 * 50 = 5050 > 5000
+    assert failed(d) == {"max_order_notional"}
+
+
+def test_position_limit_counts_open_orders():
+    lim = RiskLimits(max_position_notional=Decimal(1000))
+    c = ctx(
+        limits=lim,
+        positions={"BTCUSD": PositionView("BTCUSD", 10)},  # $500
+        open_orders=[OpenOrderView(1, "BTCUSD", Side.BUY, 8, Decimal(49000))],  # +$400
+    )
+    assert evaluate(buy(2), c).approved  # 20 contracts = $1000
+    assert "max_position_notional" in failed(evaluate(buy(3), c))
+    # selling reduces exposure, so a sell of the same size is fine
+    assert evaluate(sell(3, limit_price="50000"), c).approved
+
+
+def test_total_exposure_and_correlation_group():
+    lim = RiskLimits(
+        max_total_exposure=Decimal(900),
+        correlation_groups={"majors": {"symbols": ["BTCUSD", "ETHUSD"], "max_notional": 800}},
+    )
+    c = ctx(limits=lim, positions={"ETHUSD": PositionView("ETHUSD", 20)})  # $600
+    assert evaluate(buy(4), c).approved  # +$200 = 800
+    assert failed(evaluate(buy(5), c)) == {"correlation_group.majors"}  # 850
+    assert failed(evaluate(buy(7), c)) == {"correlation_group.majors", "max_total_exposure"}
+
+
+def test_fat_finger_band():
+    assert "price_band.limit_price" in failed(evaluate(buy(price="56000"), ctx()))
+    assert evaluate(buy(price="52000"), ctx()).approved
+
+
+def test_mark_missing_or_stale_fails_closed():
+    assert "mark_price" in failed(evaluate(buy(), ctx(marks={})))
+    stale = {"BTCUSD": MarkView(Decimal(50000), 120.0)}
+    assert "mark_price" in failed(evaluate(buy(), ctx(marks=stale)))
+
+
+def test_daily_loss_and_unknown_equity():
+    c = ctx(equity_day_start=Decimal(1000), equity_now=Decimal(499))
+    assert failed(evaluate(buy(), c)) == {"daily_loss"}
+    assert failed(evaluate(buy(), ctx(equity_now=None))) == {"daily_loss"}
+
+
+def test_rate_and_open_order_limits():
+    assert failed(evaluate(buy(), ctx(orders_last_minute=30))) == {"order_rate"}
+    many = [OpenOrderView(i, "BTCUSD", Side.SELL, 1, Decimal(51000), reduce_only=True)
+            for i in range(50)]  # fmt: skip
+    assert "max_open_orders" in failed(evaluate(buy(), ctx(open_orders=many)))
+
+
+def test_liquidation_distance_blocks_adding():
+    pos = {"BTCUSD": PositionView("BTCUSD", 5, liquidation_price=Decimal(48500))}  # 3%
+    assert "liquidation_distance" in failed(evaluate(buy(), ctx(positions=pos)))
+
+
+def test_kill_switch_blocks_new_risk_but_allows_reducing():
+    pos = {"BTCUSD": PositionView("BTCUSD", 5)}
+    c = ctx(kill_active=True, positions=pos)
+    assert failed(evaluate(buy(), c)) == {"kill_switch"}
+    assert evaluate(sell(5, kind="market", reduce_only=True), c).approved
+    for action in (Action.CANCEL_ALL, Action.CLOSE_ALL):
+        assert evaluate(OrderIntent.create("manual", action), c).approved
+    lev = OrderIntent.create("manual", Action.SET_LEVERAGE, "BTCUSD", leverage=5)
+    assert not evaluate(lev, c).approved
+
+
+def test_reduce_only_skips_exposure_and_loss_checks():
+    pos = {"BTCUSD": PositionView("BTCUSD", 200)}  # $10k, above some limits
+    c = ctx(positions=pos, equity_now=Decimal(0), marks={"BTCUSD": MarkView(Decimal(50000), 999)})
+    assert evaluate(sell(200, kind="market", reduce_only=True), c).approved
+    assert evaluate(
+        sell(200, kind="market", reduce_only=True), ctx(positions=pos, marks={})
+    ).approved
+    # but a reduce-only that would flip the position is treated as new risk
+    assert "mark_price" in failed(evaluate(sell(201, kind="market", reduce_only=True), c))
+    # reduce-only on the wrong side is rejected
+    assert "reduce_only_reduces" in failed(evaluate(buy(1, reduce_only=True), ctx(positions=pos)))
+
+
+def test_modify_checked_as_resized_order():
+    o = OpenOrderView(7, "BTCUSD", Side.BUY, 2, Decimal(50000))
+    c = ctx(open_orders=[o], limits=RiskLimits(max_order_size=5))
+    ok = OrderIntent.create("manual", Action.MODIFY, "BTCUSD", order_id=7, size=5)
+    bad = OrderIntent.create("manual", Action.MODIFY, "BTCUSD", order_id=7, size=6)
+    far = OrderIntent.create("manual", Action.MODIFY, "BTCUSD", order_id=7, limit_price=60000)
+    missing = OrderIntent.create("manual", Action.MODIFY, "BTCUSD", order_id=8, size=1)
+    assert evaluate(ok, c).approved
+    assert failed(evaluate(bad, c)) == {"max_order_size"}
+    assert failed(evaluate(far, c)) == {"price_band.limit_price"}
+    assert failed(evaluate(missing, c)) == {"order_exists"}
+
+
+@pytest.mark.parametrize(("lev", "ok"), [(5, True), (10, True), (25, False)])
+def test_set_leverage(lev, ok):
+    i = OrderIntent.create("manual", Action.SET_LEVERAGE, "BTCUSD", leverage=lev)
+    assert evaluate(i, ctx()).approved is ok
+
+
+def test_unknown_or_halted_product():
+    assert failed(evaluate(buy(symbol="NOPE"), ctx())) == {"product_known"}
+    halted = Product.model_validate({**BTC.model_dump(), "state": "halted"})
+    assert "product_live" in failed(evaluate(buy(), ctx(products={"BTCUSD": halted})))

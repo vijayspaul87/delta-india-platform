@@ -8,29 +8,60 @@
 #   bash scripts/local.sh smoke     Phase 1 check: products, tickers, wallet on demo
 #   bash scripts/local.sh test      lint, type checks, unit + integration tests (uses the stack's DB)
 #   bash scripts/local.sh down      stop everything (data is kept)
+#
+# Phase 3 (trading on demo; needs DELTA_TRADE_API_KEY in .env):
+#   bash scripts/local.sh trading-up     start risk, execution, reconciliation agents
+#                                        (does not restart the market data agent)
+#   bash scripts/local.sh trade ARGS     trading CLI, e.g.: trade place BTCUSD buy 1 --limit 49000
+#   bash scripts/local.sh kill           KILL SWITCH: cancel all orders, close all positions
+#   bash scripts/local.sh trading-down   stop the trading agents (dead-man cancels orders)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 [[ -f .env ]] || { echo "No .env. Run: bash scripts/setup_local_mac.sh"; exit 1; }
 COMPOSE=(docker compose -f infra/docker-compose.yml --env-file .env)
+TRADING=(risk execution reconciliation)
+no_prod() { grep -qE '^DELTA_ENV=production' .env && { echo "Refusing: .env points at production."; exit 1; } || true; }
 envval() { grep -E "^$1=" .env | head -1 | cut -d= -f2-; }
 
 case "${1:-}" in
   up)
-    grep -qE '^DELTA_ENV=production' .env && { echo "Refusing: .env points at production."; exit 1; }
+    no_prod
     "${COMPOSE[@]}" up -d --build
     echo "Started. Give it a minute, then: bash scripts/local.sh status"
     ;;
   status)
-    "${COMPOSE[@]}" ps
+    "${COMPOSE[@]}" --profile trading ps
     echo
-    # shellcheck disable=SC2016  # $REDIS_PASSWORD expands inside the container
-    "${COMPOSE[@]}" exec -T redis sh -c \
-      'redis-cli -a "$REDIS_PASSWORD" --no-auth-warning get health:market_data' \
-      | python3 -m json.tool 2>/dev/null || echo "(no health yet: agent starting or down)"
+    for agent in market_data "${TRADING[@]}"; do
+      echo "== ${agent}"
+      # \$REDIS_PASSWORD is expanded inside the redis container, not here
+      "${COMPOSE[@]}" exec -T redis sh -c \
+        "redis-cli -a \"\$REDIS_PASSWORD\" --no-auth-warning get health:${agent}" \
+        | python3 -m json.tool 2>/dev/null || echo "(no health: not running)"
+    done
     ;;
   logs)
-    "${COMPOSE[@]}" logs -f --tail 100 market_data
+    "${COMPOSE[@]}" --profile trading logs -f --tail 100 "${2:-market_data}"
+    ;;
+  trading-up)
+    no_prod
+    grep -qE '^DELTA_TRADE_API_KEY=.+' .env || { echo "DELTA_TRADE_API_KEY missing in .env"; exit 1; }
+    "${COMPOSE[@]}" --profile trading build "${TRADING[@]}"
+    "${COMPOSE[@]}" --profile trading up -d --no-deps "${TRADING[@]}"
+    echo "Trading agents started. Check: bash scripts/local.sh status"
+    ;;
+  trading-down)
+    "${COMPOSE[@]}" --profile trading stop "${TRADING[@]}"
+    echo "Stopped. Delta's dead-man switch cancels open orders within ~30 s."
+    ;;
+  trade)
+    shift
+    "${COMPOSE[@]}" --profile trading run --rm --no-deps risk python -m engine.scripts.trade "$@"
+    ;;
+  kill)
+    "${COMPOSE[@]}" --profile trading run --rm --no-deps risk \
+      python -m engine.scripts.trade kill --reason "${2:-manual kill (local.sh)}"
     ;;
   report)
     "${COMPOSE[@]}" run --rm market_data python -m engine.scripts.md_gap_report --hours "${2:-24}"
@@ -50,6 +81,6 @@ case "${1:-}" in
     "${COMPOSE[@]}" down
     ;;
   *)
-    sed -n '2,11p' "$0"; exit 1
+    awk 'NR > 1 && /^#/ {print} /^set /{exit}' "$0"; exit 1
     ;;
 esac

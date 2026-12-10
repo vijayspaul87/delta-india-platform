@@ -1,0 +1,266 @@
+"""Pure pre-trade risk checks. No I/O: the Risk agent builds a RiskContext and calls evaluate().
+
+Fail closed: if something needed for a check is missing (mark price, equity), the order is
+rejected with a reason rather than waved through. Actions that only reduce risk (cancels,
+reduce-only closes) are always allowed, including while the kill switch is active.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from decimal import Decimal
+from typing import Any
+
+from engine.common.products import Product
+from engine.common.trading.limits import RiskLimits
+from engine.common.trading.models import (
+    Action,
+    ModifyParams,
+    OrderIntent,
+    OrderKind,
+    PlaceParams,
+    SetLeverageParams,
+    Side,
+)
+from engine.common.trading.orders import notional_usd
+
+RISK_REDUCING = {Action.CANCEL, Action.CANCEL_ALL, Action.CLOSE_POSITION, Action.CLOSE_ALL}
+
+
+@dataclass(frozen=True, slots=True)
+class PositionView:
+    symbol: str
+    size: int  # contracts, signed
+    liquidation_price: Decimal | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class OpenOrderView:
+    id: int
+    symbol: str
+    side: Side
+    unfilled_size: int
+    limit_price: Decimal | None = None
+    stop_price: Decimal | None = None
+    reduce_only: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class MarkView:
+    price: Decimal
+    age_s: float
+
+
+@dataclass(slots=True)
+class RiskContext:
+    kill_active: bool
+    products: dict[str, Product]
+    marks: dict[str, MarkView]
+    positions: dict[str, PositionView]
+    open_orders: list[OpenOrderView]
+    equity_now: Decimal | None
+    equity_day_start: Decimal | None
+    orders_last_minute: int
+    limits: RiskLimits
+    limits_by_symbol: dict[str, RiskLimits] = field(default_factory=dict)
+
+    def limits_for(self, symbol: str | None) -> RiskLimits:
+        return self.limits_by_symbol.get(symbol or "", self.limits)
+
+
+@dataclass(frozen=True, slots=True)
+class Check:
+    name: str
+    ok: bool
+    detail: str = ""
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"check": self.name, "ok": self.ok, "detail": self.detail}
+
+
+@dataclass(frozen=True, slots=True)
+class RiskDecision:
+    approved: bool
+    checks: tuple[Check, ...]
+
+    @property
+    def reason(self) -> str | None:
+        failed = [f"{c.name}: {c.detail}" if c.detail else c.name for c in self.checks if not c.ok]
+        return "; ".join(failed) or None
+
+    def checks_json(self) -> list[dict[str, Any]]:
+        return [c.as_dict() for c in self.checks]
+
+
+def _decide(checks: list[Check]) -> RiskDecision:
+    return RiskDecision(all(c.ok for c in checks), tuple(checks))
+
+
+def evaluate(intent: OrderIntent, ctx: RiskContext) -> RiskDecision:
+    if intent.action in RISK_REDUCING:
+        return _decide([Check("risk_reducing", True, intent.action.value)])
+
+    if intent.action is Action.SET_LEVERAGE:
+        lim = ctx.limits_for(intent.symbol)
+        lev = SetLeverageParams.model_validate(intent.params).leverage
+        return _decide(
+            [
+                Check("kill_switch", not ctx.kill_active, "active" if ctx.kill_active else ""),
+                Check("max_leverage", lev <= lim.max_leverage, f"{lev} > {lim.max_leverage}")
+                if lev > lim.max_leverage
+                else Check("max_leverage", True),
+            ]
+        )
+
+    if intent.action is Action.PLACE:
+        p = PlaceParams.model_validate(intent.params)
+        return _evaluate_order(
+            ctx, intent.symbol or "", p.side, p.size, p.kind, p.limit_price, p.stop_price,
+            p.reduce_only, exclude_order_id=None, is_new_order=True,
+        )  # fmt: skip
+
+    if intent.action is Action.MODIFY:
+        m = ModifyParams.model_validate(intent.params)
+        current = next((o for o in ctx.open_orders if o.id == m.order_id), None)
+        if current is None or current.symbol != intent.symbol:
+            return _decide([Check("order_exists", False, f"no open order {m.order_id}")])
+        kind = OrderKind.LIMIT if current.limit_price is not None else OrderKind.MARKET
+        if current.stop_price is not None:
+            kind = (
+                OrderKind.STOP_LIMIT if current.limit_price is not None else OrderKind.STOP_MARKET
+            )
+        return _evaluate_order(
+            ctx, current.symbol, current.side,
+            m.size if m.size is not None else current.unfilled_size, kind,
+            m.limit_price if m.limit_price is not None else current.limit_price,
+            m.stop_price if m.stop_price is not None else current.stop_price,
+            current.reduce_only, exclude_order_id=current.id, is_new_order=False,
+        )  # fmt: skip
+
+    return _decide([Check("known_action", False, str(intent.action))])
+
+
+def _evaluate_order(
+    ctx: RiskContext,
+    symbol: str,
+    side: Side,
+    size: int,
+    kind: OrderKind,
+    limit_price: Decimal | None,
+    stop_price: Decimal | None,
+    reduce_only: bool,
+    *,
+    exclude_order_id: int | None,
+    is_new_order: bool,
+) -> RiskDecision:
+    lim = ctx.limits_for(symbol)
+    checks: list[Check] = []
+    add = checks.append
+
+    product = ctx.products.get(symbol)
+    if product is None:
+        return _decide([Check("product_known", False, symbol)])
+    state = (product.state or "live").lower()
+    add(Check("product_live", state == "live", state if state != "live" else ""))
+
+    pos = ctx.positions.get(symbol, PositionView(symbol, 0))
+    reduces = reduce_only and pos.size != 0 and (pos.size > 0) != (side is Side.BUY)
+
+    if ctx.kill_active and not reduces:
+        add(Check("kill_switch", False, "active: only cancels and reduce-only closes allowed"))
+        return _decide(checks)
+    if reduce_only and not reduces:
+        add(Check("reduce_only_reduces", False, f"position {pos.size}, side {side.value}"))
+
+    # A missing or stale mark blocks new risk, but never a reduce-only close.
+    mark = ctx.marks.get(symbol)
+    closing = reduces and size <= abs(pos.size)
+    if mark is None or mark.age_s > lim.max_mark_age_s:
+        why = "missing" if mark is None else f"stale ({mark.age_s:.0f}s > {lim.max_mark_age_s}s)"
+        if not closing:
+            add(Check("mark_price", False, why))
+            return _decide(checks)
+        add(Check("mark_price", True, f"{why}; ignored for reduce-only"))
+    else:
+        add(Check("mark_price", True))
+
+    # fat-finger band, applies to reduce-only too (a bad limit price can still hurt)
+    for label, px in (("limit_price", limit_price), ("stop_price", stop_price)):
+        if px is None or mark is None:
+            continue
+        dev = abs(px - mark.price) / mark.price * 100
+        ok = dev <= lim.price_band_pct
+        add(Check(f"price_band.{label}", ok, "" if ok else f"{dev:.2f}% from mark"))
+
+    if closing:
+        # Pure risk reduction: exposure, loss and rate limits do not apply.
+        add(Check("risk_reducing", True, "reduce-only"))
+        return _decide(checks)
+
+    assert mark is not None
+    ok = size <= lim.max_order_size
+    add(Check("max_order_size", ok, "" if ok else f"{size} > {lim.max_order_size}"))
+
+    px = limit_price or stop_price or mark.price
+    order_notional = notional_usd(product, size, px)
+    ok = order_notional <= lim.max_order_notional
+    detail = "" if ok else f"{order_notional:.2f} > {lim.max_order_notional}"
+    add(Check("max_order_notional", ok, detail))
+
+    # Worst case per symbol: position plus every open order on the same side plus this one.
+    others = [o for o in ctx.open_orders if o.id != exclude_order_id and not o.reduce_only]
+    same_side = sum(o.unfilled_size for o in others if o.symbol == symbol and o.side is side)
+    worst = abs(pos.size + side.sign * (same_side + size))
+    pos_notional = notional_usd(product, worst, mark.price)
+    ok = pos_notional <= lim.max_position_notional
+    detail = "" if ok else f"{pos_notional:.2f} > {lim.max_position_notional}"
+    add(Check("max_position_notional", ok, detail))
+
+    def sym_exposure(sym: str) -> Decimal:
+        prod, mk = ctx.products.get(sym), ctx.marks.get(sym)
+        if prod is None or mk is None:
+            return Decimal(0)
+        p = ctx.positions.get(sym, PositionView(sym, 0)).size
+        buys = sum(o.unfilled_size for o in others if o.symbol == sym and o.side is Side.BUY)
+        sells = sum(o.unfilled_size for o in others if o.symbol == sym and o.side is Side.SELL)
+        if sym == symbol:
+            buys += size if side is Side.BUY else 0
+            sells += size if side is Side.SELL else 0
+        return notional_usd(prod, max(abs(p + buys), abs(p - sells)), mk.price)
+
+    syms = set(ctx.positions) | {o.symbol for o in others} | {symbol}
+    exposure = {s: sym_exposure(s) for s in syms}
+    total = sum(exposure.values(), Decimal(0))
+    ok = total <= lim.max_total_exposure
+    add(Check("max_total_exposure", ok, "" if ok else f"{total:.2f} > {lim.max_total_exposure}"))
+
+    for name, group in lim.correlation_groups.items():
+        members = set(group.get("symbols", []))
+        if symbol not in members:
+            continue
+        g_total = sum((exposure.get(s, Decimal(0)) for s in members), Decimal(0))
+        cap = Decimal(str(group.get("max_notional", 0)))
+        ok = g_total <= cap
+        add(Check(f"correlation_group.{name}", ok, "" if ok else f"{g_total:.2f} > {cap}"))
+
+    if is_new_order:
+        n_open = len(ctx.open_orders)
+        ok = n_open < lim.max_open_orders
+        add(Check("max_open_orders", ok, "" if ok else f"{n_open} open"))
+
+    ok = ctx.orders_last_minute < lim.max_orders_per_minute
+    add(Check("order_rate", ok, "" if ok else f"{ctx.orders_last_minute}/min"))
+
+    if ctx.equity_now is None or ctx.equity_day_start is None:
+        add(Check("daily_loss", False, f"equity unknown for {lim.pnl_asset}"))
+    else:
+        loss = ctx.equity_day_start - ctx.equity_now
+        ok = loss < lim.max_daily_loss
+        add(Check("daily_loss", ok, "" if ok else f"lost {loss:.2f} >= {lim.max_daily_loss}"))
+
+    if pos.liquidation_price and pos.size != 0 and (pos.size > 0) == (side is Side.BUY):
+        dist = abs(mark.price - pos.liquidation_price) / mark.price * 100
+        ok = dist >= lim.min_liq_distance_pct
+        add(Check("liquidation_distance", ok, "" if ok else f"{dist:.2f}% from liquidation"))
+
+    return _decide(checks)
