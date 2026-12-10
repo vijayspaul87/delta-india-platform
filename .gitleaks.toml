@@ -1,0 +1,14 @@
+title = "delta-india-platform gitleaks config"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "delta-api-secret-assignment"
+description = "Delta API key/secret assigned a literal value"
+regex = '''(?i)DELTA_(READ|TRADE)_API_(KEY|SECRET)\s*=\s*['"]?[A-Za-z0-9]{12,}'''
+keywords = ["delta_read_api", "delta_trade_api"]
+
+[allowlist]
+description = "test fixtures use obviously fake values"
+paths = ['''engine/tests/.*''']

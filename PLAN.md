@@ -1,0 +1,309 @@
+# Delta Exchange India — Multi-Agent Trading Platform
+
+> Build plan and spec. Put this file in the repo root (or paste it into Claude Code) and build phase by phase.
+
+---
+
+## 0. Instructions for the coding agent
+
+- Build **one phase at a time** (Section 12). Finish each phase's acceptance criteria and tests before starting the next.
+- **Testnet only** until Phase 6 is signed off. Production base URL must never be the default.
+- Never write code that enables, calls or needs **withdrawal** endpoints.
+- Never commit secrets. All secrets come from AWS Secrets Manager (local dev: `.env` that is git-ignored).
+- Only the **Execution agent** may hold the trade-enabled API key or call order endpoints.
+- Every order — bot or manual — goes **Risk agent → Execution agent**. Nothing bypasses risk.
+- Before writing any Delta API integration, read the official docs at https://docs.delta.exchange (use the India section) and confirm endpoint paths, WebSocket URLs, channel names, auth signing, and rate-limit weights. Do not guess them.
+- Write tests alongside code (pytest / vitest). Keep a `CHANGELOG.md` and update this file if the design changes.
+
+---
+
+## 1. Key decisions
+
+| Area | Choice |
+|---|---|
+| Exchange | **Delta Exchange India** (separate accounts, keys and product IDs from Global) |
+| REST base (prod) | `https://api.india.delta.exchange` |
+| REST base (testnet) | `https://cdn-ind.testnet.deltaex.org` (testnet site: testnet.delta.exchange) |
+| API keys | Testnet keys work only on testnet; prod keys only on prod |
+| Exchange location | AWS Tokyo → host engine in **AWS ap-northeast-1** |
+| Engine language | **Python 3.12**, asyncio, uvloop, orjson |
+| Official client | `delta-rest-client` (wrap it; add our own async layer where needed) |
+| UI language | **TypeScript**, Next.js (App Router), installable **PWA** for web + phone |
+| Message bus | Redis Streams |
+| Database | Postgres 16 + TimescaleDB |
+| Control API | FastAPI (REST + WebSocket to UI) |
+| Deploy | Docker Compose on one EC2 (start), CI via GitHub Actions |
+| Alerts | Telegram bot, Web Push, Pushover (critical) |
+
+---
+
+## 2. Architecture
+
+```
+                 ┌──────────── Delta Exchange India (REST + WebSocket) ────────────┐
+                 │                                                                  │
+        public + private WS                                               order REST calls
+                 │                                                                  │
+        ┌────────▼────────┐                                              ┌──────────┴─────────┐
+        │ Market Data agt │                                              │  Execution agent   │  ← only trade key
+        └────────┬────────┘                                              └──────────▲─────────┘
+                 │ publishes ticks/candles/orderbook/account events                 │ approved orders
+                 ▼                                                                  │
+   ════════════════════════════ Redis Streams (event bus) ═══════════════════════════════════
+        ▲            ▲               ▲                ▲                ▲              ▲
+        │            │               │                │                │              │
+  Strategy agents  Allocator     Risk agent     Reconciliation    Alert agent    Control API (FastAPI)
+  (signals only)   (sizing)      (veto + kill)  (vs exchange)     (Telegram/     ── Cloudflare Tunnel ──► Next.js PWA
+                                                                   Push/Pushover)                          (web + phone)
+                          Postgres/TimescaleDB ← all agents persist state, orders, fills, audit log
+```
+
+Signal path: `Strategy → Allocator → Risk → Execution → Delta`
+Manual path: `UI → Control API → Risk → Execution → Delta`
+
+---
+
+## 3. Repo structure (monorepo)
+
+```
+/engine
+  /common          config, logging (secret masking), redis bus, db models, delta client wrapper, rate limiter, clock
+  /agents
+    market_data/
+    strategy_runner/
+    allocator/
+    risk/
+    execution/
+    reconciliation/
+    alerts/
+  /strategies      strategy classes (shared by backtest, paper, live)
+  /backtest        event-driven simulator, fee/slippage/funding models, reports
+  /research        notebooks (vectorbt), not deployed
+  /scripts         backfill_candles.py, rotate_keys.md, etc.
+  /tests
+/api               FastAPI control API (auth, orders, positions, history, strategies, ws feed, audit)
+/web               Next.js PWA (TypeScript)
+/infra
+  docker-compose.yml
+  cloudflared/     tunnel config
+  terraform/       (optional) VPC, EC2, IAM role, Secrets Manager, S3, KMS
+/docs              runbooks (incident, key rotation, deploy)
+.github/workflows  ci.yml (lint, test, security scans), deploy.yml
+PLAN.md  CHANGELOG.md
+```
+
+---
+
+## 4. Agents spec
+
+Each agent is its own process/container, talks only via Redis Streams + Postgres, has a health heartbeat, and restarts cleanly from DB state.
+
+### 4.1 Market Data agent
+- One public WS connection: ticker, `ob_l1`/`ob_l2`/`ob_updates`, trades, `mark_price`, candlesticks, `funding_rate`, `product_updates`, `system_status` (confirm names in docs).
+- One authenticated WS connection: orders, positions, margins, user trades.
+- Heartbeat / ping-pong per docs; auto-reconnect with exponential backoff.
+- **After any reconnect: fetch full REST snapshot** (orders, positions, order book) before trusting deltas again.
+- Normalize → publish to Redis → write ticks/candles to TimescaleDB.
+- Maintain product metadata cache (product_id ↔ symbol, tick size, contract size).
+
+### 4.2 Strategy agents
+- Common interface; same class runs in backtest, paper and live:
+```python
+class Strategy:
+    name: str
+    symbols: list[str]
+    def on_candle(self, candle) -> list[Signal]: ...
+    def on_tick(self, tick) -> list[Signal]: ...      # optional
+    def on_fill(self, fill) -> None: ...
+# Signal(strategy, symbol, side, size_hint, confidence, stop_loss, take_profit, ts)
+```
+- Strategies emit **signals only**. No API access, no keys.
+- Lifecycle state per strategy: `research → backtested → paper → live_small → live` (stored in DB, changed only via UI with 2FA).
+
+### 4.3 Allocator agent
+- Merges/nets conflicting signals, sizes positions (fixed fractional / volatility-target), respects per-strategy capital allocation.
+- Respects manual-position rule: per symbol, setting "bots may / may not trade where a manual position exists".
+
+### 4.4 Risk agent (veto power)
+- Checks every order intent: max order size, max position per symbol, max total exposure, max leverage, daily loss limit, max open orders, liquidation-distance minimum, correlated exposure, order-rate limit.
+- Rejects with a reason (stored + shown in UI).
+- **Kill switch**: cancel all orders, close all positions, pause all strategies. Triggerable from UI, Telegram command (authenticated), or automatically (loss limit, reconciliation mismatch, stale data).
+- Limits stored in DB; raising a limit requires re-auth in UI.
+
+### 4.5 Execution agent (only trade key)
+- Places / modifies / cancels orders; supports market, limit, stop-market, stop-limit, bracket (TP/SL), post-only, reduce-only, time-in-force.
+- **Idempotency**: every intent has a client order ID; never double-send.
+- Handles partial fills, rejects, retries with backoff, rate-limit budget (shared weighted limiter).
+- Tags every order with origin: `manual` | `<strategy_name>` | `external`.
+- **Dead-man switch**: if heartbeat to exchange/bus is lost beyond threshold → cancel all open orders (also check Delta's own cancel-on-disconnect option in docs).
+
+### 4.6 Reconciliation agent
+- Every few seconds: compare DB state vs exchange (orders, positions, wallet).
+- Detect orders placed outside the platform → record as `external`.
+- Mismatch → critical alert; persistent mismatch → trigger kill switch.
+
+### 4.7 Alert agent
+- Consumes events, routes by severity:
+  - **Info** → Telegram (fills, signals, daily summary)
+  - **Important** → Web Push (position opened/closed, risk reject, agent restart)
+  - **Critical** → Pushover emergency priority (kill switch, liquidation risk, reconciliation mismatch, engine down, new-device login, GuardDuty finding)
+- External heartbeat to Healthchecks.io every minute (alerts even if server is dead).
+
+### 4.8 (Optional, later) LLM analyst agent
+- Summarizes news/sentiment into a score feature. Read-only. Never places orders.
+
+---
+
+## 5. Data
+
+- **Live**: Market Data agent records ticks, order book snapshots and candles 24/7 into TimescaleDB.
+- **Historical (free)**: `scripts/backfill_candles.py` — pull Delta REST historical OHLC candles (confirm endpoint/limits in docs) for chosen symbols/resolutions; idempotent, resumable.
+- **Historical (paid, tick-level)**: optional Tardis.dev `delta-india` feed (same message format as live WS) → loader in `/backtest`.
+- Core tables: `products, candles, ticks, orderbook_snapshots, signals, order_intents, orders, order_events, fills, positions, closed_positions, funding_payments, wallet_snapshots, strategies, risk_limits, audit_log, users, sessions, devices`.
+- Hypertables for ticks/candles; retention + compression policies.
+
+---
+
+## 6. Control API (FastAPI)
+
+- Auth: passkeys (WebAuthn) primary, TOTP fallback; short sessions (≈15 min idle); refresh tokens in httpOnly secure cookies.
+- **Step-up re-auth** for: going live, raising limits, changing strategy state, orders above a configurable size, leverage changes. **Kill switch never requires step-up.**
+- Endpoints (all audited):
+  - `GET /positions`, `GET /orders/open`, `GET /orders/history`, `GET /fills`, `GET /positions/closed`, `GET /pnl?period=`
+  - `POST /orders` (place), `PATCH /orders/{id}` (modify), `DELETE /orders/{id}`, `DELETE /orders?symbol=` (cancel all)
+  - `POST /positions/{symbol}/close` (full or %), `POST /positions/close-all`
+  - `POST /leverage`, `GET/PUT /risk-limits`, `GET/PUT /strategies/{name}/state`
+  - `POST /kill-switch`, `POST /backtests`, `GET /backtests/{id}`
+  - `GET /export/trades.csv`
+  - `WS /stream` — live positions, orders, fills, PnL, agent health
+- Manual orders → create `order_intent(origin=manual)` → Risk → Execution. API never talks to Delta order endpoints directly.
+- Idempotency key on all mutating requests; per-user rate limit on order actions (e.g. 10/min).
+
+---
+
+## 7. Web + phone UI (Next.js PWA)
+
+- **Dashboard**: equity, today's PnL, open positions, agent health cards, big kill switch.
+- **Trade ticket**: market/limit/stop/bracket, post-only, reduce-only, TIF, leverage; shows est. margin, liquidation price, fees before confirm; two-step confirm above threshold.
+- **Positions**: live PnL, entry, mark, liq. price, margin, origin; close 25/50/75/100%.
+- **Open orders**: modify price/size/TP/SL, cancel, cancel all.
+- **History**: orders (filled/cancelled/rejected + reason), fills (fees, slippage), closed positions (realized PnL, funding, duration); filters by symbol/date/strategy/origin; CSV export.
+- **Charts**: TradingView Lightweight Charts with entry/exit markers and order lines (drag-to-modify in a later phase).
+- **Strategies**: lifecycle board, per-strategy PnL, start/pause, backtest runner + report (equity curve, drawdown, trade list, metrics).
+- **Risk**: view/edit limits (step-up auth).
+- **Audit log** view. **Settings**: devices, passkeys, alert preferences.
+- PWA: installable, Web Push (iOS 16.4+ when added to home screen), biometric/passkey unlock, tokens never in localStorage, lock-screen notifications show summaries only.
+- Phase 2 option: Expo (React Native) app reusing the typed API client.
+
+---
+
+## 8. Security (non-negotiable)
+
+**Exchange keys**
+- Trade permission only, **withdrawals never enabled**.
+- IP-whitelist keys to the EC2 Elastic IP.
+- Separate keys: read-only (data, reconciliation, API) vs trade (Execution only).
+- Rotate every 60–90 days; runbook in `/docs`.
+- Delta account: 2FA + anti-phishing on.
+
+**Secrets**
+- AWS Secrets Manager + customer-managed KMS key; fetched at startup via EC2 IAM role (no AWS keys on disk).
+- `gitleaks` pre-commit + CI. Log formatter masks keys/signatures/tokens.
+
+**Server & network**
+- **Zero inbound ports.** Shell via AWS SSM Session Manager; API exposed only via Cloudflare Tunnel.
+- Cloudflare Access (identity allowlist) in front of web + API.
+- Private subnet; Redis and Postgres not exposed, password + TLS.
+- Egress restricted where feasible (Delta, Telegram, Pushover, AWS endpoints).
+- Hardened OS, unattended security upgrades; containers non-root, read-only FS, dropped capabilities.
+
+**App**
+- Passkeys/TOTP, step-up auth, short sessions, strict CORS/CSP/security headers, rate limits, idempotency keys, immutable audit log (device, IP, action, before/after).
+
+**Supply chain**
+- Pinned deps with hashes; Dependabot; `pip-audit`, `npm audit`; Trivy (images); Semgrep/CodeQL; branch protection; deploy only via CI.
+
+**Data**
+- Encryption at rest (KMS) and in transit; S3 backups with versioning + Object Lock; nightly DB snapshot.
+
+**Monitoring**
+- CloudTrail, GuardDuty, audit log, anomaly alerts (unusual order rate, new-device login, unexpected positions).
+- Incident runbook: kill switch → revoke Delta keys → rotate secrets → snapshot instance for forensics.
+
+---
+
+## 9. Hosting
+
+| Component | Where |
+|---|---|
+| Engine (all agents, Redis, Postgres) | EC2 in **ap-northeast-1 (Tokyo)**, 2–4 vCPU / 8 GB to start, Elastic IP |
+| Secrets | AWS Secrets Manager + KMS |
+| Backups | S3 (versioned, Object Lock) |
+| Control API exposure | Cloudflare Tunnel + Cloudflare Access |
+| Web/PWA | Vercel or Cloudflare Pages |
+| Metrics/dashboards | Grafana Cloud (free tier) or self-hosted Grafana via tunnel |
+| Uptime heartbeat | Healthchecks.io |
+
+---
+
+## 10. Strategy development & testing pipeline
+
+1. **Research** — notebooks + vectorbt; fast parameter sweeps to kill bad ideas early.
+2. **Event-driven backtest** — real `Strategy` class replayed through `/backtest` simulator with maker/taker fees, slippage model, funding payments, latency. Output report via QuantStats.
+3. **Robustness** — walk-forward, untouched out-of-sample, parameter sensitivity, Monte Carlo trade reshuffle, regime splits (trend / range / crash).
+4. **Paper on testnet** — 2–4 weeks; compare live vs backtest for same period.
+5. **Live small** — minimum size, 2–4 weeks, tight risk limits.
+6. **Scale** — only while live tracks backtest within tolerance.
+
+**Promotion gates (set before testing, edit in config)**: Sharpe > 1.5 after costs, max drawdown < X%, ≥ 100 trades, profit factor > 1.3, live vs backtest PnL within tolerance. Failing any gate → back to research.
+
+Tools: vectorbt, own simulator, Optuna (with walk-forward only), QuantStats.
+
+---
+
+## 11. CI/CD
+
+- `ci.yml`: ruff + mypy, pytest (unit + testnet integration behind a flag), eslint + tsc + vitest, gitleaks, pip-audit, npm audit, Trivy, Semgrep.
+- `deploy.yml`: build images → push to ECR → deploy to EC2 via SSM (manual approval for prod).
+- Environments: `local` (docker compose, testnet), `staging` (testnet), `prod`.
+
+---
+
+## 12. Phases & acceptance criteria
+
+**Phase 1 — Foundations (testnet)**
+- Monorepo, docker-compose (Redis, Postgres+Timescale), config/secrets loader, logging with masking, Delta client wrapper (signed requests, weighted rate limiter), product cache.
+- ✅ Can fetch products, tickers, wallet on testnet; unit tests pass; gitleaks clean.
+
+**Phase 2 — Market data**
+- Market Data agent (public + private WS, heartbeat, reconnect + snapshot resync), candle backfill script, Timescale storage.
+- ✅ Runs 24h without gaps; kill WS manually → recovers and resyncs; candles match REST.
+
+**Phase 3 — Risk + Execution + Reconciliation**
+- Order intents, Risk agent with limits + kill switch, Execution agent (all order types, modify, cancel, close, idempotency, dead-man switch), Reconciliation agent.
+- ✅ Place/modify/cancel/close on testnet via a CLI; double-submit test sends one order; over-limit orders rejected with reason; dead-man switch cancels orders when connection is cut.
+
+**Phase 4 — Control API + Alerts**
+- FastAPI with auth (passkey/TOTP), step-up, all endpoints in Section 6, WS stream, audit log; Alert agent (Telegram, Web Push, Pushover) + Healthchecks heartbeat; Cloudflare Tunnel + Access.
+- ✅ Full manual trading via API on testnet; every action audited; alerts arrive on phone by severity; no open inbound ports.
+
+**Phase 5 — Web + phone UI**
+- Next.js PWA: dashboard, trade ticket, positions, orders, history, CSV export, charts, risk, audit, settings, push.
+- ✅ Everything in Section 7 works on desktop browser and installed on Android + iPhone.
+
+**Phase 6 — Strategies & backtesting**
+- Strategy interface, strategy runner, allocator, one sample strategy, event-driven simulator, backtest runner in UI, lifecycle board.
+- ✅ Sample strategy: backtest report → paper on testnet → live-vs-backtest comparison shown in UI.
+
+**Phase 7 — Production hardening & go-live**
+- Terraform/EC2 Tokyo, Secrets Manager, KMS, S3 backups, CloudTrail, GuardDuty, runbooks, security review, load/failure tests (restart mid-order, WS drop, API errors, rate-limit bursts).
+- ✅ Security checklist (Section 8) all ticked; prod keys IP-whitelisted, no withdrawal permission; live at minimum size.
+
+**Phase 8 — Later**
+- More strategies, drag-to-modify chart orders, Expo native app, LLM analyst agent, Tardis tick data, multi-user roles.
+
+---
+
+## 13. Disclaimer
+
+This is an engineering plan, not financial advice. Leveraged crypto derivatives can lose more than expected through liquidation and funding costs. Verify tax and regulatory rules that apply to you in India before trading.
