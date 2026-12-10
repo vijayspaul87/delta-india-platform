@@ -7,6 +7,8 @@ export interface Query<T> {
   error: string | null;
   loading: boolean;
   reload: () => void;
+  /** Replace the data with a value the server just returned (e.g. from a PUT). */
+  set: (data: T) => void;
 }
 
 /** GET `path` (null = skip); re-fetch when `topics` change on the live stream (debounced),
@@ -46,7 +48,9 @@ export function useQuery<T>(path: string | null, opts: { topics?: Topic[]; pollM
     return () => clearInterval(id);
   }, [opts.pollMs, path, reload]);
 
-  return { data, error, loading, reload };
+  const set = useCallback((d: T) => path && setRes({ path, data: d, error: null }), [path]);
+
+  return { data, error, loading, reload, set };
 }
 
 export function useDebounced<T>(value: T, ms: number): T {

@@ -57,10 +57,10 @@ export function Risk() {
   const { changes, errors } = q.data ? diffLimits(q.data, form) : { changes: {}, errors: [] };
   const save = () =>
     a.run(async () => {
-      await put(`/risk-limits${qs({ symbol: scope })}`, changes);
-      toast("ok", `Risk limits saved (${Object.keys(changes).join(", ")})`);
+      // Show the limits the server saved at once, so the form never flashes the old values.
+      q.set(await put<Json>(`/risk-limits${qs({ symbol: scope })}`, changes));
       setEdits({});
-      q.reload();
+      toast("ok", `Risk limits saved (${Object.keys(changes).join(", ")})`);
     });
   return (
     <Card title="Risk limits">
