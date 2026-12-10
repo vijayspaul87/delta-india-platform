@@ -235,6 +235,7 @@ async def main() -> None:
             api_order_rate_per_min=60,
             web_dist_dir=str(REPO / "web" / "dist"),
             vapid_public_key=vapid_keys()[1],  # throwaway pair: lets the UI offer Web Push
+            webhook_allowed_ips="127.0.0.1",  # the test posts as "TradingView" locally
         )
         app: FastAPI = create_app(settings, pool=pool, bus=bus)
         app.include_router(e2e_router(pool, secret))

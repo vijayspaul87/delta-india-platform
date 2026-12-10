@@ -64,6 +64,10 @@ viewport on Chromium. The e2e server can also be started by hand
 - New API: `api/routes/market.py` (app-config, products, quote, candles),
   `POST /orders/preview` in `api/routes/trading.py`, devices/sessions/passkey management in
   `api/routes/auth.py`, `GET /alerts` in `api/routes/data.py`, marks and candles on the stream.
+- TradingView webhooks (owner request): `api/routes/webhooks.py` (receiver at
+  `/inbound/tradingview/{id}` + management), `web/src/pages/Webhooks.tsx`, migration 0004,
+  owner guide `docs/tradingview-webhooks.md`. Needs the tunnel and a Cloudflare Access bypass
+  for TradingView's IPs on that path only.
 - Known gaps: fill fees are estimates (no commission on `v2/user_trades`); funding per closed
   position not tracked; liquidation price is an isolated-margin approximation; chart
   drag-to-modify is Phase 8. The old `/ui` page is still there; remove it once Phase 5 passes.

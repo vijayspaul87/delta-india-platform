@@ -114,6 +114,11 @@ Note: `http://localhost:8000/app/` stops working for changes while `API_ORIGIN` 
 domain (the API checks the Origin of every change). Put the localhost values back to use it
 again.
 
+## 3. TradingView webhooks (after section 2, needs the tunnel)
+
+Follow docs/tradingview-webhooks.md: the Cloudflare bypass for TradingView's IPs, a webhook
+from Settings → TradingView webhooks, one TradingView alert, then its checklist.
+
 ## Result
 
 All boxes ticked = Phase 5 PASS. Send me what failed (a screenshot helps), with

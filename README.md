@@ -71,6 +71,9 @@ CSP, no Node in production). Open http://localhost:8000/app/ in Chrome after `co
 on phones, open it through the tunnel and install it (Android: *Install app*; iPhone:
 *Share → Add to Home Screen*, needed for Web Push). Runbook: `docs/phase5-acceptance.md`.
 
+TradingView alerts can trade through webhooks (Settings → TradingView webhooks; every order
+still goes Risk → Execution): `docs/tradingview-webhooks.md`.
+
 ```bash
 cd web && npm ci
 npm run dev                  # http://localhost:5173/app/, proxies the API at API_URL (default :8000)

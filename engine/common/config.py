@@ -105,6 +105,11 @@ class Settings(BaseSettings):
     api_stepup_order_notional: float = Field(default=2000.0, gt=0)  # USD; above -> step-up
     api_login_max_failures: int = Field(default=5, ge=1)  # per 15 min per user and per IP
     api_trust_cf_ip_header: bool = False  # True behind Cloudflare Tunnel: use CF-Connecting-IP
+    # Inbound webhooks (TradingView alerts). TradingView sends only from these addresses
+    # (its help page "How to configure webhook alerts"); "any" turns the check off for a
+    # local curl test. Behind the tunnel this needs API_TRUST_CF_IP_HEADER=true.
+    webhook_allowed_ips: str = "52.89.214.238,34.212.75.30,54.218.53.128,52.32.178.7"
+    webhook_rate_per_min: int = Field(default=10, ge=1)  # accepted orders per webhook
     # Phase 5: built web app (web/dist); empty = <repo>/web/dist
     web_dist_dir: str = ""
 

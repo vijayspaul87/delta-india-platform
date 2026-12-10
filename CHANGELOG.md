@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+### Added (TradingView webhooks)
+- `POST /inbound/tradingview/{id}`: a TradingView alert (JSON message) places, closes or
+  cancels orders as an intent with origin `webhook:<name>` → Risk → Execution. Guards:
+  TradingView's source IPs (`WEBHOOK_ALLOWED_IPS`), unguessable URL id, a secret in the
+  message (hash stored), per-webhook symbol allowlist and max size, `WEBHOOK_RATE_PER_MIN`,
+  dedupe on the message `id`, 4 KB limit, unknown fields refused. Answers 202 at once
+  (TradingView gives up after 3 s).
+- Webhook management (`/webhooks`, step-up to create, enable, widen or rotate; disabling and
+  deleting never need it) and a delivery log; app: Settings → TradingView webhooks shows the
+  URL and message to paste into TradingView. Refused deliveries raise an important alert.
+- Migration `0004_webhooks.sql` (webhooks, webhook_deliveries). Alert agent uses a
+  publisher's `title` for kinds it has no title for.
+- `docs/tradingview-webhooks.md`: Cloudflare Access bypass for TradingView's IPs on that
+  path only, making the webhook, the TradingView alert, message fields and checks.
+
+### Fixed
+- Risk page: after a save the form briefly showed the old limits (caught by CI).
+
+
 ### Changed
 - Alerts: Mattermost incoming webhook replaces the Telegram bot (`MATTERMOST_WEBHOOK_URL`;
   Slack-compatible, so a Slack webhook URL also works). `TELEGRAM_*` settings removed.

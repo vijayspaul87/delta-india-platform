@@ -249,3 +249,49 @@ test("idle lock: hides the app and unlocks with a code", async ({ page }) => {
   await page.getByRole("button", { name: "Unlock with code" }).click();
   await expect(page.getByRole("link", { name: "Delta India" })).toBeVisible();
 });
+
+test("TradingView webhook: create with step-up, alerts trade through risk, log shows them", async ({ page, request }) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await expireStepUp(page.request);
+  await page.goto("/app/settings/webhooks");
+  await expect(page.getByTestId("webhook-local-warning")).toBeVisible();
+  await page.getByLabel("Webhook name").fill("tv-e2e");
+  await page.getByLabel("BTCUSD").check();
+  await page.getByLabel("Max size per order").fill("3");
+  await page.getByRole("button", { name: "Create webhook" }).click();
+  await answerStepUp(page);
+  const url = await page.getByTestId("webhook-url").inputValue();
+  const example = JSON.parse((await page.getByTestId("webhook-message").textContent()) ?? "{}") as Record<string, unknown>;
+  expect(url).toMatch(/\/inbound\/tradingview\/[\w-]+$/);
+  expect(example.action).toBe("{{strategy.order.action}}");
+  await page.getByRole("button", { name: "Done" }).click();
+
+  // What TradingView would send once the placeholders are filled in: a separate client with
+  // no cookies, no Origin and no Idempotency-Key.
+  const send = (msg: Record<string, unknown>) => request.post(url, { data: { ...example, ...msg } });
+  const buy = await send({ action: "buy", size: 2, id: "e2e-1" });
+  expect(buy.status()).toBe(202);
+  expect(await (await send({ action: "buy", size: 2, id: "e2e-1" })).json()).toMatchObject({ replayed: true });
+  const tooBig = await send({ action: "buy", size: 4, id: "e2e-2" });
+  expect(tooBig.status()).toBe(422);
+  expect((await tooBig.json()).error).toBe("size_above_max");
+
+  await nav(page, "Positions");
+  await expect(page.locator("tbody")).toContainText("webhook:tv-e2e");
+  expect((await send({ action: "close", id: "e2e-3" })).status()).toBe(202);
+  await expect(page.getByText("No open positions.")).toBeVisible();
+
+  await page.goto("/app/settings/webhooks");
+  await page.getByTestId("webhook-tv-e2e").getByRole("button", { name: "Log" }).click();
+  const log = page.getByTestId("deliveries-tv-e2e");
+  await expect(log).toContainText("close BTCUSD");
+  await expect(log).toContainText("size_above_max");
+  await expect(log).toContainText("done");
+  // turning it off needs no code; alerts are then refused
+  await expireStepUp(page.request);
+  await page.getByTestId("webhook-tv-e2e").getByRole("button", { name: "Turn off" }).click();
+  await expect(page.getByTestId("webhook-tv-e2e")).toContainText("off");
+  expect((await send({ action: "buy", size: 1, id: "e2e-4" })).status()).toBe(403);
+  errs.check();
+});

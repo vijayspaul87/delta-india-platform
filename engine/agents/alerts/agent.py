@@ -178,7 +178,13 @@ class AlertAgent:
     async def handle(self, stream: str, kind: str, data: dict[str, Any]) -> None:
         self.stats["received"] += 1
         if stream == ALERTS:
-            who = data.get("symbol") or data.get("agent") or data.get("by") or ""
+            who = (
+                data.get("symbol")
+                or data.get("agent")
+                or data.get("webhook")
+                or data.get("by")
+                or ""
+            )
             subject = f"{who}|{data.get('severity', '')}"
             await self.emit(kind, self._title(kind, data), _fmt(data), data, subject=subject)
         elif stream == OUTCOMES:
@@ -201,7 +207,7 @@ class AlertAgent:
             "execution.unknown_outcome": "Order outcome unknown",
             "test": f"Test alert ({data.get('severity', 'info')})",
         }
-        return titles.get(kind, kind)
+        return titles.get(kind) or str(data.get("title") or kind)
 
     async def _outcome(self, d: dict[str, Any]) -> None:
         status = d.get("status")
