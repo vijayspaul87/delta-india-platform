@@ -108,8 +108,9 @@ class Settings(BaseSettings):
 
     # Phase 4: alerts (all optional; a channel without credentials is skipped and logged)
     mattermost_webhook_url: str = ""  # incoming webhook; Slack-compatible URLs also work
-    pushover_app_token: str = ""
-    pushover_user_key: str = ""
+    ntfy_url: str = "https://ntfy.sh"  # or your self-hosted ntfy server
+    ntfy_topic: str = ""  # long random name: python -m api.admin ntfy-topic
+    ntfy_token: str = ""  # optional access token (reserved or self-hosted topics)
     healthchecks_url: str = ""  # e.g. https://hc-ping.com/<uuid>
     vapid_private_key: str = ""  # Web Push; generate with: python -m api.admin vapid
     vapid_public_key: str = ""

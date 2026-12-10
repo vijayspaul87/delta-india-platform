@@ -27,8 +27,8 @@ x-engine-env: &engine-env
   # sets it again (alert tokens: alerts; tunnel token: cloudflared, which has no .env).
   TUNNEL_TOKEN: ""
   MATTERMOST_WEBHOOK_URL: ""
-  PUSHOVER_APP_TOKEN: ""
-  PUSHOVER_USER_KEY: ""
+  NTFY_TOPIC: ""
+  NTFY_TOKEN: ""
   VAPID_PRIVATE_KEY: ""
   HEALTHCHECKS_URL: ""
 
@@ -158,8 +158,8 @@ services:
       DELTA_TRADE_API_KEY: ""
       DELTA_TRADE_API_SECRET: ""
       MATTERMOST_WEBHOOK_URL: ${MATTERMOST_WEBHOOK_URL:-}
-      PUSHOVER_APP_TOKEN: ${PUSHOVER_APP_TOKEN:-}
-      PUSHOVER_USER_KEY: ${PUSHOVER_USER_KEY:-}
+      NTFY_TOPIC: ${NTFY_TOPIC:-}
+      NTFY_TOKEN: ${NTFY_TOKEN:-}
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
       HEALTHCHECKS_URL: ${HEALTHCHECKS_URL:-}
 

@@ -5,6 +5,10 @@
 ### Changed
 - Alerts: Mattermost incoming webhook replaces the Telegram bot (`MATTERMOST_WEBHOOK_URL`;
   Slack-compatible, so a Slack webhook URL also works). `TELEGRAM_*` settings removed.
+- Alerts: ntfy replaces Pushover (`NTFY_URL`, `NTFY_TOPIC`, optional `NTFY_TOKEN`), so every
+  channel is free. Important alerts go to ntfy at priority 4, critical at 5 (urgent). ntfy does
+  not repeat until acknowledged as Pushover's emergency mode did. `PUSHOVER_*` removed;
+  `python -m api.admin ntfy-topic` makes a long random topic name.
 
 ## [0.4.0] Phase 4: Control API and Alert agent, 2026-12-10 (built and tested; acceptance on demo pending)
 

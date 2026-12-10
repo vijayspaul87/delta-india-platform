@@ -6,6 +6,7 @@ python -m api.admin revoke-sessions NAME sign the user out everywhere
 python -m api.admin disable-user NAME | enable-user NAME
 python -m api.admin list-users
 python -m api.admin vapid                generate Web Push (VAPID) keys for .env
+python -m api.admin ntfy-topic           generate a long random ntfy topic name for .env
 """
 
 from __future__ import annotations
@@ -50,6 +51,14 @@ async def run(a: argparse.Namespace) -> int:
         priv, pub = vapid_keys()
         print("Add to .env:\n")
         print(f"VAPID_PRIVATE_KEY={priv}\nVAPID_PUBLIC_KEY={pub}")
+        return 0
+    if a.cmd == "ntfy-topic":
+        import secrets
+
+        topic = "delta-" + secrets.token_urlsafe(24).replace("_", "x").replace("-", "y")
+        print("Add to .env, and subscribe to this topic in the ntfy phone app:\n")
+        print(f"NTFY_TOPIC={topic}")
+        print("\nKeep it private: on ntfy.sh anyone who knows the name can read the alerts.")
         return 0
     settings = get_settings()
     pool = await connect_pool(settings.postgres_dsn)
@@ -99,6 +108,7 @@ def main(argv: list[str] | None = None) -> int:
         sub.add_parser(c).add_argument("name")
     sub.add_parser("list-users")
     sub.add_parser("vapid")
+    sub.add_parser("ntfy-topic")
     return asyncio.run(run(ap.parse_args(argv)))
 
 

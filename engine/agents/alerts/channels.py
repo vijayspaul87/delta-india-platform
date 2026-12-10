@@ -17,7 +17,6 @@ from engine.common.config import Settings
 
 log = logging.getLogger(__name__)
 
-PUSHOVER_API = "https://api.pushover.net/1/messages.json"
 NOT_CONFIGURED = "skipped: not configured"
 
 
@@ -58,28 +57,31 @@ class Mattermost:
         return "sent"
 
 
-class Pushover:
-    """Critical alerts at emergency priority (2): repeats every 60 s until acknowledged,
-    for up to an hour."""
+class Ntfy:
+    """ntfy (ntfy.sh or self-hosted): free phone push. Important alerts at priority 4 (high),
+    critical at 5 (urgent: long vibration, can break through Do Not Disturb). Published as
+    JSON to the server root so titles may contain any characters. On public ntfy.sh anyone
+    who knows the topic name can read it: use a long random topic
+    (python -m api.admin ntfy-topic), or an access token on a reserved / self-hosted topic."""
 
     def __init__(self, s: Settings, http: httpx.AsyncClient) -> None:
-        self.token, self.user, self.http = s.pushover_app_token, s.pushover_user_key, http
+        self.url = s.ntfy_url.rstrip("/")
+        self.topic, self.token, self.http = s.ntfy_topic, s.ntfy_token, http
 
     async def send(self, a: Alert) -> str:
-        if not (self.token and self.user):
+        if not (self.url and self.topic):
             return NOT_CONFIGURED
-        emergency = a.severity == "critical"
-        data = {
-            "token": self.token,
-            "user": self.user,
+        critical = a.severity == "critical"
+        msg = {
+            "topic": self.topic,
             "title": a.title[:250],
-            "message": (a.body or a.title)[:1024],
-            "priority": "2" if emergency else "1",
+            "message": (a.body or a.title)[:4000],
+            "priority": 5 if critical else 4 if a.severity == "important" else 3,
+            "tags": ["rotating_light"] if critical else ["warning"],
         }
-        if emergency:
-            data |= {"retry": "60", "expire": "3600"}
+        headers = {"Authorization": f"Bearer {self.token}"} if self.token else {}
         try:
-            r = await self.http.post(PUSHOVER_API, data=data)
+            r = await self.http.post(self.url, json=msg, headers=headers)
             r.raise_for_status()
         except Exception as e:
             return _err(e)

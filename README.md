@@ -58,8 +58,8 @@ bash scripts/local.sh tunnel-up           # optional: Cloudflare Tunnel (TUNNEL_
 ```
 
 Login with TOTP or a passkey; sensitive actions need a fresh code (step-up), the kill switch
-never does. Alerts: info → Mattermost, important → + Web Push, critical → + Pushover
-(emergency). Healthchecks.io notices if the whole machine dies. Full runbook:
+never does. Alerts: info → Mattermost, important → + Web Push + ntfy, critical → ntfy urgent.
+Healthchecks.io notices if the whole machine dies. Full runbook:
 `docs/phase4-acceptance.md`.
 
 ## Safety rails in code

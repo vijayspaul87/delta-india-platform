@@ -8,7 +8,7 @@ import httpx
 import orjson
 
 from engine.agents.alerts.agent import AlertAgent
-from engine.agents.alerts.channels import Alert, Healthchecks, Mattermost, Pushover, WebPush
+from engine.agents.alerts.channels import Alert, Healthchecks, Mattermost, Ntfy, WebPush
 from engine.common.config import Settings
 
 
@@ -34,7 +34,7 @@ class HC:
 
 
 def make(pool, bus, **kw):
-    ch = {"mattermost": Rec(), "webpush": Rec(), "pushover": Rec(), "healthchecks": HC()}
+    ch = {"mattermost": Rec(), "webpush": Rec(), "ntfy": Rec(), "healthchecks": HC()}
     agent = AlertAgent(pool, bus, **ch, **kw)
     return agent, ch
 
@@ -54,8 +54,8 @@ async def test_routing_by_severity_and_alert_log(pg_pool, bus):
     await agent.handle("alerts", "kill.manual", {"severity": "critical", "by": "user:vijay"})
     assert [a.kind for a in ch["mattermost"].got] == ["fill", "risk.rejected", "kill.manual"]
     assert [a.kind for a in ch["webpush"].got] == ["risk.rejected", "kill.manual"]
-    assert [a.kind for a in ch["pushover"].got] == ["kill.manual"]
-    assert ch["pushover"].got[0].title == "KILL SWITCH activated by user:vijay"
+    assert [a.kind for a in ch["ntfy"].got] == ["risk.rejected", "kill.manual"]
+    assert ch["ntfy"].got[-1].title == "KILL SWITCH activated by user:vijay"
     rows = await pg_pool.fetch("SELECT severity, kind, channels FROM alert_log ORDER BY id")
     assert [(r["severity"], r["kind"]) for r in rows] == [
         ("info", "fill"),
@@ -65,7 +65,7 @@ async def test_routing_by_severity_and_alert_log(pg_pool, bus):
     assert orjson.loads(rows[2]["channels"]) == {
         "mattermost": "sent",
         "webpush": "sent",
-        "pushover": "sent",
+        "ntfy": "sent",
     }
 
 
@@ -73,9 +73,9 @@ async def test_channel_failure_is_isolated_and_logged(pg_pool, bus):
     agent, ch = make(pg_pool, bus)
     ch["mattermost"].result = RuntimeError("boom")
     await agent.handle("alerts", "recon.mismatch", {"agent": "reconciliation"})
-    assert len(ch["pushover"].got) == 1
+    assert len(ch["ntfy"].got) == 1
     chans = orjson.loads(await pg_pool.fetchval("SELECT channels FROM alert_log"))
-    assert chans["mattermost"] == "error: RuntimeError" and chans["pushover"] == "sent"
+    assert chans["mattermost"] == "error: RuntimeError" and chans["ntfy"] == "sent"
 
 
 async def test_dedupe(pg_pool, bus):
@@ -83,7 +83,7 @@ async def test_dedupe(pg_pool, bus):
     for _ in range(3):
         await agent.handle("alerts", "recon.mismatch", {"agent": "reconciliation"})
     await agent.handle("alerts", "kill.auto", {"agent": "reconciliation"})
-    assert [a.kind for a in ch["pushover"].got] == ["recon.mismatch", "kill.auto"]
+    assert [a.kind for a in ch["ntfy"].got] == ["recon.mismatch", "kill.auto"]
     assert agent.stats["suppressed"] == 2
 
 
@@ -106,7 +106,7 @@ async def test_positions_open_close_and_liquidation_risk(pg_pool, bus):
     )
     kinds = [a.kind for a in ch["mattermost"].got]
     assert kinds == ["position.opened", "liquidation.risk", "position.closed"]
-    assert [a.kind for a in ch["pushover"].got] == ["liquidation.risk"]
+    assert [a.kind for a in ch["ntfy"].got] == kinds  # important + critical both reach ntfy
 
 
 async def test_forced_liquidation_fill_is_critical(pg_pool, bus):
@@ -123,7 +123,7 @@ async def test_forced_liquidation_fill_is_critical(pg_pool, bus):
             "reason": "liquidation",
         },
     )
-    assert ch["pushover"].got[0].title.startswith("FORCED LIQUIDATION")
+    assert ch["ntfy"].got[0].title.startswith("FORCED LIQUIDATION")
 
 
 async def test_agent_down_and_recovered_and_healthchecks(pg_pool, bus):
@@ -140,7 +140,7 @@ async def test_agent_down_and_recovered_and_healthchecks(pg_pool, bus):
     await bus.heartbeat("risk", {"ok": True}, ttl_s=1)
     await agent.check_agents()
     assert [a.kind for a in ch["mattermost"].got] == ["agent.down", "agent.recovered"]
-    assert [a.kind for a in ch["pushover"].got] == ["agent.down"]
+    assert [a.kind for a in ch["ntfy"].got] == ["agent.down", "agent.recovered"]
     assert ch["healthchecks"].pings == [True, False]
 
 
@@ -155,7 +155,7 @@ async def test_consumes_bus_end_to_end(pg_pool, bus):
         await asyncio.sleep(0.05)
     agent.stop()
     await task
-    assert ch["pushover"].got[0].title == "New device login: v"
+    assert ch["ntfy"].got[0].title == "New device login: v"
     assert agent.stats["sent"] == 1 and (await bus.health("alerts"))["agent"] == "alerts"
 
 
@@ -166,7 +166,7 @@ def mock_http(handler):
     return httpx.AsyncClient(transport=httpx.MockTransport(handler))
 
 
-async def test_mattermost_pushover_healthchecks_requests():
+async def test_mattermost_ntfy_healthchecks_requests():
     seen: list[httpx.Request] = []
 
     def handler(req):
@@ -175,21 +175,22 @@ async def test_mattermost_pushover_healthchecks_requests():
 
     s = Settings(
         mattermost_webhook_url="https://chat.example/hooks/abc",
-        pushover_app_token="app",
-        pushover_user_key="usr",
+        ntfy_topic="delta-topic",
+        ntfy_token="tk_x",
         healthchecks_url="https://hc-ping.com/uuid",
     )
     a = Alert("critical", "kill.manual", "KILL", "body", {})
     async with mock_http(handler) as http:
         assert await Mattermost(s, http).send(a) == "sent"
-        assert await Pushover(s, http).send(a) == "sent"
+        assert await Ntfy(s, http).send(a) == "sent"
         assert await Healthchecks(s, http).ping(False, "down: risk") == "sent"
     tg, po, hc = seen
     assert str(tg.url) == "https://chat.example/hooks/abc"
     body = orjson.loads(tg.content)["text"]
     assert body.startswith(":rotating_light: **CRITICAL** **KILL**") and body.endswith("body")
-    form = dict(httpx.QueryParams(po.content.decode()))
-    assert form["priority"] == "2" and form["retry"] == "60" and form["expire"] == "3600"
+    assert str(po.url) == "https://ntfy.sh" and po.headers["authorization"] == "Bearer tk_x"
+    msg = orjson.loads(po.content)
+    assert msg["topic"] == "delta-topic" and msg["priority"] == 5 and msg["title"] == "KILL"
     assert str(hc.url) == "https://hc-ping.com/uuid/fail"
 
 
@@ -199,7 +200,9 @@ async def test_channel_errors_never_leak_token_and_unconfigured_skips(pg_pool):
     async with mock_http(lambda r: httpx.Response(401)) as http:
         res = await Mattermost(s, http).send(a)
         assert res == "error: HTTP 401" and "SECRET" not in res
-        assert (await Pushover(Settings(), http).send(a)).startswith("skipped")
+        assert (await Ntfy(Settings(), http).send(a)).startswith("skipped")
+        r = await Ntfy(Settings(ntfy_topic="t"), http).send(a)
+        assert r == "error: HTTP 401"
         assert (await Healthchecks(Settings(), http).ping(True)).startswith("skipped")
     assert (await WebPush(Settings(), pg_pool).send(a)).startswith("skipped")
 

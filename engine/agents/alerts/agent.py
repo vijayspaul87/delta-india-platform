@@ -3,9 +3,9 @@
 Routing (each severity also goes to the lower-severity channels, so nothing is missed if a
 channel is down or not configured):
   info      -> Mattermost                     (fills)
-  important -> + Web Push                     (positions opened/closed, risk rejects,
-                                               agent recovered, kill released)
-  critical  -> + Pushover emergency priority  (kill switch, liquidation risk, reconciliation
+  important -> + Web Push + ntfy (high)       (positions opened/closed, risk rejects,
+                                               order failed, agent recovered, kill released)
+  critical  -> + ntfy urgent                  (kill switch, liquidation risk, reconciliation
                                                mismatch, agent down, new-device login)
 Every alert is written to alert_log with the per-channel result. Duplicates (same kind and
 subject) within `dedupe_s` are suppressed. Watched agents that stop reporting health for
@@ -98,7 +98,7 @@ class AlertAgent:
         *,
         mattermost: Channel,
         webpush: Channel,
-        pushover: Channel,
+        ntfy: Channel,
         healthchecks: Pinger,
         agent_down_s: float = 60,
         dedupe_s: float = 60,
@@ -109,11 +109,11 @@ class AlertAgent:
         self.pool, self.bus = pool, bus
         self.routes: dict[str, list[tuple[str, Channel]]] = {
             "info": [("mattermost", mattermost)],
-            "important": [("mattermost", mattermost), ("webpush", webpush)],
+            "important": [("mattermost", mattermost), ("webpush", webpush), ("ntfy", ntfy)],
             "critical": [
                 ("mattermost", mattermost),
                 ("webpush", webpush),
-                ("pushover", pushover),
+                ("ntfy", ntfy),
             ],
         }
         self.hc = healthchecks

@@ -33,7 +33,7 @@
 | Database | Postgres 16 + TimescaleDB |
 | Control API | FastAPI (REST + WebSocket to UI) |
 | Deploy | Docker Compose on one EC2 (start), CI via GitHub Actions |
-| Alerts | Mattermost incoming webhook, Web Push, Pushover (critical) |
+| Alerts | Mattermost incoming webhook, Web Push, ntfy (important + critical) |
 
 ---
 
@@ -54,7 +54,7 @@
         │            │               │                │                │              │
   Strategy agents  Allocator     Risk agent     Reconciliation    Alert agent    Control API (FastAPI)
   (signals only)   (sizing)      (veto + kill)  (vs exchange)     (Mattermost/   ── Cloudflare Tunnel ──► Next.js PWA
-                                                                   Push/Pushover)                          (web + phone)
+                                                                   Push/ntfy)                              (web + phone)
                           Postgres/TimescaleDB ← all agents persist state, orders, fills, audit log
 ```
 
@@ -148,9 +148,9 @@ class Strategy:
 - Consumes events, routes by severity:
   - **Info** → Mattermost (fills, signals, daily summary)
   - **Important** → Web Push (position opened/closed, risk reject, agent restart)
-  - **Critical** → Pushover emergency priority (kill switch, liquidation risk, reconciliation mismatch, engine down, new-device login, GuardDuty finding)
+  - **Critical** → ntfy urgent priority (kill switch, liquidation risk, reconciliation mismatch, engine down, new-device login, GuardDuty finding)
 - External heartbeat to Healthchecks.io every minute (alerts even if server is dead).
-- *Implementation notes (Phase 4):* each severity also goes to the lower-severity channels (critical = Mattermost + Web Push + Pushover), so one missing channel never silences an alert. Pushover critical uses emergency priority (retry 60 s, expire 1 h). Duplicates (same kind and subject) within 60 s are suppressed. Agents that have reported health and then stay silent for `ALERT_AGENT_DOWN_S` raise *agent down*; while any is down Healthchecks gets `/fail` pings. Every alert is stored in `alert_log` with the per-channel result. Chat alerts go to a Mattermost incoming webhook instead of a Telegram bot (owner's choice, 2026-12-10); the message format is Slack-compatible, so a Slack webhook URL also works.
+- *Implementation notes (Phase 4):* each severity also goes to the lower-severity channels (critical = Mattermost + Web Push + ntfy), so one missing channel never silences an alert. ntfy gets important alerts at priority 4 and critical at 5 (urgent), so the phone gets them without the tunnel or Web Push; unlike Pushover's emergency mode, ntfy does not repeat until acknowledged. Duplicates (same kind and subject) within 60 s are suppressed. Agents that have reported health and then stay silent for `ALERT_AGENT_DOWN_S` raise *agent down*; while any is down Healthchecks gets `/fail` pings. Every alert is stored in `alert_log` with the per-channel result. Chat alerts go to a Mattermost incoming webhook instead of a Telegram bot (owner's choice, 2026-12-10); the message format is Slack-compatible, so a Slack webhook URL also works. Pushover was replaced by ntfy the same day, so every channel is free.
 
 ### 4.8 (Optional, later) LLM analyst agent
 - Summarizes news/sentiment into a score feature. Read-only. Never places orders.
@@ -218,7 +218,7 @@ class Strategy:
 - **Zero inbound ports.** Shell via AWS SSM Session Manager; API exposed only via Cloudflare Tunnel.
 - Cloudflare Access (identity allowlist) in front of web + API.
 - Private subnet; Redis and Postgres not exposed, password + TLS.
-- Egress restricted where feasible (Delta, Mattermost server, Pushover, AWS endpoints).
+- Egress restricted where feasible (Delta, Mattermost server, ntfy server, AWS endpoints).
 - Hardened OS, unattended security upgrades; containers non-root, read-only FS, dropped capabilities.
 
 **App**
@@ -290,7 +290,7 @@ Tools: vectorbt, own simulator, Optuna (with walk-forward only), QuantStats.
 - ✅ Place/modify/cancel/close on testnet via a CLI; double-submit test sends one order; over-limit orders rejected with reason; dead-man switch cancels orders when connection is cut.
 
 **Phase 4 — Control API + Alerts**
-- FastAPI with auth (passkey/TOTP), step-up, all endpoints in Section 6, WS stream, audit log; Alert agent (Mattermost, Web Push, Pushover) + Healthchecks heartbeat; Cloudflare Tunnel + Access.
+- FastAPI with auth (passkey/TOTP), step-up, all endpoints in Section 6, WS stream, audit log; Alert agent (Mattermost, Web Push, ntfy) + Healthchecks heartbeat; Cloudflare Tunnel + Access.
 - ✅ Full manual trading via API on testnet; every action audited; alerts arrive on phone by severity; no open inbound ports.
 
 **Phase 5 — Web + phone UI**
