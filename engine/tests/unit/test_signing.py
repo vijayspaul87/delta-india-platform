@@ -53,3 +53,18 @@ def test_auth_headers_shape():
     assert set(h) == {"api-key", "timestamp", "signature"}
     assert h["timestamp"] == "1700000000"
     assert len(h["signature"]) == 64
+
+
+def test_docs_example_vector():
+    # Inputs from docs.delta.exchange "Signing a Message". The signature printed in the docs
+    # (ad767fea...) does not match its own openssl command; this value is what that exact
+    # command and the official client both produce. Signing is also proven live (Phase 1).
+    sig = signing.sign(
+        "7b6f39dcf660ec1c7c664f612c60410a2bd0c258416b498bf0311f94228f",
+        "GET",
+        "1542110948",
+        "/v2/orders",
+        "?product_id=1&state=open",
+        "",
+    )
+    assert sig == "4e38dda3e6477092f360ba70399266d8145630b22bcc34c0ec7f804d5746877a"

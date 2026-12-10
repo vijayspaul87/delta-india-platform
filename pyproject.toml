@@ -10,6 +10,9 @@ dependencies = [
   "pydantic-settings>=2.3",
   "delta-rest-client==1.0.14",
   "uvloop>=0.19; sys_platform != 'win32'",
+  "websockets>=13",
+  "redis>=5.0",
+  "asyncpg>=0.29",
 ]
 
 [project.optional-dependencies]
@@ -49,7 +52,7 @@ select = ["E", "F", "I", "B", "UP", "S", "ASYNC", "RUF"]
 ignore = ["S101"]
 
 [tool.ruff.lint.per-file-ignores]
-"engine/tests/**" = ["S105", "S106"]
+"engine/tests/**" = ["S105", "S106", "S110", "ASYNC109", "ASYNC110"]
 
 [tool.mypy]
 python_version = "3.12"
@@ -58,5 +61,5 @@ packages = ["engine"]
 exclude = ["engine/tests/"]
 
 [[tool.mypy.overrides]]
-module = ["delta_rest_client.*", "boto3.*", "botocore.*"]
+module = ["delta_rest_client.*", "boto3.*", "botocore.*", "asyncpg.*"]
 ignore_missing_imports = true

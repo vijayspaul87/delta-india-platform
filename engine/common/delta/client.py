@@ -159,14 +159,28 @@ class DeltaClient:
                     continue
                 raise
 
+            if resp.status_code == 429:
+                # Applies to every caller sharing this limiter, retried or not.
+                self.limiter.block_for(self._rate_limit_reset_s(resp, attempt))
             if resp.status_code in _RETRYABLE_STATUS and attempt + 1 < attempts:
-                if resp.status_code == 429:
-                    self.limiter.block_for(self._backoff_delay(attempt))
-                await self._backoff(attempt, f"HTTP {resp.status_code}", path)
+                if resp.status_code != 429:  # for 429 the limiter already waits
+                    await self._backoff(attempt, f"HTTP {resp.status_code}", path)
                 continue
             return self._parse(resp, path)
 
         raise AssertionError("unreachable")
+
+    def _rate_limit_reset_s(self, resp: httpx.Response, attempt: int) -> float:
+        """X-RATE-LIMIT-RESET is milliseconds until the quota window resets (Delta docs)."""
+        raw = resp.headers.get("x-rate-limit-reset")
+        try:
+            reset_s = float(raw) / 1000.0 if raw is not None else None
+        except ValueError:
+            reset_s = None
+        if reset_s is None or reset_s < 0:
+            reset_s = self._backoff_delay(attempt)
+        log.warning("delta rate limited", extra={"reset_s": round(reset_s, 3)})
+        return min(reset_s, 300.0) + 0.1
 
     def _backoff_delay(self, attempt: int) -> float:
         return float(min(self._backoff_base_s * (2**attempt), 30.0))
@@ -190,12 +204,33 @@ class DeltaClient:
             raise DeltaAPIError(resp.status_code, data.get("error"), path)
         return data
 
+    async def paginate(
+        self,
+        path: str,
+        query: Mapping[str, Any] | None = None,
+        *,
+        auth: bool = False,
+        page_size: int = 100,
+        max_pages: int = 1000,
+    ) -> list[dict[str, Any]]:
+        """Follow Delta's cursor pagination (meta.after) and return all rows."""
+        rows: list[dict[str, Any]] = []
+        q: dict[str, Any] = dict(query or {})
+        q["page_size"] = page_size
+        for _ in range(max_pages):
+            env = await self.request_envelope("GET", path, query=q, auth=auth)
+            rows.extend(env.get("result") or [])
+            after = (env.get("meta") or {}).get("after")
+            if not after:
+                return rows
+            q["after"] = after
+        raise RuntimeError(f"pagination for {path} exceeded {max_pages} pages")
+
     # --------------------------------------------------------- read endpoints
     # Paths confirmed against official delta-rest-client v1.0.14.
 
     async def get_products(self, query: Mapping[str, Any] | None = None) -> list[dict[str, Any]]:
-        result = await self.request("GET", "/v2/products", query=query)
-        return list(result)
+        return await self.paginate("/v2/products", query)
 
     async def get_product(self, product_id_or_symbol: int | str) -> dict[str, Any]:
         result: dict[str, Any] = await self.request("GET", f"/v2/products/{product_id_or_symbol}")
@@ -214,3 +249,19 @@ class DeltaClient:
 
     async def get_wallet_balances(self) -> list[dict[str, Any]]:
         return list(await self.request("GET", "/v2/wallet/balances", auth=True))
+
+    async def get_candles(
+        self, symbol: str, resolution: str, start_s: int, end_s: int
+    ) -> list[dict[str, Any]]:
+        """OHLC candles, max 2000 per call. Rows: time (candle start, epoch s), open, high,
+        low, close, volume. Delta returns newest first and includes the still-open candle."""
+        q = {"resolution": resolution, "symbol": symbol, "start": start_s, "end": end_s}
+        return list(await self.request("GET", "/v2/history/candles", query=q))
+
+    # -------------------------------------------------- private read endpoints
+
+    async def get_open_orders(self) -> list[dict[str, Any]]:
+        return await self.paginate("/v2/orders", {"states": "open,pending"}, auth=True)
+
+    async def get_positions(self) -> list[dict[str, Any]]:
+        return list(await self.request("GET", "/v2/positions/margined", auth=True))

@@ -2,6 +2,61 @@
 
 ## [Unreleased]
 
+_Nothing yet._
+
+## [0.2.0] Phase 2: Market data, 2026-12-10
+
+### Added
+- `engine.common.delta.ws`: WebSocket client for the public and private feeds. It enables the
+  server heartbeat and reconnects if nothing arrives for 35 s, signs `key-auth`, re-subscribes
+  after every reconnect, backs off with jitter, caps reconnects below Delta's 150 per 5 min per
+  IP limit, waits 7 min after an HTTP 429 handshake, and runs an `on_connected` hook (REST
+  resync) before reading further messages.
+- `engine.common.marketdata`: typed events and parsers for ticker, ob_l1, trades, mark_price,
+  candlesticks, funding_rate, product_updates, system_status, orders, positions, margins and
+  v2/user_trades. A local order book from `ob_updates` checks the sequence and Delta's CRC32
+  checksum on every message. A candle tracker, a Postgres store (batched, idempotent),
+  candle backfill and REST verification, and data-quality report helpers.
+- `engine.common.bus`: Redis Streams publisher (capped streams) and agent health keys.
+- `engine/db/migrations/0001_market_data.sql` + migrator: products, candles, ticks,
+  orderbook_snapshots, mark_prices, funding_rates, data_gaps, system_events. With
+  TimescaleDB it also sets up hypertables, compression and retention; plain Postgres works too.
+- Market Data agent (`python -m engine.agents.market_data`): stores and publishes all feeds,
+  records outages and book desyncs in `data_gaps`, backfills candles after an outage, verifies
+  recent candles against REST every minute, takes a REST snapshot of open orders, positions and
+  wallet after each private reconnect, and publishes health every 5 s.
+- `scripts/backfill_candles.py` (idempotent, resumable) and `scripts/md_gap_report.py`
+  (Phase 2 acceptance report).
+- Engine Dockerfile and a `market_data` service in docker compose (non-root, read-only FS).
+- CI runs the integration tests against TimescaleDB and Redis service containers.
+
+### Changed
+- Rate limits are now verified against the docs: quota 20000 per fixed 5-min window, weights
+  3/5/10/25, `X-RATE-LIMIT-RESET` (ms) honoured on 429. Our limiter keeps 10% headroom.
+- Product list follows cursor pagination.
+
+### Findings from the docs and the live testnet feed
+- Candle messages carry `cst` (candle start, µs). The docs sample omits it.
+- The server heartbeat arrived about every 5 s on testnet (docs say 30 s); the 35 s watchdog
+  covers both.
+- The signature printed in the docs' signing example does not match its own openssl command;
+  our signer matches the official client and the live API.
+- The last live update of a candle sometimes misses the final trade, so the WS candle can
+  differ from REST. REST is treated as authoritative and stored over the WS version.
+- Order book resync uses a fresh `ob_updates` snapshot (full depth, sequence and checksum
+  checked) instead of the REST L2 endpoint.
+
+### Verification
+- 93 unit and integration tests (local Postgres 16 and Redis). Timescale-specific SQL is only
+  exercised in CI and by `docker compose`.
+- Live run against the testnet public feed (4 min, BTCUSD + ETHUSD): connection cut forcibly at
+  90 s, reconnected in 1.7 s, outage recorded and backfilled; every candle that closed while the
+  agent ran was stored and matched REST.
+- Not yet run: the private feed (needs your key and an Indian IP), and the 24 h acceptance run.
+  See `docs/phase2-acceptance.md`.
+
+## [0.1.1] Hosting region
+
 ### Changed
 - Hosting region moved from AWS ap-northeast-1 (Tokyo) to **ap-south-1 (Mumbai)**:
   Delta India API key IP whitelists only accept Indian IP addresses, so a Tokyo Elastic IP

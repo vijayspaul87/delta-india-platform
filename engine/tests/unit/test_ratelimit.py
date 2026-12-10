@@ -66,5 +66,20 @@ async def test_concurrent_acquires_never_exceed_quota():
     assert lim.used <= CFG.quota
 
 
-def test_default_config_flagged_unverified():
-    assert DELTA_RATE_LIMITS.verified is False
+def test_delta_weights_match_docs():
+    w = DELTA_RATE_LIMITS.weight_for
+    assert DELTA_RATE_LIMITS.verified is True
+    assert DELTA_RATE_LIMITS.quota <= 20_000
+    assert w("GET", "/v2/products") == 3
+    assert w("GET", "/v2/tickers/BTCUSD") == 3
+    assert w("GET", "/v2/history/candles") == 3
+    assert w("GET", "/v2/orders") == 3
+    assert w("GET", "/v2/positions/margined") == 3
+    assert w("GET", "/v2/wallet/balances") == 3
+    assert w("POST", "/v2/orders") == 5
+    assert w("DELETE", "/v2/orders") == 5
+    assert w("POST", "/v2/orders/bracket") == 5
+    assert w("GET", "/v2/orders/history") == 10
+    assert w("GET", "/v2/fills") == 10
+    assert w("POST", "/v2/orders/batch") == 25
+    assert w("GET", "/v2/assets") == 1

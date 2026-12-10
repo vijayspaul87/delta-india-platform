@@ -54,6 +54,27 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
 
+  market_data:
+    build:
+      context: ..
+      dockerfile: infra/docker/engine.Dockerfile
+    restart: unless-stopped
+    command: ["python", "-m", "engine.agents.market_data"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    env_file: ../.env
+    environment:
+      AGENT_ROLE: market_data
+      POSTGRES_DSN: postgresql://delta:${POSTGRES_PASSWORD}@postgres:5432/delta
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
 volumes:
   pgdata:
   redisdata:

@@ -105,6 +105,7 @@ Each agent is its own process/container, talks only via Redis Streams + Postgres
 - **After any reconnect: fetch full REST snapshot** (orders, positions, order book) before trusting deltas again.
 - Normalize → publish to Redis → write ticks/candles to TimescaleDB.
 - Maintain product metadata cache (product_id ↔ symbol, tick size, contract size).
+- *Implementation notes (Phase 2, from the docs and live testnet):* market data uses the public WS endpoint and account channels the private one. Order book resync uses a fresh `ob_updates` snapshot (full depth, sequence + CRC32 checksum verified) rather than the REST L2 endpoint. REST `/v2/history/candles` is the authoritative candle source: live candles are verified against it every minute and outages are backfilled from it. Outages and resyncs are recorded in `data_gaps`.
 
 ### 4.2 Strategy agents
 - Common interface; same class runs in backtest, paper and live:

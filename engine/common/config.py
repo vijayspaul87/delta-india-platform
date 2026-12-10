@@ -20,6 +20,20 @@ DELTA_INDIA_REST_URLS: dict[str, str] = {
     "production": "https://api.india.delta.exchange",
 }
 
+# From docs.delta.exchange "Websocket Feed" (read 2026-12-10). Private channels (orders,
+# positions, margins, user trades) need the private endpoint plus key-auth; market data uses
+# the public endpoint.
+DELTA_INDIA_WS_URLS: dict[str, dict[str, str]] = {
+    "testnet": {
+        "public": "wss://socket-ind-pub.testnet.deltaex.org",
+        "private": "wss://socket-ind.testnet.deltaex.org",
+    },
+    "production": {
+        "public": "wss://public-socket.india.delta.exchange",
+        "private": "wss://socket.india.delta.exchange",
+    },
+}
+
 
 class DeltaEnv(StrEnum):
     TESTNET = "testnet"
@@ -62,6 +76,16 @@ class Settings(BaseSettings):
     http_timeout_s: float = Field(default=6.0, gt=0)
     user_agent: str = "delta-india-platform/0.1"
 
+    # Market Data agent (comma-separated lists)
+    md_symbols: str = "BTCUSD,ETHUSD"
+    md_candle_resolutions: str = "1m,5m,1h"
+    md_mark_candles: bool = True
+    md_book_snapshot_interval_s: float = Field(default=10.0, gt=0)
+    md_book_snapshot_depth: int = Field(default=20, gt=0, le=500)
+    md_candle_verify_interval_s: float = Field(default=60.0, gt=0)
+    md_backfill_on_start_hours: int = Field(default=24, ge=0)
+    md_private_feed: bool = True
+
     redis_url: str = "redis://localhost:6379/0"
     postgres_dsn: str = "postgresql://delta@localhost:5432/delta"
 
@@ -74,9 +98,29 @@ class Settings(BaseSettings):
             )
         return self
 
+    @staticmethod
+    def _csv(v: str) -> list[str]:
+        return [x.strip() for x in v.split(",") if x.strip()]
+
+    @property
+    def md_symbol_list(self) -> list[str]:
+        return self._csv(self.md_symbols)
+
+    @property
+    def md_resolution_list(self) -> list[str]:
+        return self._csv(self.md_candle_resolutions)
+
     @property
     def delta_rest_url(self) -> str:
         return DELTA_INDIA_REST_URLS[self.delta_env.value]
+
+    @property
+    def delta_ws_public_url(self) -> str:
+        return DELTA_INDIA_WS_URLS[self.delta_env.value]["public"]
+
+    @property
+    def delta_ws_private_url(self) -> str:
+        return DELTA_INDIA_WS_URLS[self.delta_env.value]["private"]
 
 
 @lru_cache(maxsize=1)

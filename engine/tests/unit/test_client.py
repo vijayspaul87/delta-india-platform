@@ -169,3 +169,44 @@ async def test_non_json_response():
     with pytest.raises(DeltaAPIError) as ei:
         await client.get_tickers()
     assert ei.value.error == {"code": "non_json_response"}
+
+
+@respx.mock
+async def test_429_honours_rate_limit_reset_header():
+    route = respx.get(f"{BASE}/v2/tickers").mock(
+        side_effect=[
+            httpx.Response(429, headers={"X-RATE-LIMIT-RESET": "4000"}, json={"success": False}),
+            ok([]),
+        ]
+    )
+    client, clock = make()
+    assert await client.get_tickers() == []
+    assert route.call_count == 2
+    assert clock.monotonic() == pytest.approx(4.1)
+
+
+@respx.mock
+async def test_paginate_follows_after_cursor():
+    route = respx.get(url__startswith=f"{BASE}/v2/products").mock(
+        side_effect=[
+            httpx.Response(
+                200, json={"success": True, "result": [{"id": 1}], "meta": {"after": "c1"}}
+            ),
+            httpx.Response(
+                200, json={"success": True, "result": [{"id": 2}], "meta": {"after": None}}
+            ),
+        ]
+    )
+    client, _ = make()
+    assert await client.get_products() == [{"id": 1}, {"id": 2}]
+    assert route.calls[1].request.url.params["after"] == "c1"
+    assert route.calls[0].request.url.params["page_size"] == "100"
+
+
+@respx.mock
+async def test_get_candles_query():
+    route = respx.get(url__startswith=f"{BASE}/v2/history/candles").mock(return_value=ok([]))
+    client, _ = make()
+    await client.get_candles("BTCUSD", "1m", 100, 200)
+    p = route.calls.last.request.url.params
+    assert (p["symbol"], p["resolution"], p["start"], p["end"]) == ("BTCUSD", "1m", "100", "200")

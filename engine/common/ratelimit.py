@@ -3,12 +3,19 @@
 Every REST call costs a weight; the sum of weights in the trailing window must stay under
 the quota. Callers `await limiter.acquire(weight)`, which waits until budget is available.
 
-!! The quota, window and per-endpoint weights below are NOT VERIFIED against
-!! docs.delta.exchange (the docs host was unreachable when Phase 1 was written).
-!! They are deliberately conservative placeholders. Confirm and update
-!! DELTA_RATE_LIMITS before Phase 3 (order flow). See CHANGELOG.md.
+Delta India limits (docs.delta.exchange "Rate Limits", read 2026-12-10):
+- Quota 20000 per FIXED 5-minute window; authenticated calls counted per user, public per IP.
+- Weights: 3 = products, orderbook, tickers, open orders, open positions, balances, OHLC;
+  5 = place/edit/delete order, add position margin; 10 = order history, fills, txn logs;
+  25 = batch order APIs; everything else 1.
+- On 429 the X-RATE-LIMIT-RESET header gives milliseconds until the window resets.
+- Separate matching-engine limit: 500 operations/second per product (relevant from Phase 3).
 
-Phase 1 is in-process. Phase 3 needs it shared across agents (Redis-backed, same interface).
+A sliding window is stricter than the exchange's fixed window, so staying under it keeps us
+under the real limit. We also keep a safety margin because the quota is per user and is
+shared by every agent using that account.
+
+Phase 2 is in-process. Phase 3 needs it shared across agents (Redis-backed, same interface).
 """
 
 from __future__ import annotations
@@ -40,19 +47,30 @@ class RateLimitConfig:
         return self.default_weight
 
 
-# UNVERIFIED placeholders (see module docstring). Kept well below any plausible exchange limit.
+_ORDER_PATHS = r"/v2/orders(/bracket)?"
+
 DELTA_RATE_LIMITS = RateLimitConfig(
-    quota=2000,
+    quota=18_000,  # 90% of the 20000 exchange quota
     window_s=300.0,
-    default_weight=10,
+    default_weight=1,
     weights=(
+        ("*", r"/v2/orders/batch", 25),
+        ("GET", r"/v2/orders/history", 10),
+        ("GET", r"/v2/fills", 10),
+        ("GET", r"/v2/wallet/transactions", 10),
         ("GET", r"/v2/products(/.*)?", 3),
-        ("GET", r"/v2/tickers(/.*)?", 3),
         ("GET", r"/v2/l2orderbook/.+", 3),
+        ("GET", r"/v2/tickers(/.*)?", 3),
+        ("GET", r"/v2/orders", 3),
+        ("GET", r"/v2/positions(/margined)?", 3),
         ("GET", r"/v2/wallet/balances", 3),
         ("GET", r"/v2/history/candles", 3),
+        ("POST", _ORDER_PATHS, 5),
+        ("PUT", _ORDER_PATHS, 5),
+        ("DELETE", _ORDER_PATHS, 5),
+        ("POST", r"/v2/positions/change_margin", 5),
     ),
-    verified=False,
+    verified=True,
 )
 
 
