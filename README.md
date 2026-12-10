@@ -3,10 +3,11 @@
 Spec and phase plan: [PLAN.md](PLAN.md). Progress: [CHANGELOG.md](CHANGELOG.md).
 
 **Status:** Phase 3 (risk, execution, reconciliation) accepted on demo.delta.exchange;
-Phase 4 (control API, alerts) built and tested, acceptance on demo pending; Phase 2 24 h
-report pending. Testnet only. Acceptance steps: [Phase 2](docs/phase2-acceptance.md),
-[Phase 3](docs/phase3-acceptance.md), [Phase 4](docs/phase4-acceptance.md).
-Next: Phase 5 (web + phone UI); see [docs/HANDOFF.md](docs/HANDOFF.md).
+Phase 4 (control API, alerts) and Phase 5 (web + phone UI) built and tested, acceptance on
+demo pending; Phase 2 24 h report pending. Testnet only. Acceptance steps:
+[Phase 2](docs/phase2-acceptance.md), [Phase 3](docs/phase3-acceptance.md),
+[Phase 4](docs/phase4-acceptance.md), [Phase 5](docs/phase5-acceptance.md).
+Next: Phase 6 (strategies, backtesting); see [docs/HANDOFF.md](docs/HANDOFF.md).
 
 ## Quick start (your Mac, Delta demo exchange)
 
@@ -53,7 +54,7 @@ resting orders if Execution stops acknowledging. Full runbook: `docs/phase3-acce
 ## Control API and alerts (Phase 4)
 
 ```bash
-bash scripts/local.sh control-up          # api on http://localhost:8000/ui + alert agent
+bash scripts/local.sh control-up          # api + web app on http://localhost:8000/app/ + alert agent
 bash scripts/local.sh add-user vijay      # prints a TOTP setup key once
 bash scripts/local.sh tunnel-up           # optional: Cloudflare Tunnel (TUNNEL_TOKEN in .env)
 ```
@@ -62,6 +63,20 @@ Login with TOTP or a passkey; sensitive actions need a fresh code (step-up), the
 never does. Alerts: info → Mattermost, important → + Web Push + ntfy, critical → ntfy urgent.
 Healthchecks.io notices if the whole machine dies. Full runbook:
 `docs/phase4-acceptance.md`.
+
+## Web + phone app (Phase 5)
+
+React PWA in `web/`, built into the `api` image and served at `/app/` (same origin, strict
+CSP, no Node in production). Open http://localhost:8000/app/ in Chrome after `control-up`;
+on phones, open it through the tunnel and install it (Android: *Install app*; iPhone:
+*Share → Add to Home Screen*, needed for Web Push). Runbook: `docs/phase5-acceptance.md`.
+
+```bash
+cd web && npm ci
+npm run dev                  # http://localhost:5173/app/, proxies the API at API_URL (default :8000)
+npm run lint && npm run typecheck && npm test && npm run build
+npm run e2e                  # Playwright vs a real API + agents and a fake exchange (needs DELTA_TEST_*)
+```
 
 ## Safety rails in code
 

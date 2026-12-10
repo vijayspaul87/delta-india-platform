@@ -1,0 +1,144 @@
+// Client-side maths and the trade-ticket model. The server re-checks everything (Risk agent);
+// these only give fast feedback and live numbers between REST refreshes.
+import type { Dec, Product } from "./api";
+import { num } from "./format";
+
+export function unrealizedPnl(
+  size: Dec,
+  entry: Dec,
+  mark: Dec,
+  product?: Pick<Product, "contract_value" | "notional_type">,
+): number | null {
+  const s = num(size);
+  const e = num(entry);
+  const m = num(mark);
+  if (s === null || e === null || m === null || e === 0 || m === 0) return null;
+  const cv = num(product?.contract_value ?? null) ?? 1;
+  if (product?.notional_type === "inverse") return s * cv * (1 / e - 1 / m);
+  return s * cv * (m - e);
+}
+
+export function liqDistancePct(mark: Dec, liq: Dec): number | null {
+  const m = num(mark);
+  const l = num(liq);
+  if (m === null || l === null || m === 0 || l === 0) return null;
+  return (Math.abs(m - l) / m) * 100;
+}
+
+export function notional(size: number, priceValue: number, product?: Pick<Product, "contract_value" | "notional_type">): number {
+  const cv = num(product?.contract_value ?? null) ?? 1;
+  return product?.notional_type === "inverse" ? Math.abs(size) * cv : Math.abs(size) * cv * priceValue;
+}
+
+export const KINDS = [
+  ["market", "Market"],
+  ["limit", "Limit"],
+  ["stop_market", "Stop market"],
+  ["stop_limit", "Stop limit"],
+  ["take_profit_market", "Take-profit market"],
+  ["take_profit_limit", "Take-profit limit"],
+] as const;
+export type Kind = (typeof KINDS)[number][0];
+
+export const hasLimit = (k: Kind) => k === "limit" || k === "stop_limit" || k === "take_profit_limit";
+export const isStop = (k: Kind) => k !== "market" && k !== "limit";
+
+export interface Ticket {
+  symbol: string;
+  side: "buy" | "sell";
+  kind: Kind;
+  size: string;
+  limitPrice: string;
+  stopPrice: string;
+  tif: "gtc" | "ioc";
+  postOnly: boolean;
+  reduceOnly: boolean;
+  bracket: boolean;
+  stopLoss: string;
+  takeProfit: string;
+  triggerMethod: "" | "mark_price" | "last_traded_price";
+}
+
+export const emptyTicket = (symbol = ""): Ticket => ({
+  symbol,
+  side: "buy",
+  kind: "limit",
+  size: "1",
+  limitPrice: "",
+  stopPrice: "",
+  tif: "gtc",
+  postOnly: false,
+  reduceOnly: false,
+  bracket: false,
+  stopLoss: "",
+  takeProfit: "",
+  triggerMethod: "",
+});
+
+const posNum = (s: string) => {
+  const t = s.trim();
+  if (!/^\d*\.?\d+$/.test(t)) return null;
+  const n = Number(t);
+  return n > 0 ? t : null;
+};
+
+export interface Built {
+  body: Record<string, unknown> | null;
+  errors: string[];
+  warnings: string[];
+}
+
+/** Ticket -> POST /orders body (same shape as the API's PlaceParams), or errors. */
+export function buildOrder(t: Ticket, ref?: number | null): Built {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+  if (!t.symbol) errors.push("choose a symbol");
+  const size = t.size.trim();
+  if (!/^\d+$/.test(size) || Number(size) <= 0) errors.push("size must be a whole number of contracts > 0");
+  const body: Record<string, unknown> = { symbol: t.symbol, side: t.side, size: Number(size), kind: t.kind };
+  if (hasLimit(t.kind)) {
+    const p = posNum(t.limitPrice);
+    if (!p) errors.push("limit price required");
+    else body.limit_price = p;
+  }
+  if (isStop(t.kind)) {
+    const p = posNum(t.stopPrice);
+    if (!p) errors.push("trigger (stop) price required");
+    else body.stop_price = p;
+    if (t.triggerMethod) body.stop_trigger_method = t.triggerMethod;
+  }
+  if (t.kind === "limit") {
+    body.time_in_force = t.tif;
+    if (t.postOnly) {
+      if (t.tif === "ioc") errors.push("post-only cannot be IOC");
+      body.post_only = true;
+    }
+  }
+  if (t.reduceOnly) body.reduce_only = true;
+  if (t.bracket) {
+    const sl = t.stopLoss.trim() ? posNum(t.stopLoss) : null;
+    const tp = t.takeProfit.trim() ? posNum(t.takeProfit) : null;
+    if (t.stopLoss.trim() && !sl) errors.push("stop-loss must be a positive number");
+    if (t.takeProfit.trim() && !tp) errors.push("take-profit must be a positive number");
+    if (!sl && !tp) errors.push("bracket needs a stop-loss and/or take-profit");
+    if (sl) body.bracket_stop_loss_price = sl;
+    if (tp) body.bracket_take_profit_price = tp;
+    const entry = num((body.limit_price as string) ?? (body.stop_price as string) ?? null) ?? ref ?? null;
+    if (entry) {
+      const long = t.side === "buy";
+      if (sl && (long ? Number(sl) >= entry : Number(sl) <= entry))
+        warnings.push(`stop-loss is on the wrong side of ${entry} for a ${long ? "long" : "short"}`);
+      if (tp && (long ? Number(tp) <= entry : Number(tp) >= entry))
+        warnings.push(`take-profit is on the wrong side of ${entry} for a ${long ? "long" : "short"}`);
+    }
+  }
+  const lp = num((body.limit_price as string) ?? null);
+  if (lp && ref && Math.abs(lp - ref) / ref > 0.03)
+    warnings.push(`limit price is ${((Math.abs(lp - ref) / ref) * 100).toFixed(1)}% from the mark`);
+  return { body: errors.length ? null : body, errors, warnings };
+}
+
+/** Large orders get a second confirmation step (PLAN.md section 7). */
+export function needsSecondConfirm(notionalValue: number | null, threshold: number): boolean {
+  return notionalValue !== null && notionalValue > threshold;
+}

@@ -16,7 +16,7 @@
 #   bash scripts/local.sh kill           KILL SWITCH: cancel all orders, close all positions
 #   bash scripts/local.sh trading-down   stop the trading agents (dead-man cancels orders)
 #
-# Phase 4 (control API on http://localhost:8000/ui, and the Alert agent):
+# Phase 4 (control API and web app on http://localhost:8000/app/, and the Alert agent):
 #   bash scripts/local.sh add-user NAME  create a login; prints the TOTP secret ONCE
 #   bash scripts/local.sh admin ARGS     user admin, e.g.: admin list-users | admin vapid
 #   bash scripts/local.sh control-up     start the API and the Alert agent
@@ -72,7 +72,7 @@ case "${1:-}" in
     no_prod
     "${COMPOSE[@]}" --profile control build "${CONTROL[@]}"
     "${COMPOSE[@]}" --profile control up -d --no-deps "${CONTROL[@]}"
-    echo "API: http://localhost:8000/ui   (create a login first: bash scripts/local.sh add-user NAME)"
+    echo "Web app: http://localhost:8000/app/   (create a login first: bash scripts/local.sh add-user NAME)"
     ;;
   control-down)
     "${COMPOSE[@]}" --profile control stop "${CONTROL[@]}"

@@ -67,7 +67,7 @@ def create_app(
 
     app = FastAPI(
         title="Delta India control API",
-        version="0.4.0",
+        version="0.5.0",
         lifespan=lifespan,
         docs_url="/docs" if settings.delta_env.value == "testnet" else None,
         redoc_url=None,
@@ -80,7 +80,7 @@ def create_app(
         resp = await call_next(request)
         for k, v in SECURITY_HEADERS.items():
             resp.headers.setdefault(k, v)
-        is_page = request.url.path.startswith(("/ui", "/docs", "/openapi.json"))
+        is_page = request.url.path.startswith(("/ui", "/app", "/docs", "/openapi.json"))
         if not request.url.path.startswith(("/docs", "/openapi.json")):
             resp.headers.setdefault("Content-Security-Policy", PAGE_CSP if is_page else API_CSP)
         return resp
@@ -98,12 +98,14 @@ def create_app(
     async def health() -> dict[str, str]:
         return {"status": "ok"}
 
-    from api.routes import auth, data, push, stream, trading, ui
+    from api.routes import auth, data, market, push, stream, trading, ui, web
 
     app.include_router(auth.router)
     app.include_router(trading.router)
     app.include_router(data.router)
     app.include_router(stream.router)
     app.include_router(push.router)
+    app.include_router(market.router)
     app.include_router(ui.router)
+    app.include_router(web.router)
     return app

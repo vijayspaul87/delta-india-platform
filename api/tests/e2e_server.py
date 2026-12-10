@@ -1,0 +1,266 @@
+"""End-to-end test server for the web app (Playwright, web/e2e).
+
+Runs in ONE process, against a throwaway database and Redis prefix:
+- the real control API (create_app) serving the built web app from web/dist,
+- the real Risk, Execution and Reconciliation agents, trading against the fake exchange,
+- a small market feed: a moving mark price, live 1m candles, and the fills the private
+  WebSocket would deliver (the fake exchange has no WS),
+- a few test-only hooks under /__e2e__ (fresh TOTP code, expire step-up). They exist only in
+  this module, never in the production app.
+
+    DELTA_TEST_PG_DSN=... DELTA_TEST_REDIS_URL=... python -m api.tests.e2e_server
+
+Testnet-only fake: no Delta keys, no network access.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import random
+import time
+import uuid
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+import asyncpg
+import orjson
+import pyotp
+import uvicorn
+from fastapi import APIRouter, FastAPI
+
+from api.admin import vapid_keys
+from api.app import create_app
+from api.auth import AuthStore
+from engine.agents.execution.agent import ExecutionAgent
+from engine.agents.reconciliation.agent import ReconciliationAgent
+from engine.agents.risk.agent import RiskAgent
+from engine.common.bus import RedisBus
+from engine.common.config import Settings
+from engine.common.db import connect_pool, migrate
+from engine.common.delta.client import DeltaClient
+from engine.common.marketdata.events import Candle, Fill, MarkPrice
+from engine.common.products import ProductCache
+from engine.common.secrets import DeltaCredentials, KeyKind
+from engine.common.trading.state import add_wallet_snapshot
+from engine.tests.fakes.fake_delta import PRODUCTS, FakeDelta
+
+REPO = Path(__file__).resolve().parent.parent.parent
+USER = "e2e"
+EXTRA = {  # product fields the UI shows (units as in Delta's products API)
+    "initial_margin": "1",
+    "maintenance_margin": "0.5",
+    "maker_commission_rate": "0.0002",
+    "taker_commission_rate": "0.0005",
+    "default_leverage": "10",
+    "settling_asset": {"symbol": "USD"},
+    "quoting_asset": {"symbol": "USD"},
+}
+
+
+class FeedFake(FakeDelta):
+    """Fake exchange that also reports fills, as the private WebSocket would."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        for p in self.products.values():
+            p.update(EXTRA)
+        self.balance = Decimal(100_000)
+        self.fill_events: list[Fill] = []
+        self.seq = 0
+
+    def _fill(self, o: dict[str, Any], price: Decimal) -> None:
+        size = o["unfilled_size"]
+        super()._fill(o, price)
+        self.seq += 1
+        self.fill_events.append(
+            Fill(
+                symbol=o["product_symbol"],
+                fill_id=uuid.uuid4().hex,
+                order_id=o["id"],
+                client_order_id=o.get("client_order_id"),
+                side=o["side"],
+                size=Decimal(size),
+                price=price,
+                role="taker",
+                reason="normal",
+                position_after=Decimal(self.positions.get(o["product_symbol"], 0)),
+                seq=self.seq,
+                ts_us=int(time.time() * 1e6),
+            )
+        )
+
+
+async def market_feed(pool: asyncpg.Pool, bus: RedisBus, fake: FeedFake) -> None:
+    """Mark prices (random walk), live 1m candles and fills, twice a second."""
+    rng = random.Random(7)  # noqa: S311 - fake prices
+    while True:
+        now = datetime.now(UTC)
+        start = now.replace(second=0, microsecond=0)
+        for sym in ("BTCUSD", "ETHUSD"):
+            px = fake.marks[sym] * Decimal(1 + rng.uniform(-0.0002, 0.0002))
+            px = px.quantize(Decimal("0.1") if sym == "BTCUSD" else Decimal("0.01"))
+            fake.marks[sym] = px
+            await pool.execute(
+                "INSERT INTO mark_prices (ts, symbol, price) VALUES ($1,$2,$3)"
+                " ON CONFLICT DO NOTHING",
+                now,
+                sym,
+                px,
+            )
+            row = await pool.fetchrow(
+                "INSERT INTO candles (symbol, resolution, ts, open, high, low, close, volume,"
+                " source, closed) VALUES ($1,'1m',$2,$3,$3,$3,$3,1,'ws',false)"
+                " ON CONFLICT (symbol, resolution, is_mark, ts) DO UPDATE SET"
+                " high = GREATEST(candles.high, $3), low = LEAST(candles.low, $3), close = $3,"
+                " volume = candles.volume + 1 RETURNING open, high, low, close, volume",
+                sym,
+                start,
+                px,
+            )
+            await bus.publish(MarkPrice(symbol=sym, price=px, ts_us=int(now.timestamp() * 1e6)))
+            await bus.publish(
+                Candle(
+                    symbol=sym,
+                    resolution="1m",
+                    start_s=int(start.timestamp()),
+                    open=row["open"],
+                    high=row["high"],
+                    low=row["low"],
+                    close=row["close"],
+                    volume=row["volume"],
+                )
+            )
+        while fake.fill_events:
+            await bus.publish(fake.fill_events.pop(0))
+        await asyncio.sleep(0.5)
+
+
+async def seed(pool: asyncpg.Pool) -> str:
+    for p in PRODUCTS:
+        raw = {**p, **EXTRA}
+        await pool.execute(
+            "INSERT INTO products (id, symbol, contract_type, state, tick_size, contract_value,"
+            " raw) VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb) ON CONFLICT (id) DO NOTHING",
+            p["id"],
+            p["symbol"],
+            p["contract_type"],
+            p["state"],
+            Decimal(p["tick_size"]),
+            Decimal(p["contract_value"]),
+            orjson.dumps(raw).decode(),
+        )
+    # 4 hours of closed 1m candles so the chart has history
+    rng = random.Random(1)  # noqa: S311 - fake prices
+    end = datetime.now(UTC).replace(second=0, microsecond=0)
+    for sym, px in (("BTCUSD", 50_000.0), ("ETHUSD", 3_000.0)):
+        rows = []
+        for i in range(240, 0, -1):
+            o = px
+            px *= 1 + rng.uniform(-0.001, 0.001)
+            hi, lo = max(o, px) * 1.0004, min(o, px) * 0.9996
+            rows.append((sym, end - timedelta(minutes=i), o, hi, lo, px))
+        await pool.executemany(
+            "INSERT INTO candles (symbol, resolution, ts, open, high, low, close, volume, source)"
+            " VALUES ($1,'1m',$2,$3,$4,$5,$6,10,'rest') ON CONFLICT DO NOTHING",
+            [(s, t, *(Decimal(str(round(v, 1))) for v in vals)) for s, t, *vals in rows],
+        )
+    await pool.execute(
+        "INSERT INTO alert_log (severity, kind, title, body, channels) VALUES"
+        " ('info', 'test', 'E2E seeded alert', 'details', '{\"mattermost\": \"sent\"}'::jsonb)"
+    )
+    await add_wallet_snapshot(pool, [{"asset_symbol": "USD", "balance": "100000"}])
+    settings = Settings()
+    _, secret = await AuthStore(pool, settings).create_user(USER)
+    return secret
+
+
+def e2e_router(pool: asyncpg.Pool, secret: str) -> APIRouter:
+    r = APIRouter(prefix="/__e2e__", include_in_schema=False)
+
+    @r.get("/totp")
+    async def totp() -> dict[str, str]:
+        """A code that has not been used yet (single-use per 30 s step otherwise)."""
+        await pool.execute("UPDATE users SET totp_last_step = 0")
+        return {"user": USER, "code": pyotp.TOTP(secret).now()}
+
+    @r.post("/expire-stepup")
+    async def expire_stepup() -> dict[str, bool]:
+        await pool.execute("UPDATE sessions SET stepup_at = now() - interval '1 hour'")
+        return {"ok": True}
+
+    return r
+
+
+async def main() -> None:
+    pg_dsn = os.environ["DELTA_TEST_PG_DSN"]
+    redis_url = os.environ["DELTA_TEST_REDIS_URL"]
+    port = int(os.environ.get("E2E_PORT", "8765"))
+    db = f"delta_e2e_{uuid.uuid4().hex[:10]}"
+    admin = await asyncpg.connect(pg_dsn)
+    await admin.execute(f'CREATE DATABASE "{db}"')
+    base, _, _ = pg_dsn.rpartition("/")
+    pool = await connect_pool(f"{base}/{db}", max_size=20)
+    bus = RedisBus.from_url(redis_url, prefix=f"e2e{uuid.uuid4().hex[:8]}:")
+    tasks: list[asyncio.Task[Any]] = []
+    try:
+        await migrate(pool)
+        secret = await seed(pool)
+        fake = FeedFake()
+        trade_c = DeltaClient(
+            "https://fake", DeltaCredentials(KeyKind.TRADE, "t", "t"), transport=fake
+        )
+        read_c = DeltaClient(
+            "https://fake", DeltaCredentials(KeyKind.READ, "r", "r"), transport=fake
+        )
+        pc = ProductCache()
+        pc.load(list(fake.products.values()))
+        agents = [
+            RiskAgent(pool, bus, None, products=pc, health_interval_s=1),
+            ExecutionAgent(
+                pool, bus, trade_c, products=pc, lookup_delay_s=0.05, health_interval_s=1
+            ),
+            ReconciliationAgent(pool, bus, read_c, interval_s=0.5, health_interval_s=1),
+        ]
+        tasks = [asyncio.create_task(a.run()) for a in agents]
+        tasks.append(asyncio.create_task(market_feed(pool, bus, fake)))
+
+        settings = Settings(
+            api_origin=f"http://localhost:{port}",
+            api_rp_id="localhost",
+            api_cookie_secure=True,  # Chromium accepts Secure cookies on http://localhost
+            api_stepup_order_notional=2000.0,
+            api_order_rate_per_min=60,
+            web_dist_dir=str(REPO / "web" / "dist"),
+            vapid_public_key=vapid_keys()[1],  # throwaway pair: lets the UI offer Web Push
+        )
+        app: FastAPI = create_app(settings, pool=pool, bus=bus)
+        app.include_router(e2e_router(pool, secret))
+
+        async with app.router.lifespan_context(app):
+            server = uvicorn.Server(
+                uvicorn.Config(
+                    app, host="127.0.0.1", port=port, log_level="warning", lifespan="off"
+                )
+            )
+            print(f"e2e server on http://localhost:{port}/app/ (db {db})", flush=True)
+            await server.serve()
+        for a in agents:
+            a.stop()
+    finally:
+        for t in tasks:
+            t.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        keys = await bus.redis.keys(bus.prefix + "*")
+        if keys:
+            await bus.redis.delete(*keys)
+        await bus.aclose()
+        await pool.close()
+        await admin.execute(f'DROP DATABASE "{db}" WITH (FORCE)')
+        await admin.close()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

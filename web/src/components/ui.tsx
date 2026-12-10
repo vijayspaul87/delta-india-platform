@@ -1,0 +1,119 @@
+import { useEffect, useSyncExternalStore, type ReactNode } from "react";
+
+export function Modal({
+  title,
+  children,
+  onClose,
+  danger,
+}: {
+  title: string;
+  children: ReactNode;
+  onClose?: () => void;
+  danger?: boolean;
+}) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose?.();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
+      <div className={`modal${danger ? " danger" : ""}`} role="dialog" aria-modal="true" aria-label={title}>
+        <h2>{title}</h2>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export function ErrorText({ error }: { error: string | null | undefined }) {
+  return error ? (
+    <p className="error" role="alert">
+      {error}
+    </p>
+  ) : null;
+}
+
+export function Badge({ kind, children }: { kind?: string; children: ReactNode }) {
+  return <span className={`badge ${kind ?? ""}`}>{children}</span>;
+}
+
+export function Card({ title, children, actions }: { title?: string; children: ReactNode; actions?: ReactNode }) {
+  return (
+    <section className="card">
+      {(title || actions) && (
+        <header>
+          {title && <h3>{title}</h3>}
+          {actions && <div className="actions">{actions}</div>}
+        </header>
+      )}
+      {children}
+    </section>
+  );
+}
+
+export function Empty({ children }: { children: ReactNode }) {
+  return <p className="muted empty">{children}</p>;
+}
+
+export function Tabs<T extends string>({
+  tabs,
+  value,
+  onChange,
+}: {
+  tabs: readonly (readonly [T, string])[];
+  value: T;
+  onChange: (v: T) => void;
+}) {
+  return (
+    <div className="tabs" role="tablist">
+      {tabs.map(([v, label]) => (
+        <button key={v} role="tab" aria-selected={v === value} className={v === value ? "on" : ""} onClick={() => onChange(v)}>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ toasts
+
+export interface Toast {
+  id: number;
+  kind: "ok" | "info" | "warn" | "error";
+  text: string;
+}
+let toasts: Toast[] = [];
+let nextId = 1;
+const toastListeners = new Set<() => void>();
+
+export function toast(kind: Toast["kind"], text: string, ms = 6000): void {
+  const t = { id: nextId++, kind, text };
+  toasts = [...toasts.slice(-4), t];
+  toastListeners.forEach((l) => l());
+  setTimeout(() => dismiss(t.id), ms);
+}
+
+function dismiss(id: number) {
+  toasts = toasts.filter((t) => t.id !== id);
+  toastListeners.forEach((l) => l());
+}
+
+export function Toasts() {
+  const list = useSyncExternalStore(
+    (cb) => {
+      toastListeners.add(cb);
+      return () => toastListeners.delete(cb);
+    },
+    () => toasts,
+  );
+  return (
+    <div className="toasts" aria-live="polite">
+      {list.map((t) => (
+        <div key={t.id} className={`toast ${t.kind}`} onClick={() => dismiss(t.id)}>
+          {t.text}
+        </div>
+      ))}
+    </div>
+  );
+}

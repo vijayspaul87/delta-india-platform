@@ -19,6 +19,8 @@ build/
 
 # node
 node_modules/
+web/test-results/
+web/playwright-report/
 .next/
 
 # editors / os

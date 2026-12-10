@@ -1,0 +1,251 @@
+import { expect, test, type Page } from "@playwright/test";
+import { answerStepUp, expireStepUp, login, markPrice, nav, totp, watchErrors } from "./helpers";
+
+// One server, run in order: the tests build on each other's trading state.
+test.describe.configure({ mode: "serial" });
+
+async function fillTicket(page: Page, opts: { kind?: string; size: string; limit?: string }) {
+  if (opts.kind) await page.locator('select[name="kind"]').selectOption(opts.kind);
+  await page.locator('input[name="size"]').fill(opts.size);
+  if (opts.limit !== undefined) await page.locator('input[name="limit_price"]').fill(opts.limit);
+}
+
+test("login, dashboard, agents, strict CSP, service worker", async ({ page }) => {
+  const errs = watchErrors(page);
+  await login(page);
+  for (const a of ["risk", "execution", "reconciliation"])
+    await expect(page.getByTestId(`agent-${a}`)).toContainText("running");
+  await expect(page.getByTestId("agent-market_data")).toContainText("not running");
+  await expect(page.getByRole("button", { name: "KILL SWITCH" }).first()).toBeVisible();
+  await expect(page.getByText("DEMO / TESTNET")).toBeVisible();
+  await expect(page.getByText("E2E seeded alert")).toBeVisible();
+  const resp = await page.request.get("/app/");
+  expect(resp.headers()["content-security-policy"]).toContain("script-src 'self'");
+  const sw = await page.evaluate(async () => {
+    const reg = await navigator.serviceWorker.getRegistration("/app/");
+    return reg?.scope ?? null;
+  });
+  expect(sw).toMatch(/\/app\/$/);
+  errs.check();
+});
+
+test("trade ticket: preview, place a limit order, modify it, cancel it", async ({ page }) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await nav(page, "Trade");
+  const mark = await markPrice(page);
+  const limit = Math.round(mark * 0.99);
+  await fillTicket(page, { kind: "limit", size: "2", limit: String(limit) });
+  await expect(page.getByTestId("notional")).toContainText(((2 * 0.001 * limit).toFixed(2)));
+  await expect(page.getByText("would pass")).toBeVisible();
+  await expect(page.getByTestId("liq")).not.toHaveText("—");
+  await page.getByRole("button", { name: "Review buy order" }).click();
+  await page.getByRole("button", { name: "Place buy order" }).click();
+  await expect(page.getByTestId("order-status")).toContainText("done");
+  await page.getByRole("button", { name: "Close" }).click();
+
+  await nav(page, "Orders");
+  const row = page.locator('tr[data-testid^="order-"]').first();
+  await expect(row).toContainText("BTCUSD");
+  await expect(row).toContainText(limit.toLocaleString("en-US"));
+  await row.getByRole("button", { name: "Modify" }).click();
+  const newLimit = limit - 50;
+  await page.getByRole("dialog").getByLabel("Limit price").fill(String(newLimit));
+  await page.getByRole("dialog").getByRole("button", { name: "Modify" }).click();
+  await expect(row).toContainText(newLimit.toLocaleString("en-US"), { timeout: 15_000 });
+  await row.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByText("No open orders.")).toBeVisible({ timeout: 15_000 });
+  errs.check();
+});
+
+test("large order: two-step confirm, step-up prompt, retried with the same key", async ({ page }) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await expireStepUp(page.request);
+  await page.goto("/app/trade/BTCUSD");
+  await markPrice(page);
+  await fillTicket(page, { kind: "market", size: "60" }); // ~3000 USD > 2000 threshold
+  await expect(page.getByText(/you will confirm twice/)).toBeVisible();
+  await page.getByRole("button", { name: "Review buy order" }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByText(/Confirm again to send it/)).toBeVisible();
+  await page.getByRole("button", { name: "Place buy order" }).click();
+  await answerStepUp(page);
+  await expect(page.getByTestId("order-status")).toContainText("done");
+  // exactly one intent for this order: the retry reused the Idempotency-Key
+  const intents = (await (await page.request.get("/intents?limit=50")).json()) as {
+    action: string;
+    params: { size?: number };
+  }[];
+  expect(intents.filter((i) => i.action === "place" && i.params.size === 60)).toHaveLength(1);
+  errs.check();
+});
+
+test("positions update live and close 100%; history shows fills, round trip and CSV", async ({ page }) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await nav(page, "Positions");
+  const row = page.getByTestId("pos-BTCUSD");
+  await expect(row).toContainText("+60", { timeout: 15_000 });
+  await row.getByRole("button", { name: "100%" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+  await expect(page.getByText("No open positions.")).toBeVisible({ timeout: 20_000 });
+
+  await nav(page, "History");
+  await page.getByRole("tab", { name: "Fills" }).click();
+  await expect(page.locator("tbody tr")).toHaveCount(2, { timeout: 15_000 });
+  await page.getByRole("tab", { name: "Closed positions" }).click();
+  await expect(page.locator("tbody tr")).toHaveCount(1);
+  await expect(page.locator("tbody tr").first()).toContainText("long");
+  await page.getByRole("tab", { name: "Requests" }).click();
+  await expect(page.locator("tbody")).toContainText("close_position");
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("link", { name: "Export fills CSV" }).click(),
+  ]);
+  const csv = await (await download.createReadStream()).toArray();
+  const text = Buffer.concat(csv).toString();
+  expect(text.split("\n")[0]).toContain("fee_est");
+  expect(text.trim().split("\n")).toHaveLength(3);
+  errs.check();
+});
+
+test("kill switch: no step-up to activate, orders rejected, release needs step-up", async ({ page }) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await expireStepUp(page.request);
+  await page.getByRole("button", { name: "KILL SWITCH" }).first().click();
+  await page.getByRole("button", { name: "Yes, kill everything" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Kill switch is active" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Confirm it's you" })).toBeHidden();
+
+  await page.goto("/app/trade/BTCUSD");
+  const mark = await markPrice(page);
+  await fillTicket(page, { kind: "limit", size: "1", limit: String(Math.round(mark * 0.99)) });
+  await expect(page.getByText("would be rejected")).toBeVisible();
+  await page.getByRole("button", { name: "Review buy order" }).click();
+  await page.getByRole("button", { name: "Place buy order" }).click();
+  await expect(page.getByTestId("order-status")).toContainText("rejected");
+  await expect(page.getByRole("dialog")).toContainText("kill_switch");
+  await page.getByRole("button", { name: "Close" }).click();
+
+  await page.getByRole("button", { name: /Kill switch is ON/ }).click();
+  await page.getByRole("button", { name: "Release", exact: true }).click();
+  await answerStepUp(page);
+  await expect(page.getByRole("alert").filter({ hasText: "Kill switch is active" })).toBeHidden();
+  errs.check();
+});
+
+test("chart renders candles with attribution and no CSP errors", async ({ page }) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await nav(page, "Charts");
+  await expect(page.getByTestId("chart").locator("canvas").first()).toBeVisible();
+  await expect(page.getByRole("link", { name: "Charts by TradingView" })).toBeVisible();
+  await page.getByLabel("Symbol").selectOption("ETHUSD");
+  await expect(page).toHaveURL(/\/app\/charts\/ETHUSD$/);
+  await expect(page.getByText(/No stored candles/)).toBeHidden();
+  errs.check();
+});
+
+test("risk limits: tightening is free, loosening asks for step-up", async ({ page }) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await expireStepUp(page.request);
+  await nav(page, "Risk");
+  const size = page.locator('input[name="max_order_size"]');
+  await expect(size).toHaveValue("500");
+  await size.fill("400");
+  await page.getByRole("button", { name: "Save 1 change" }).click();
+  await expect(page.getByText(/Risk limits saved/)).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Confirm it's you" })).toBeHidden();
+  await size.fill("500");
+  await page.getByRole("button", { name: "Save 1 change" }).click();
+  await answerStepUp(page);
+  await expect(size).toHaveValue("500");
+  await nav(page, "Audit");
+  await expect(page.locator("tbody")).toContainText("api.risk_limits");
+  errs.check();
+});
+
+test("passkeys: add with step-up, sign in with it, devices and alerts settings", async ({ page }) => {
+  const errs = watchErrors(page);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("WebAuthn.enable");
+  await cdp.send("WebAuthn.addVirtualAuthenticator", {
+    options: {
+      protocol: "ctap2",
+      transport: "internal",
+      hasResidentKey: true,
+      hasUserVerification: true,
+      isUserVerified: true,
+      automaticPresenceSimulation: true,
+    },
+  });
+  await login(page);
+  await expireStepUp(page.request);
+  await page.goto("/app/settings/account");
+  await page.getByLabel("Passkey name").fill("e2e key");
+  await page.getByRole("button", { name: "Add a passkey on this device" }).click();
+  await answerStepUp(page);
+  await expect(page.getByText("e2e key")).toBeVisible();
+
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("button", { name: "Sign in with passkey" })).toBeVisible();
+  await page.getByRole("button", { name: "Sign in with passkey" }).click();
+  await expect(page.getByRole("link", { name: "Delta India" })).toBeVisible();
+
+  // step-up with the passkey instead of a code
+  await expireStepUp(page.request);
+  await page.goto("/app/strategies");
+  await page.goto("/app/settings/account");
+  await page.getByRole("button", { name: "Remove" }).click();
+  await page.getByRole("dialog", { name: "Remove passkey?" }).getByRole("button", { name: "Remove" }).click();
+  const stepup = page.getByRole("dialog", { name: "Confirm it's you" });
+  await stepup.getByRole("button", { name: "Use passkey" }).click();
+  await expect(page.getByText("No passkeys yet.")).toBeVisible();
+
+  await page.getByRole("tab", { name: "Devices & sessions" }).click();
+  await expect(page.getByText("this device")).toBeVisible();
+  await expect(page.getByText("this session")).toBeVisible();
+  await page.getByRole("tab", { name: "Alerts" }).click();
+  await expect(page.getByTestId("push-state")).toHaveText("off");
+  await expect(page.getByText("E2E seeded alert")).toBeVisible();
+  await page.getByRole("button", { name: "Send test alert" }).click();
+  await expect(page.getByText(/Test important alert queued/)).toBeVisible();
+  errs.check();
+});
+
+test("revoking another device signs it out", async ({ browser }) => {
+  const a = await browser.newContext();
+  const b = await browser.newContext();
+  const pa = await a.newPage();
+  const pb = await b.newPage();
+  await login(pa);
+  await login(pb);
+  await pa.goto("/app/settings/devices");
+  await expect(pa.getByText("this device")).toBeVisible();
+  const other = pa.locator('tr[data-testid^="device-"]').filter({ hasNotText: "this device" }).filter({ hasNotText: "revoked" });
+  const n = await other.count();
+  expect(n).toBeGreaterThan(0);
+  // revoke every other device (earlier tests' contexts included), then b is signed out
+  for (let i = 0; i < n; i++) {
+    await other.first().getByRole("button", { name: "Revoke" }).click();
+    await expect(other).toHaveCount(n - i - 1);
+  }
+  await pb.goto("/app/positions");
+  await expect(pb.getByRole("button", { name: "Sign in with code" })).toBeVisible();
+  await a.close();
+  await b.close();
+});
+
+test("idle lock: hides the app and unlocks with a code", async ({ page }) => {
+  await page.clock.install();
+  await login(page);
+  await page.clock.fastForward("16:00");
+  await expect(page.getByRole("heading", { name: "Locked" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Delta India" })).toBeHidden();
+  await page.getByLabel(/authenticator code/i).fill(await totp(page.request));
+  await page.getByRole("button", { name: "Unlock with code" }).click();
+  await expect(page.getByRole("link", { name: "Delta India" })).toBeVisible();
+});

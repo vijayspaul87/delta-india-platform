@@ -9,9 +9,9 @@ Read this first in a new session, then PLAN.md (the spec) and CHANGELOG.md (what
 | 1 Foundations | PASS on the owner's Mac | none |
 | 2 Market data | 24 h acceptance run in progress on the Mac | send `bash scripts/local.sh report 24` output; PASS = sign-off |
 | 3 Risk / Execution / Reconciliation | **PASS on demo** (docs/phase3-acceptance.md) | none |
-| 4 Control API + Alerts | built, 211 tests green, CI green; **not yet run on the Mac** | run docs/phase4-acceptance.md |
-| 5 Web + phone UI | **next: not started** (see plan below) | owner chose to start it before Phase 4 sign-off |
-| 6 Strategies, 7 Production, 8 Later | not started | |
+| 4 Control API + Alerts | built, tests green, CI green; **not yet run on the Mac** | run docs/phase4-acceptance.md |
+| 5 Web + phone UI | **built**: pytest, vitest and Playwright e2e green; not yet run on the Mac or phones | run docs/phase5-acceptance.md (after Phase 4) |
+| 6 Strategies (next), 7 Production, 8 Later | not started | |
 
 The owner explicitly allowed overlapping phases (PLAN.md §0 says one at a time). Phase 4 bugs
 found on the Mac may surface during Phase 5 testing; fix them in place and note them in the
@@ -45,54 +45,32 @@ uv run ruff check . && uv run ruff format --check . && uv run mypy
 them. Timescale is optional for tests.) CI runs gitleaks, ruff, mypy, shellcheck, pytest,
 pip-audit on every push to `main`.
 
-## Phase 5 plan (agreed direction, nothing written yet)
+For the web app: `cd web && npm ci`, then `npm run lint && npm run typecheck && npm test &&
+npm run build`, and `npm run e2e` (Playwright; needs the two `DELTA_TEST_*` variables and
+`uv sync`; it starts `api/tests/e2e_server.py`: the real API with the real Risk, Execution
+and Reconciliation agents against a fake exchange and a fake price feed). Chromium is
+pre-installed in cloud sessions; there is no WebKit, so the iPhone project is an iPhone
+viewport on Chromium. The e2e server can also be started by hand
+(`uv run python -m api.tests.e2e_server`, port 8765, user `e2e`, code from
+`GET /__e2e__/totp`) to look at the UI with screenshots.
 
-PLAN.md §7 lists the screens: dashboard, trade ticket, positions, open orders, history + CSV,
-charts, strategies board (placeholder until Phase 6), risk, audit log, settings, PWA + push.
+## Phase 5 (built; see PLAN.md §7 implementation notes and CHANGELOG 0.5.0)
 
-### Recommended stack change (record in PLAN.md when implemented)
+- `web/`: Vite + React + TypeScript SPA served by the API at `/app/` (same origin; Docker
+  Node build stage, no Node in production). `api/routes/web.py` serves it; `/` redirects there.
+- Main client pieces: `web/src/api.ts` (fetch wrapper: Idempotency-Key, refresh on 401,
+  step-up dialog on 403 then retry with the same key), `stream.ts` (WS /stream; events only
+  trigger refetches), `lock.ts` (idle lock), `push.ts` + `public/sw.js` (Web Push only).
+- New API: `api/routes/market.py` (app-config, products, quote, candles),
+  `POST /orders/preview` in `api/routes/trading.py`, devices/sessions/passkey management in
+  `api/routes/auth.py`, `GET /alerts` in `api/routes/data.py`, marks and candles on the stream.
+- Known gaps: fill fees are estimates (no commission on `v2/user_trades`); funding per closed
+  position not tracked; liquidation price is an isolated-margin approximation; chart
+  drag-to-modify is Phase 8. The old `/ui` page is still there; remove it once Phase 5 passes.
 
-PLAN.md says Next.js. Recommended instead: **Vite + React + TypeScript SPA**, built to static
-files and served by the FastAPI app on the same origin. Reasons:
-- Next.js static export and App Router emit inline scripts, which break the strict CSP
-  (`script-src 'self'`, PLAN.md §8) unless nonces/hashes are added; a Vite build has none.
-- Same origin keeps the SameSite=Strict cookies and the Origin/Idempotency-Key CSRF checks
-  working with no CORS.
-- No Node runtime in production: one container (`api`) serves API + UI. Use a multi-stage
-  Docker build (node stage builds `web/`, copied into the Python image).
-Charts: TradingView Lightweight Charts (keep its attribution). Node 22 is available.
+## Next: Phase 6 (strategies and backtesting)
 
-### API additions the screens need (not built yet)
-
-- `GET /market/products`: tradable products with tick_size, contract_value, notional_type,
-  initial_margin / maintenance_margin (**percent** strings, e.g. "0.5" = 0.5%),
-  maker/taker_commission_rate (**fractions**, e.g. "0.0005" = 0.05%), default_leverage,
-  position_size_limit (all from the products table `raw` JSON; field names verified in the
-  Delta docs).
-- `GET /market/quote/{symbol}`: latest mark (mark_prices), last trade (ticks), best bid/ask
-  (latest orderbook_snapshots), funding (funding_rates), 24 h change, current leverage
-  (latest `done` set_leverage intent for the symbol; unknown otherwise).
-- `GET /candles?symbol&resolution&limit&mark=`: from the candles table (only MD_SYMBOLS and
-  MD_CANDLE_RESOLUTIONS are stored, default BTCUSD,ETHUSD and 1m,5m,1h).
-- `POST /orders/preview`: notional, margin estimate (notional / leverage), fee estimate
-  (taker, or maker for post-only), **approximate** liquidation price (Delta has no pre-trade
-  estimator; isolated vanilla long ≈ entry·(1 − 1/lev + mm%), short ≈ entry·(1 + 1/lev − mm%);
-  label it "approx."), whether step-up is needed, and a Risk dry-run (`evaluate()` with
-  `load_risk_context`) showing which checks would fail. Changes nothing.
-- Settings: list/revoke devices and sessions, delete a passkey (step-up), `GET /alerts`
-  (alert_log).
-- WS /stream: add `md.mark_price` and `md.candles` for live prices and chart updates.
-
-### Other notes
-
-- Web Push service worker currently lives at `/ui/sw.js` (scope `/ui`); the SPA should take
-  over push (move the worker to the app's scope) and keep lock-screen text to summaries
-  (PLAN.md §7).
-- Tokens never in localStorage: the cookies are httpOnly already; keep it that way.
-- Two-step confirm above the step-up threshold; the API already returns
-  `403 {"error":"step_up_required"}`: the client should show a code/passkey prompt, call
-  `/auth/step-up` (or the passkey variant) and retry with the **same** Idempotency-Key.
-- Tests: vitest for client logic, Playwright e2e against a real API (Chromium is
-  pre-installed in cloud sessions), plus pytest for the new endpoints. Add a node job to CI.
-- Deliver `docs/phase5-acceptance.md` for the owner (desktop browser, then installed on
-  Android and iPhone via the Cloudflare Tunnel).
+PLAN.md §4.2, §4.3, §10 and §12 Phase 6: strategy interface, strategy runner, allocator, one
+sample strategy, event-driven backtest simulator, backtest runner and report in the UI (the
+Strategies page and `POST /backtests` (501 today) are the hooks), lifecycle board. Wait for the
+owner's Phase 4/5 results first; fix what they find.

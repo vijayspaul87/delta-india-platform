@@ -318,3 +318,52 @@ async def passkey_register_finish(
         },
     )
     return {"credential_id": cred}
+
+
+@router.delete("/passkeys/{credential_id}")
+async def passkey_delete(credential_id: str, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
+    c.require_stepup("removing a passkey")
+    if not await c.st.auth.delete_passkey(c.session.user, credential_id):
+        raise HTTPException(404, {"error": "unknown_passkey"})
+    await c.audit("auth.passkey_removed", credential_id)
+    await c.st.bus.publish_json(
+        ALERTS,
+        "auth.passkey_removed",
+        {"severity": "important", "user": c.session.user.username, "ip": c.ip},
+    )
+    return {"removed": True}
+
+
+@router.get("/devices")
+async def devices(c: Ctx = Depends(ctx)) -> list[dict[str, Any]]:  # noqa: B008
+    rows = await c.st.auth.list_devices(c.session.user)
+    return [r | {"current": r["id"] == c.session.device_id} for r in rows]
+
+
+@router.delete("/devices/{device_id}")
+async def device_revoke(device_id: int, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
+    """Revoking only removes access, so it needs no step-up (like the kill switch). The device
+    cannot log in again until re-enabled from the server shell."""
+    if not await c.st.auth.revoke_device(c.session.user, device_id):
+        raise HTTPException(404, {"error": "unknown_device"})
+    await c.audit("auth.device_revoked", str(device_id))
+    await c.st.bus.publish_json(
+        ALERTS,
+        "auth.device_revoked",
+        {"severity": "important", "user": c.session.user.username, "device": device_id},
+    )
+    return {"revoked": True, "current": device_id == c.session.device_id}
+
+
+@router.get("/sessions")
+async def sessions(c: Ctx = Depends(ctx)) -> list[dict[str, Any]]:  # noqa: B008
+    rows = await c.st.auth.list_sessions(c.session.user)
+    return [r | {"current": c.session.id.startswith(r["id"])} for r in rows]
+
+
+@router.delete("/sessions/{session_id}")
+async def session_revoke(session_id: str, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
+    if not await c.st.auth.revoke_session_prefix(c.session.user, session_id):
+        raise HTTPException(404, {"error": "unknown_session"})
+    await c.audit("auth.session_revoked", session_id)
+    return {"revoked": True, "current": c.session.id.startswith(session_id)}

@@ -314,7 +314,73 @@ class AuthStore:
         )
         return [dict(r) for r in rows]
 
+    async def delete_passkey(self, user: User, credential_id: str) -> bool:
+        n: str = await self.pool.execute(
+            "DELETE FROM webauthn_credentials WHERE user_id = $1 AND credential_id = $2",
+            user.id,
+            credential_id,
+        )
+        return n.endswith(" 1")
+
     # ------------------------------------------------------------------ devices + sessions
+
+    async def list_devices(self, user: User) -> list[dict[str, Any]]:
+        rows = await self.pool.fetch(
+            "SELECT d.id, d.user_agent, d.first_ip, d.last_ip, d.first_seen, d.last_seen,"
+            " d.revoked, (SELECT count(*) FROM sessions s WHERE s.device_id = d.id"
+            " AND s.revoked_at IS NULL AND s.last_seen > now() - make_interval(mins => $2)"
+            " AND s.created_at > now() - make_interval(hours => $3)) AS active_sessions"
+            " FROM devices d WHERE d.user_id = $1 ORDER BY d.last_seen DESC",
+            user.id,
+            self.s.api_session_idle_min,
+            self.s.api_session_max_h,
+        )
+        return [dict(r) for r in rows]
+
+    async def revoke_device(self, user: User, device_id: int) -> bool:
+        """Block the device (its cookie can no longer log in) and end its sessions."""
+        async with self.pool.acquire() as conn, conn.transaction():
+            n: str = await conn.execute(
+                "UPDATE devices SET revoked = TRUE WHERE id = $1 AND user_id = $2",
+                device_id,
+                user.id,
+            )
+            await conn.execute(
+                "UPDATE sessions SET revoked_at = now() WHERE device_id = $1 AND user_id = $2"
+                " AND revoked_at IS NULL",
+                device_id,
+                user.id,
+            )
+        return n.endswith(" 1")
+
+    async def list_sessions(self, user: User) -> list[dict[str, Any]]:
+        """Live sessions (not revoked, within the absolute lifetime). `id` is a prefix of the
+        stored hash: it identifies the session without revealing anything usable. It changes
+        when the session's refresh token rotates."""
+        rows = await self.pool.fetch(
+            "SELECT left(s.id, 16) AS id, s.device_id, s.created_at, s.last_seen,"
+            " s.auth_method, s.ip, d.user_agent,"
+            " s.last_seen > now() - make_interval(mins => $2) AS active"
+            " FROM sessions s LEFT JOIN devices d ON d.id = s.device_id"
+            " WHERE s.user_id = $1 AND s.revoked_at IS NULL"
+            " AND s.created_at > now() - make_interval(hours => $3)"
+            " ORDER BY s.last_seen DESC",
+            user.id,
+            self.s.api_session_idle_min,
+            self.s.api_session_max_h,
+        )
+        return [dict(r) for r in rows]
+
+    async def revoke_session_prefix(self, user: User, prefix: str) -> bool:
+        if len(prefix) != 16 or not all(ch in "0123456789abcdef" for ch in prefix):
+            return False
+        n: str = await self.pool.execute(
+            "UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND left(id, 16) = $2"
+            " AND revoked_at IS NULL",
+            user.id,
+            prefix,
+        )
+        return n.endswith(" 1")
 
     async def device(
         self, user: User, device_cookie: str, user_agent: str, ip: str

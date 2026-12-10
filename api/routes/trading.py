@@ -14,14 +14,15 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
-from api.deps import Ctx, ctx, rate_limit_orders
-from engine.common.products import UnknownProductError
+from api.deps import Ctx, ctx, jload, rate_limit_orders
+from api.routes.market import current_leverage, dec, get_product
 from engine.common.trading.intents import IntentRecord, IntentStore
 from engine.common.trading.killswitch import get_kill_state, set_kill_state
 from engine.common.trading.limits import FIELDS, LimitStore, RiskLimits
-from engine.common.trading.models import Action, OrderIntent, PlaceParams
+from engine.common.trading.models import Action, OrderIntent, OrderKind, PlaceParams
 from engine.common.trading.orders import notional_usd
-from engine.common.trading.state import latest_mark
+from engine.common.trading.risk import evaluate
+from engine.common.trading.state import latest_mark, load_risk_context
 from engine.common.trading.streams import ALERTS, CONTROL, submit_intent
 
 router = APIRouter(tags=["trading"])
@@ -87,23 +88,25 @@ async def _wait(store: IntentStore, rec: IntentRecord, wait_s: float) -> IntentR
     return cur
 
 
-async def _order_notional(c: Ctx, symbol: str, size: int, price: Decimal | None) -> Decimal:
-    try:
-        product = c.st.products.by_symbol(symbol)
-    except UnknownProductError:
-        await c.st.refresh_products()
-        try:
-            product = c.st.products.by_symbol(symbol)
-        except UnknownProductError:
-            raise HTTPException(422, {"error": "unknown_symbol", "detail": symbol}) from None
-    if price is None:
-        from datetime import UTC, datetime
+async def _order_price(c: Ctx, symbol: str, price: Decimal | None) -> Decimal | None:
+    if price is not None:
+        return price
+    from datetime import UTC, datetime
 
-        mark = await latest_mark(c.st.pool, symbol, datetime.now(UTC))
-        if mark is None:
-            return Decimal(0)  # Risk will reject: no mark price
-        price = mark.price
-    return notional_usd(product, size, price)
+    mark = await latest_mark(c.st.pool, symbol, datetime.now(UTC))
+    return None if mark is None else mark.price
+
+
+async def _order_notional(c: Ctx, symbol: str, size: int, price: Decimal | None) -> Decimal:
+    product = await get_product(c, symbol)
+    px = await _order_price(c, symbol, price)
+    if px is None:
+        return Decimal(0)  # Risk will reject: no mark price
+    return notional_usd(product, size, px)
+
+
+def _stepup_needed(c: Ctx, notional: Decimal, reduce_only: bool) -> bool:
+    return notional > Decimal(str(c.st.settings.api_stepup_order_notional)) and not reduce_only
 
 
 # ------------------------------------------------------------------ orders
@@ -117,10 +120,89 @@ async def place_order(
     c: Ctx = Depends(ctx),  # noqa: B008
 ) -> dict[str, Any]:
     notional = await _order_notional(c, body.symbol, body.size, body.limit_price or body.stop_price)
-    if notional > Decimal(str(c.st.settings.api_stepup_order_notional)) and not body.reduce_only:
+    if _stepup_needed(c, notional, body.reduce_only):
         c.require_stepup(f"an order of {notional:.0f} USD notional")
     params = body.model_dump(mode="json", exclude={"symbol"}, exclude_none=True)
     return await _submit(c, resp, Action.PLACE, body.symbol, wait_s, **params)
+
+
+class PreviewBody(PlaceOrderBody):
+    leverage: Decimal | None = Field(default=None, gt=0)
+
+
+def approx_liquidation(
+    entry: Decimal, leverage: Decimal, mm_pct: Decimal, long: bool, inverse: bool
+) -> Decimal | None:
+    """Isolated-margin estimate. Delta has no pre-trade liquidation estimator, so this is
+    approximate (ignores fees, funding and the bankruptcy-price buffer)."""
+    if leverage <= 0 or entry <= 0:
+        return None
+    im, mm = 1 / leverage, mm_pct / 100
+    if inverse:
+        denom = (1 + im - mm) if long else (1 - im + mm)
+        return entry / denom if denom > 0 else None
+    liq = entry * (1 - im + mm) if long else entry * (1 + im - mm)
+    return liq if liq > 0 else None
+
+
+@router.post("/orders/preview")
+async def preview_order(body: PreviewBody, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
+    """What an order would cost and whether Risk would pass it right now. Changes nothing:
+    no intent is created, nothing is sent, nothing is audited."""
+    product = await get_product(c, body.symbol)
+    extra = product.model_extra or {}
+    inverse = extra.get("notional_type") == "inverse"
+    price = await _order_price(c, body.symbol, body.limit_price or body.stop_price)
+    notional = notional_usd(product, body.size, price) if price is not None else None
+    lev_now, lev_source = await current_leverage(c, product)
+    lev = body.leverage or lev_now
+    if body.leverage is not None:
+        lev_source = "requested"
+    mm_pct = dec(extra.get("maintenance_margin"))
+    im_pct = dec(extra.get("initial_margin"))
+    taker = body.kind is not OrderKind.LIMIT or body.time_in_force.value == "ioc"
+    maker_rate = dec(extra.get("maker_commission_rate"))
+    taker_rate = dec(extra.get("taker_commission_rate"))
+    fee_rate = maker_rate if body.post_only else taker_rate
+    params = body.model_dump(mode="json", exclude={"symbol", "leverage"}, exclude_none=True)
+    try:
+        intent = OrderIntent.create(
+            "manual", Action.PLACE, body.symbol, idempotency_key="preview", **params
+        )
+    except ValueError as e:
+        raise HTTPException(422, {"error": "invalid_order", "detail": str(e)}) from None
+    risk_ctx = await load_risk_context(c.st.pool, c.st.products, body.symbol)
+    decision = evaluate(intent, risk_ctx)
+    stepup = notional is not None and _stepup_needed(c, notional, body.reduce_only)
+    return {
+        "symbol": body.symbol,
+        "price": price,
+        "price_source": "order" if (body.limit_price or body.stop_price) else "mark",
+        "notional": notional,
+        "leverage": lev,
+        "leverage_source": lev_source,
+        "max_leverage": (Decimal(100) / im_pct).quantize(Decimal("0.01")) if im_pct else None,
+        "margin": (notional / lev) if notional is not None and lev else None,
+        "fee_rate": fee_rate,
+        "fee_role": "maker" if body.post_only else ("taker" if taker else "taker (if it crosses)"),
+        "fee": (notional * fee_rate) if notional is not None and fee_rate is not None else None,
+        "liquidation_price_approx": (
+            approx_liquidation(price, lev, mm_pct, body.side.value == "buy", inverse)
+            if price is not None and lev and mm_pct is not None and not body.reduce_only
+            else None
+        ),
+        "maintenance_margin_pct": mm_pct,
+        "step_up_required": stepup,
+        "stepped_up": c.session.stepped_up(c.st.settings.api_stepup_min),
+        "stepup_threshold": c.st.settings.api_stepup_order_notional,
+        "risk": {
+            "approved": decision.approved,
+            "reason": decision.reason,
+            "checks": decision.checks_json(),
+        },
+        "note": "estimates: fees exclude taxes; liquidation price is approximate (isolated "
+        "margin, no fees or funding)",
+    }
 
 
 @router.patch("/orders/{order_id}")
@@ -133,7 +215,7 @@ async def modify_order(
 ) -> dict[str, Any]:
     if body.size is not None:
         notional = await _order_notional(c, body.symbol, body.size, body.limit_price)
-        if notional > Decimal(str(c.st.settings.api_stepup_order_notional)):
+        if _stepup_needed(c, notional, False):
             c.require_stepup(f"an order of {notional:.0f} USD notional")
     return await _submit(
         c,
@@ -306,7 +388,7 @@ async def put_limits(
 @router.get("/strategies")
 async def strategies(c: Ctx = Depends(ctx)) -> list[dict[str, Any]]:  # noqa: B008
     rows = await c.st.pool.fetch("SELECT * FROM strategies ORDER BY name")
-    return [dict(r) for r in rows]
+    return [dict(r) | {"params": jload(r["params"])} for r in rows]
 
 
 @router.get("/strategies/{name}/state")
@@ -314,7 +396,7 @@ async def strategy_state(name: str, c: Ctx = Depends(ctx)) -> dict[str, Any]:  #
     r = await c.st.pool.fetchrow("SELECT * FROM strategies WHERE name = $1", name)
     if r is None:
         raise HTTPException(404, {"error": "unknown_strategy"})
-    return dict(r)
+    return dict(r) | {"params": jload(r["params"])}
 
 
 @router.put("/strategies/{name}/state")
@@ -341,7 +423,7 @@ async def put_strategy_state(
         before={"state": before["state"], "paused": before["paused"]},
         after=body.model_dump(exclude_none=True),
     )
-    return dict(r)
+    return dict(r) | {"params": jload(r["params"])}
 
 
 # ------------------------------------------------------------------ backtests (Phase 6)

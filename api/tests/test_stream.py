@@ -68,3 +68,42 @@ async def test_stream_snapshot_events_and_ping(api, server, bus):
         }
         await ws.send("ping")
         assert (await recv(ws))["type"] == "pong"
+
+
+async def test_stream_marks_coalesced_and_candles_by_subscription(api, server, bus):
+    await api.create_user()
+    await api.login()
+    cookie = f"sid={api.c.cookies.get('sid')}"
+    async with websockets.connect(
+        server, origin=ORIGIN, additional_headers={"cookie": cookie}
+    ) as ws:
+        await recv(ws)  # snapshot
+        await recv(ws)  # health
+        sub = {"type": "candles", "symbol": "BTCUSD", "resolution": "1m"}
+        await ws.send(orjson.dumps(sub))  # a binary frame works as well as text
+        await asyncio.sleep(0.2)
+        for px in ("50000", "50001", "50002"):
+            await bus.publish_json("md.mark_price", "mark_price", {"symbol": "BTCUSD", "price": px})
+        candle = {"symbol": "BTCUSD", "resolution": "1m", "start_s": 60, "close": "1"}
+        await bus.publish_json("md.candles", "candle", candle)
+        await bus.publish_json("md.candles", "candle", {**candle, "resolution": "5m"})
+        await bus.publish_json("md.candles", "candle", {**candle, "is_mark": True})
+        await bus.publish_json("md.candles", "candle", {**candle, "symbol": "ETHUSD"})
+        candles, marks = [], []
+        while not candles or not marks or marks[-1]["price"] != "50002":
+            ev = await recv(ws)
+            if ev["type"] == "event":
+                (candles if ev["stream"] == "md.candles" else marks).append(ev["data"])
+        await asyncio.sleep(1.2)
+        # only the subscribed candle; marks are coalesced (at most one flush per second)
+        assert candles == [candle]
+        assert len(marks) <= 2
+        # unsubscribe: candles stop, marks continue
+        await ws.send(orjson.dumps({"type": "candles", "symbol": None}).decode())
+        await asyncio.sleep(0.2)
+        await bus.publish_json("md.candles", "candle", candle)
+        await bus.publish_json("md.mark_price", "mark_price", {"symbol": "ETHUSD", "price": "3"})
+        ev = await recv(ws)
+        while ev["type"] != "event":
+            ev = await recv(ws)
+        assert ev["stream"] == "md.mark_price"

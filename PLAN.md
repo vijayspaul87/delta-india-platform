@@ -28,7 +28,7 @@
 | Exchange location | Matching engine in AWS Tokyo, but Delta India only accepts **Indian IPs** in key whitelists → host engine in **AWS ap-south-1 (Mumbai)** (see §9) |
 | Engine language | **Python 3.12**, asyncio, uvloop, orjson |
 | Official client | `delta-rest-client` (wrap it; add our own async layer where needed) |
-| UI language | **TypeScript**, Next.js (App Router), installable **PWA** for web + phone |
+| UI language | **TypeScript**, Vite + React SPA served by the Control API (same origin), installable **PWA** for web + phone (was Next.js; changed in Phase 5, see §7) |
 | Message bus | Redis Streams |
 | Database | Postgres 16 + TimescaleDB |
 | Control API | FastAPI (REST + WebSocket to UI) |
@@ -53,7 +53,7 @@
         ▲            ▲               ▲                ▲                ▲              ▲
         │            │               │                │                │              │
   Strategy agents  Allocator     Risk agent     Reconciliation    Alert agent    Control API (FastAPI)
-  (signals only)   (sizing)      (veto + kill)  (vs exchange)     (Mattermost/   ── Cloudflare Tunnel ──► Next.js PWA
+  (signals only)   (sizing)      (veto + kill)  (vs exchange)     (Mattermost/   ── Cloudflare Tunnel ──► React PWA  
                                                                    Push/ntfy)                              (web + phone)
                           Postgres/TimescaleDB ← all agents persist state, orders, fills, audit log
 ```
@@ -82,7 +82,7 @@ Manual path: `UI → Control API → Risk → Execution → Delta`
   /scripts         backfill_candles.py, rotate_keys.md, etc.
   /tests
 /api               FastAPI control API (auth, orders, positions, history, strategies, ws feed, audit)
-/web               Next.js PWA (TypeScript)
+/web               Vite + React PWA (TypeScript); built to static files served by /api under /app
 /infra
   docker-compose.yml
   cloudflared/     tunnel config
@@ -185,7 +185,7 @@ class Strategy:
 
 ---
 
-## 7. Web + phone UI (Next.js PWA)
+## 7. Web + phone UI (React PWA)
 
 - **Dashboard**: equity, today's PnL, open positions, agent health cards, big kill switch.
 - **Trade ticket**: market/limit/stop/bracket, post-only, reduce-only, TIF, leverage; shows est. margin, liquidation price, fees before confirm; two-step confirm above threshold.
@@ -198,6 +198,7 @@ class Strategy:
 - **Audit log** view. **Settings**: devices, passkeys, alert preferences.
 - PWA: installable, Web Push (iOS 16.4+ when added to home screen), biometric/passkey unlock, tokens never in localStorage, lock-screen notifications show summaries only.
 - Phase 2 option: Expo (React Native) app reusing the typed API client.
+- *Implementation notes (Phase 5):* **Vite + React + TypeScript SPA instead of Next.js.** The build is plain static files that the Control API serves at `/app/` on its own origin, so: (1) the strict CSP (`script-src 'self'`, no inline scripts) holds; Next.js needs inline bootstrap scripts or per-request nonces; (2) the SameSite=Strict httpOnly cookies and the Origin + Idempotency-Key CSRF checks work unchanged, with no CORS and no second origin to protect behind Cloudflare Access; (3) no Node server runs in production (one fewer service to patch; Node is only a Docker build stage). Server rendering buys nothing for a single-user, logged-in app. API additions for the UI: `GET /app-config`, `GET /market/products`, `GET /market/quote/{symbol}`, `GET /market/candles`, `POST /orders/preview` (notional, margin, fee, approximate liquidation price, step-up needed and a Risk dry-run; creates nothing), `GET /alerts`, passkey delete, device/session list and revoke, and mark-price (≤1/s/symbol) and subscribed-candle events on `WS /stream`. REST stays the source of truth; stream events only trigger refetches. A step-up prompt answers `403 step_up_required` and retries the same request with the same Idempotency-Key. The app locks after the idle timeout and unlocks with a real server step-up (passkey or TOTP). Fees on fills are **estimates** from the product's maker/taker rate (the `v2/user_trades` fill feed we store has no commission field; order history shows `paid_commission` where Delta gives it); slippage is vs the mark price when the order was created; funding per closed position is not tracked yet (shown as —). Liquidation price is an isolated-margin approximation. Charts use Lightweight Charts with its logo off (the logo injects an inline style the CSP blocks and sends the hostname to TradingView) and a visible "Charts by TradingView" credit instead. The service worker handles push only (no offline cache of account data) and shows title + severity only.
 
 ---
 
@@ -244,7 +245,7 @@ class Strategy:
 | Secrets | AWS Secrets Manager + KMS |
 | Backups | S3 (versioned, Object Lock) |
 | Control API exposure | Cloudflare Tunnel + Cloudflare Access |
-| Web/PWA | Vercel or Cloudflare Pages |
+| Web/PWA | Served by the Control API on the same origin, behind the same Cloudflare Tunnel + Access (Phase 5) |
 | Metrics/dashboards | Grafana Cloud (free tier) or self-hosted Grafana via tunnel |
 | Uptime heartbeat | Healthchecks.io |
 
@@ -294,7 +295,7 @@ Tools: vectorbt, own simulator, Optuna (with walk-forward only), QuantStats.
 - ✅ Full manual trading via API on testnet; every action audited; alerts arrive on phone by severity; no open inbound ports.
 
 **Phase 5 — Web + phone UI**
-- Next.js PWA: dashboard, trade ticket, positions, orders, history, CSV export, charts, risk, audit, settings, push.
+- React PWA (Vite; see §7 notes): dashboard, trade ticket, positions, orders, history, CSV export, charts, risk, audit, settings, push.
 - ✅ Everything in Section 7 works on desktop browser and installed on Android + iPhone.
 
 **Phase 6 — Strategies & backtesting**

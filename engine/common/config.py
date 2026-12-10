@@ -105,6 +105,8 @@ class Settings(BaseSettings):
     api_stepup_order_notional: float = Field(default=2000.0, gt=0)  # USD; above -> step-up
     api_login_max_failures: int = Field(default=5, ge=1)  # per 15 min per user and per IP
     api_trust_cf_ip_header: bool = False  # True behind Cloudflare Tunnel: use CF-Connecting-IP
+    # Phase 5: built web app (web/dist); empty = <repo>/web/dist
+    web_dist_dir: str = ""
 
     # Phase 4: alerts (all optional; a channel without credentials is skipped and logged)
     mattermost_webhook_url: str = ""  # incoming webhook; Slack-compatible URLs also work

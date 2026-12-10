@@ -5,6 +5,8 @@ python -m api.admin reset-totp NAME      new TOTP secret (old one stops working)
 python -m api.admin revoke-sessions NAME sign the user out everywhere
 python -m api.admin disable-user NAME | enable-user NAME
 python -m api.admin list-users
+python -m api.admin list-devices NAME    devices that have logged in (revoked ones marked)
+python -m api.admin enable-device ID     allow a device revoked from the app to log in again
 python -m api.admin vapid                generate Web Push (VAPID) keys for .env
 python -m api.admin ntfy-topic           generate a long random ntfy topic name for .env
 """
@@ -96,6 +98,20 @@ async def run(a: argparse.Namespace) -> int:
                 " GROUP BY u.id ORDER BY u.id"
             ):
                 print(f"{r['username']:<20} passkeys={r['passkeys']} disabled={r['disabled']}")
+        elif a.cmd == "list-devices":
+            for r in await pool.fetch(
+                "SELECT d.id, d.revoked, d.last_seen, d.last_ip, d.user_agent FROM devices d"
+                " JOIN users u ON u.id = d.user_id WHERE u.username = $1 ORDER BY d.id",
+                a.name,
+            ):
+                print(
+                    f"{r['id']:>5} revoked={r['revoked']!s:<5} last={r['last_seen']:%Y-%m-%d %H:%M}"
+                    f" ip={r['last_ip']} {str(r['user_agent'])[:60]}"
+                )
+        elif a.cmd == "enable-device":
+            n = await pool.execute("UPDATE devices SET revoked = FALSE WHERE id = $1", a.id)
+            await audit(pool, "admin:shell", "device.enable", str(a.id))
+            print("done" if n.endswith(" 1") else "no such device")
         return 0
     finally:
         await pool.close()
@@ -107,6 +123,8 @@ def main(argv: list[str] | None = None) -> int:
     for c in ("add-user", "reset-totp", "revoke-sessions", "disable-user", "enable-user"):
         sub.add_parser(c).add_argument("name")
     sub.add_parser("list-users")
+    sub.add_parser("list-devices").add_argument("name")
+    sub.add_parser("enable-device").add_argument("id", type=int)
     sub.add_parser("vapid")
     sub.add_parser("ntfy-topic")
     return asyncio.run(run(ap.parse_args(argv)))

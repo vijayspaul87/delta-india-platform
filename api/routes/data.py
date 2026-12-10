@@ -11,8 +11,11 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import StreamingResponse
 
-from api.deps import Ctx, ctx
+from api.deps import Ctx, ctx, jload
+from api.routes.market import dec
+from engine.common.products import UnknownProductError
 from engine.common.trading.limits import LimitStore
+from engine.common.trading.orders import notional_usd
 from engine.common.trading.pnl import closed_positions
 from engine.common.trading.state import equity
 
@@ -20,8 +23,18 @@ router = APIRouter(tags=["data"])
 MAX_ROWS = 1000
 
 
+JSON_COLS = ("params", "result", "before", "after", "details", "channels")
+
+
 def _rows(rows: list[Any]) -> list[dict[str, Any]]:
-    return [dict(r) for r in rows]
+    out = []
+    for r in rows:
+        d = dict(r)
+        for k in JSON_COLS:
+            if k in d:
+                d[k] = jload(d[k])
+        out.append(d)
+    return out
 
 
 @router.get("/positions")
@@ -60,6 +73,7 @@ async def order_history(
         "SELECT o.id, o.client_order_id, o.origin, o.symbol, o.side, o.order_type,"
         " o.stop_order_type, o.size, o.unfilled_size, o.limit_price, o.stop_price,"
         " o.average_fill_price, o.state, o.cancellation_reason, o.created_at, o.updated_at,"
+        " o.raw->>'paid_commission' AS paid_commission,"
         " i.id AS intent_id FROM orders o LEFT JOIN order_intents i ON i.id = o.intent_id"
         " WHERE ($1::text IS NULL OR o.symbol = $1) AND ($2::text IS NULL OR o.origin = $2)"
         " AND ($3::text IS NULL OR o.state = $3)"
@@ -94,32 +108,65 @@ async def intents(
 
 
 async def _fills(
-    c: Ctx, symbol: str | None, since: datetime | None, until: datetime | None, limit: int
+    c: Ctx,
+    symbol: str | None,
+    since: datetime | None,
+    until: datetime | None,
+    limit: int,
+    origin: str | None = None,
 ) -> list[dict[str, Any]]:
+    """Fills with an estimated fee and slippage. Delta's v2/user_trades feed carries no
+    commission (verified in the docs), so the fee is estimated from the product's maker/taker
+    rate; the order's actual `paid_commission` is in the order history. Slippage compares the
+    fill price with the mark price when the order was created (positive = paid worse)."""
     rows = await c.st.pool.fetch(
         "SELECT f.fill_id, f.ts, f.symbol, f.side, f.size, f.price, f.role, f.reason,"
-        " f.order_id, f.client_order_id, COALESCE(f.origin, o.origin, 'external') AS origin"
+        " f.order_id, f.client_order_id, COALESCE(f.origin, o.origin, 'external') AS origin,"
+        " o.order_type, (SELECT m.price FROM mark_prices m WHERE m.symbol = f.symbol"
+        "  AND m.ts <= COALESCE(o.created_at, f.ts) ORDER BY m.ts DESC LIMIT 1) AS ref_mark"
         " FROM fills f LEFT JOIN orders o ON o.id = f.order_id"
         " WHERE ($1::text IS NULL OR f.symbol = $1)"
         " AND ($2::timestamptz IS NULL OR f.ts >= $2) AND ($3::timestamptz IS NULL OR f.ts < $3)"
+        " AND ($5::text IS NULL OR COALESCE(f.origin, o.origin, 'external') = $5)"
         " ORDER BY f.ts DESC LIMIT $4",
         symbol,
         since,
         until,
         limit,
+        origin,
     )
-    return _rows(rows)
+    out = []
+    for r in rows:
+        d = dict(r)
+        d["fee_est"] = None
+        try:
+            product = c.st.products.by_symbol(d["symbol"])
+        except UnknownProductError:
+            product = None
+        if product is not None:
+            extra = product.model_extra or {}
+            role = "maker" if d["role"] == "maker" else "taker"
+            rate = dec(extra.get(f"{role}_commission_rate"))
+            if rate is not None:
+                d["fee_est"] = notional_usd(product, d["size"], d["price"]) * rate
+        ref = d.pop("ref_mark")
+        sign = 1 if d["side"] == "buy" else -1
+        d["slippage"] = (d["price"] - ref) * sign if ref else None
+        d["slippage_pct"] = (d["price"] - ref) * sign / ref * 100 if ref else None
+        out.append(d)
+    return out
 
 
 @router.get("/fills")
 async def fills(
     symbol: str | None = None,
+    origin: str | None = None,
     since: datetime | None = None,
     until: datetime | None = None,
     limit: int = Query(200, ge=1, le=MAX_ROWS),
     c: Ctx = Depends(ctx),  # noqa: B008
 ) -> list[dict[str, Any]]:
-    return await _fills(c, symbol, since, until, limit)
+    return await _fills(c, symbol, since, until, limit, origin)
 
 
 async def _closed(c: Ctx, since: datetime | None) -> list[dict[str, Any]]:
@@ -128,7 +175,7 @@ async def _closed(c: Ctx, since: datetime | None) -> list[dict[str, Any]]:
     )
     cvs: dict[str, tuple[Decimal, bool]] = {}
     for p in await c.st.pool.fetch("SELECT symbol, contract_value, raw FROM products"):
-        raw = p["raw"] if isinstance(p["raw"], dict) else {}
+        raw = jload(p["raw"]) or {}
         cvs[p["symbol"]] = (
             p["contract_value"] or Decimal(1),
             raw.get("notional_type") == "inverse",
@@ -142,9 +189,18 @@ async def _closed(c: Ctx, since: datetime | None) -> list[dict[str, Any]]:
 @router.get("/positions/closed")
 async def positions_closed(
     since: datetime | None = None,
+    until: datetime | None = None,
+    symbol: str | None = None,
     c: Ctx = Depends(ctx),  # noqa: B008
 ) -> list[dict[str, Any]]:
-    return await _closed(c, since)
+    """Round trips with realized PnL (gross of fees) and duration. Funding payments are not
+    tracked yet, so `funding` is null."""
+    out = await _closed(c, since)
+    return [
+        x | {"funding": None}
+        for x in out
+        if (symbol is None or x["symbol"] == symbol) and (until is None or x["closed_at"] < until)
+    ]
 
 
 @router.get("/pnl")
@@ -205,6 +261,22 @@ async def audit_log(
     return _rows(rows)
 
 
+@router.get("/alerts")
+async def alerts(
+    severity: Literal["info", "important", "critical"] | None = None,
+    limit: int = Query(200, ge=1, le=MAX_ROWS),
+    c: Ctx = Depends(ctx),  # noqa: B008
+) -> list[dict[str, Any]]:
+    """Alert history with the per-channel delivery result."""
+    rows = await c.st.pool.fetch(
+        "SELECT id, ts, severity, kind, title, body, channels FROM alert_log"
+        " WHERE ($1::text IS NULL OR severity = $1) ORDER BY id DESC LIMIT $2",
+        severity,
+        limit,
+    )
+    return _rows(rows)
+
+
 @router.get("/health/agents")
 async def agents(c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
     names = ("market_data", "risk", "execution", "reconciliation", "alerts")
@@ -232,6 +304,8 @@ async def export_trades(
         "order_id",
         "client_order_id",
         "fill_id",
+        "fee_est",
+        "slippage",
     ]
     w = csv.DictWriter(buf, fieldnames=cols, extrasaction="ignore")
     w.writeheader()

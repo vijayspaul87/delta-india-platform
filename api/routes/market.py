@@ -1,0 +1,212 @@
+"""Market views for the UI: tradable products, quotes, candles, and UI config.
+
+Product field units (verified in the Delta docs): `initial_margin` / `maintenance_margin` are
+percent strings ("0.5" = 0.5 %); `maker_commission_rate` / `taker_commission_rate` are fractions
+("0.0005" = 0.05 %). Everything is read from the products table `raw` JSON stored by the
+market data agent; the API never calls Delta.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal, InvalidOperation
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+
+from api.deps import Ctx, ctx, jload
+from engine.common.products import Product, UnknownProductError
+
+router = APIRouter(tags=["market"])
+
+DEFAULT_CONTRACT_TYPES = "perpetual_futures,futures"
+RESOLUTIONS = ("1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h", "6h", "1d", "1w")
+
+
+def dec(v: Any) -> Decimal | None:
+    if v is None or v == "":
+        return None
+    try:
+        return Decimal(str(v))
+    except (InvalidOperation, ValueError):
+        return None
+
+
+def product_view(raw: dict[str, Any], streamed: set[str]) -> dict[str, Any]:
+    im, mm = dec(raw.get("initial_margin")), dec(raw.get("maintenance_margin"))
+    settling = raw.get("settling_asset") or {}
+    quoting = raw.get("quoting_asset") or {}
+    return {
+        "id": raw.get("id"),
+        "symbol": raw.get("symbol"),
+        "description": raw.get("description"),
+        "contract_type": raw.get("contract_type"),
+        "state": raw.get("state"),
+        "trading_status": raw.get("trading_status"),
+        "notional_type": raw.get("notional_type") or "vanilla",
+        "tick_size": dec(raw.get("tick_size")),
+        "contract_value": dec(raw.get("contract_value")),
+        "contract_unit_currency": raw.get("contract_unit_currency"),
+        "initial_margin_pct": im,
+        "maintenance_margin_pct": mm,
+        "max_leverage": (Decimal(100) / im).quantize(Decimal("0.01")) if im else None,
+        "maker_commission_rate": dec(raw.get("maker_commission_rate")),
+        "taker_commission_rate": dec(raw.get("taker_commission_rate")),
+        "default_leverage": dec(raw.get("default_leverage")),
+        "position_size_limit": raw.get("position_size_limit"),
+        "settling_asset": settling.get("symbol") if isinstance(settling, dict) else None,
+        "quoting_asset": quoting.get("symbol") if isinstance(quoting, dict) else None,
+        "streamed": raw.get("symbol") in streamed,
+    }
+
+
+async def get_product(c: Ctx, symbol: str) -> Product:
+    try:
+        return c.st.products.by_symbol(symbol)
+    except UnknownProductError:
+        await c.st.refresh_products()
+        try:
+            return c.st.products.by_symbol(symbol)
+        except UnknownProductError:
+            raise HTTPException(422, {"error": "unknown_symbol", "detail": symbol}) from None
+
+
+async def current_leverage(c: Ctx, product: Product) -> tuple[Decimal | None, str]:
+    """The last leverage this platform set for the symbol (a `done` set_leverage intent), else
+    the product default. Delta keeps leverage per product; changes made on Delta's own site
+    are not visible here, so the source is reported with the value."""
+    v = await c.st.pool.fetchval(
+        "SELECT params->>'leverage' FROM order_intents WHERE action = 'set_leverage'"
+        " AND symbol = $1 AND status = 'done' ORDER BY updated_at DESC LIMIT 1",
+        product.symbol,
+    )
+    if v is not None:
+        return Decimal(v), "set here"
+    d = dec((product.model_extra or {}).get("default_leverage"))
+    return d, ("product default" if d is not None else "unknown")
+
+
+@router.get("/app-config")
+async def app_config(c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
+    s = c.st.settings
+    return {
+        "env": s.delta_env.value,
+        "symbols": s.md_symbol_list,
+        "resolutions": s.md_resolution_list,
+        "mark_candles": s.md_mark_candles,
+        "stepup_order_notional": s.api_stepup_order_notional,
+        "stepup_min": s.api_stepup_min,
+        "session_idle_min": s.api_session_idle_min,
+        "order_rate_per_min": s.api_order_rate_per_min,
+        "web_push": bool(s.vapid_public_key),
+    }
+
+
+@router.get("/market/products")
+async def products(
+    contract_types: str = Query(DEFAULT_CONTRACT_TYPES, max_length=200),
+    include_inactive: bool = False,
+    c: Ctx = Depends(ctx),  # noqa: B008
+) -> list[dict[str, Any]]:
+    """Tradable products; symbols with recorded market data (MD_SYMBOLS) first. Only those can
+    pass Risk, which needs a fresh mark price."""
+    types = [t.strip() for t in contract_types.split(",") if t.strip()]
+    rows = await c.st.pool.fetch(
+        "SELECT raw FROM products WHERE ($1::text[] IS NULL OR contract_type = ANY($1))"
+        " AND ($2 OR state = 'live') ORDER BY symbol",
+        types or None,
+        include_inactive,
+    )
+    streamed = set(c.st.settings.md_symbol_list)
+    out = [product_view(jload(r["raw"]) or {}, streamed) for r in rows]
+    return sorted(out, key=lambda p: (not p["streamed"], p["symbol"] or ""))
+
+
+@router.get("/market/quote/{symbol}")
+async def quote(symbol: str, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
+    product = await get_product(c, symbol)
+    pool = c.st.pool
+    now = datetime.now(UTC)
+    mark = await pool.fetchrow(
+        "SELECT price, ts FROM mark_prices WHERE symbol = $1 ORDER BY ts DESC LIMIT 1", symbol
+    )
+    mark_24h = await pool.fetchval(
+        "SELECT price FROM mark_prices WHERE symbol = $1 AND ts <= $2 ORDER BY ts DESC LIMIT 1",
+        symbol,
+        now - timedelta(hours=24),
+    )
+    last = await pool.fetchrow(
+        "SELECT price, size, ts FROM ticks WHERE symbol = $1 ORDER BY ts DESC LIMIT 1", symbol
+    )
+    book = await pool.fetchrow(
+        "SELECT bids, asks, ts FROM orderbook_snapshots WHERE symbol = $1 ORDER BY ts DESC LIMIT 1",
+        symbol,
+    )
+    funding = await pool.fetchrow(
+        "SELECT rate, next_funding_at, ts FROM funding_rates WHERE symbol = $1"
+        " ORDER BY ts DESC LIMIT 1",
+        symbol,
+    )
+    lev, lev_source = await current_leverage(c, product)
+
+    def top(levels: Any) -> Decimal | None:
+        try:
+            return Decimal(str(jload(levels)[0][0]))
+        except (IndexError, KeyError, TypeError, InvalidOperation):
+            return None
+
+    change = None
+    if mark is not None and mark_24h:
+        change = (mark["price"] - mark_24h) / mark_24h * 100
+    return {
+        "symbol": symbol,
+        "mark_price": mark["price"] if mark else None,
+        "mark_ts": mark["ts"] if mark else None,
+        "mark_age_s": (now - mark["ts"]).total_seconds() if mark else None,
+        "last_price": last["price"] if last else None,
+        "last_ts": last["ts"] if last else None,
+        "best_bid": top(book["bids"]) if book else None,
+        "best_ask": top(book["asks"]) if book else None,
+        "book_ts": book["ts"] if book else None,
+        "funding_rate": funding["rate"] if funding else None,
+        "next_funding_at": funding["next_funding_at"] if funding else None,
+        "change_24h_pct": change,
+        "leverage": lev,
+        "leverage_source": lev_source,
+    }
+
+
+@router.get("/market/candles")
+async def candles(
+    symbol: str = Query(..., min_length=1, max_length=40),
+    resolution: str = Query("1m"),
+    limit: int = Query(500, ge=1, le=2000),
+    mark: bool = False,
+    before: datetime | None = None,
+    c: Ctx = Depends(ctx),  # noqa: B008
+) -> list[dict[str, Any]]:
+    """Stored candles, oldest first; `time` is the candle start in epoch seconds. Only the
+    MD_SYMBOLS x MD_CANDLE_RESOLUTIONS combinations are recorded."""
+    if resolution not in RESOLUTIONS:
+        raise HTTPException(422, {"error": "bad_resolution", "detail": list(RESOLUTIONS)})
+    rows = await c.st.pool.fetch(
+        "SELECT ts, open, high, low, close, volume FROM candles WHERE symbol = $1"
+        " AND resolution = $2 AND is_mark = $3 AND ($4::timestamptz IS NULL OR ts < $4)"
+        " ORDER BY ts DESC LIMIT $5",
+        symbol,
+        resolution,
+        mark,
+        before,
+        limit,
+    )
+    return [
+        {
+            "time": int(r["ts"].timestamp()),
+            "open": r["open"],
+            "high": r["high"],
+            "low": r["low"],
+            "close": r["close"],
+            "volume": r["volume"],
+        }
+        for r in reversed(rows)
+    ]

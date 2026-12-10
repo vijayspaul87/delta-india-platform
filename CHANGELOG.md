@@ -10,6 +10,58 @@
   not repeat until acknowledged as Pushover's emergency mode did. `PUSHOVER_*` removed;
   `python -m api.admin ntfy-topic` makes a long random topic name.
 
+## [0.5.0] Phase 5: web + phone UI, 2026-12-10 (built and tested; acceptance on demo pending)
+
+### Added
+- `web/`: Vite + React + TypeScript PWA, built to static files and served by the API at
+  `/app/` on the same origin (PLAN.md §7 notes say why this replaces Next.js). Screens:
+  dashboard (equity and PnL, positions, agent health, alerts, risk rejections, kill switch),
+  trade ticket (all order types, bracket, post-only, reduce-only, TIF, leverage, live cost and
+  risk preview, two-step confirm above the step-up threshold), positions (live PnL, liq.
+  distance, close 25/50/75/100%, close all), open orders (modify, cancel, cancel all),
+  history (orders, fills with estimated fee and slippage, closed positions, requests; filters;
+  CSV), charts (Lightweight Charts with fills, order and position lines, live candles),
+  strategies board (Phase 6 placeholder), risk limits, audit log, settings (passkeys, devices,
+  sessions, Web Push, test alerts, alert history). TESTNET badge always visible.
+- Step-up prompt: a `403 step_up_required` opens a code/passkey dialog and retries the same
+  request with the same Idempotency-Key; a `401` refreshes the session once. Idle lock that
+  unlocks only with a real server step-up. Tokens stay in httpOnly cookies (nothing in
+  localStorage).
+- PWA: manifest and icons, install on Android/iPhone, service worker at `/app/sw.js` for Web
+  Push only (no caching; lock-screen text is title + severity).
+- API: `GET /app-config`, `GET /market/products`, `GET /market/quote/{symbol}`,
+  `GET /market/candles`, `POST /orders/preview` (notional, margin, fee, approximate liquidation
+  price, step-up needed, Risk dry-run; creates nothing), `GET /alerts`,
+  `DELETE /auth/passkeys/{id}` (step-up), `GET/DELETE /auth/devices[/{id}]`,
+  `GET/DELETE /auth/sessions[/{id}]`; `/fills` gains `origin` filter, `fee_est`, `slippage`;
+  `/positions/closed` gains `until` and `symbol`; order history shows `paid_commission`.
+- `WS /stream`: mark prices (at most one per symbol per second) and candles for a symbol and
+  resolution the client subscribes to.
+- `python -m api.admin list-devices NAME` and `enable-device ID`.
+- Tests: pytest for the new endpoints and stream events; vitest for client logic; Playwright
+  e2e (desktop, Android and iPhone viewports) against the real API with the real Risk,
+  Execution and Reconciliation agents and a fake exchange (`api/tests/e2e_server.py`).
+- CI: `web` job (eslint, tsc, vitest, npm audit, build, Playwright e2e) and `image` job
+  (Docker build including the web app). The engine Dockerfile has a Node build stage; Node is
+  not in the final image.
+- `docs/phase5-acceptance.md`.
+
+### Changed
+- `/` now redirects to `/app/`; `local.sh control-up` prints the web app address. `/ui` stays.
+- JSON columns (`raw`, `params`, `before`/`after`, alert `channels`, ...) are returned as JSON
+  objects by the API instead of JSON-encoded strings.
+
+### Fixed
+- Closed positions on inverse products were computed as vanilla (the product's `raw` JSON was
+  read as a string, so `contract_type` was never found).
+- `WS /stream`: a binary frame from the client silently stopped the receiver.
+- The products view could come up empty because `raw` arrived as text.
+
+### Findings
+- Delta's `v2/user_trades` fill feed has no commission field, so fees on fills are estimated
+  from the product's maker/taker rate; order history shows Delta's `paid_commission`.
+- Funding per closed position is not tracked yet (shown as —).
+
 ## [0.4.0] Phase 4: Control API and Alert agent, 2026-12-10 (built and tested; acceptance on demo pending)
 
 ### Added

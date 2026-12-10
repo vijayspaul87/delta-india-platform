@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import asyncpg
+import orjson
 from fastapi import Depends, HTTPException, Request, WebSocket
 
 from api.auth import AuthStore, Session
@@ -31,11 +32,17 @@ class AppState:
 
     async def refresh_products(self) -> None:
         rows = await self.pool.fetch("SELECT raw FROM products")
-        import orjson
+        self.products.load([jload(r["raw"]) for r in rows])
 
-        self.products.load(
-            [orjson.loads(r["raw"]) if isinstance(r["raw"], str) else r["raw"] for r in rows]
-        )
+
+def jload(v: Any) -> Any:
+    """JSONB columns arrive as text (no codec on the shared pool): decode for the client."""
+    if isinstance(v, str | bytes):
+        try:
+            return orjson.loads(v)
+        except orjson.JSONDecodeError:
+            return v
+    return v
 
 
 def state(request: Request) -> AppState:
