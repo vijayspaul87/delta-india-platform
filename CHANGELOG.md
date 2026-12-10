@@ -2,7 +2,13 @@
 
 ## [Unreleased]
 
-_Nothing yet._
+### Fixed
+- First live order on demo: the order was placed, but recording it failed because the live
+  API returns order timestamps as ISO 8601 (`2026-12-10T12:34:31Z`), not the µs strings shown
+  in the docs. The intent stayed `submitting` and was retried every 30 s (lookups only, never
+  resent). Timestamps now accept both formats; a DB recording error can no longer strand an
+  intent that the exchange accepted (reconciliation repairs the row); one bad stream entry no
+  longer blocks the others. The fake exchange now returns ISO timestamps.
 
 ## [0.3.0] Phase 3: Risk, Execution, Reconciliation, 2026-12-10
 

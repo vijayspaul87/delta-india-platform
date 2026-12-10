@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -27,6 +28,26 @@ def _dec(v: Any) -> Decimal | None:
 
 def _int(v: Any) -> int:
     return int(Decimal(str(v))) if v not in (None, "") else 0
+
+
+def ts_us(v: Any) -> int:
+    """Exchange timestamp to epoch microseconds. Delta's docs show order timestamps as µs
+    strings, but the live demo API returns ISO 8601 (e.g. "2026-12-10T12:34:31Z"); accept
+    both. Unparseable -> now, so a newer update is never blocked by a bad timestamp."""
+    if v is None or v == "":
+        return int(time.time() * 1_000_000)
+    if isinstance(v, int | float):
+        return int(v)
+    sv = str(v).strip()
+    if sv.isdigit():
+        return int(sv)
+    try:
+        dt = datetime.fromisoformat(sv.replace("Z", "+00:00"))
+    except ValueError:
+        return int(time.time() * 1_000_000)
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=UTC)
+    return (dt - datetime(1970, 1, 1, tzinfo=UTC)) // timedelta(microseconds=1)
 
 
 def _j(v: Any) -> str:
@@ -87,7 +108,7 @@ async def upsert_order(
         o.get("bracket_order"),
         o.get("cancellation_reason"),
         _j(o),
-        _int(o.get("updated_at") or o.get("created_at")),
+        ts_us(o.get("updated_at") or o.get("created_at")),
     )
 
 

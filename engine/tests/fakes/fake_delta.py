@@ -17,6 +17,7 @@ from __future__ import annotations
 import itertools
 import re
 import time
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -29,6 +30,11 @@ PRODUCTS = [
     {"id": 1699, "symbol": "ETHUSD", "tick_size": "0.01", "contract_value": "0.01",
      "notional_type": "vanilla", "contract_type": "perpetual_futures", "state": "live"},
 ]  # fmt: skip
+
+
+def _iso() -> str:
+    """The live demo API returns ISO 8601 order timestamps (the docs show µs strings)."""
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
 
 class FakeDelta(httpx.AsyncBaseTransport):
@@ -166,7 +172,7 @@ class FakeDelta(httpx.AsyncBaseTransport):
     def _new_order(self, body: dict[str, Any]) -> dict[str, Any]:
         prod = self._product(body)
         assert prod is not None
-        now_us = str(int(time.time() * 1e6))
+        now_us = _iso()
         o = {
             "id": next(self.ids), "product_id": prod["id"], "product_symbol": prod["symbol"],
             "client_order_id": body.get("client_order_id"), "side": body["side"],
@@ -207,7 +213,7 @@ class FakeDelta(httpx.AsyncBaseTransport):
             sign * o["unfilled_size"]
         )
         o.update(unfilled_size=0, state="closed", average_fill_price=str(price),
-                 updated_at=str(int(time.time() * 1e6)))  # fmt: skip
+                 updated_at=_iso())  # fmt: skip
 
     def _edit(self, body: dict[str, Any]) -> tuple[int, Any]:
         o = self.orders.get(int(body["id"]))
@@ -219,7 +225,7 @@ class FakeDelta(httpx.AsyncBaseTransport):
         for k in ("limit_price", "stop_price"):
             if k in body:
                 o[k] = body[k]
-        o["updated_at"] = str(int(time.time() * 1e6) + 1)
+        o["updated_at"] = _iso()
         return 200, dict(o)
 
     def _cancel(self, body: dict[str, Any]) -> tuple[int, Any]:
@@ -231,7 +237,7 @@ class FakeDelta(httpx.AsyncBaseTransport):
         if o is None or o["state"] != "open":
             return 400, "order_not_open"
         o.update(state="cancelled", cancellation_reason="cancelled_by_user",
-                 updated_at=str(int(time.time() * 1e6) + 1))  # fmt: skip
+                 updated_at=_iso())  # fmt: skip
         return 200, dict(o)
 
     def _cancel_all(self, product_id: int | None) -> int:
@@ -239,7 +245,7 @@ class FakeDelta(httpx.AsyncBaseTransport):
         for o in self.open_orders():
             if product_id is None or o["product_id"] == int(product_id):
                 o.update(state="cancelled", cancellation_reason="cancelled_by_user",
-                         updated_at=str(int(time.time() * 1e6) + 1))  # fmt: skip
+                         updated_at=_iso())  # fmt: skip
                 n += 1
         return n
 

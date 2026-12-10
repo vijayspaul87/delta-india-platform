@@ -253,3 +253,20 @@ async def test_trade_key_required(pg_pool, bus):
     async with DeltaClient("https://fake.delta", read, transport=FakeDelta()) as c:
         with pytest.raises(TradePermissionError):
             await c.place_order({"product_id": 84})
+
+
+async def test_db_projection_failure_does_not_strand_intent(pg_pool, bus, exch, monkeypatch):
+    """Live demo bug: the order was accepted but recording it failed, so the intent stayed
+    `submitting` forever. Now the intent completes and reconciliation repairs the row."""
+    import engine.agents.execution.agent as mod
+
+    async def boom(*a, **kw):
+        raise ValueError("bad field from exchange")
+
+    fake, client = exch
+    monkeypatch.setattr(mod, "upsert_order", boom)
+    agent = make_agent(pg_pool, bus, client)
+    iid = await approved(pg_pool, limit_buy())
+    assert await agent.execute(iid) is Status.DONE
+    assert len(fake.placed()) == 1
+    assert agent.stats["errors"] == 1

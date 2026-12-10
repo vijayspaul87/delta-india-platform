@@ -179,11 +179,17 @@ class ExecutionAgent:
                 # Control (kill) messages first, whatever order they arrived in.
                 entries.sort(key=lambda e: e[0] != CONTROL)
                 for stream, entry_id, kind, data in entries:
-                    if stream == CONTROL:
-                        if kind == "kill":
-                            await self.kill(str(data.get("reason") or "kill command"))
-                    else:
-                        await self.execute(uuid.UUID(str(data["intent_id"])))
+                    try:
+                        if stream == CONTROL:
+                            if kind == "kill":
+                                await self.kill(str(data.get("reason") or "kill command"))
+                        else:
+                            await self.execute(uuid.UUID(str(data["intent_id"])))
+                    except Exception:
+                        # Left un-acked: redelivered later. Other entries still get processed.
+                        self.stats["errors"] += 1
+                        log.exception("entry failed", extra={"stream": stream, "id": entry_id})
+                        continue
                     await self.bus.ack(stream, EXECUTION_GROUP, entry_id)
                 backoff = 0.5
             except asyncio.CancelledError:
@@ -255,7 +261,7 @@ class ExecutionAgent:
             assert product is not None and intent.client_order_id
             p = PlaceParams.model_validate(intent.params)
             o = await rest.place_order(place_body(p, product, intent.client_order_id))
-            await upsert_order(self.pool, o, origin=intent.origin, intent_id=intent.id)
+            await self._record(o, origin=intent.origin, intent_id=intent.id)
             return {"order": _order_summary(o)}
 
         if a is Action.MODIFY:
@@ -264,7 +270,7 @@ class ExecutionAgent:
             current = await rest.get_order(m.order_id)
             body = edit_body(m, product, int(Decimal(str(current["size"]))))
             o = await rest.edit_order(body)
-            await upsert_order(self.pool, o)
+            await self._record(o)
             return {"order": _order_summary(o)}
 
         if a is Action.CANCEL:
@@ -276,7 +282,7 @@ class ExecutionAgent:
             else:
                 cancel["client_order_id"] = c.client_order_id
             o = await rest.cancel_order(cancel)
-            await upsert_order(self.pool, o)
+            await self._record(o)
             return {"order": _order_summary(o)}
 
         if a is Action.CANCEL_ALL:
@@ -292,7 +298,7 @@ class ExecutionAgent:
             o = await rest.place_order(
                 close_body(size, product, cp.percent, intent.client_order_id)
             )
-            await upsert_order(self.pool, o, origin=intent.origin, intent_id=intent.id)
+            await self._record(o, origin=intent.origin, intent_id=intent.id)
             return {"order": _order_summary(o), "position_before": size}
 
         if a is Action.CLOSE_ALL:
@@ -306,6 +312,16 @@ class ExecutionAgent:
             return {"leverage": r}
 
         raise ValueError(f"unsupported action {a}")
+
+    async def _record(self, o: dict[str, Any], **kw: Any) -> None:
+        """Project an exchange order into the DB. A failure here must never turn an order
+        the exchange accepted into a failed or stuck intent: log it and let reconciliation
+        (which re-reads every open order every few seconds) repair the row."""
+        try:
+            await upsert_order(self.pool, o, **kw)
+        except Exception:
+            self.stats["errors"] += 1
+            log.exception("could not record order in DB", extra={"order_id": o.get("id")})
 
     async def _position_size(self, symbol: str) -> int:
         for p in await self.rest.get_positions():
@@ -327,7 +343,7 @@ class ExecutionAgent:
             coid = _derived_coid(seed, symbol)
             try:
                 o = await self.rest.place_order(close_body(size, product, Decimal(100), coid))
-                await upsert_order(self.pool, o, origin=origin)
+                await self._record(o, origin=origin)
                 out.append({"symbol": symbol, "size": size, "order": _order_summary(o)})
             except Exception as e:  # keep going: close what we can
                 log.exception("flatten failed", extra={"symbol": symbol})
@@ -346,7 +362,7 @@ class ExecutionAgent:
                 log.warning("lookup by client_order_id failed", exc_info=True)
                 o = None
             if o is not None:
-                await upsert_order(self.pool, o, origin=intent.origin, intent_id=intent.id)
+                await self._record(o, origin=intent.origin, intent_id=intent.id)
                 return await self._finish(
                     intent, Status.DONE, result={"order": _order_summary(o), "recovered": why}
                 )

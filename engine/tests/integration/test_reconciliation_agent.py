@@ -36,7 +36,7 @@ async def test_external_order_detected_and_closed_later(pg_pool, bus, exch):
     assert (row["origin"], row["state"]) == ("external", "open")
     # cancelled on the web UI: recon fetches its final state
     ext["state"] = "cancelled"
-    ext["updated_at"] = str(int(ext["updated_at"]) + 5)
+    ext["updated_at"] = "2099-01-01T00:00:00Z"  # ISO, as the live API returns
     report = await agent.cycle()
     assert report["orders"]["closed"] == 1
     st = await pg_pool.fetchval("SELECT state FROM orders WHERE id = $1", ext["id"])
