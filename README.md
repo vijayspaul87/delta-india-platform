@@ -6,6 +6,7 @@ Spec and phase plan: [PLAN.md](PLAN.md). Progress: [CHANGELOG.md](CHANGELOG.md).
 Phase 4 (control API, alerts) built and tested, acceptance on demo pending; Phase 2 24 h
 report pending. Testnet only. Acceptance steps: [Phase 2](docs/phase2-acceptance.md),
 [Phase 3](docs/phase3-acceptance.md), [Phase 4](docs/phase4-acceptance.md).
+Next: Phase 5 (web + phone UI); see [docs/HANDOFF.md](docs/HANDOFF.md).
 
 ## Quick start (your Mac, Delta demo exchange)
 
