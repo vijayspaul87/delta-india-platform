@@ -54,6 +54,8 @@ class FakeDelta(httpx.AsyncBaseTransport):
         self.heartbeat_expires_at: float | None = None
         self.deadman_cancels = 0
         self.unsigned_requests = 0
+        # Live demo behaviour: DELETE /v2/orders/all with no filter says success, cancels nothing.
+        self.blanket_cancel_noop = True
 
     # ------------------------------------------------------------- helpers for tests
 
@@ -141,7 +143,9 @@ class FakeDelta(httpx.AsyncBaseTransport):
         if method == "DELETE" and path == "/v2/orders":
             return self._cancel(body)
         if method == "DELETE" and path == "/v2/orders/all":
-            self._cancel_all((body or {}).get("product_id"))
+            pid = (body or {}).get("product_id")
+            if pid is not None or not self.blanket_cancel_noop:
+                self._cancel_all(pid)
             return 200, {}
         if path == "/v2/positions/margined":
             return 200, [self._position_row(s, n) for s, n in self.positions.items() if n]

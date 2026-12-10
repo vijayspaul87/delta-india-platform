@@ -9,6 +9,11 @@
   resent). Timestamps now accept both formats; a DB recording error can no longer strand an
   intent that the exchange accepted (reconciliation repairs the row); one bad stream entry no
   longer blocks the others. The fake exchange now returns ISO timestamps.
+- Kill switch on demo left a resting order open: `DELETE /v2/orders/all` without a filter
+  answered success but cancelled nothing (the per-product form works). Kill, close-all,
+  cancel-all and the local dead-man now verify with the exchange: re-read open orders, cancel
+  per product, then one by one; the kill is only reported flat when the exchange shows no
+  open orders and no positions. The fake exchange reproduces the no-op.
 
 ## [0.3.0] Phase 3: Risk, Execution, Reconciliation, 2026-12-10
 

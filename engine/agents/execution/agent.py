@@ -286,8 +286,13 @@ class ExecutionAgent:
             return {"order": _order_summary(o)}
 
         if a is Action.CANCEL_ALL:
-            await rest.cancel_all_orders(product.id if product else None)
-            return {"cancelled_all": symbol or "*"}
+            if product is not None:
+                await rest.cancel_all_orders(product.id)
+                return {"cancelled_all": symbol}
+            left = await self.cancel_everything()
+            if left:
+                raise RuntimeError(f"orders still open after cancel-all: {left}")
+            return {"cancelled_all": "*"}
 
         if a is Action.CLOSE_POSITION:
             assert product is not None and symbol and intent.client_order_id
@@ -302,8 +307,8 @@ class ExecutionAgent:
             return {"order": _order_summary(o), "position_before": size}
 
         if a is Action.CLOSE_ALL:
-            await rest.cancel_all_orders()
-            return {"closed": await self._flatten(intent.id, intent.origin)}
+            left = await self.cancel_everything()
+            return {"closed": await self._flatten(intent.id, intent.origin), "orders_left": left}
 
         if a is Action.SET_LEVERAGE:
             assert product is not None
@@ -322,6 +327,36 @@ class ExecutionAgent:
         except Exception:
             self.stats["errors"] += 1
             log.exception("could not record order in DB", extra={"order_id": o.get("id")})
+
+    async def cancel_everything(self) -> list[dict[str, Any]]:
+        """Cancel every open order and VERIFY with the exchange.
+
+        Live demo finding: DELETE /v2/orders/all with no filter answered success but left
+        orders open, while the per-product form worked. So never trust the blanket call:
+        re-read open orders, cancel per product, then one by one. Returns what is still
+        open afterwards (empty = done)."""
+        try:
+            await self.rest.cancel_all_orders()
+        except Exception:
+            log.exception("blanket cancel-all failed; continuing per product")
+        for attempt in range(3):
+            left = await self.rest.get_open_orders()
+            if not left:
+                return []
+            log.warning("orders still open after cancel", extra={"n": len(left), "try": attempt})
+            for pid in sorted({int(o["product_id"]) for o in left if o.get("product_id")}):
+                try:
+                    await self.rest.cancel_all_orders(pid)
+                except Exception:
+                    log.exception("per-product cancel-all failed", extra={"product_id": pid})
+            if attempt >= 1:
+                for o in await self.rest.get_open_orders():
+                    try:
+                        await self.rest.cancel_order({"id": o["id"], "product_id": o["product_id"]})
+                    except Exception:
+                        log.exception("single cancel failed", extra={"order_id": o.get("id")})
+        left = await self.rest.get_open_orders()
+        return [{"id": o.get("id"), "symbol": o.get("product_symbol")} for o in left]
 
     async def _position_size(self, symbol: str) -> int:
         for p in await self.rest.get_positions():
@@ -418,11 +453,10 @@ class ExecutionAgent:
             for attempt in range(self.kill_flatten_attempts):
                 round_: dict[str, Any] = {}
                 try:
-                    await self.rest.cancel_all_orders()
-                    round_["cancel_all"] = "ok"
+                    round_["orders_left"] = await self.cancel_everything()
                 except Exception as e:
-                    round_["cancel_all"] = f"error: {e}"
-                    log.exception("kill: cancel all failed")
+                    round_["orders_left"] = f"error: {e}"
+                    log.exception("kill: cancel failed")
                 try:
                     round_["closed"] = await self._flatten(
                         uuid.uuid5(run_id, str(attempt)), "system"
@@ -431,10 +465,15 @@ class ExecutionAgent:
                     round_["closed"] = f"error: {e}"
                     log.exception("kill: flatten failed")
                 report["rounds"].append(round_)
-                if round_.get("closed") == []:  # nothing left open
+                if round_["orders_left"] == [] and round_["closed"] == []:
                     break
                 await asyncio.sleep(self.kill_settle_s)
-            report["flat"] = report["rounds"][-1].get("closed") == []
+            last = report["rounds"][-1]
+            report["flat"] = last["orders_left"] == [] and last["closed"] == []
+            if report["flat"]:
+                log.warning("KILL complete: no open orders, no positions")
+            else:
+                log.error("KILL INCOMPLETE: check the exchange now", extra={"last_round": last})
             await audit(self.pool, AGENT, "kill.execute", "account", details=report)
             await self._alert("kill.executed", report)
             return report
@@ -491,11 +530,14 @@ class ExecutionAgent:
         self.stats["local_deadman_fired"] += 1
         log.error("bus unreachable; local dead-man cancelling all orders", extra={"age_s": age})
         try:
-            await self.rest.cancel_all_orders()
+            left = await self.cancel_everything()
         except Exception:
-            log.exception("local dead-man cancel_all failed")
+            log.exception("local dead-man cancel failed")
             self._local_deadman_fired = False  # try again next tick
             return
+        if left:
+            log.error("local dead-man: orders still open", extra={"left": left})
+            self._local_deadman_fired = False
         try:
             await audit(self.pool, AGENT, "deadman.local_fired", "account",
                         details={"bus_age_s": round(age, 1)})  # fmt: skip
