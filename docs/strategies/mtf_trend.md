@@ -60,6 +60,27 @@ last 60 (out-of-sample).
 5. **Most of the profit came from shorts** (both coins) in a mostly falling period. Longs were
    +0.13R on BTC and -0.05R on ETH.
 
+## Order-block bands (owner request, strategy `ob_bands`)
+
+Setup `ob_retest`: in the trend's direction, price comes back into the newest unbroken
+order-block band of the owner's indicator and is rejected (uptrend: wick into a demand band, bullish
+close above it; downtrend: wick into a supply band, bearish close below it). Stop beyond the
+band, one trade per band. Trend either from the 4h filter or from the Bayesian indicator on
+the entry timeframe (`trend_source = ltf_bayes`, like the indicator's candle colours).
+
+Consistent on both coins, both halves, no per-coin tuning: **trend from the Bayesian indicator
+on 15m, bands on 15m, min stop 0.6%, limit entry, trail 6x ATR after 1R**:
+
+| Market (mark price) | Trades | Avg R after costs | Profit factor | Return | Max DD | First 120 d | Last 60 d |
+|---|---|---|---|---|---|---|---|
+| BTCUSD | 86 | +0.41 | 1.69 | +35.1% | 11.6% | +0.43 | +0.37 |
+| ETHUSD | 95 | +0.14 | 1.20 | +13.3% | 15.3% | +0.01 | +0.35 |
+
+The same idea on 7m (the owner's TradingView timeframe) and 3m lost money after costs. With
+the 4h trend instead, BTC was negative in the first 120 days while ETH was strong: less
+consistent. Registered as strategy `ob_bands` with these defaults (symbol BTCUSD: stop the
+TradingView alerts on BTCUSD before running both, or move one to another symbol).
+
 ## Caveats
 
 One 180-day period in one market regime; ~165–200 trades per coin is a small sample (the

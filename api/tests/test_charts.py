@@ -135,6 +135,9 @@ async def test_known_strategies_are_registered_without_a_runner(ready):
     assert by["vj_bayes_ob"]["state"] == "research" and by["mtf_trend"]["state"] == "backtested"
     assert "4h EMA 50/200" in by["mtf_trend"]["description"]
     assert not any(r["has_runner"] for r in rows)
+    bands = by["ob_bands"]
+    d = bands["schema"]["defaults"]
+    assert (d["ltf_minutes"], d["trend_source"], d["setups"]) == (15, "ltf_bayes", ["ob_retest"])
 
 
 async def test_mtf_settings_form_and_validation(ready):

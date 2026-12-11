@@ -4,6 +4,8 @@ import json
 import math
 from pathlib import Path
 
+import pytest
+
 from engine.backtest.report import stats
 from engine.backtest.sim import Costs, SimConfig, simulate
 from engine.strategies.mtf import Evaluation, MtfParams, Signal, evaluate
@@ -50,11 +52,15 @@ def fixture_bars():
     ]
 
 
-def test_no_look_ahead_signals_do_not_change_when_newer_bars_arrive():
+@pytest.mark.parametrize("variant", ["setups", "bands"])
+def test_no_look_ahead_signals_do_not_change_when_newer_bars_arrive(variant):
     ltf = fixture_bars()  # 1501 real 3m bars
     p = MtfParams.from_params(
         {"ltf_minutes": 3, "htf_minutes": 60, "htf_ema_fast": 5, "htf_ema_slow": 10,
          "setups": ["pullback", "reversal", "bos_retest"], "min_stop_pct": 0.05}
+        if variant == "setups"
+        else {"ltf_minutes": 3, "htf_minutes": 60, "setups": ["ob_retest"],
+              "trend_source": "ltf_bayes", "min_stop_pct": 0.05}
     )  # fmt: skip
     one_min = ltf  # resampling 3m bars into 1h is exact (3 divides 60)
     full = evaluate(ltf, resample(one_min, 60), p)

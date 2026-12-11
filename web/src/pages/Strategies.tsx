@@ -38,7 +38,7 @@ export function Strategies() {
                 {q.data
                   ?.filter((s) => s.state === st)
                   .map((s) => (
-                    <div key={s.name} className="card mini">
+                    <div key={s.name} className="card mini" data-testid={`strategy-${s.name}`}>
                       <b>{s.name}</b>{" "}
                       {!s.has_runner ? (
                         <Badge kind="info">no runner yet</Badge>

@@ -41,6 +41,15 @@
 - `docs/tradingview-webhooks.md`: Cloudflare Access bypass for TradingView's IPs on that
   path only, making the webhook, the TradingView alert, message fields and checks.
 
+### Added (order-block bands)
+- Charts: order-block zones drawn as filled bands (a Lightweight Charts series primitive,
+  `web/src/indicator/bands.ts`), in the Pine script's colours, instead of two lines.
+- Strategy setup `ob_retest` (trade the retest of the newest unbroken band in the trend) and
+  `trend_source` (4h filter or the Bayesian indicator on the entry timeframe); the Python
+  indicator now reports the active demand/supply band per bar. New strategy `ob_bands`
+  (migration 0006): Bayesian trend on 15m + band retests; backtest in
+  `docs/strategies/mtf_trend.md` (positive on BTC and ETH in both halves; 7m lost money).
+
 ### Added (strategy settings)
 - Strategies page: a Settings box per strategy. `mtf_trend` gets a form (market & size,
   timeframes 1h/4h and 3/5/7/15m, trend filter, setups, entries & exits) defined and

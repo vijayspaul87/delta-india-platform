@@ -1,7 +1,6 @@
 import {
   CandlestickSeries,
   ColorType,
-  LineSeries,
   LineStyle,
   createChart,
   createSeriesMarkers,
@@ -17,6 +16,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { get, qs, type AppConfig, type Candle, type Fill, type Order, type Position, type Product } from "../api";
 import { baseResolution, bucketStart, mergeBase, RES_MIN } from "../chartTime";
 import { IndicatorPanel } from "../components/IndicatorPanel";
+import { BandsPrimitive, bandFor } from "../indicator/bands";
 import { Card, ErrorText } from "../components/ui";
 import { decimalsOf, num } from "../format";
 import { useQuery } from "../hooks";
@@ -139,12 +139,6 @@ function useIndicator(bars: Candle[] | undefined, settings: BayesSettings, enabl
   return enabled && out && bars && out.bars.length > 0 ? out : null;
 }
 
-const ZONE_COLORS = {
-  bull: "rgba(33, 87, 243, 0.8)",
-  bullBreak: "rgba(255, 17, 0, 0.8)",
-  bear: "rgba(255, 93, 0, 0.8)",
-  bearBreak: "rgba(12, 181, 26, 0.8)",
-};
 
 export function Charts({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
   const sym = symbol ?? cfg.symbols[0] ?? "BTCUSD";
@@ -182,7 +176,7 @@ export function Charts({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
   const series = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const markers = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
   const lines = useRef<IPriceLine[]>([]);
-  const zoneSeries = useRef<ISeriesApi<"Line">[]>([]);
+  const bands = useRef(new BandsPrimitive());
   const loadedKey = useRef("");
   const latest = useRef<Candle[] | null>(null); // newest bars, including live ticks
   const drawnLast = useRef(0); // time of the last bar drawn with setData
@@ -213,13 +207,13 @@ export function Charts({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
       wickDownColor: "#ff5353",
     });
     markers.current = createSeriesMarkers(series.current, []);
+    series.current.attachPrimitive(bands.current);
     return () => {
       c.remove();
       chart.current = null;
       series.current = null;
       markers.current = null;
       lines.current = [];
-      zoneSeries.current = [];
     };
   }, []);
 
@@ -302,38 +296,14 @@ export function Charts({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
     markers.current?.setMarkers(all);
   }, [fills.data, minutes, result, view, settings]);
 
-  // order-block zones: top and bottom lines from the OB candle to the latest bar
+  // order-block zones as filled bands from the OB candle to the right edge
   useEffect(() => {
-    const c = chart.current;
-    if (!c) return;
-    zoneSeries.current.forEach((s) => c.removeSeries(s));
-    zoneSeries.current = [];
-    const lastTime = view?.at(-1)?.time;
-    if (!result || !lastTime) return;
-    for (const z of result.zones) {
-      if (!Number.isFinite(z.loc) || !Number.isFinite(z.top) || !Number.isFinite(z.btm)) continue;
-      const color = ZONE_COLORS[`${z.side}${z.breaker ? "Break" : ""}` as keyof typeof ZONE_COLORS];
-      const from = Math.min(z.loc, lastTime);
-      for (const price of [z.top, z.btm]) {
-        const s = c.addSeries(LineSeries, {
-          color,
-          lineWidth: 1,
-          priceLineVisible: false,
-          lastValueVisible: false,
-          crosshairMarkerVisible: false,
-        });
-        s.setData(
-          from === lastTime
-            ? [{ time: lastTime as UTCTimestamp, value: price }]
-            : [
-                { time: from as UTCTimestamp, value: price },
-                { time: lastTime as UTCTimestamp, value: price },
-              ],
-        );
-        zoneSeries.current.push(s);
-      }
-    }
-  }, [result, view]);
+    bands.current.setBands(
+      (result?.zones ?? [])
+        .filter((z) => Number.isFinite(z.loc) && Number.isFinite(z.top) && Number.isFinite(z.btm))
+        .map(bandFor),
+    );
+  }, [result]);
 
   // order lines, entry and liquidation price
   useEffect(() => {
@@ -432,7 +402,7 @@ export function Charts({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
       </div>
       <p className="muted small">
         Markers: your fills (B/S); indicator LONG/SHORT (filtered), dots (raw threshold crosses), TP (order-block take-profit).
-        Lines: open orders (dashed = limit, dotted = trigger), position entry and liquidation, order-block zones.{" "}
+        Lines: open orders (dashed = limit, dotted = trigger), position entry and liquidation, order-block bands.{" "}
         <a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">
           Charts by TradingView
         </a>

@@ -26,7 +26,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field, fields
 from typing import Any
 
-from engine.strategies.bayes import BayesSettings, compute_bayes
+from engine.strategies.bayes import BayesSettings, OrderBlock, compute_bayes
 from engine.strategies.structure import market_structure
 from engine.strategies.ta import Bar, atr, ema, isna
 
@@ -56,6 +56,10 @@ class MtfParams:
     swing_k: int = 3
     pullback_lookback: int = 10  # bars back that the dip to the slow EMA may have happened
     pullback_touch_atr: float = 0.2  # "touched" = low within this many ATR of the slow EMA
+    # order-block retest: trade back into the newest unbroken band, in the trend
+    trend_source: str = "htf"  # htf (the trend timeframe) | ltf_bayes (the indicator on entries)
+    ob_len: int = 14  # order-block swing look-back (the indicator's input)
+    ob_max_age_bars: int = 300  # ignore bands older than this
     reversal_hours: int = 3
     retest_bars: int = 20  # how long after a BOS a retest still counts
     retest_atr: float = 0.15
@@ -165,6 +169,18 @@ def evaluate(ltf: Sequence[Bar], htf: Sequence[Bar], p: MtfParams) -> Evaluation
             j += 1
         htf_at.append(trend_h[j] if j >= 0 else 0)
 
+    need_obs = "ob_retest" in p.setups or p.trend_source == "ltf_bayes"
+    demand: list[OrderBlock | None] = [None] * n
+    supply: list[OrderBlock | None] = [None] * n
+    if need_obs:
+        lb = compute_bayes(ltf, BayesSettings(ob_len=p.ob_len))
+        demand, supply = lb.demand, lb.supply
+        if p.trend_source == "ltf_bayes":
+            htf_at = [
+                1 if x > 0.5 + p.htf_margin else -1 if x < 0.5 - p.htf_margin else 0
+                for x in lb.posterior
+            ]
+    traded_zones: set[tuple[str, int]] = set()
     close = [b.close for b in ltf]
     ef = ema(close, p.ltf_ema_fast)
     es = ema(close, p.ltf_ema_slow)
@@ -230,6 +246,22 @@ def evaluate(ltf: Sequence[Bar], htf: Sequence[Bar], p: MtfParams) -> Evaluation
                     stop = stop_ok(side, c, swing - side * p.stop_atr * av, av)
                     if stop is not None:
                         sig = Signal(i, side, "pullback", stop, c + side * p.rr * abs(c - stop), c)
+            # order-block retest: back into the newest unbroken band and rejected from it
+            if sig is None and "ob_retest" in p.setups and bull_candle:
+                z = demand[i] if side == 1 else supply[i]
+                if z is not None and (z.side, z.loc) not in traded_zones:
+                    age = (b.time - z.loc) // ltf_span if ltf_span else 0
+                    if side == 1:
+                        tapped = b.low <= z.top and c > z.top and b.low >= z.btm - 0.5 * av
+                    else:
+                        tapped = b.high >= z.btm and c < z.btm and b.high <= z.top + 0.5 * av
+                    if tapped and 0 < age <= p.ob_max_age_bars:
+                        edge = z.btm if side == 1 else z.top
+                        stop = stop_ok(side, c, edge - side * p.stop_atr * av, av)
+                        if stop is not None:
+                            traded_zones.add((z.side, z.loc))
+                            tgt = c + side * p.rr * abs(c - stop)
+                            sig = Signal(i, side, "ob_retest", stop, tgt, c)
             # reversal: fresh 1h flip confirmed by a lower-timeframe change of character
             if sig is None and "reversal" in p.setups:
                 fresh = (i - (flip_bar_up if side == 1 else flip_bar_down)) <= (

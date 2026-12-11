@@ -34,9 +34,13 @@ MTF_FIELDS: list[Field] = [
     _f("htf_bayes_gap_length", "Bayesian fast/slow gap", "int", "Trend filter", min=0, max=2000, step=1),
     _f("htf_bayes_gap", "Bayesian gradient gap", "int", "Trend filter", min=10, max=2000, step=1),
     _f("htf_margin", "Bayesian margin around 0.5", "float", "Trend filter", min=0, max=0.3, step=0.01),
-    _f("setups", "Setups", "multi", "Setups", options=["pullback", "reversal", "bos_retest"],
-       labels={"pullback": "Pullback in trend", "reversal": "Reversal on confirmation",
-               "bos_retest": "Break of structure + retest"}),
+    _f("trend_source", "Trend read from", "select", "Trend filter", options=["htf", "ltf_bayes"],
+       labels={"htf": "Trend timeframe (above)", "ltf_bayes": "Bayesian indicator on the entry timeframe"}),
+    _f("setups", "Setups", "multi", "Setups", options=["pullback", "ob_retest", "reversal", "bos_retest"],
+       labels={"pullback": "Pullback in trend", "ob_retest": "Order-block band retest",
+               "reversal": "Reversal on confirmation", "bos_retest": "Break of structure + retest"}),
+    _f("ob_len", "Order-block swing look-back", "int", "Setups", min=3, max=200, step=1),
+    _f("ob_max_age_bars", "Ignore bands older than (bars)", "int", "Setups", min=10, max=5000, step=10),
     _f("ltf_ema_fast", "Entry EMA fast", "int", "Setups", min=2, max=500, step=1),
     _f("ltf_ema_slow", "Entry EMA slow", "int", "Setups", min=3, max=1000, step=1),
     _f("pullback_lookback", "Pullback look-back (bars)", "int", "Setups", min=1, max=200, step=1),
@@ -56,8 +60,15 @@ MTF_FIELDS: list[Field] = [
     _f("exit_on_htf_flip", "Exit when the trend turns", "bool", "Entries & exits"),
 ]  # fmt: skip
 
+# The owner's indicator as a strategy: trend from the Bayesian indicator on 15m, trade the
+# retest of its newest order-block band (research: docs/strategies/mtf_trend.md).
+OB_BANDS_DEFAULTS = MtfParams(
+    symbol="BTCUSD", ltf_minutes=15, trend_source="ltf_bayes", setups=["ob_retest"]
+)
+
 SCHEMAS: dict[str, tuple[list[Field], dict[str, Any]]] = {
     "mtf_trend": (MTF_FIELDS, asdict(MtfParams())),
+    "ob_bands": (MTF_FIELDS, asdict(OB_BANDS_DEFAULTS)),
 }
 
 
@@ -113,8 +124,8 @@ def validate(name: str, params: dict[str, Any], symbols: list[str]) -> dict[str,
             v = [x for x in f["options"] if x in v]
         out[k] = v
     merged = {**sch["defaults"], **out}
-    if name == "mtf_trend" and merged["htf_ema_fast"] >= merged["htf_ema_slow"]:
+    if merged["htf_ema_fast"] >= merged["htf_ema_slow"]:
         raise InvalidParams("trend EMA fast must be shorter than slow")
-    if name == "mtf_trend" and merged["ltf_ema_fast"] >= merged["ltf_ema_slow"]:
+    if merged["ltf_ema_fast"] >= merged["ltf_ema_slow"]:
         raise InvalidParams("entry EMA fast must be shorter than slow")
     return out

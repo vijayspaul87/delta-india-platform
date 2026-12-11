@@ -1,0 +1,102 @@
+/** Filled order-block bands on the chart (like the Pine script's boxes): a Lightweight Charts
+ * series primitive that paints a rectangle from each zone's candle to the right edge,
+ * behind the candles. */
+import type {
+  IChartApi,
+  IPrimitivePaneRenderer,
+  IPrimitivePaneView,
+  ISeriesApi,
+  ISeriesPrimitive,
+  SeriesAttachedParameter,
+  SeriesType,
+  Time,
+} from "lightweight-charts";
+
+export interface Band {
+  from: number; // epoch seconds of the zone's candle
+  top: number;
+  btm: number;
+  fill: string;
+  line: string;
+}
+
+type Target = Parameters<IPrimitivePaneRenderer["draw"]>[0];
+
+export class BandsPrimitive implements ISeriesPrimitive<Time> {
+  private bands: Band[] = [];
+  private chart: IChartApi | null = null;
+  private series: ISeriesApi<SeriesType> | null = null;
+  private request: (() => void) | null = null;
+
+  private readonly renderer: IPrimitivePaneRenderer = {
+    draw: () => undefined,
+    drawBackground: (target: Target) => this.paint(target),
+  };
+  private readonly view: IPrimitivePaneView = { zOrder: () => "bottom", renderer: () => this.renderer };
+
+  attached(p: SeriesAttachedParameter<Time>): void {
+    this.chart = p.chart;
+    this.series = p.series;
+    this.request = p.requestUpdate;
+  }
+
+  detached(): void {
+    this.chart = this.series = this.request = null;
+  }
+
+  paneViews(): readonly IPrimitivePaneView[] {
+    return [this.view];
+  }
+
+  setBands(bands: Band[]): void {
+    this.bands = bands;
+    this.request?.();
+  }
+
+  private paint(target: Target): void {
+    const chart = this.chart;
+    const series = this.series;
+    if (!chart || !series || this.bands.length === 0) return;
+    const ts = chart.timeScale();
+    target.useBitmapCoordinateSpace((scope) => {
+      const ctx = scope.context;
+      const hr = scope.horizontalPixelRatio;
+      const vr = scope.verticalPixelRatio;
+      const right = scope.bitmapSize.width;
+      for (const b of this.bands) {
+        const x = ts.timeToCoordinate(b.from as Time);
+        const y1 = series.priceToCoordinate(b.top);
+        const y2 = series.priceToCoordinate(b.btm);
+        if (y1 === null || y2 === null) continue;
+        // a zone older than the loaded bars starts at the left edge
+        const left = x === null ? 0 : Math.max(0, Math.round(x * hr));
+        const top = Math.round(Math.min(y1, y2) * vr);
+        const height = Math.max(1, Math.round(Math.abs(y2 - y1) * vr));
+        ctx.fillStyle = b.fill;
+        ctx.fillRect(left, top, right - left, height);
+        ctx.fillStyle = b.line;
+        ctx.fillRect(left, top, right - left, Math.max(1, Math.round(vr)));
+        ctx.fillRect(left, top + height - Math.max(1, Math.round(vr)), right - left, Math.max(1, Math.round(vr)));
+      }
+    });
+  }
+}
+
+const COLORS = {
+  bull: [33, 87, 243], // #2157f3 bullish OB (demand)
+  bullBreak: [255, 17, 0], // #ff1100 bullish OB broken
+  bear: [255, 93, 0], // #ff5d00 bearish OB (supply)
+  bearBreak: [12, 181, 26], // #0cb51a bearish OB broken
+} as const;
+
+/** Band colours as the Pine script draws them (80% transparent fill, solid edge). */
+export function bandFor(z: { side: "bull" | "bear"; breaker: boolean; loc: number; top: number; btm: number }): Band {
+  const [r, g, b] = COLORS[`${z.side}${z.breaker ? "Break" : ""}` as keyof typeof COLORS];
+  return {
+    from: z.loc,
+    top: z.top,
+    btm: z.btm,
+    fill: `rgba(${r}, ${g}, ${b}, 0.22)`,
+    line: `rgba(${r}, ${g}, ${b}, 0.85)`,
+  };
+}

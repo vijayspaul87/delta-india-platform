@@ -106,6 +106,9 @@ class BayesResult:
     zones: list[OrderBlock] = field(default_factory=list)
     slow: list[Series] = field(default_factory=list)  # sma, ema, dema, vwma trends
     fast: list[Series] = field(default_factory=list)
+    # per bar: the newest order block of each side that is not broken yet (or None)
+    demand: list[OrderBlock | None] = field(default_factory=list)
+    supply: list[OrderBlock | None] = field(default_factory=list)
 
 
 def _sig(source: Series, src: Series, g: int) -> Series:
@@ -204,6 +207,8 @@ def compute_bayes(bars: Sequence[Bar], s: BayesSettings) -> BayesResult:
     prev_long_expr = prev_short_expr = False
     stall_long = stall_short = 0
     last_stall: float = NA
+    demand: list[OrderBlock | None] = []
+    supply: list[OrderBlock | None] = []
 
     for i in range(n_bars):
         p = posterior[i]
@@ -306,6 +311,12 @@ def compute_bayes(bars: Sequence[Bar], s: BayesSettings) -> BayesResult:
             elif c < e.btm:
                 del bear[k]
 
+        demand.append(
+            next((OrderBlock(e.side, e.top, e.btm, e.loc) for e in bull if not e.breaker), None)
+        )
+        supply.append(
+            next((OrderBlock(e.side, e.top, e.btm, e.loc) for e in bear if not e.breaker), None)
+        )
         bt, bb = (bear[0].top, bear[0].btm) if bear else (NA, NA)
         ut, ub = (bull[0].top, bull[0].btm) if bull else (NA, NA)
         debug = s.marker_mode == DEBUG_MODE
@@ -346,4 +357,6 @@ def compute_bayes(bars: Sequence[Bar], s: BayesSettings) -> BayesResult:
         zones,
         [slow[1], slow[0], slow[2], slow[3]],
         [fast[1], fast[0], fast[2], fast[3]],
+        demand,
+        supply,
     )
