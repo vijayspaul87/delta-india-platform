@@ -321,6 +321,7 @@ test("TradingView webhook: create with step-up, alerts trade through risk, log s
   await page.getByLabel("Webhook name").fill("tv-e2e");
   await page.getByLabel("BTCUSD").check();
   await page.getByLabel("Max size per order").fill("3");
+  await page.getByLabel("Max position").fill("3");
   await page.getByRole("button", { name: "Create webhook" }).click();
   await answerStepUp(page);
   const url = await page.getByTestId("webhook-url").inputValue();

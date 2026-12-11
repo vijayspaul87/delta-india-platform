@@ -41,6 +41,15 @@
 - `docs/tradingview-webhooks.md`: Cloudflare Access bypass for TradingView's IPs on that
   path only, making the webhook, the TradingView alert, message fields and checks.
 
+### Added (webhook guard rails)
+- Repeated TradingView alerts (e.g. a test alert set to "once per minute") placed several
+  buys in a row. Each webhook now has a **max position** (refuses a buy/sell that would take
+  the position past it, counting the position, resting orders and in-flight intents) and a
+  **cooldown** between accepted entries (atomic in Redis; default 60 s). Closes, cancels and
+  reduce-only orders are never blocked; an exact repeat is still a replay. Migration 0008
+  (existing webhooks: max position = max size). Webhooks page: new fields and *Edit limits*.
+- Charts: fills on the same bar and side are one marker with total size and average price.
+
 ### Added (backtests from the app)
 - Strategies page → Backtests: pick a strategy, symbol, period (30–365 days), mark or traded
   prices and risk, run on the 1m candles stored on the server, and see the summary (whole

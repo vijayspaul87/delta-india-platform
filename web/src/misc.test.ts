@@ -57,6 +57,20 @@ describe("chart markers", () => {
     expect(late[0]!.time).toBe(Date.UTC(2026, 11, 1, 23, 55) / 1000);
   });
 
+  it("groups fills on the same bar and side into one marker with the average price", () => {
+    const f = (ts: string, side: "buy" | "sell", size: string, price: string) => ({ ts, side, size, price }) as unknown as Fill;
+    const m = fillMarkers(
+      [
+        f("2026-12-01T00:00:10Z", "buy", "1", "100"),
+        f("2026-12-01T00:02:00Z", "buy", "1", "102"),
+        f("2026-12-01T00:03:00Z", "buy", "2", "103"),
+        f("2026-12-01T00:04:00Z", "sell", "4", "104"),
+      ],
+      7,
+    );
+    expect(m.map((x) => x.text)).toEqual(["B 4@102 (3 fills)", "S 4@104"]);
+  });
+
   it("merges live bars: replace the same bar, append newer, ignore unknown older", () => {
     const c = (time: number, close: string) => ({ time, open: "1", high: "2", low: "0", close, volume: "1" }) as Candle;
     const base = [c(60, "1"), c(120, "2")];

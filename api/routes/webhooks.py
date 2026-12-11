@@ -220,6 +220,52 @@ async def _refuse(
     return JSONResponse(body, status_code=status)
 
 
+async def projected_position(st: AppState, symbol: str) -> int:
+    """Where the position in `symbol` is heading: the position now, plus open orders that are
+    not reduce-only, plus place intents still on their way through Risk/Execution (two alerts
+    a second apart must not both see "flat")."""
+    pos = await st.pool.fetchval(
+        "SELECT COALESCE(sum(size), 0) FROM positions WHERE symbol = $1", symbol
+    )
+    resting = await st.pool.fetchval(
+        "SELECT COALESCE(sum(CASE WHEN side = 'buy' THEN unfilled_size ELSE -unfilled_size END),"
+        " 0) FROM orders WHERE symbol = $1 AND state IN ('open', 'pending')"
+        " AND NOT COALESCE(reduce_only, false)",
+        symbol,
+    )
+    flying = await st.pool.fetchval(
+        "SELECT COALESCE(sum(CASE WHEN params->>'side' = 'buy' THEN (params->>'size')::int"
+        " ELSE -(params->>'size')::int END), 0) FROM order_intents WHERE symbol = $1"
+        " AND action = 'place' AND status IN ('pending_risk', 'approved', 'submitting')"
+        " AND COALESCE((params->>'reduce_only')::boolean, false) = false"
+        " AND created_at > now() - interval '10 minutes'",
+        symbol,
+    )
+    return int(pos or 0) + int(resting or 0) + int(flying or 0)
+
+
+async def _entry_guards(
+    st: AppState, hook: dict[str, Any], msg: TVMessage
+) -> tuple[str, str] | None:
+    """Refuse a buy/sell that would take the position past the webhook's cap, or that comes
+    within its cooldown of the last accepted entry. Closes and cancels are never blocked."""
+    side = 1 if msg.action == "buy" else -1
+    size = msg.size or 0
+    cap = hook.get("max_position") or hook["max_size"]
+    now = await projected_position(st, msg.symbol)
+    after = now + side * size
+    if abs(after) > cap and abs(after) > abs(now):
+        return "position_limit", f"position would be {after} (now {now}), max {cap}"
+    cooldown = int(hook.get("cooldown_s") or 0)
+    if cooldown > 0:
+        # atomic: of two alerts arriving together, only one gets the slot
+        k = f"{st.bus.prefix}wh:cool:{hook['id']}"
+        if not await st.bus.redis.set(k, "1", nx=True, ex=cooldown):
+            ttl = await st.bus.redis.ttl(k)
+            return "cooldown", f"another entry was accepted less than {cooldown}s ago ({ttl}s left)"
+    return None
+
+
 @router.post(INBOUND_PATH + "{hook_id}", status_code=202)
 async def tradingview(
     hook_id: str,
@@ -328,6 +374,21 @@ async def tradingview(
     basis = msg.id if msg.id else f"{hashlib.sha256(raw).hexdigest()}:{minute}"
     key = f"webhook:{hook['id']}:{hashlib.sha256(basis.encode()).hexdigest()[:40]}"
     origin = f"webhook:{hook['name']}"
+    replay = await st.pool.fetchval("SELECT 1 FROM order_intents WHERE idempotency_key = $1", key)
+    if not replay and action == Action.PLACE and not msg.reduce_only:
+        refusal = await _entry_guards(st, hook, msg)
+        if refusal is not None:
+            error, detail = refusal
+            return await _refuse(
+                st,
+                status=409,
+                error=error,
+                ip=ip,
+                hook=hook,
+                payload=data,
+                detail=detail,
+                alert="cooldown" if error == "cooldown" else "position limit reached",
+            )
     try:
         intent = OrderIntent.create(origin, action, msg.symbol, idempotency_key=key, **params)
     except ValueError as e:
@@ -369,12 +430,16 @@ class CreateBody(BaseModel):
     name: str
     symbols: list[str] = Field(min_length=1, max_length=20)
     max_size: int = Field(gt=0, le=1_000_000)
+    max_position: int | None = Field(default=None, gt=0, le=1_000_000)  # default: max_size
+    cooldown_s: int = Field(default=60, ge=0, le=86_400)
 
 
 class PatchBody(BaseModel):
     enabled: bool | None = None
     symbols: list[str] | None = Field(default=None, min_length=1, max_length=20)
     max_size: int | None = Field(default=None, gt=0, le=1_000_000)
+    max_position: int | None = Field(default=None, gt=0, le=1_000_000)
+    cooldown_s: int | None = Field(default=None, ge=0, le=86_400)
 
 
 def _view(st: AppState, r: Any) -> dict[str, Any]:
@@ -442,14 +507,16 @@ async def create_hook(body: CreateBody, c: Ctx = Depends(ctx)) -> dict[str, Any]
     secret = secrets.token_urlsafe(24)
     try:
         row = await c.st.pool.fetchrow(
-            "INSERT INTO webhooks (id, user_id, name, secret_hash, symbols, max_size)"
-            " VALUES ($1, $2, $3, $4, $5, $6) RETURNING *",
+            "INSERT INTO webhooks (id, user_id, name, secret_hash, symbols, max_size,"
+            " max_position, cooldown_s) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *",
             hook_id,
             c.session.user.id,
             name,
             _hash(secret),
             symbols,
             body.max_size,
+            body.max_position or body.max_size,
+            body.cooldown_s,
         )
     except Exception as e:  # unique name
         if "unique" in str(e).lower():
@@ -470,19 +537,29 @@ async def patch_hook(
     c: Ctx = Depends(ctx),  # noqa: B008
 ) -> dict[str, Any]:
     hook = await _own(c, hook_id)
-    only_disable = body.enabled is False and body.symbols is None and body.max_size is None
+    only_disable = (
+        body.enabled is False
+        and body.symbols is None
+        and body.max_size is None
+        and body.max_position is None
+        and body.cooldown_s is None
+    )
     if not only_disable:  # turning off needs no step-up (like the kill switch)
         c.require_stepup("changing a webhook")
     symbols = await _symbols(c, body.symbols) if body.symbols is not None else hook["symbols"]
     row = await c.st.pool.fetchrow(
-        "UPDATE webhooks SET enabled = $2, symbols = $3, max_size = $4 WHERE id = $1 RETURNING *",
+        "UPDATE webhooks SET enabled = $2, symbols = $3, max_size = $4, max_position = $5,"
+        " cooldown_s = $6 WHERE id = $1 RETURNING *",
         hook_id,
         hook["enabled"] if body.enabled is None else body.enabled,
         symbols,
         body.max_size or hook["max_size"],
+        body.max_position or hook["max_position"] or hook["max_size"],
+        hook["cooldown_s"] if body.cooldown_s is None else body.cooldown_s,
     )
-    before = {k: hook[k] for k in ("enabled", "symbols", "max_size")}
-    after = {k: row[k] for k in ("enabled", "symbols", "max_size")}
+    keys = ("enabled", "symbols", "max_size", "max_position", "cooldown_s")
+    before = {k: hook[k] for k in keys}
+    after = {k: row[k] for k in keys}
     await c.audit("webhook.changed", hook_id, name=hook["name"], before=before, after=after)
     await _alert(c, "disabled" if only_disable else "changed", hook["name"])
     return _view(c.st, row)

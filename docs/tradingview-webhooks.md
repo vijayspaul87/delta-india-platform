@@ -25,6 +25,8 @@ TradingView cannot log in, send custom headers or sign its requests. So each web
 | A secret inside the alert message | stored only as a hash; shown to you once |
 | Symbols it may trade, max size per order | set when you create it (needs your code or passkey) |
 | At most 10 orders a minute per webhook | `WEBHOOK_RATE_PER_MIN` |
+| **Max position** per webhook: a buy/sell that would take the position past it is refused (counts the position, resting orders and orders still in flight) | webhook settings (default = max size) |
+| **Cooldown** between accepted entries (default 60 s); closes and cancels are never blocked | webhook settings |
 | The same alert twice = one order | the `id` field in the message |
 | Everything recorded | Settings → TradingView webhooks → Log; audit log; alerts when something is refused |
 
@@ -121,6 +123,12 @@ Example for a plain (indicator) alert that closes the BTC position:
 ```json
 {"secret": "<from step 2>", "symbol": "BTCUSD", "action": "close", "id": "close-{{timenow}}"}
 ```
+
+**Alert frequency:** for a plain (indicator) alert choose **Once Per Bar Close** in
+TradingView. "Once Per Minute" or "Every time" keeps re-sending while the condition holds;
+the max position and cooldown now refuse the repeats (you will see them as *refused* in the
+Log), but it is cleaner not to send them. The Pine webhook script already sends at most one
+message per bar close.
 
 ## 4. Check it
 

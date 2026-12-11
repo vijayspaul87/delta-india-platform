@@ -10,6 +10,8 @@ export interface Webhook {
   source: string;
   symbols: string[];
   max_size: number;
+  max_position: number | null;
+  cooldown_s: number;
   enabled: boolean;
   created_at: string;
   last_used_at: string | null;
@@ -147,6 +149,9 @@ export function Webhooks() {
   const [name, setName] = useState("");
   const [symbols, setSymbols] = useState<string[]>([]);
   const [maxSize, setMaxSize] = useState("1");
+  const [maxPos, setMaxPos] = useState("1");
+  const [cooldown, setCooldown] = useState("60");
+  const [editing, setEditing] = useState<Webhook | null>(null);
   const [created, setCreated] = useState<Created | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<Webhook | null>(null);
@@ -156,7 +161,13 @@ export function Webhooks() {
 
   const create = () =>
     a.run(async () => {
-      const h = await post<Created>("/webhooks", { name: name.trim(), symbols, max_size: Number(maxSize) });
+      const h = await post<Created>("/webhooks", {
+        name: name.trim(),
+        symbols,
+        max_size: Number(maxSize),
+        max_position: Number(maxPos),
+        cooldown_s: Number(cooldown),
+      });
       setCreated(h);
       setName("");
       setSymbols([]);
@@ -206,6 +217,8 @@ export function Webhooks() {
                   <th>Name</th>
                   <th>Symbols</th>
                   <th>Max size</th>
+                  <th>Max position</th>
+                  <th>Cooldown</th>
                   <th>Status</th>
                   <th>Last used</th>
                   <th />
@@ -217,6 +230,8 @@ export function Webhooks() {
                     <td>{h.name}</td>
                     <td>{h.symbols.join(", ")}</td>
                     <td>{h.max_size}</td>
+                    <td>{h.max_position ?? h.max_size}</td>
+                    <td>{h.cooldown_s ? `${h.cooldown_s}s` : "off"}</td>
                     <td>{h.enabled ? <Badge kind="ok">on</Badge> : <Badge kind="critical">off</Badge>}</td>
                     <td className="small">{h.last_used_at ? time(h.last_used_at) : "never"}</td>
                     <td className="row">
@@ -235,6 +250,9 @@ export function Webhooks() {
                           Turn on
                         </button>
                       )}
+                      <button className="small" onClick={() => setEditing(h)} disabled={a.busy}>
+                        Edit limits
+                      </button>
                       <button className="small" onClick={() => void rotate(h)} disabled={a.busy}>
                         New secret
                       </button>
@@ -291,15 +309,51 @@ export function Webhooks() {
             aria-label="Max size per order"
           />
         </label>
+        <label>
+          Max position (contracts, all its orders together)
+          <input
+            type="number"
+            min={1}
+            step={1}
+            value={maxPos}
+            onChange={(e) => setMaxPos(e.target.value)}
+            aria-label="Max position"
+          />
+        </label>
+        <label>
+          Cooldown between entries (seconds, 0 = off)
+          <input
+            type="number"
+            min={0}
+            step={10}
+            value={cooldown}
+            onChange={(e) => setCooldown(e.target.value)}
+            aria-label="Cooldown"
+          />
+        </label>
+        <p className="muted small">
+          Guards against an alert firing again and again: a buy or sell that would take the position past the max is
+          refused, and so is a second entry within the cooldown. Closes and cancels always go through.
+        </p>
         <button
           className="primary"
           onClick={() => void create()}
-          disabled={a.busy || !name.trim() || !symbols.length || !(Number(maxSize) >= 1)}
+          disabled={a.busy || !name.trim() || !symbols.length || !(Number(maxSize) >= 1) || !(Number(maxPos) >= 1)}
         >
           Create webhook
         </button>
       </Card>
       {created && <Secret hook={created} onClose={() => setCreated(null)} />}
+      {editing && (
+        <EditLimits
+          hook={editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            q.reload();
+          }}
+        />
+      )}
       {deleting && (
         <Modal title={`Delete webhook ${deleting.name}?`} danger onClose={() => setDeleting(null)}>
           <p>TradingView alerts using it will be refused. Open orders it placed are not touched.</p>
@@ -312,5 +366,46 @@ export function Webhooks() {
         </Modal>
       )}
     </div>
+  );
+}
+
+function EditLimits({ hook, onClose, onSaved }: { hook: Webhook; onClose: () => void; onSaved: () => void }) {
+  const [maxSize, setMaxSize] = useState(String(hook.max_size));
+  const [maxPos, setMaxPos] = useState(String(hook.max_position ?? hook.max_size));
+  const [cooldown, setCooldown] = useState(String(hook.cooldown_s));
+  const a = useAction();
+  const save = () =>
+    a.run(async () => {
+      await patch(`/webhooks/${hook.id}`, {
+        max_size: Number(maxSize),
+        max_position: Number(maxPos),
+        cooldown_s: Number(cooldown),
+      });
+      toast("ok", `Webhook ${hook.name}: limits saved`);
+      onSaved();
+    });
+  return (
+    <Modal title={`Limits · ${hook.name}`} onClose={onClose}>
+      <label>
+        Max size per order (contracts)
+        <input type="number" min={1} value={maxSize} onChange={(e) => setMaxSize(e.target.value)} aria-label="Edit max size" />
+      </label>
+      <label>
+        Max position (contracts)
+        <input type="number" min={1} value={maxPos} onChange={(e) => setMaxPos(e.target.value)} aria-label="Edit max position" />
+      </label>
+      <label>
+        Cooldown between entries (seconds, 0 = off)
+        <input type="number" min={0} value={cooldown} onChange={(e) => setCooldown(e.target.value)} aria-label="Edit cooldown" />
+      </label>
+      <ErrorText error={a.error} />
+      <div className="row">
+        <button className="primary" onClick={() => void save()} disabled={a.busy}>
+          Save
+        </button>
+        <button onClick={onClose}>Cancel</button>
+      </div>
+      <p className="muted small">Saving asks you to confirm it's you.</p>
+    </Modal>
   );
 }

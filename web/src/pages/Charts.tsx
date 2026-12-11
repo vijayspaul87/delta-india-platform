@@ -45,19 +45,32 @@ export function toBar(c: Candle) {
   };
 }
 
-/** Fill markers on the bar that contains each fill (entry/exit markers). */
+/** Fill markers: all buys (or sells) on the same bar become one marker with the total size
+ * and average price, so a burst of fills does not stack into an unreadable column. */
 export function fillMarkers(fills: Fill[], minutes: number): SeriesMarker<Time>[] {
-  return [...fills]
-    .sort((a, b) => a.ts.localeCompare(b.ts))
-    .map((f) => {
-      const t = bucketStart(Math.floor(new Date(f.ts).getTime() / 1000), minutes);
-      const buy = f.side === "buy";
+  const groups = new Map<string, { time: number; buy: boolean; size: number; cost: number; n: number }>();
+  for (const f of fills) {
+    const time = bucketStart(Math.floor(new Date(f.ts).getTime() / 1000), minutes);
+    const buy = f.side === "buy";
+    const size = num(f.size) ?? 0;
+    const key = `${time}|${buy}`;
+    const g = groups.get(key) ?? { time, buy, size: 0, cost: 0, n: 0 };
+    g.size += size;
+    g.cost += size * (num(f.price) ?? 0);
+    g.n += 1;
+    groups.set(key, g);
+  }
+  return [...groups.values()]
+    .sort((a, b) => a.time - b.time || Number(b.buy) - Number(a.buy))
+    .map((g) => {
+      const avg = g.size ? g.cost / g.size : 0;
+      const text = `${g.buy ? "B" : "S"} ${g.size}@${Math.round(avg * 10) / 10}${g.n > 1 ? ` (${g.n} fills)` : ""}`;
       return {
-        time: t as UTCTimestamp,
-        position: buy ? "belowBar" : "aboveBar",
-        color: buy ? "#3fb68b" : "#ff5353",
-        shape: buy ? "arrowUp" : "arrowDown",
-        text: `${buy ? "B" : "S"} ${num(f.size)}@${num(f.price)}`,
+        time: g.time as UTCTimestamp,
+        position: g.buy ? "belowBar" : "aboveBar",
+        color: g.buy ? "#3fb68b" : "#ff5353",
+        shape: g.buy ? "arrowUp" : "arrowDown",
+        text,
       } as SeriesMarker<Time>;
     });
 }

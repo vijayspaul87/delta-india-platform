@@ -21,7 +21,7 @@ async def ready(api):
 
 async def make_hook(api, **kw):
     await api.step_up()
-    body = {"name": "tv-btc", "symbols": ["btcusd"], "max_size": 5} | kw
+    body = {"name": "tv-btc", "symbols": ["btcusd"], "max_size": 5, "cooldown_s": 0} | kw
     r = await api.req("POST", "/webhooks", json=body)
     assert r.status_code == 201, r.text
     return r.json()
@@ -244,3 +244,50 @@ async def test_management_needs_session_and_origin(hook, ready):
     assert r.status_code == 400  # no Idempotency-Key
     api.c.cookies.clear()
     assert (await api.c.get("/webhooks")).status_code == 401
+
+
+async def test_guards_stop_repeated_alerts_from_stacking_up(ready):
+    """A test alert firing every minute used to buy again and again: the position cap counts
+    the position, resting orders and orders still in flight; the cooldown spaces entries."""
+    api = ready
+    api.settings.api_trust_cf_ip_header = True
+    hook = await make_hook(api, max_size=1, max_position=1, cooldown_s=0)
+    first = await send(api, hook, {"id": "a"})
+    assert first.status_code == 202
+    # the first buy has not filled yet (no Risk agent here): it still counts
+    again = await send(api, hook, {"id": "b"})
+    assert again.status_code == 409 and again.json()["error"] == "position_limit"
+    assert "now 1" in again.json()["detail"]
+    # the same alert repeated is still a harmless replay, not a refusal
+    assert (await send(api, hook, {"id": "a"})).json()["replayed"]
+    # closes and reduce-only orders are never blocked
+    assert (await send(api, hook, {"action": "close", "id": "c"})).status_code == 202
+    ro = await send(api, hook, {"action": "sell", "reduce_only": True, "id": "d"})
+    assert ro.status_code == 202
+    # once filled, a long position of 1 still blocks another buy; a sell is allowed
+    await api.pool.execute("UPDATE order_intents SET status = 'done'")
+    await api.pool.execute(
+        "INSERT INTO positions (symbol, product_id, size, raw) VALUES ('BTCUSD', 84, 1, '{}')"
+    )
+    assert (await send(api, hook, {"id": "e"})).json()["error"] == "position_limit"
+    assert (await send(api, hook, {"action": "sell", "id": "f"})).status_code == 202
+    assert await api.pool.fetchval("SELECT count(*) FROM order_intents WHERE action = 'place'") == 3
+
+
+async def test_cooldown_between_entries(ready):
+    api = ready
+    api.settings.api_trust_cf_ip_header = True
+    hook = await make_hook(api, name="tv-cool", max_size=5, max_position=10, cooldown_s=60)
+    assert (await send(api, hook, {"id": "1"})).status_code == 202
+    r = await send(api, hook, {"id": "2"})
+    assert r.status_code == 409 and r.json()["error"] == "cooldown" and "60s" in r.json()["detail"]
+    assert (await send(api, hook, {"action": "close", "id": "3"})).status_code == 202
+    # changing the guard rails asks for step-up and is audited
+    await api.expire_stepup()
+    patch = await api.req("PATCH", f"/webhooks/{hook['id']}", json={"cooldown_s": 0})
+    assert patch.status_code == 403
+    await api.step_up()
+    patch = await api.req(
+        "PATCH", f"/webhooks/{hook['id']}", json={"cooldown_s": 0, "max_position": 3}
+    )
+    assert patch.json()["cooldown_s"] == 0 and patch.json()["max_position"] == 3
