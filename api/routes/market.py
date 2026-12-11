@@ -20,7 +20,25 @@ from engine.common.products import Product, UnknownProductError
 router = APIRouter(tags=["market"])
 
 DEFAULT_CONTRACT_TYPES = "perpetual_futures,futures"
-RESOLUTIONS = ("1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h", "6h", "1d", "1w")
+# Chart timeframes in minutes. Ones not stored by the market data agent are built from the
+# largest stored resolution that divides them (e.g. 7m from 1m, 2h from 1h). Bars are aligned
+# to midnight UTC, as TradingView aligns intraday bars on 24/7 markets: a 7m bar starts at
+# 00:00 every day and the last one of the day is shorter.
+CHART_RESOLUTIONS: dict[str, int] = {
+    "1m": 1,
+    "3m": 3,
+    "5m": 5,
+    "7m": 7,
+    "10m": 10,
+    "15m": 15,
+    "30m": 30,
+    "1h": 60,
+    "2h": 120,
+    "4h": 240,
+    "1d": 1440,
+}
+RESOLUTIONS = tuple(CHART_RESOLUTIONS)
+MAX_SOURCE_ROWS = 150_000
 
 
 def dec(v: Any) -> Decimal | None:
@@ -92,7 +110,8 @@ async def app_config(c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
     return {
         "env": s.delta_env.value,
         "symbols": s.md_symbol_list,
-        "resolutions": s.md_resolution_list,
+        "resolutions": [r for r in CHART_RESOLUTIONS if base_resolution(r, s.md_resolution_list)],
+        "stored_resolutions": s.md_resolution_list,
         "mark_candles": s.md_mark_candles,
         "stepup_order_notional": s.api_stepup_order_notional,
         "stepup_min": s.api_stepup_min,
@@ -176,37 +195,105 @@ async def quote(symbol: str, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: 
     }
 
 
+def base_resolution(res: str, stored: list[str]) -> str | None:
+    """The stored resolution a chart timeframe is read or built from (None: not available)."""
+    if res in stored:
+        return res
+    want = CHART_RESOLUTIONS.get(res)
+    if want is None:
+        return None
+    fits = [(CHART_RESOLUTIONS[r], r) for r in stored if r in CHART_RESOLUTIONS]
+    fits = [(m, r) for m, r in fits if want % m == 0 and m < want]
+    return max(fits)[1] if fits else None
+
+
+def bucket_start(ts: datetime, minutes: int) -> datetime:
+    """Start of the `minutes` bar containing ts, counted from midnight UTC."""
+    day = ts.astimezone(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    since = int((ts - day).total_seconds() // 60)
+    return day + timedelta(minutes=(since // minutes) * minutes)
+
+
+def _candle(r: Any) -> dict[str, Any]:
+    return {
+        "time": int(r["ts"].timestamp()),
+        "open": r["open"],
+        "high": r["high"],
+        "low": r["low"],
+        "close": r["close"],
+        "volume": r["volume"],
+    }
+
+
+def aggregate(rows: list[Any], minutes: int) -> list[dict[str, Any]]:
+    """Merge base candles (oldest first) into `minutes` bars."""
+    out: list[dict[str, Any]] = []
+    cur: dict[str, Any] | None = None
+    cur_start: datetime | None = None
+    for r in rows:
+        start = bucket_start(r["ts"], minutes)
+        if cur is None or start != cur_start:
+            if cur is not None:
+                out.append(cur)
+            cur_start = start
+            cur = {
+                "time": int(start.timestamp()),
+                "open": r["open"],
+                "high": r["high"],
+                "low": r["low"],
+                "close": r["close"],
+                "volume": r["volume"],
+            }
+            continue
+        cur["high"] = max(cur["high"], r["high"])
+        cur["low"] = min(cur["low"], r["low"])
+        cur["close"] = r["close"]
+        if r["volume"] is not None:
+            cur["volume"] = (cur["volume"] or Decimal(0)) + r["volume"]
+    if cur is not None:
+        out.append(cur)
+    return out
+
+
 @router.get("/market/candles")
 async def candles(
     symbol: str = Query(..., min_length=1, max_length=40),
     resolution: str = Query("1m"),
-    limit: int = Query(500, ge=1, le=2000),
+    limit: int = Query(500, ge=1, le=5000),
     mark: bool = False,
     before: datetime | None = None,
     c: Ctx = Depends(ctx),  # noqa: B008
 ) -> list[dict[str, Any]]:
-    """Stored candles, oldest first; `time` is the candle start in epoch seconds. Only the
-    MD_SYMBOLS x MD_CANDLE_RESOLUTIONS combinations are recorded."""
-    if resolution not in RESOLUTIONS:
-        raise HTTPException(422, {"error": "bad_resolution", "detail": list(RESOLUTIONS)})
-    rows = await c.st.pool.fetch(
+    """Candles oldest first; `time` is the bar start in epoch seconds. Timeframes the market
+    data agent does not store are built from a stored one (see CHART_RESOLUTIONS)."""
+    base = base_resolution(resolution, c.st.settings.md_resolution_list)
+    if base is None:
+        raise HTTPException(
+            422,
+            {
+                "error": "bad_resolution",
+                "detail": [
+                    r
+                    for r in CHART_RESOLUTIONS
+                    if base_resolution(r, c.st.settings.md_resolution_list)
+                ],
+            },
+        )
+    sql = (
         "SELECT ts, open, high, low, close, volume FROM candles WHERE symbol = $1"
         " AND resolution = $2 AND is_mark = $3 AND ($4::timestamptz IS NULL OR ts < $4)"
-        " ORDER BY ts DESC LIMIT $5",
-        symbol,
-        resolution,
-        mark,
-        before,
-        limit,
+        " ORDER BY ts DESC LIMIT $5"
     )
-    return [
-        {
-            "time": int(r["ts"].timestamp()),
-            "open": r["open"],
-            "high": r["high"],
-            "low": r["low"],
-            "close": r["close"],
-            "volume": r["volume"],
-        }
-        for r in reversed(rows)
-    ]
+    if base == resolution:
+        rows = await c.st.pool.fetch(sql, symbol, resolution, mark, before, limit)
+        return [_candle(r) for r in reversed(rows)]
+    minutes = CHART_RESOLUTIONS[resolution]
+    ratio = minutes // CHART_RESOLUTIONS[base]
+    want = min(limit * ratio + ratio, MAX_SOURCE_ROWS)
+    if before is not None:
+        before = bucket_start(before, minutes)
+    rows = await c.st.pool.fetch(sql, symbol, base, mark, before, want)
+    bars = aggregate(list(reversed(rows)), minutes)
+    if len(rows) == want and bars:
+        bars = bars[1:]  # the oldest bar may be cut by the row limit
+    return bars[-limit:]

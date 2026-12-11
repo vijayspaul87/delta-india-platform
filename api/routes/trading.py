@@ -7,10 +7,12 @@ API never calls Delta's order endpoints and holds no API keys.
 from __future__ import annotations
 
 import asyncio
+import re
 import time
 from decimal import Decimal
 from typing import Any, Literal
 
+import orjson
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
@@ -422,6 +424,48 @@ async def put_strategy_state(
         name,
         before={"state": before["state"], "paused": before["paused"]},
         after=body.model_dump(exclude_none=True),
+    )
+    return dict(r) | {"params": jload(r["params"])}
+
+
+class StrategyParamsBody(BaseModel):
+    params: dict[str, str | int | float | bool | None] = Field(max_length=100)
+
+
+STRATEGY_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
+TRADING_STATES = ("paper", "live_small", "live")
+
+
+@router.put("/strategies/{name}/params")
+async def put_strategy_params(
+    name: str,
+    body: StrategyParamsBody,
+    c: Ctx = Depends(ctx),  # noqa: B008
+) -> dict[str, Any]:
+    """Save a strategy's settings (e.g. from the chart's indicator panel). A strategy that
+    only feeds the chart (research / backtested) can be changed freely; once it trades
+    (paper or live), a change needs step-up like any other strategy change."""
+    if not STRATEGY_NAME.match(name):
+        raise HTTPException(422, {"error": "invalid_name"})
+    for k, v in body.params.items():
+        if len(k) > 40 or (isinstance(v, str) and len(v) > 200):
+            raise HTTPException(422, {"error": "invalid_params", "detail": k[:40]})
+    before = await c.st.pool.fetchrow("SELECT * FROM strategies WHERE name = $1", name)
+    if before is not None and before["state"] in TRADING_STATES:
+        c.require_stepup(f"changing the settings of a {before['state']} strategy")
+    r = await c.st.pool.fetchrow(
+        "INSERT INTO strategies (name, params, updated_at, updated_by) VALUES ($1, $2::jsonb,"
+        " now(), $3) ON CONFLICT (name) DO UPDATE SET params = EXCLUDED.params,"
+        " updated_at = now(), updated_by = EXCLUDED.updated_by RETURNING *",
+        name,
+        orjson.dumps(body.params).decode(),
+        c.actor,
+    )
+    await c.audit(
+        "api.strategy_params",
+        name,
+        before=jload(before["params"]) if before else None,
+        after=body.params,
     )
     return dict(r) | {"params": jload(r["params"])}
 

@@ -68,6 +68,10 @@ viewport on Chromium. The e2e server can also be started by hand
   `/inbound/tradingview/{id}` + management), `web/src/pages/Webhooks.tsx`, migration 0004,
   owner guide `docs/tradingview-webhooks.md`. Needs the tunnel and a Cloudflare Access bypass
   for TradingView's IPs on that path only.
+- Chart indicator (owner request): `web/src/indicator/` ports the owner's Pine indicator
+  "VJ_Bayesian + OB TP" (view only); settings saved as strategy `vj_bayes_ob`. Next step
+  for it is Phase 6: run the same logic server-side as a strategy (signals → intents), with a
+  backtest, and compare its marks with TradingView's on the same candles first.
 - Known gaps: fill fees are estimates (no commission on `v2/user_trades`); funding per closed
   position not tracked; liquidation price is an isolated-margin approximation; chart
   drag-to-modify is Phase 8. The old `/ui` page is still there; remove it once Phase 5 passes.

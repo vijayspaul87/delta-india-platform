@@ -3,7 +3,8 @@ import { shouldLock } from "./lock";
 import { bounds } from "./pages/History";
 import { diffLimits } from "./pages/Risk";
 import { match } from "./router";
-import { fillMarkers } from "./pages/Charts";
+import { fillMarkers, mergeBars } from "./pages/Charts";
+import type { Candle } from "./api";
 import type { Fill } from "./api";
 
 describe("router.match", () => {
@@ -46,10 +47,22 @@ describe("risk limit diff", () => {
 describe("chart markers", () => {
   it("puts fills on their bar, buys below and sells above", () => {
     const f = (ts: string, side: "buy" | "sell") => ({ ts, side, size: "2", price: "100" }) as unknown as Fill;
-    const m = fillMarkers([f("2026-12-01T00:01:30Z", "sell"), f("2026-12-01T00:00:10Z", "buy")], 60);
+    const m = fillMarkers([f("2026-12-01T00:01:30Z", "sell"), f("2026-12-01T00:00:10Z", "buy")], 1);
     expect(m.map((x) => [x.time, x.position, x.shape])).toEqual([
       [Date.UTC(2026, 11, 1, 0, 0) / 1000, "belowBar", "arrowUp"],
       [Date.UTC(2026, 11, 1, 0, 1) / 1000, "aboveBar", "arrowDown"],
     ]);
+    // 7m bars restart at midnight UTC
+    const late = fillMarkers([f("2026-12-01T23:59:00Z", "buy")], 7);
+    expect(late[0]!.time).toBe(Date.UTC(2026, 11, 1, 23, 55) / 1000);
+  });
+
+  it("merges live bars: replace the same bar, append newer, ignore unknown older", () => {
+    const c = (time: number, close: string) => ({ time, open: "1", high: "2", low: "0", close, volume: "1" }) as Candle;
+    const base = [c(60, "1"), c(120, "2")];
+    expect(mergeBars(base, [c(120, "3")]).map((b) => b.close)).toEqual(["1", "3"]);
+    expect(mergeBars(base, [c(180, "4")]).map((b) => b.time)).toEqual([60, 120, 180]);
+    expect(mergeBars(base, [c(0, "9")])).toBe(base);
+    expect(mergeBars(base, [c(60, "5"), c(120, "6")]).map((b) => b.close)).toEqual(["5", "6"]);
   });
 });

@@ -1,6 +1,7 @@
 import {
   CandlestickSeries,
   ColorType,
+  LineSeries,
   LineStyle,
   createChart,
   createSeriesMarkers,
@@ -12,18 +13,26 @@ import {
   type Time,
   type UTCTimestamp,
 } from "lightweight-charts";
-import { useEffect, useRef, useState } from "react";
-import { qs, type AppConfig, type Candle, type Fill, type Order, type Position, type Product } from "../api";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { get, qs, type AppConfig, type Candle, type Fill, type Order, type Position, type Product } from "../api";
+import { baseResolution, bucketStart, RES_MIN } from "../chartTime";
+import { IndicatorPanel } from "../components/IndicatorPanel";
 import { Card, ErrorText } from "../components/ui";
 import { decimalsOf, num } from "../format";
 import { useQuery } from "../hooks";
+import {
+  CHART_BG,
+  cleanSettings,
+  computeBayes,
+  STRATEGY_NAME,
+  warmupBars,
+  type BayesResult,
+  type BayesSettings,
+} from "../indicator/bayes";
 import { navigate } from "../router";
 import { live } from "../stream";
 
-const RES_S: Record<string, number> = {
-  "1m": 60, "3m": 180, "5m": 300, "15m": 900, "30m": 1800,
-  "1h": 3600, "2h": 7200, "4h": 14400, "6h": 21600, "1d": 86400, "1w": 604800,
-}; // prettier-ignore
+const LIMIT = 3000; // the indicator needs ~1500 bars of history before it matches TradingView
 
 export function toBar(c: Candle) {
   return {
@@ -36,11 +45,11 @@ export function toBar(c: Candle) {
 }
 
 /** Fill markers on the bar that contains each fill (entry/exit markers). */
-export function fillMarkers(fills: Fill[], resolutionS: number): SeriesMarker<Time>[] {
+export function fillMarkers(fills: Fill[], minutes: number): SeriesMarker<Time>[] {
   return [...fills]
     .sort((a, b) => a.ts.localeCompare(b.ts))
     .map((f) => {
-      const t = Math.floor(new Date(f.ts).getTime() / 1000 / resolutionS) * resolutionS;
+      const t = bucketStart(Math.floor(new Date(f.ts).getTime() / 1000), minutes);
       const buy = f.side === "buy";
       return {
         time: t as UTCTimestamp,
@@ -52,22 +61,98 @@ export function fillMarkers(fills: Fill[], resolutionS: number): SeriesMarker<Ti
     });
 }
 
+/** Indicator marks, as the Pine script plots them. */
+export function indicatorMarkers(bars: Candle[], r: BayesResult, s: BayesSettings): SeriesMarker<Time>[] {
+  const out: SeriesMarker<Time>[] = [];
+  bars.forEach((b, i) => {
+    const time = b.time as UTCTimestamp;
+    if (s.show_raw && r.rawLong[i]) out.push({ time, position: "belowBar", shape: "circle", color: "#0fac16", size: 0.4 });
+    if (s.show_raw && r.rawShort[i]) out.push({ time, position: "aboveBar", shape: "circle", color: "#c51212", size: 0.4 });
+    if (s.show_filtered && r.longEntry[i])
+      out.push({ time, position: "belowBar", shape: "arrowUp", color: "#0fac16", text: "LONG" });
+    if (s.show_filtered && r.shortEntry[i])
+      out.push({ time, position: "aboveBar", shape: "arrowDown", color: "#c51212", text: "SHORT" });
+    // TP holds on every bar of a stall: mark where it starts
+    if (s.show_tp && r.tpLong[i] && !r.tpLong[i - 1]) out.push({ time, position: "aboveBar", shape: "square", color: "#ff5d00", text: "TP" });
+    if (s.show_tp && r.tpShort[i] && !r.tpShort[i - 1]) out.push({ time, position: "belowBar", shape: "square", color: "#2157f3", text: "TP" });
+  });
+  return out;
+}
+
+/** Put live updates into the bar list: replace the bar with the same start, append newer. */
+export function mergeBars(bars: Candle[], incoming: Candle[]): Candle[] {
+  let out = bars;
+  for (const c of incoming) {
+    const last = out.at(-1);
+    if (!last || c.time > last.time) out = [...out, c];
+    else {
+      let i = out.length - 1;
+      while (i >= 0 && out[i]!.time !== c.time) i--;
+      if (i >= 0) out = [...out.slice(0, i), c, ...out.slice(i + 1)];
+    }
+  }
+  return out;
+}
+
+const ZONE_COLORS = {
+  bull: "rgba(33, 87, 243, 0.8)",
+  bullBreak: "rgba(255, 17, 0, 0.8)",
+  bear: "rgba(255, 93, 0, 0.8)",
+  bearBreak: "rgba(12, 181, 26, 0.8)",
+};
+
 export function Charts({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
   const sym = symbol ?? cfg.symbols[0] ?? "BTCUSD";
-  const [res, setRes] = useState(cfg.resolutions[0] ?? "1m");
+  const [res, setRes] = useState(cfg.resolutions.includes("7m") ? "7m" : (cfg.resolutions[0] ?? "1m"));
   const [mark, setMark] = useState(false);
+  const [showInd, setShowInd] = useState(true);
+  const minutes = RES_MIN[res] ?? 1;
+  const base = baseResolution(res, cfg.stored_resolutions ?? cfg.resolutions) ?? res;
   const products = useQuery<Product[]>("/market/products");
   const product = products.data?.find((p) => p.symbol === sym);
-  const candles = useQuery<Candle[]>(`/market/candles${qs({ symbol: sym, resolution: res, mark, limit: 1000 })}`);
+  const candles = useQuery<Candle[]>(`/market/candles${qs({ symbol: sym, resolution: res, mark, limit: LIMIT })}`);
   const fills = useQuery<Fill[]>(`/fills${qs({ symbol: sym, limit: 500 })}`, { topics: ["fills"] });
   const orders = useQuery<Order[]>("/orders/open", { topics: ["orders"] });
   const positions = useQuery<Position[]>("/positions", { topics: ["positions"] });
+
+  // indicator settings: saved on the server as a strategy, edited here
+  const strategies = useQuery<{ name: string; params: Record<string, unknown> }[]>("/strategies");
+  const saved = useMemo(
+    () => cleanSettings(strategies.data?.find((x) => x.name === STRATEGY_NAME)?.params),
+    [strategies.data],
+  );
+  const [edit, setEdit] = useState<{ base: BayesSettings; value: BayesSettings } | null>(null);
+  const settings = edit && edit.base === saved ? edit.value : saved;
+
+  // bars = REST candles plus live updates (kept with the response they extend)
+  const [liveBars, setLiveBars] = useState<{ from: Candle[]; bars: Candle[] } | null>(null);
+  const bars = candles.data && liveBars?.from === candles.data ? liveBars.bars : candles.data;
+  const shown = useDeferredValue(bars);
+  const result = useMemo(
+    () =>
+      showInd && shown && shown.length
+        ? computeBayes(
+            shown.map((c) => ({
+              time: c.time,
+              open: Number(c.open),
+              high: Number(c.high),
+              low: Number(c.low),
+              close: Number(c.close),
+              volume: Number(c.volume ?? 0),
+            })),
+            settings,
+          )
+        : null,
+    [shown, settings, showInd],
+  );
 
   const box = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
   const series = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const markers = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
   const lines = useRef<IPriceLine[]>([]);
+  const zoneSeries = useRef<ISeriesApi<"Line">[]>([]);
+  const loadedKey = useRef("");
 
   // create the chart once
   useEffect(() => {
@@ -75,7 +160,7 @@ export function Charts({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
     const c = createChart(box.current, {
       autoSize: true,
       layout: {
-        background: { type: ColorType.Solid, color: "#0f1419" },
+        background: { type: ColorType.Solid, color: CHART_BG },
         textColor: "#c9d1d9",
         // The logo injects an inline <style> (blocked by our CSP) and sends our hostname to
         // TradingView: attribution is shown as a plain link under the chart instead.
@@ -100,6 +185,7 @@ export function Charts({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
       series.current = null;
       markers.current = null;
       lines.current = [];
+      zoneSeries.current = [];
     };
   }, []);
 
@@ -108,33 +194,92 @@ export function Charts({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
     series.current?.applyOptions({ priceFormat: { type: "price", precision: d, minMove: num(product?.tick_size) ?? 0.01 } });
   }, [product?.tick_size]);
 
+  // candles, coloured by the indicator's trend when enabled
   useEffect(() => {
-    if (!series.current || !candles.data) return;
-    series.current.setData(candles.data.map(toBar));
-    chart.current?.timeScale().scrollToRealTime();
-  }, [candles.data]);
+    if (!series.current || !shown) return;
+    const colour = result && settings.color_candles;
+    series.current.setData(
+      shown.map((c, i) => {
+        const b = toBar(c);
+        const col = colour ? result.candleColor[i] : undefined;
+        return col ? { ...b, color: col, borderColor: col, wickColor: col } : b;
+      }),
+    );
+    const key = `${sym}|${res}|${mark}`;
+    if (loadedKey.current !== key && shown.length) {
+      loadedKey.current = key;
+      chart.current?.timeScale().scrollToRealTime();
+    }
+  }, [shown, result, settings.color_candles, sym, res, mark]);
 
-  // live candle updates for this symbol/resolution
+  // live updates: stored timeframes come straight from the stream; built ones are re-read
   useEffect(() => {
     if (mark) return;
-    return live.watchCandles(sym, res, (d) => {
-      const s = series.current;
-      if (!s || typeof d.start_s !== "number") return;
-      const last = s.data().at(-1);
-      if (last && (last.time as number) > d.start_s) return; // older than what we show
-      s.update({
-        time: d.start_s as UTCTimestamp,
-        open: Number(d.open),
-        high: Number(d.high),
-        low: Number(d.low),
-        close: Number(d.close),
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const apply = (incoming: Candle[]) =>
+      setLiveBars((prev) => {
+        const from = candles.data;
+        if (!from) return prev;
+        const current = prev?.from === from ? prev.bars : from;
+        return { from, bars: mergeBars(current, incoming) };
       });
+    const stop = live.watchCandles(sym, base, (d) => {
+      if (typeof d.start_s !== "number") return;
+      if (base === res) {
+        apply([{ time: d.start_s, open: String(d.open), high: String(d.high), low: String(d.low), close: String(d.close), volume: String(d.volume ?? "") }]);
+        return;
+      }
+      if (timer) return;
+      timer = setTimeout(() => {
+        timer = undefined;
+        void get<Candle[]>(`/market/candles${qs({ symbol: sym, resolution: res, limit: 2 })}`).then(apply, () => undefined);
+      }, 1500);
     });
-  }, [sym, res, mark]);
+    return () => {
+      stop();
+      if (timer) clearTimeout(timer);
+    };
+  }, [sym, res, base, mark, candles.data]);
 
   useEffect(() => {
-    markers.current?.setMarkers(fills.data ? fillMarkers(fills.data, RES_S[res] ?? 60) : []);
-  }, [fills.data, res]);
+    const own = fills.data ? fillMarkers(fills.data, minutes) : [];
+    const ind = result && shown ? indicatorMarkers(shown, result, settings) : [];
+    const all = [...own, ...ind].sort((a, b) => (a.time as number) - (b.time as number));
+    markers.current?.setMarkers(all);
+  }, [fills.data, minutes, result, shown, settings]);
+
+  // order-block zones: top and bottom lines from the OB candle to the latest bar
+  useEffect(() => {
+    const c = chart.current;
+    if (!c) return;
+    zoneSeries.current.forEach((s) => c.removeSeries(s));
+    zoneSeries.current = [];
+    const lastTime = shown?.at(-1)?.time;
+    if (!result || !lastTime) return;
+    for (const z of result.zones) {
+      if (!Number.isFinite(z.loc) || !Number.isFinite(z.top) || !Number.isFinite(z.btm)) continue;
+      const color = ZONE_COLORS[`${z.side}${z.breaker ? "Break" : ""}` as keyof typeof ZONE_COLORS];
+      const from = Math.min(z.loc, lastTime);
+      for (const price of [z.top, z.btm]) {
+        const s = c.addSeries(LineSeries, {
+          color,
+          lineWidth: 1,
+          priceLineVisible: false,
+          lastValueVisible: false,
+          crosshairMarkerVisible: false,
+        });
+        s.setData(
+          from === lastTime
+            ? [{ time: lastTime as UTCTimestamp, value: price }]
+            : [
+                { time: from as UTCTimestamp, value: price },
+                { time: lastTime as UTCTimestamp, value: price },
+              ],
+        );
+        zoneSeries.current.push(s);
+      }
+    }
+  }, [result, shown]);
 
   // order lines, entry and liquidation price
   useEffect(() => {
@@ -159,6 +304,9 @@ export function Charts({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
     }
   }, [orders.data, positions.data, sym]);
 
+  const need = warmupBars(settings);
+  const have = bars?.length ?? 0;
+  const t = result?.table;
   return (
     <Card title={`Chart · ${sym}`}>
       <div className="row">
@@ -177,16 +325,60 @@ export function Charts({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
             <input type="checkbox" checked={mark} onChange={(e) => setMark(e.target.checked)} /> Mark price
           </label>
         )}
+        <label className="check">
+          <input type="checkbox" checked={showInd} onChange={(e) => setShowInd(e.target.checked)} /> Bayesian + OB
+        </label>
       </div>
+      {showInd && (
+        <IndicatorPanel
+          value={settings}
+          saved={saved}
+          onChange={(value) => setEdit({ base: saved, value })}
+          onSaved={() => strategies.reload()}
+        />
+      )}
       <ErrorText error={candles.error} />
       {candles.data && candles.data.length === 0 && (
-        <p className="muted">
-          No stored candles for {sym} {res}. Only MD_SYMBOLS × MD_CANDLE_RESOLUTIONS are recorded.
+        <p className="muted">No candles stored for {sym} yet. Only MD_SYMBOLS are recorded.</p>
+      )}
+      {showInd && have > 0 && have < need && (
+        <p className="warn small" data-testid="indicator-warmup">
+          Only {have} bars of {res} history: the indicator needs about {need} before its signals match TradingView. Older
+          signals here may differ. More history: backfill 1m candles (README, "Market Data agent").
         </p>
       )}
-      <div className="chart" ref={box} data-testid="chart" />
+      <div className="chart-wrap">
+        <div className="chart" ref={box} data-testid="chart" />
+        {showInd && t && (
+          <div className="indicator-table" data-testid="indicator-table">
+            <div>
+              Probability of up trend:{" "}
+              <b className={t.posterior > 0.5 ? "pos" : "neg"}>{(t.posterior * 100).toFixed(1)}%</b>
+            </div>
+            <table>
+              <thead>
+                <tr>
+                  <th>MA</th>
+                  <th>Slow</th>
+                  <th>Fast</th>
+                </tr>
+              </thead>
+              <tbody>
+                {t.rows.map(([name, s, f]) => (
+                  <tr key={name}>
+                    <td>{name}</td>
+                    <td>{Number.isFinite(s) ? s.toFixed(2) : "—"}</td>
+                    <td>{Number.isFinite(f) ? f.toFixed(2) : "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
       <p className="muted small">
-        Markers: your fills (B/S). Lines: open orders (dashed = limit, dotted = trigger), position entry and liquidation.{" "}
+        Markers: your fills (B/S); indicator LONG/SHORT (filtered), dots (raw threshold crosses), TP (order-block take-profit).
+        Lines: open orders (dashed = limit, dotted = trigger), position entry and liquidation, order-block zones.{" "}
         <a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">
           Charts by TradingView
         </a>

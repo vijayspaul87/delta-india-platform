@@ -177,6 +177,7 @@ export interface AppConfig {
   env: string;
   symbols: string[];
   resolutions: string[];
+  stored_resolutions?: string[];
   mark_candles: boolean;
   stepup_order_notional: number;
   stepup_min: number;

@@ -152,7 +152,7 @@ async def test_candles(ready):
     older = (await api.c.get(f"/market/candles?symbol=BTCUSD&before={before}")).json()
     assert len(older) == 2
     assert (await api.c.get("/market/candles?symbol=BTCUSD&mark=true")).json() == []
-    assert (await api.c.get("/market/candles?symbol=BTCUSD&resolution=7m")).status_code == 422
+    assert (await api.c.get("/market/candles?symbol=BTCUSD&resolution=6h")).status_code == 422
 
 
 # ------------------------------------------------------------------ preview

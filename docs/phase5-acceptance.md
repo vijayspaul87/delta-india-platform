@@ -64,6 +64,10 @@ passkey).
       origin work; *CSV* downloads trades.csv.
 - [ ] **Charts**: candles for 1m / 5m / 1h; the newest candle moves live; your fills show as
       B/S markers, open orders and the position entry/liquidation as lines.
+- [ ] **Charts → Bayesian + OB**: on 7m, the trend colours, LONG/SHORT and TP marks match
+      your TradingView chart for the same bars (once enough history is stored: the chart
+      says if not). *Indicator settings* → change a value → the chart updates → *Save* →
+      reload: the value is kept.
 - [ ] **Strategies**: lifecycle board (empty until Phase 6).
 - [ ] **Risk**: lowering a limit saves without a code; raising one asks for a code.
 - [ ] **Audit**: every action above is listed with `user:<you>`.

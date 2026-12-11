@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+### Added (chart indicator)
+- Charts: the owner's TradingView indicator "VJ_Bayesian + OB TP" ported to the app
+  (`web/src/indicator/`): trend-coloured candles, filtered LONG/SHORT entries, raw threshold
+  crosses, order-block zones and take-profit marks, and the probability-of-up-trend table. Same
+  inputs and defaults as the Pine script, editable in an "Indicator settings" panel and saved
+  on the server as strategy `vj_bayes_ob` (`PUT /strategies/{name}/params`; free while the
+  strategy is research/backtested, step-up once it is paper or live). View only: it places no
+  orders.
+- Chart timeframes 1m, 3m, 5m, 7m, 10m, 15m, 30m, 1h, 2h, 4h, 1d. Ones the market data agent
+  does not store are built from the largest stored resolution that divides them, aligned to
+  midnight UTC like TradingView (7m bars restart at 00:00). `/market/candles` allows up to
+  5000 bars; the chart loads 3000 (the indicator needs ~1500 to warm up) and says when there
+  is less history.
+- `E2E_SEED_MINUTES` for the e2e server, to look at the chart with more history.
+
 ### Added (TradingView webhooks)
 - `POST /inbound/tradingview/{id}`: a TradingView alert (JSON message) places, closes or
   cancels orders as an intent with origin `webhook:<name>` → Risk → Execution. Guards:

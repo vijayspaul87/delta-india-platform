@@ -144,7 +144,35 @@ test("chart renders candles with attribution and no CSP errors", async ({ page }
   await expect(page.getByRole("link", { name: "Charts by TradingView" })).toBeVisible();
   await page.getByLabel("Symbol").selectOption("ETHUSD");
   await expect(page).toHaveURL(/\/app\/charts\/ETHUSD$/);
-  await expect(page.getByText(/No stored candles/)).toBeHidden();
+  await expect(page.getByText(/No candles stored/)).toBeHidden();
+  errs.check();
+});
+
+test("chart indicator: built timeframes, probability table, settings saved on the server", async ({ page }) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await nav(page, "Charts");
+  const res = page.getByLabel("Resolution");
+  await expect(res).toHaveValue("7m"); // built from 1m candles
+  const options = await res.locator("option").allTextContents();
+  expect(options).toEqual(["1m", "3m", "5m", "7m", "10m", "15m", "30m", "1h", "2h", "4h", "1d"]);
+  await expect(page.getByTestId("indicator-table")).toContainText("Probability of up trend");
+  await expect(page.getByTestId("indicator-warmup")).toBeVisible(); // the seed has only 4 h of 1m candles
+  await res.selectOption("3m");
+  await expect(page.getByTestId("indicator-table")).toBeVisible();
+
+  await page.getByRole("button", { name: "Indicator settings" }).click();
+  await page.getByLabel("Posterior threshold").fill("0.55");
+  await expect(page.getByTestId("indicator-unsaved")).toBeVisible();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Indicator settings saved")).toBeVisible();
+  await expect(page.getByTestId("indicator-unsaved")).toBeHidden();
+  await page.reload();
+  await page.getByRole("button", { name: "Indicator settings" }).click();
+  await expect(page.getByLabel("Posterior threshold")).toHaveValue("0.55");
+  // switching it off hides the table
+  await page.getByLabel("Bayesian + OB").uncheck();
+  await expect(page.getByTestId("indicator-table")).toBeHidden();
   errs.check();
 });
 

@@ -152,12 +152,14 @@ async def seed(pool: asyncpg.Pool) -> str:
             Decimal(p["contract_value"]),
             orjson.dumps(raw).decode(),
         )
-    # 4 hours of closed 1m candles so the chart has history
+    # closed 1m candles so the chart has history: 4 hours by default, more with
+    # E2E_SEED_MINUTES (e.g. 20000 to look at the chart indicator after its warm-up)
+    minutes = int(os.environ.get("E2E_SEED_MINUTES", "240"))
     rng = random.Random(1)  # noqa: S311 - fake prices
     end = datetime.now(UTC).replace(second=0, microsecond=0)
     for sym, px in (("BTCUSD", 50_000.0), ("ETHUSD", 3_000.0)):
         rows = []
-        for i in range(240, 0, -1):
+        for i in range(minutes, 0, -1):
             o = px
             px *= 1 + rng.uniform(-0.001, 0.001)
             hi, lo = max(o, px) * 1.0004, min(o, px) * 0.9996
@@ -209,6 +211,12 @@ async def main() -> None:
         await migrate(pool)
         secret = await seed(pool)
         fake = FeedFake()
+        for sym in ("BTCUSD", "ETHUSD"):  # live prices continue from the seeded history
+            last = await pool.fetchval(
+                "SELECT close FROM candles WHERE symbol = $1 ORDER BY ts DESC LIMIT 1", sym
+            )
+            if last is not None:
+                fake.marks[sym] = Decimal(last)
         trade_c = DeltaClient(
             "https://fake", DeltaCredentials(KeyKind.TRADE, "t", "t"), transport=fake
         )

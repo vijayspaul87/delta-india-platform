@@ -645,3 +645,43 @@ legend {
   color: var(--muted);
   padding: 0 4px;
 }
+
+.chart-wrap {
+  position: relative;
+}
+.indicator-table {
+  position: absolute;
+  left: 8px;
+  bottom: 36px;
+  z-index: 2;
+  background: rgba(15, 20, 25, 0.85);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 6px 10px;
+  font-size: 12px;
+  pointer-events: none;
+}
+.indicator-table table {
+  margin-top: 4px;
+}
+.indicator-table th,
+.indicator-table td {
+  padding: 1px 8px 1px 0;
+}
+.indicator-panel {
+  margin: 8px 0;
+}
+.indicator-fields {
+  margin-top: 8px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 8px;
+}
+.indicator-fields > .row,
+.indicator-fields > p {
+  grid-column: 1 / -1;
+}
+.indicator-fields fieldset {
+  flex-direction: column;
+  align-items: stretch;
+}
