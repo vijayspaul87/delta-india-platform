@@ -164,11 +164,13 @@ async def seed(pool: asyncpg.Pool) -> str:
             px *= 1 + rng.uniform(-0.001, 0.001)
             hi, lo = max(o, px) * 1.0004, min(o, px) * 0.9996
             rows.append((sym, end - timedelta(minutes=i), o, hi, lo, px))
-        await pool.executemany(
-            "INSERT INTO candles (symbol, resolution, ts, open, high, low, close, volume, source)"
-            " VALUES ($1,'1m',$2,$3,$4,$5,$6,10,'rest') ON CONFLICT DO NOTHING",
-            [(s, t, *(Decimal(str(round(v, 1))) for v in vals)) for s, t, *vals in rows],
-        )
+        for mark in (False, True):  # traded and mark price history
+            await pool.executemany(
+                "INSERT INTO candles (symbol, resolution, is_mark, ts, open, high, low, close,"
+                " volume, source) VALUES ($1,'1m',$2,$3,$4,$5,$6,$7,10,'rest')"
+                " ON CONFLICT DO NOTHING",
+                [(s, mark, t, *(Decimal(str(round(v, 1))) for v in vals)) for s, t, *vals in rows],
+            )
     await pool.execute(
         "INSERT INTO alert_log (severity, kind, title, body, channels) VALUES"
         " ('info', 'test', 'E2E seeded alert', 'details', '{\"mattermost\": \"sent\"}'::jsonb)"

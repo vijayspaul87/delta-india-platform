@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { put, type Strategy } from "../api";
 import { IndicatorPanel } from "../components/IndicatorPanel";
+import { BacktestPanel } from "../components/BacktestPanel";
 import { StrategyForm, type StrategySchema } from "../components/StrategyForm";
 import { cleanSettings, STRATEGY_NAME as INDICATOR, type BayesSettings } from "../indicator/bayes";
 import { Badge, Card, Empty, ErrorText, toast } from "../components/ui";
@@ -109,11 +110,7 @@ export function Strategies() {
         </Card>
       )}
       <Card title="Backtests">
-        <p className="muted">
-          Backtests run from the server shell for now (<code>python -m engine.scripts.backtest_mtf</code>); results for
-          mtf_trend are in its card above and in docs/strategies/mtf_trend.md. Running them from here, with equity curve
-          and trade list, comes with the strategy runner.
-        </p>
+        {q.data && <BacktestPanel strategies={q.data} />}
       </Card>
     </>
   );

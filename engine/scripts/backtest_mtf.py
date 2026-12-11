@@ -18,10 +18,9 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from engine.backtest.report import report
-from engine.backtest.sim import SimConfig, sim_config, simulate
-from engine.strategies.mtf import MtfParams, evaluate
-from engine.strategies.ta import Bar, resample
+from engine.backtest.run import run_backtest
+from engine.strategies.mtf import MtfParams
+from engine.strategies.ta import Bar
 
 
 def load_json(path: str) -> list[Bar]:
@@ -56,19 +55,6 @@ async def load_db(symbol: str, days: int) -> list[Bar]:
     ]  # fmt: skip
 
 
-def run(one_min: list[Bar], params: MtfParams, sim: SimConfig, split: float) -> dict[str, Any]:
-    ltf = resample(one_min, params.ltf_minutes)
-    htf = resample(one_min, params.htf_minutes)
-    if ltf and ltf[-1].time + params.ltf_minutes * 60 > one_min[-1].time + 60:
-        ltf = ltf[:-1]  # drop the unfinished last bar
-    ev = evaluate(ltf, htf, params)
-    res = simulate(ltf, ev, sim)
-    split_time = ltf[int(len(ltf) * (1 - split))].time if ltf else None
-    out = report(res, split_time)
-    out["config"] = {"params": params.__dict__, "risk_pct": sim.risk_pct, "bars": len(ltf)}
-    return out
-
-
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--json", help="1m candles JSON file")
@@ -85,11 +71,13 @@ def main(argv: list[str] | None = None) -> int:
     if not a.json and not a.db:
         ap.error("give --json FILE or --db")
     one_min = load_json(a.json) if a.json else asyncio.run(load_db(a.symbol, a.days))
-    params = MtfParams.from_params(
-        {**json.loads(a.params), "ltf_minutes": a.ltf, "htf_minutes": a.htf}
-    )
-    sim = sim_config(params, risk_pct=a.risk)
-    out = run(one_min, params, sim, a.split)
+    over = json.loads(a.params)
+    if a.ltf:  # only when given: never blank out --params values
+        over["ltf_minutes"] = a.ltf
+    if a.htf:
+        over["htf_minutes"] = a.htf
+    params = MtfParams.from_params(over)
+    out = run_backtest(one_min, params, risk_pct=a.risk, split=a.split)
     if a.out:
         Path(a.out).write_text(json.dumps(out, indent=2))
     summary: dict[str, Any] = {

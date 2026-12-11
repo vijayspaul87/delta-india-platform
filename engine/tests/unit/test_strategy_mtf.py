@@ -132,3 +132,30 @@ def test_trailing_stop_locks_in_profit():
     (t,) = res.trades
     assert t.reason == "trail" and t.exit == 108.0  # best 114 - 3 x ATR 2
     assert stats(res.trades, 10_000)["trades"] == 1
+
+
+def test_cli_keeps_params_from_json(tmp_path, capsys):
+    """--ltf/--htf left out must not blank out the same settings given in --params."""
+    from engine.scripts.backtest_mtf import main
+
+    candles = [
+        {"time": T0 + 60 * i, "open": 100 + math.sin(i / 50), "high": 101 + math.sin(i / 50),
+         "low": 99 + math.sin(i / 50), "close": 100 + math.sin((i + 1) / 50), "volume": 1}
+        for i in range(3000)
+    ]  # fmt: skip
+    f = tmp_path / "c.json"
+    f.write_text(json.dumps(candles))
+    out = tmp_path / "r.json"
+    assert main(["--json", str(f), "--params", '{"ltf_minutes": 15}', "--out", str(out)]) == 0
+    assert json.loads(out.read_text())["config"]["params"]["ltf_minutes"] == 15
+    assert main(["--json", str(f), "--ltf", "5", "--out", str(out)]) == 0
+    assert json.loads(out.read_text())["config"]["params"]["ltf_minutes"] == 5
+    capsys.readouterr()
+
+
+def test_warmup_follows_the_trend_source():
+    from engine.backtest.run import warmup_minutes
+
+    assert warmup_minutes(MtfParams()) == 240 * 200  # 4h EMA 200
+    bands = MtfParams(ltf_minutes=15, trend_source="ltf_bayes", setups=["ob_retest"])
+    assert warmup_minutes(bands) == 15 * 1510

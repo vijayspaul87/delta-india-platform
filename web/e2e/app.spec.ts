@@ -172,6 +172,13 @@ test("strategies board lists the registered strategies", async ({ page }) => {
   // the chart indicator's box opens here too
   await page.getByTestId("strategy-vj_bayes_ob").getByRole("button", { name: "Settings" }).click();
   await expect(page.getByLabel("Posterior threshold")).toBeVisible();
+
+  // backtests: the seed has only 4 h of candles, so the run explains what is missing
+  await page.getByLabel("Backtest strategy").selectOption("mtf_trend");
+  await expect(page.getByLabel("Backtest symbol")).toHaveValue("BTCUSD"); // saved above
+  await page.getByRole("button", { name: "Run backtest" }).click();
+  await expect(page.getByText(/Backtest failed: only \d+ stored 1m mark candles/)).toBeVisible({ timeout: 15000 });
+  await expect(page.getByRole("cell", { name: "failed" })).toBeVisible();
   errs.check();
 });
 

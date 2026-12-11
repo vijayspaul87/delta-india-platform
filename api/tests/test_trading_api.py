@@ -142,4 +142,3 @@ async def test_strategy_state_needs_stepup_and_backtests_501(ready):
     await api.step_up()
     r = await api.req("PUT", "/strategies/s1/state", json={"state": "paper"})
     assert r.status_code == 200 and r.json()["state"] == "paper"
-    assert (await api.req("POST", "/backtests")).status_code == 501

@@ -490,16 +490,3 @@ async def put_strategy_params(
         after=params,
     )
     return dict(r) | {"params": jload(r["params"])}
-
-
-# ------------------------------------------------------------------ backtests (Phase 6)
-
-
-@router.post("/backtests", status_code=501)
-async def create_backtest(c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
-    return {"error": "not_implemented", "detail": "backtests arrive in Phase 6"}
-
-
-@router.get("/backtests/{backtest_id}", status_code=501)
-async def get_backtest(backtest_id: str, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
-    return {"error": "not_implemented", "detail": "backtests arrive in Phase 6"}

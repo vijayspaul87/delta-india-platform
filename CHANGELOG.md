@@ -41,6 +41,19 @@
 - `docs/tradingview-webhooks.md`: Cloudflare Access bypass for TradingView's IPs on that
   path only, making the webhook, the TradingView alert, message fields and checks.
 
+### Added (backtests from the app)
+- Strategies page → Backtests: pick a strategy, symbol, period (30–365 days), mark or traded
+  prices and risk, run on the 1m candles stored on the server, and see the summary (whole
+  period, first two thirds, last third, per setup and side), equity curve, months and trades;
+  previous runs are kept. `POST /backtests` (202, runs in a worker thread, one at a time per
+  user, uses the strategy's saved settings validated like a save), `GET /backtests`,
+  `GET /backtests/{id}`; migration 0007 (`backtests`). Places no orders.
+- `engine/backtest/run.py` shared by the API and the command line.
+
+### Fixed (backtests)
+- `backtest_mtf --params '{"ltf_minutes": 15}'` was silently run on 7m (an unset `--ltf`
+  overwrote it); regression test added. Research numbers were not affected.
+
 ### Added (order-block bands)
 - Charts: order-block zones drawn as filled bands (a Lightweight Charts series primitive,
   `web/src/indicator/bands.ts`), in the Pine script's colours, instead of two lines.
