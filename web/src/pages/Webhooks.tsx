@@ -52,6 +52,7 @@ export function describe(p: Record<string, unknown> | null): string {
   if (!p) return "";
   if ("text" in p) return String(p.text).slice(0, 60);
   if (p.action === "ping") return `ping ${String(p.symbol ?? "")} (test)`;
+  if (p.action === "long" || p.action === "short") return `${p.action} ${String(p.size ?? "")} ${String(p.symbol ?? "")}`;
   const trade = p.action === "buy" || p.action === "sell";
   const bits = [
     p.action,

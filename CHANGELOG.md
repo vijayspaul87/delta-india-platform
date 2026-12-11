@@ -41,6 +41,13 @@
 - `docs/tradingview-webhooks.md`: Cloudflare Access bypass for TradingView's IPs on that
   path only, making the webhook, the TradingView alert, message fields and checks.
 
+### Added (webhook target actions)
+- Webhook actions `long`/`short` ("hold this position": the app compares it with the
+  position, resting orders and in-flight intents and sends only what is missing, closing the
+  other side first; repeats do nothing) and `exit_long`/`exit_short` (close only that side).
+  For TradingView `alertcondition()` alerts, which fire reliably where script `alert()` calls
+  did not on the owner's account; guide in docs/tradingview-webhooks.md.
+
 ### Added (webhook ping)
 - Webhook action `ping`: authenticated and logged like an order ("accepted: ping"), trades
   nothing; for checking that TradingView alerts reach the app.

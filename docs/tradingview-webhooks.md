@@ -84,7 +84,7 @@ The message is JSON. Fields:
 |---|---|---|
 | `secret` | yes | from step 2; never share it |
 | `symbol` | yes | Delta symbol, e.g. `BTCUSD` (not TradingView's ticker name) |
-| `action` | yes | `buy`, `sell`, `close` (closes the position), `cancel` (cancels open orders on the symbol) or `ping` (delivery test: checked and logged, trades nothing) |
+| `action` | yes | `buy`, `sell`, `close` (closes the position), `cancel` (cancels open orders on the symbol), `long`/`short` (hold this position: the app sends only what is missing, closing the other side first), `exit_long`/`exit_short` (close only a position on that side) or `ping` (delivery test, trades nothing) |
 | `size` | buy/sell | Delta contracts, whole number, at most the webhook's max size |
 | `type` | no | `market` (default) or `limit` |
 | `price` | limit only | limit price |
@@ -129,6 +129,25 @@ TradingView. "Once Per Minute" or "Every time" keeps re-sending while the condit
 the max position and cooldown now refuse the repeats (you will see them as *refused* in the
 Log), but it is cleaner not to send them. The Pine webhook script already sends at most one
 message per bar close.
+
+### Recommended: one alert per signal (alertcondition), with target actions
+
+Alerts built on a script's `alert()` calls ("Any alert() function call") did not fire on the
+owner's TradingView account while price alerts and `alertcondition()` alerts did. The
+reliable setup is one alert per signal using the indicator's existing conditions, with the
+message typed into the alert, and **target actions** so the app works out the order:
+
+| Alert condition (indicator) | Message |
+|---|---|
+| Open Long ▲ (filtered, pulse) | `{"secret":"…","symbol":"BTCUSD","action":"long","size":1,"id":"{{ticker}}-{{time}}-long"}` |
+| Open Short ▼ (filtered, pulse) | `{"secret":"…","symbol":"BTCUSD","action":"short","size":1,"id":"{{ticker}}-{{time}}-short"}` |
+| TP Long at Bearish OB | `{"secret":"…","symbol":"BTCUSD","action":"exit_long","id":"{{ticker}}-{{time}}-xl"}` |
+| TP Short at Bullish OB | `{"secret":"…","symbol":"BTCUSD","action":"exit_short","id":"{{ticker}}-{{time}}-xs"}` |
+
+Trigger **Once Per Bar Close**, Webhook URL ticked. `long`/`short` mean "hold this position":
+already there → nothing; on the other side → close, then enter; repeats never stack.
+`exit_long`/`exit_short` close only a position on that side. `{{time}}` is the bar time, so
+the same bar's alert delivered twice is one order.
 
 ## 4. Check it
 

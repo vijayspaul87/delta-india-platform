@@ -143,7 +143,7 @@ async def test_inbound_actions_and_limit_orders(hook, ready):
         ({"size": None}, 422, "invalid_message"),
         ({"type": "limit"}, 422, "invalid_message"),  # no price
         ({"qty": 1}, 422, "invalid_message"),  # unknown field
-        ({"action": "long"}, 422, "invalid_message"),
+        ({"action": "hold"}, 422, "invalid_message"),
     ],
 )
 async def test_inbound_refusals_are_explained_and_alerted(hook, ready, bus, msg, status, error):
@@ -303,3 +303,56 @@ async def test_ping_is_authenticated_and_logged_but_trades_nothing(hook, ready):
     assert (await send(api, hook, {"action": "ping", "secret": "wrong"})).status_code == 401
     bad = await send(api, hook, {"action": "ping", "symbol": "ETHUSD"})
     assert bad.status_code == 422 and bad.json()["error"] == "symbol_not_allowed"
+
+
+async def set_position(api, size):
+    await api.pool.execute("DELETE FROM positions")
+    await api.pool.execute("UPDATE order_intents SET status = 'done'")  # nothing in flight
+    if size:
+        await api.pool.execute(
+            "INSERT INTO positions (symbol, product_id, size, raw) VALUES ('BTCUSD', 84, $1, '{}')",
+            size,
+        )
+
+
+async def intents(api):
+    rows = await api.pool.fetch("SELECT action, params FROM order_intents ORDER BY created_at")
+    out = []
+    for r in rows:
+        p = orjson.loads(r["params"])
+        out.append(r["action"] if r["action"] != "place" else f"{p['side']} {p['size']}")
+    return out
+
+
+async def test_target_actions_send_only_what_is_missing(ready):
+    """For alertcondition() alerts (one per signal): the app works out the order from the
+    position, so a repeated alert never stacks and a reversal closes first."""
+    api = ready
+    api.settings.api_trust_cf_ip_header = True
+    hook = await make_hook(api, name="tv-target", max_size=2, max_position=2, cooldown_s=0)
+
+    async def go(msg):
+        r = await send(api, hook, msg)
+        assert r.status_code == 202, r.text
+        return r.json()
+
+    assert (await go({"action": "long", "size": 1, "id": "1"}))["plan"] == "buy 1"
+    # the same signal again (new id, the buy still in flight): nothing more
+    assert (await go({"action": "long", "size": 1, "id": "2"}))["plan"].startswith("nothing to do")
+    await set_position(api, 1)
+    assert (await go({"action": "long", "size": 1, "id": "3"}))["plan"].startswith("nothing to do")
+    assert (await go({"action": "long", "size": 2, "id": "4"}))["plan"] == "buy 1"  # top up
+    await set_position(api, 2)
+    # reversal: close the long, then sell
+    assert (await go({"action": "short", "size": 1, "id": "5"}))["plan"] == "close then sell 1"
+    await set_position(api, -1)
+    assert (await go({"action": "exit_long", "id": "6"}))["plan"] == "nothing to do: not long"
+    assert (await go({"action": "exit_short", "id": "7"}))["plan"] == "closing"
+    # an exact repeat of a delivered alert is a replay
+    assert (await go({"action": "exit_short", "id": "7"}))["replayed"]
+    assert await intents(api) == ["buy 1", "buy 1", "close_position", "sell 1", "close_position"]
+    # caps: the wanted position against max position; long/short need a size
+    r = await send(api, hook, {"action": "long", "size": 3, "id": "8"})
+    assert r.status_code == 409 and r.json()["error"] == "position_limit"
+    r = await send(api, hook, {"action": "long", "size": None, "id": "9"})
+    assert r.status_code == 422 and "size is required" in r.json()["detail"]

@@ -45,6 +45,7 @@ MAX_BODY = 4096
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
 FAIL_LIMIT = 20  # refused deliveries per IP per 10 min before we stop recording them
 INBOUND_PATH = "/inbound/tradingview/"
+TARGET_ACTIONS = ("long", "short", "exit_long", "exit_short")
 EXAMPLE_ID = "{{strategy.order.id}}-{{timenow}}"
 
 
@@ -97,7 +98,12 @@ class TVMessage(BaseModel):
 
     secret: str = Field(min_length=1, max_length=200)
     symbol: str = Field(min_length=1, max_length=40)
-    action: Literal["buy", "sell", "close", "cancel", "ping"]  # ping: test, trades nothing
+    # buy/sell/close/cancel: one order each. long/short: "be long/short `size`" (the app
+    # works out the order from the position; repeats do nothing). exit_long/exit_short: close
+    # only a position on that side. ping: delivery test, trades nothing.
+    action: Literal[
+        "buy", "sell", "close", "cancel", "long", "short", "exit_long", "exit_short", "ping"
+    ]
     size: int | None = Field(default=None, gt=0)  # Delta contracts (not TradingView units)
     type: Literal["market", "limit"] = "market"
     price: Decimal | None = Field(default=None, gt=0)
@@ -266,6 +272,85 @@ async def _entry_guards(
     return None
 
 
+async def _target(
+    st: AppState,
+    hook: dict[str, Any],
+    msg: TVMessage,
+    key: str,
+    origin: str,
+    ip: str,
+    data: dict[str, Any],
+) -> Any:
+    """long/short/exit_*: compare the wanted position with where the position is heading
+    and send only what is missing. A reversal is a close followed by the new entry; an alert
+    repeated while the position is already there does nothing."""
+    keys = [key, f"{key}:close"]
+    done = await st.pool.fetch(
+        "SELECT id FROM order_intents WHERE idempotency_key = ANY($1::text[])", keys
+    )
+    if done:
+        await _record(st, hook["id"], ip, True, "replay", _redact(data), done[0]["id"])
+        return {"accepted": True, "replayed": True}
+    now = await projected_position(st, msg.symbol)
+    want_side = 1 if msg.action in ("long", "exit_long") else -1
+    plan: list[tuple[Action, dict[str, Any], str]] = []  # (action, params, key)
+    if msg.action in ("exit_long", "exit_short"):
+        if now * want_side > 0:
+            plan.append((Action.CLOSE_POSITION, {"percent": Decimal(100)}, keys[1]))
+        note = "closing" if plan else f"nothing to do: not {'long' if want_side == 1 else 'short'}"
+    else:
+        target = want_side * int(msg.size or 0)
+        cap = hook.get("max_position") or hook["max_size"]
+        if abs(target) > cap:
+            return await _refuse(
+                st, status=409, error="position_limit", ip=ip, hook=hook, payload=data,
+                detail=f"wanted position {target} > max {cap}", alert="position limit reached",
+            )  # fmt: skip
+        if now * want_side < 0:  # on the other side: close it first
+            plan.append((Action.CLOSE_POSITION, {"percent": Decimal(100)}, keys[1]))
+            now = 0
+        missing = abs(target) - abs(now) if now * want_side >= 0 else abs(target)
+        if missing > 0:
+            if missing > hook["max_size"]:
+                return await _refuse(
+                    st, status=422, error="size_above_max", ip=ip, hook=hook, payload=data,
+                    detail=f"order {missing} > max size {hook['max_size']}",
+                    alert="size above the webhook's maximum",
+                )  # fmt: skip
+            cooldown = int(hook.get("cooldown_s") or 0)
+            if cooldown > 0:
+                k = f"{st.bus.prefix}wh:cool:{hook['id']}"
+                if not await st.bus.redis.set(k, "1", nx=True, ex=cooldown):
+                    return await _refuse(
+                        st, status=409, error="cooldown", ip=ip, hook=hook, payload=data,
+                        detail=f"another entry was accepted less than {cooldown}s ago",
+                        alert="cooldown",
+                    )  # fmt: skip
+            side = "buy" if want_side == 1 else "sell"
+            plan.append((Action.PLACE, {"side": side, "size": missing, "kind": "market"}, keys[0]))
+        note = (
+            " then ".join(
+                "close" if a == Action.CLOSE_POSITION else f"{p['side']} {p['size']}"
+                for a, p, _ in plan
+            )
+            or f"nothing to do: already {msg.action} {abs(now)}"
+        )
+    last_id = None
+    for action, params, k in plan:
+        intent = OrderIntent.create(origin, action, msg.symbol, idempotency_key=k, **params)
+        rec, created = await submit_intent(st.pool, st.bus, intent, actor=origin)
+        last_id = rec.intent.id
+        if created:
+            await audit(
+                st.pool, origin, f"webhook.{action.value}", str(intent.id),
+                details={"ip": ip, "webhook": hook["id"], "symbol": msg.symbol,
+                         "params": rec.intent.params, "wanted": msg.action},
+            )  # fmt: skip
+    await st.pool.execute("UPDATE webhooks SET last_used_at = now() WHERE id = $1", hook["id"])
+    await _record(st, hook["id"], ip, True, note, _redact(data), last_id)
+    return {"accepted": True, "plan": note, "intent_id": str(last_id) if last_id else None}
+
+
 @router.post(INBOUND_PATH + "{hook_id}", status_code=202)
 async def tradingview(
     hook_id: str,
@@ -317,7 +402,13 @@ async def tradingview(
 
     try:
         msg = TVMessage.model_validate(data)
-        action, params = msg.intent_args() if msg.action != "ping" else (Action.CANCEL_ALL, {})
+        if msg.action in TARGET_ACTIONS and msg.action in ("long", "short") and not msg.size:
+            raise ValueError("size is required for long and short (the position to hold)")
+        action, params = (
+            msg.intent_args()
+            if msg.action not in ("ping", *TARGET_ACTIONS)
+            else (Action.CANCEL_ALL, {})
+        )
     except (ValidationError, ValueError) as e:
         detail = (
             "; ".join(f"{'.'.join(map(str, x['loc']))}: {x['msg']}" for x in e.errors())
@@ -350,7 +441,7 @@ async def tradingview(
         await st.pool.execute("UPDATE webhooks SET last_used_at = now() WHERE id = $1", hook["id"])
         await _record(st, hook["id"], ip, True, "ping: test only, nothing traded", _redact(data))
         return {"accepted": True, "ping": True}
-    if msg.size is not None and msg.size > hook["max_size"]:
+    if msg.size is not None and msg.size > hook["max_size"] and msg.action not in TARGET_ACTIONS:
         return await _refuse(
             st,
             status=422,
@@ -379,6 +470,8 @@ async def tradingview(
     basis = msg.id if msg.id else f"{hashlib.sha256(raw).hexdigest()}:{minute}"
     key = f"webhook:{hook['id']}:{hashlib.sha256(basis.encode()).hexdigest()[:40]}"
     origin = f"webhook:{hook['name']}"
+    if msg.action in TARGET_ACTIONS:
+        return await _target(st, hook, msg, key, origin, ip, data)
     replay = await st.pool.fetchval("SELECT 1 FROM order_intents WHERE idempotency_key = $1", key)
     if not replay and action == Action.PLACE and not msg.reduce_only:
         refusal = await _entry_guards(st, hook, msg)
