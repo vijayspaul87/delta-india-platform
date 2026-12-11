@@ -115,6 +115,18 @@ services:
       DELTA_READ_API_KEY: ""
       DELTA_READ_API_SECRET: ""
 
+  strategy_runner:
+    <<: *engine
+    profiles: [trading]
+    command: ["python", "-m", "engine.agents.strategy_runner"]
+    environment:
+      <<: *engine-env
+      AGENT_ROLE: strategy_runner  # no keys at all: its orders go Risk -> Execution
+      DELTA_READ_API_KEY: ""
+      DELTA_READ_API_SECRET: ""
+      DELTA_TRADE_API_KEY: ""
+      DELTA_TRADE_API_SECRET: ""
+
   reconciliation:
     <<: *engine
     profiles: [trading]

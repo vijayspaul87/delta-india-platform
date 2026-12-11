@@ -26,15 +26,15 @@ from engine.common.trading.orders import notional_usd
 from engine.common.trading.risk import evaluate
 from engine.common.trading.state import latest_mark, load_risk_context
 from engine.common.trading.streams import ALERTS, CONTROL, submit_intent
+from engine.strategies.registry import SCHEMAS as STRATEGY_SCHEMAS
 from engine.strategies.registry import InvalidParams
 from engine.strategies.registry import schema as strategy_schema
 from engine.strategies.registry import validate as validate_params
 
 router = APIRouter(tags=["trading"])
 
-# Strategies that a running agent actually trades. Starting one that is not listed does
-# nothing, so the UI hides Start/Pause for it. Empty until the strategy runner exists.
-STRATEGY_RUNNERS: frozenset[str] = frozenset()
+# Strategies the strategy runner agent trades (those with a settings schema).
+STRATEGY_RUNNERS: frozenset[str] = frozenset(STRATEGY_SCHEMAS)
 
 STRATEGY_STATES = ("research", "backtested", "paper", "live_small", "live")
 
@@ -396,7 +396,10 @@ async def put_limits(
 
 @router.get("/strategies")
 async def strategies(c: Ctx = Depends(ctx)) -> list[dict[str, Any]]:  # noqa: B008
-    rows = await c.st.pool.fetch("SELECT * FROM strategies ORDER BY name")
+    rows = await c.st.pool.fetch(
+        "SELECT s.*, t.state AS run, t.updated_at AS run_updated_at FROM strategies s"
+        " LEFT JOIN strategy_state t ON t.name = s.name ORDER BY s.name"
+    )
     symbols = c.st.settings.md_symbol_list
     return [
         dict(r)
@@ -404,6 +407,7 @@ async def strategies(c: Ctx = Depends(ctx)) -> list[dict[str, Any]]:  # noqa: B0
             "params": jload(r["params"]),
             "has_runner": r["name"] in STRATEGY_RUNNERS,
             "schema": strategy_schema(r["name"], symbols),
+            "run": jload(r["run"]),
         }
         for r in rows
     ]
@@ -417,16 +421,54 @@ async def strategy_state(name: str, c: Ctx = Depends(ctx)) -> dict[str, Any]:  #
     return dict(r) | {"params": jload(r["params"])}
 
 
+def _strategy_symbol(name: str, params: Any) -> str:
+    _, defaults = STRATEGY_SCHEMAS[name]
+    return str({**defaults, **(params or {})}.get("symbol"))
+
+
+@router.get("/strategies/{name}/events")
+async def strategy_events(
+    name: str,
+    limit: int = Query(50, ge=1, le=500),
+    c: Ctx = Depends(ctx),  # noqa: B008
+) -> list[dict[str, Any]]:
+    rows = await c.st.pool.fetch(
+        "SELECT ts, kind, detail FROM strategy_events WHERE name = $1 ORDER BY id DESC LIMIT $2",
+        name,
+        limit,
+    )
+    return [{"ts": r["ts"], "kind": r["kind"], "detail": jload(r["detail"])} for r in rows]
+
+
 @router.put("/strategies/{name}/state")
 async def put_strategy_state(
     name: str,
     body: StrategyStateBody,
     c: Ctx = Depends(ctx),  # noqa: B008
 ) -> dict[str, Any]:
-    c.require_stepup("changing strategy state")
     before = await c.st.pool.fetchrow("SELECT * FROM strategies WHERE name = $1", name)
     if before is None:
         raise HTTPException(404, {"error": "unknown_strategy"})
+    # pausing only takes risk away: like the kill switch it never asks for a code
+    if not (body.paused is True and body.state is None):
+        c.require_stepup("changing strategy state")
+    new_state = body.state or before["state"]
+    new_paused = before["paused"] if body.paused is None else body.paused
+    if new_state in TRADING_STATES and not new_paused and name in STRATEGY_SCHEMAS:
+        symbol = _strategy_symbol(name, jload(before["params"]))
+        others = await c.st.pool.fetch(
+            "SELECT name, params FROM strategies WHERE name <> $1 AND NOT paused"
+            " AND state = ANY($2::text[])",
+            name,
+            list(TRADING_STATES),
+        )
+        for o in others:
+            if (
+                o["name"] in STRATEGY_SCHEMAS
+                and _strategy_symbol(o["name"], jload(o["params"])) == symbol
+            ):
+                detail = f"{o['name']} already trades {symbol}: pause it or pick another symbol"
+                raise HTTPException(409, {"error": "symbol_in_use", "detail": detail})
     r = await c.st.pool.fetchrow(
         "UPDATE strategies SET state = COALESCE($2, state), paused = COALESCE($3, paused),"
         " updated_at = now(), updated_by = $4 WHERE name = $1 RETURNING *",

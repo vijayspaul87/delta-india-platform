@@ -154,8 +154,17 @@ test("strategies board lists the registered strategies", async ({ page }) => {
   await login(page);
   await nav(page, "Strategies");
   for (const name of ["mtf_trend", "ob_bands", "vj_bayes_ob"]) await expect(page.getByTestId(`strategy-${name}`)).toBeVisible();
-  await expect(page.getByText("no runner yet").first()).toBeVisible();
-  await expect(page.getByRole("button", { name: "Start" })).toHaveCount(0);
+  await expect(page.getByTestId("strategy-vj_bayes_ob")).toContainText("chart only");
+  await expect(page.getByTestId("strategy-vj_bayes_ob").getByRole("button", { name: "Start" })).toHaveCount(0);
+  // start mtf_trend (asks for a code), then pause it (never asks)
+  await expireStepUp(page.request);
+  await page.getByTestId("strategy-mtf_trend").getByRole("button", { name: "Start" }).click();
+  await answerStepUp(page);
+  await expect(page.getByTestId("strategy-mtf_trend")).toContainText("trading");
+  await expect(page.getByTestId("strategy-mtf_trend")).toContainText("flat (no position)");
+  await expireStepUp(page.request);
+  await page.getByTestId("strategy-mtf_trend").getByRole("button", { name: "Pause" }).click();
+  await expect(page.getByTestId("strategy-mtf_trend")).toContainText("stopped");
 
   // settings box for mtf_trend: change two values, save, still there after a reload
   const card = page.getByTestId("strategy-mtf_trend");
@@ -165,6 +174,7 @@ test("strategies board lists the registered strategies", async ({ page }) => {
   await form.getByLabel("Symbol").selectOption("BTCUSD");
   await form.getByLabel("Risk per trade (% of equity)").fill("0.25");
   await form.getByRole("button", { name: "Save 2 changes" }).click();
+  await answerStepUp(page); // a paper (trading) strategy: changes ask for a code
   await expect(page.getByText("mtf_trend: 2 settings saved")).toBeVisible();
   await page.reload();
   await page.getByTestId("strategy-mtf_trend").getByRole("button", { name: "Settings" }).click();

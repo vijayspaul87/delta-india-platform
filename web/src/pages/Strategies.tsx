@@ -10,6 +10,67 @@ import { useAction, useQuery } from "../hooks";
 import { BASE, navigate } from "../router";
 
 export const STATES = ["research", "backtested", "paper", "live_small", "live"] as const;
+const TRADING = ["paper", "live_small", "live"];
+
+/** What the strategy runner is doing for a strategy right now. */
+function RunLine({ run }: { run: Record<string, unknown> | null | undefined }) {
+  if (!run || run.phase === "flat" || !run.phase) return <div className="small muted">flat (no position)</div>;
+  const side = run.side === 1 ? "long" : "short";
+  const text =
+    run.phase === "entry"
+      ? `entry order: ${side} ${String(run.size)} ${String(run.symbol)} @ ${String(run.entry_price)}`
+      : run.phase === "closing"
+        ? `closing ${side} ${String(run.symbol)}`
+        : `${side} ${String(run.size)} ${String(run.symbol)} · stop ${Number(run.stop).toFixed(2)}`;
+  return (
+    <div className="small" data-testid="run-line">
+      <Badge kind={run.phase === "open" ? "ok" : "info"}>{String(run.phase)}</Badge> {text}
+    </div>
+  );
+}
+
+interface StrategyEvent {
+  ts: string;
+  kind: string;
+  detail: Record<string, unknown>;
+}
+
+/** The runner's log for one strategy: signals, entries, fills, stops, exits, skips. */
+function Activity({ name }: { name: string }) {
+  const q = useQuery<StrategyEvent[]>(`/strategies/${encodeURIComponent(name)}/events?limit=50`, {
+    topics: ["orders", "positions"],
+    pollMs: 30_000,
+  });
+  if (!q.data?.length) return <Empty>No activity yet. Start the strategy to let it trade.</Empty>;
+  return (
+    <div className="scroll">
+      <table data-testid={`activity-${name}`}>
+        <thead>
+          <tr>
+            <th>Time</th>
+            <th>What</th>
+            <th>Details</th>
+          </tr>
+        </thead>
+        <tbody>
+          {q.data.map((e, i) => (
+            <tr key={i}>
+              <td className="small">{time(e.ts)}</td>
+              <td>
+                <Badge kind={e.kind === "error" ? "critical" : e.kind === "skip" ? "info" : "ok"}>{e.kind}</Badge>
+              </td>
+              <td className="small">
+                {Object.entries(e.detail)
+                  .map(([k, v]) => `${k}: ${typeof v === "number" ? Math.round(v * 100) / 100 : String(v)}`)
+                  .join(" · ")}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
 export function Strategies() {
   const q = useQuery<Strategy[]>("/strategies");
@@ -26,9 +87,10 @@ export function Strategies() {
     <>
       <Card title="Strategies">
         <p className="muted">
-          Each strategy moves through research → backtested → paper → live small → live. Changing its state asks you to
-          confirm it's you. Only strategies with a running agent can be started; the strategy runner (orders from the app)
-          comes next, until then orders come from TradingView alerts and the trade ticket.
+          <b>Start</b> lets the strategy runner trade it (state paper, on testnet) with its saved settings: entries, an
+          exchange-side stop, trailing and exits all go through Risk → Execution. Starting and changing a trading strategy
+          ask you to confirm it's you; <b>Pause</b> never does (a held position keeps its stop and is still managed). One
+          strategy per symbol; don't let TradingView alerts trade the same symbol.
         </p>
         <ErrorText error={q.error ?? a.error} />
         {q.data?.length ? (
@@ -42,12 +104,13 @@ export function Strategies() {
                     <div key={s.name} className="card mini" data-testid={`strategy-${s.name}`}>
                       <b>{s.name}</b>{" "}
                       {!s.has_runner ? (
-                        <Badge kind="info">no runner yet</Badge>
-                      ) : s.paused ? (
-                        <Badge kind="info">paused</Badge>
+                        <Badge kind="info">chart only</Badge>
+                      ) : s.paused || !TRADING.includes(s.state) ? (
+                        <Badge kind="info">stopped</Badge>
                       ) : (
-                        <Badge kind="ok">running</Badge>
+                        <Badge kind="ok">trading</Badge>
                       )}
+                      {s.has_runner && <RunLine run={s.run as Record<string, unknown> | null | undefined} />}
                       {s.description && <p className="small strategy-desc">{s.description}</p>}
                       {s.name === "vj_bayes_ob" && (
                         <p className="small">
@@ -77,11 +140,22 @@ export function Strategies() {
                         >
                           {open === s.name ? "Hide settings" : "Settings"}
                         </button>
-                        {s.has_runner && (
-                          <button className="small" disabled={a.busy} onClick={() => void change(s, { paused: !s.paused })}>
-                            {s.paused ? "Start" : "Pause"}
-                          </button>
-                        )}
+                        {s.has_runner &&
+                          (s.paused || !TRADING.includes(s.state) ? (
+                            <button
+                              className="small primary"
+                              disabled={a.busy}
+                              onClick={() =>
+                                void change(s, TRADING.includes(s.state) ? { paused: false } : { state: "paper", paused: false })
+                              }
+                            >
+                              Start
+                            </button>
+                          ) : (
+                            <button className="small danger" disabled={a.busy} onClick={() => void change(s, { paused: true })}>
+                              Pause
+                            </button>
+                          ))}
                       </div>
                     </div>
                   ))}
@@ -106,6 +180,12 @@ export function Strategies() {
             />
           ) : (
             <p className="muted">This strategy has no settings form.</p>
+          )}
+          {selected.has_runner && (
+            <>
+              <h4>Activity</h4>
+              <Activity name={selected.name} />
+            </>
           )}
         </Card>
       )}

@@ -10,7 +10,7 @@
 #   bash scripts/local.sh down      stop everything (data is kept)
 #
 # Phase 3 (trading on demo; needs DELTA_TRADE_API_KEY in .env):
-#   bash scripts/local.sh trading-up     start risk, execution, reconciliation agents
+#   bash scripts/local.sh trading-up     start risk, execution, reconciliation, strategy runner
 #                                        (does not restart the market data agent)
 #   bash scripts/local.sh trade ARGS     trading CLI, e.g.: trade place BTCUSD buy 1 --limit 49000
 #   bash scripts/local.sh kill           KILL SWITCH: cancel all orders, close all positions
@@ -31,7 +31,7 @@ cd "$(dirname "$0")/.."
 # Desktop's "What's next" hint that it prints after any non-zero exit.
 export DOCKER_CLI_HINTS=false
 COMPOSE=(docker compose -f infra/docker-compose.yml --env-file .env)
-TRADING=(risk execution reconciliation)
+TRADING=(risk execution reconciliation strategy_runner)
 CONTROL=(api alerts)
 ALL_PROFILES=(--profile trading --profile control --profile tunnel)
 no_prod() { grep -qE '^DELTA_ENV=production' .env && { echo "Refusing: .env points at production."; exit 1; } || true; }

@@ -120,7 +120,7 @@ function Stat({ label, value, cls }: { label: string; value: string; cls?: strin
   );
 }
 
-const AGENTS = ["market_data", "risk", "execution", "reconciliation", "alerts"];
+const AGENTS = ["market_data", "risk", "execution", "reconciliation", "strategy_runner", "alerts"];
 
 export function AgentHealthCard() {
   const health = useLive((s) => s.health);

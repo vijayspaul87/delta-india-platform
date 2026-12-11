@@ -97,6 +97,16 @@ uv run python -m engine.scripts.backtest_mtf --db --symbol BTCUSD --days 180 --l
 (1m candles from `GET /v2/history/candles?symbol=MARK:BTCUSD&resolution=1m` on the testnet
 API, oldest first, or the candles table.)
 
+## Running it from the app
+
+Strategies page → a strategy's **Start** (asks for your code): state becomes *paper* (testnet)
+and the strategy runner trades it with its saved settings. The card shows what it is doing
+(flat, entry order, long/short with its stop); **Settings → Activity** lists every signal,
+entry, fill, trailing move, exit and skip (with the reason). **Pause** never asks for a code;
+a position it already holds keeps its exchange stop and is still managed until it closes.
+Start it with `bash scripts/local.sh trading-up` running (the runner is one of the trading
+agents). One strategy per symbol; keep TradingView alerts on a different symbol.
+
 ## Next
 
 Stage 2: run the same `evaluate()` live in a strategy runner (orders go Risk → Execution as

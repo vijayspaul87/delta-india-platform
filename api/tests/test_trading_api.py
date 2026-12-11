@@ -137,8 +137,10 @@ async def test_strategy_state_needs_stepup_and_backtests_501(ready):
     api = ready
     await api.pool.execute("INSERT INTO strategies (name) VALUES ('s1')")
     await api.expire_stepup()
+    r = await api.req("PUT", "/strategies/s1/state", json={"paused": False})
+    assert r.status_code == 403  # starting needs step-up
     r = await api.req("PUT", "/strategies/s1/state", json={"paused": True})
-    assert r.status_code == 403
+    assert r.status_code == 200  # pausing never does
     await api.step_up()
     r = await api.req("PUT", "/strategies/s1/state", json={"state": "paper"})
     assert r.status_code == 200 and r.json()["state"] == "paper"

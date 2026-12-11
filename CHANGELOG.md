@@ -41,6 +41,18 @@
 - `docs/tradingview-webhooks.md`: Cloudflare Access bypass for TradingView's IPs on that
   path only, making the webhook, the TradingView alert, message fields and checks.
 
+### Added (strategy runner)
+- `engine/agents/strategy_runner` (compose service in the trading profile; `trading-up`
+  starts it): trades `mtf_trend` / `ob_bands` from the app when started. Entry on the closed
+  bar's signal (limit or market, sized from equity, risk %, stop distance and contract value,
+  capped), a reduce-only stop-market on the exchange (mark-price trigger) moved for
+  break-even / trailing, exits on trend turn / target / time; a refused stop closes the
+  position. Restart-safe state (`strategy_state`), activity log (`strategy_events`),
+  important alerts on entries and exits. Migration 0009.
+- Strategies page: status per strategy (flat / entry / long or short with stop), Start and
+  Pause (pausing never asks for a code; starting does), Activity log; one strategy per symbol
+  (409 otherwise). `GET /strategies` adds `run`; `GET /strategies/{name}/events`.
+
 ### Added (chart studies, ticket warning)
 - Charts: EMA 13 / 20 / 50 / 150 (yellow, teal, orange, purple) and RSI 14 in its own pane
   (70/30 lines), each switchable; computed like TradingView's ta.ema / ta.rsi; the choice is

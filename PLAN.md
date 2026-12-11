@@ -122,6 +122,8 @@ class Strategy:
 - Strategies emit **signals only**. No API access, no keys.
 - Lifecycle state per strategy: `research → backtested → paper → live_small → live` (stored in DB, changed only via UI with 2FA).
 
+- *Implementation notes (strategy runner, built early at the owner's request):* `engine/agents/strategy_runner` holds no keys; for each registered strategy (`engine/strategies/registry.py`: `mtf_trend`, `ob_bands`) that is in paper/live_small/live and not paused it evaluates the strategy on stored 1m candles (mark price when stored) when a bar of its entry timeframe closes, with the same `evaluate()` the backtester uses. Orders are intents with origin `strategy:<name>` (Risk -> Execution): entry (limit at the signal price or market; size = equity x risk % / (stop distance x contract value), capped), then a reduce-only stop-market order on the exchange triggered by mark price, moved by `modify` for break-even/trailing; a refused stop closes the position (never unprotected). Exits: trend turning, fixed target, time limit; the position disappearing (stop, kill switch, manual) resets to flat. State in `strategy_state` (restart-safe), log in `strategy_events`. One strategy per symbol (enforced on start); pausing never needs step-up and keeps managing a held position. No allocator yet: each strategy sizes itself.
+
 ### 4.3 Allocator agent
 - Merges/nets conflicting signals, sizes positions (fixed fractional / volatility-target), respects per-strategy capital allocation.
 - Respects manual-position rule: per symbol, setting "bots may / may not trade where a manual position exists".

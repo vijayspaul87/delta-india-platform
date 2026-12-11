@@ -1,0 +1,539 @@
+"""Strategy runner (PLAN.md §4.2): trades the registered strategies from the app.
+
+Holds no Delta keys. For each strategy that is in a trading state (paper / live_small / live)
+and not paused, it watches the stored 1m candles; when a bar of the strategy's entry
+timeframe closes it runs the same `evaluate()` the backtester uses and acts on that bar's
+signal. Every order is an intent (origin `strategy:<name>`) that goes Risk -> Execution, so
+limits and the kill switch apply as for any other order.
+
+Life of a trade (one position per strategy, one strategy per symbol):
+  flat    -> signal: entry order (limit at the signal price, or market), size from equity x
+             risk %, stop distance and contract value, capped by max contracts
+  entry   -> filled: a reduce-only stop-market order on the exchange (triggered by mark
+             price) protects the position even if this agent stops; unfilled after
+             `limit_bars` bars: cancelled
+  open    -> each closed bar: trailing stop / break-even move the exchange stop (modify);
+             a fixed target, the trend turning or the time limit close the position
+  open    -> the position is gone (stop hit, kill switch, manual close): back to flat
+State is saved after every step (table strategy_state), so a restart picks up where it was;
+each step is written to strategy_events for the Strategies page.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import math
+import time
+import uuid
+from dataclasses import asdict, dataclass, field
+from datetime import UTC, datetime
+from decimal import Decimal
+from typing import Any
+
+import asyncpg
+import orjson
+
+from engine.common.bus import RedisBus
+from engine.common.products import ProductCache
+from engine.common.trading.intents import IntentStore
+from engine.common.trading.killswitch import get_kill_state
+from engine.common.trading.limits import LimitStore
+from engine.common.trading.models import Action, OrderIntent, Status
+from engine.common.trading.state import equity
+from engine.common.trading.streams import ALERTS, submit_intent
+from engine.strategies.data import load_1m
+from engine.strategies.mtf import MtfParams, evaluate
+from engine.strategies.registry import SCHEMAS
+from engine.strategies.ta import Bar, bucket_start, resample
+
+log = logging.getLogger(__name__)
+AGENT = "strategy_runner"
+RUNNERS = frozenset(SCHEMAS)  # strategies this agent knows how to trade
+TRADING_STATES = ("paper", "live_small", "live")
+OPEN_ORDER_STATES = ("open", "pending")
+
+
+@dataclass
+class RunState:
+    phase: str = "flat"  # flat | entry | open | closing
+    side: int = 0
+    size: int = 0
+    symbol: str = ""
+    entry_intent: str | None = None
+    entry_order_id: int | None = None
+    entry_deadline: float = 0.0
+    entry_price: float = 0.0
+    stop: float = 0.0
+    r_dist: float = 0.0
+    best: float = 0.0
+    be_done: bool = False
+    stop_intent: str | None = None
+    stop_order_id: int | None = None
+    opened_bar: int = 0
+    last_bar: int = 0  # start of the last closed entry-timeframe bar evaluated
+    extra: dict[str, Any] = field(default_factory=dict)
+
+    @classmethod
+    def load(cls, raw: Any) -> RunState:
+        d = orjson.loads(raw) if isinstance(raw, str | bytes) else dict(raw or {})
+        known = {k: v for k, v in d.items() if k in cls.__dataclass_fields__}
+        return cls(**known)
+
+
+def effective_params(name: str, saved: dict[str, Any] | None) -> MtfParams:
+    _, defaults = SCHEMAS[name]
+    return MtfParams.from_params({**defaults, **(saved or {})})
+
+
+def closed_bar_start(last_1m_start: int, minutes: int) -> int | None:
+    """Start of the newest entry-timeframe bar that has fully closed, given the start of the
+    newest stored 1m candle (which is itself still forming)."""
+    current = bucket_start(last_1m_start, minutes)
+    prev = bucket_start(current - 60, minutes)  # the bar before the current one
+    return prev if prev < current else None
+
+
+class StrategyRunner:
+    def __init__(
+        self,
+        pool: asyncpg.Pool,
+        bus: RedisBus,
+        *,
+        products: ProductCache | None = None,
+        interval_s: float = 15.0,
+        health_interval_s: float = 5.0,
+        clock: Any = time.time,
+    ) -> None:
+        self.pool = pool
+        self.bus = bus
+        self.products = products or ProductCache()
+        self.interval_s = interval_s
+        self.health_interval_s = health_interval_s
+        self.clock = clock
+        self.intents = IntentStore(pool)
+        self.stats: dict[str, Any] = {"cycles": 0, "signals": 0, "orders": 0, "errors": 0}
+        self._stop = asyncio.Event()
+        self._products_loaded = products is not None
+
+    def stop(self) -> None:
+        self._stop.set()
+
+    def health(self) -> dict[str, Any]:
+        return {"ok": True, **self.stats}
+
+    async def run(self) -> None:
+        tasks = [
+            asyncio.create_task(self._every(self.interval_s, self.cycle)),
+            asyncio.create_task(self._every(self.health_interval_s, self._health)),
+        ]
+        log.info("strategy runner started")
+        await self._stop.wait()
+        for t in tasks:
+            t.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+    async def _health(self) -> None:
+        await self.bus.heartbeat(
+            AGENT, self.health(), ttl_s=max(15, int(self.health_interval_s * 3))
+        )
+
+    async def _every(self, interval_s: float, fn: Any) -> None:
+        while not self._stop.is_set():
+            try:
+                await fn()
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                self.stats["errors"] += 1
+                log.exception("periodic task failed", extra={"task": fn.__name__})
+            try:
+                await asyncio.wait_for(self._stop.wait(), timeout=interval_s)
+            except TimeoutError:
+                pass
+
+    # ------------------------------------------------------------------ main loop
+
+    async def cycle(self) -> None:
+        self.stats["cycles"] += 1
+        if not self._products_loaded:
+            rows = await self.pool.fetch("SELECT raw FROM products")
+            self.products.load(
+                [orjson.loads(r["raw"]) if isinstance(r["raw"], str) else r["raw"] for r in rows]
+            )
+        rows = await self.pool.fetch(
+            "SELECT s.name, s.state, s.paused, s.params, t.state AS run"
+            " FROM strategies s LEFT JOIN strategy_state t ON t.name = s.name"
+        )
+        for r in rows:
+            if r["name"] not in RUNNERS:
+                continue
+            active = r["state"] in TRADING_STATES and not r["paused"]
+            st = RunState.load(r["run"]) if r["run"] else RunState()
+            if not active and st.phase == "flat":
+                continue  # nothing to trade and nothing to look after
+            try:
+                params = r["params"]
+                saved = orjson.loads(params) if isinstance(params, str | bytes) else params
+                await self.step(r["name"], effective_params(r["name"], saved), st, active)
+            except Exception as e:
+                self.stats["errors"] += 1
+                log.exception("strategy step failed", extra={"strategy": r["name"]})
+                await self.event(r["name"], "error", {"error": str(e)[:300]})
+
+    async def step(self, name: str, p: MtfParams, st: RunState, active: bool) -> None:
+        """One pass for one strategy: follow up its orders, then act on a newly closed bar.
+        A paused strategy still looks after a position it already holds (stop, exits)."""
+        if st.phase == "flat":
+            st.symbol = p.symbol
+        symbol = st.symbol or p.symbol
+        pos = await self.position(symbol)
+        await self.follow_up(name, p, st, pos)
+
+        last = await self.pool.fetchval(
+            "SELECT max(ts) FROM candles WHERE symbol = $1 AND resolution = '1m'", symbol
+        )
+        if last is not None:
+            bar = closed_bar_start(int(last.timestamp()), p.ltf_minutes)
+            if bar is not None and bar > st.last_bar:
+                await self.on_bar(name, p, st, pos, bar, active)
+                st.last_bar = bar
+        await self.save(name, st)
+
+    # ------------------------------------------------------------------ follow-up
+
+    async def follow_up(self, name: str, p: MtfParams, st: RunState, pos: int) -> None:
+        if st.phase == "entry":
+            rec = await self.intents.get(uuid.UUID(st.entry_intent)) if st.entry_intent else None
+            if rec is None:
+                return
+            if rec.status in (Status.REJECTED, Status.FAILED):
+                await self.event(
+                    name, "skip", {"why": "entry refused", "reason": rec.reject_reason or rec.error}
+                )
+                self.reset(st)
+                return
+            if rec.status is Status.DONE and st.entry_order_id is None:
+                st.entry_order_id = _order_id(rec.result)
+            filled = pos * st.side > 0
+            order_open = await self.order_open(st.entry_order_id)
+            expired = self.clock() >= st.entry_deadline
+            if filled and (not order_open or abs(pos) >= st.size or expired):
+                if order_open and st.entry_order_id:  # partly filled: drop the rest
+                    await self.submit(
+                        name,
+                        Action.CANCEL,
+                        st.symbol,
+                        f"{name}:{st.entry_intent}:cancel-rest",
+                        order_id=st.entry_order_id,
+                    )
+                st.size = abs(pos)
+                st.phase = "open"
+                await self.event(
+                    name, "filled", {"size": st.size, "side": st.side, "stop": st.stop}
+                )
+                await self.place_stop(name, st)
+            elif not filled and expired and rec.status is Status.DONE:
+                if order_open and st.entry_order_id:
+                    await self.submit(
+                        name,
+                        Action.CANCEL,
+                        st.symbol,
+                        f"{name}:{st.entry_intent}:cancel",
+                        order_id=st.entry_order_id,
+                    )
+                await self.event(
+                    name, "skip", {"why": f"entry not filled within {p.limit_bars} bars"}
+                )
+                self.reset(st)
+        elif st.phase in ("open", "closing"):
+            if pos * st.side <= 0:  # the position is gone: stop hit, kill switch or manual close
+                if st.stop_order_id and await self.order_open(st.stop_order_id):
+                    await self.submit(
+                        name,
+                        Action.CANCEL,
+                        st.symbol,
+                        f"{name}:{st.stop_intent}:cancel",
+                        order_id=st.stop_order_id,
+                    )
+                await self.event(name, "exit", {"why": "position closed", "phase": st.phase})
+                self.reset(st)
+                return
+            st.size = abs(pos)
+            if st.stop_intent and st.stop_order_id is None:
+                rec = await self.intents.get(uuid.UUID(st.stop_intent))
+                if rec is not None and rec.status is Status.DONE:
+                    st.stop_order_id = _order_id(rec.result)
+                elif rec is not None and rec.status in (Status.REJECTED, Status.FAILED):
+                    # never hold a position without its stop: close it instead
+                    await self.event(
+                        name,
+                        "error",
+                        {
+                            "why": "protective stop refused; closing the position",
+                            "reason": rec.reject_reason or rec.error,
+                        },
+                    )
+                    await self.submit(
+                        name,
+                        Action.CLOSE_POSITION,
+                        st.symbol,
+                        f"strategy:{name}:{st.entry_intent}:close-nostop",
+                        percent=Decimal(100),
+                    )
+                    st.phase = "closing"
+                    return
+            if st.stop_order_id and not await self.order_open(st.stop_order_id):
+                st.stop_order_id = st.stop_intent = None  # cancelled (e.g. kill switch): re-place
+            if st.stop_intent is None and st.phase == "open":
+                await self.place_stop(name, st)
+
+    async def place_stop(self, name: str, st: RunState) -> None:
+        side = "sell" if st.side == 1 else "buy"
+        key = f"strategy:{name}:{st.entry_intent}:stop:{int(self.clock())}"
+        rec = await self.submit(
+            name,
+            Action.PLACE,
+            st.symbol,
+            key,
+            side=side,
+            size=st.size,
+            kind="stop_market",
+            stop_price=Decimal(str(st.stop)),
+            reduce_only=True,
+            stop_trigger_method="mark_price",
+        )
+        st.stop_intent = str(rec.intent.id) if rec else None
+        st.stop_order_id = None
+
+    # ------------------------------------------------------------------ on a closed bar
+
+    async def on_bar(
+        self, name: str, p: MtfParams, st: RunState, pos: int, bar: int, active: bool
+    ) -> None:
+        span = p.ltf_minutes * 60
+        warm = max(p.htf_minutes * p.htf_ema_slow, p.ltf_minutes * 1510) * 60
+        since = datetime.fromtimestamp(bar - int(warm * 1.3) - 86400, UTC)
+        mark = await self.has_mark(st.symbol or p.symbol)
+        one_min = await load_1m(self.pool, st.symbol or p.symbol, since, mark=mark)
+        one_min = [b for b in one_min if b.time < bar + span]  # only the closed bars
+        if not one_min:
+            return
+        ltf = [b for b in resample(one_min, p.ltf_minutes) if b.time <= bar]
+        htf = resample(one_min, p.htf_minutes)
+        if not ltf or ltf[-1].time != bar:
+            return
+        ev = evaluate(ltf, htf, p)
+        i = len(ltf) - 1
+        b = ltf[i]
+        trend = ev.htf_trend[i]
+        atr = ev.atr[i]
+
+        if st.phase == "open":
+            await self.manage(name, p, st, b, trend, atr, i)
+            return
+        sig = ev.signals[i]
+        if sig is None or not active or st.phase != "flat":
+            return
+        self.stats["signals"] += 1
+        if (await get_kill_state(self.pool)).active:
+            await self.event(name, "skip", {"why": "kill switch is on", "setup": sig.setup})
+            return
+        if pos != 0:
+            await self.event(
+                name,
+                "skip",
+                {
+                    "why": f"{st.symbol or p.symbol} already has a position ({pos})",
+                    "setup": sig.setup,
+                },
+            )
+            return
+        size, why = await self.size_for(p, sig.price, sig.stop)
+        if size < 1:
+            await self.event(name, "skip", {"why": why, "setup": sig.setup})
+            return
+        st.symbol = p.symbol
+        st.side, st.size, st.stop = sig.side, size, sig.stop
+        st.entry_price = sig.price
+        st.r_dist = abs(sig.price - sig.stop)
+        st.best = sig.price
+        st.be_done = False
+        st.opened_bar = bar
+        st.entry_deadline = self.clock() + p.limit_bars * span
+        side = "buy" if sig.side == 1 else "sell"
+        key = f"strategy:{name}:{bar}:entry"
+        params: dict[str, Any] = {"side": side, "size": size}
+        if p.entry_mode == "limit":
+            params |= {"kind": "limit", "limit_price": Decimal(str(sig.price))}
+        else:
+            params |= {"kind": "market"}
+        rec = await self.submit(name, Action.PLACE, st.symbol, key, **params)
+        if rec is None:
+            self.reset(st)
+            return
+        st.entry_intent = str(rec.intent.id)
+        st.phase = "entry"
+        await self.event(
+            name,
+            "entry",
+            {
+                "setup": sig.setup,
+                "side": side,
+                "size": size,
+                "price": sig.price,
+                "stop": sig.stop,
+                "mode": p.entry_mode,
+            },
+        )
+
+    async def manage(
+        self, name: str, p: MtfParams, st: RunState, b: Bar, trend: int, atr: float, i: int
+    ) -> None:
+        side = st.side
+        st.best = max(st.best, b.high) if side == 1 else min(st.best, b.low)
+        gain = (st.best - st.entry_price) * side
+        new_stop = st.stop
+        if p.breakeven_r > 0 and not st.be_done and gain >= p.breakeven_r * st.r_dist:
+            new_stop = max(new_stop, st.entry_price) if side == 1 else min(new_stop, st.entry_price)
+            st.be_done = True
+        if p.trail_atr > 0 and gain >= p.trail_after_r * st.r_dist and atr == atr:
+            trail = st.best - side * p.trail_atr * atr
+            new_stop = max(new_stop, trail) if side == 1 else min(new_stop, trail)
+        exit_why = None
+        if p.exit_on_htf_flip and trend == -side:
+            exit_why = "trend turned"
+        elif (
+            p.rr > 0
+            and (b.high if side == 1 else b.low) * side
+            >= (st.entry_price + side * p.rr * st.r_dist) * side
+        ):
+            exit_why = f"target {p.rr}R"
+        elif (b.time - st.opened_bar) // (p.ltf_minutes * 60) >= p.max_hold_bars:
+            exit_why = "time limit"
+        if exit_why:
+            await self.submit(
+                name,
+                Action.CLOSE_POSITION,
+                st.symbol,
+                f"strategy:{name}:{st.entry_intent}:close:{b.time}",
+                percent=Decimal(100),
+            )
+            st.phase = "closing"
+            await self.event(name, "exit", {"why": exit_why, "price": b.close})
+            return
+        if new_stop != st.stop and st.stop_order_id:
+            await self.submit(
+                name,
+                Action.MODIFY,
+                st.symbol,
+                f"strategy:{name}:{st.entry_intent}:trail:{b.time}",
+                order_id=st.stop_order_id,
+                stop_price=Decimal(str(round(new_stop, 8))),
+            )
+            await self.event(name, "trail", {"from": st.stop, "to": new_stop})
+            st.stop = new_stop
+
+    # ------------------------------------------------------------------ helpers
+
+    async def size_for(self, p: MtfParams, price: float, stop: float) -> tuple[int, str]:
+        try:
+            product = self.products.by_symbol(p.symbol)
+        except Exception:
+            return 0, f"unknown product {p.symbol}"
+        cv = float(product.contract_value or 0)
+        dist = abs(price - stop)
+        if cv <= 0 or dist <= 0:
+            return 0, "no contract value or stop distance"
+        limits = await LimitStore(self.pool).load(None)
+        eq, _ = await equity(self.pool, limits.pnl_asset, datetime.now(UTC))
+        if eq is None or eq <= 0:
+            return 0, "no wallet equity known yet"
+        risk_usd = float(eq) * p.risk_pct / 100
+        size = min(math.floor(risk_usd / (dist * cv)), p.max_contracts)
+        return size, f"risk {risk_usd:.2f} USD / stop {dist:.2f} too small for one contract"
+
+    async def position(self, symbol: str) -> int:
+        v = await self.pool.fetchval(
+            "SELECT COALESCE(sum(size), 0) FROM positions WHERE symbol = $1", symbol
+        )
+        return int(v or 0)
+
+    async def order_open(self, order_id: int | None) -> bool:
+        if not order_id:
+            return False
+        state = await self.pool.fetchval("SELECT state FROM orders WHERE id = $1", order_id)
+        return state in OPEN_ORDER_STATES or state is None  # unknown yet: assume still open
+
+    async def has_mark(self, symbol: str) -> bool:
+        return bool(
+            await self.pool.fetchval(
+                "SELECT 1 FROM candles WHERE symbol = $1 AND resolution = '1m' AND is_mark"
+                " AND ts > now() - interval '1 day' LIMIT 1",
+                symbol,
+            )
+        )
+
+    async def submit(self, name: str, action: Action, symbol: str, key: str, **params: Any) -> Any:
+        origin = f"strategy:{name}"
+        try:
+            intent = OrderIntent.create(origin, action, symbol, idempotency_key=key[:128], **params)
+        except ValueError as e:
+            await self.event(name, "error", {"why": "invalid order", "detail": str(e)[:300]})
+            return None
+        rec, created = await submit_intent(self.pool, self.bus, intent, actor=origin)
+        if created:
+            self.stats["orders"] += 1
+        return rec
+
+    def reset(self, st: RunState) -> None:
+        last = st.last_bar
+        st.__dict__.update(asdict(RunState()))
+        st.last_bar = last
+
+    async def save(self, name: str, st: RunState) -> None:
+        await self.pool.execute(
+            "INSERT INTO strategy_state (name, state, updated_at) VALUES ($1, $2::jsonb, now())"
+            " ON CONFLICT (name) DO UPDATE SET state = EXCLUDED.state, updated_at = now()",
+            name,
+            orjson.dumps(asdict(st)).decode(),
+        )
+
+    async def event(self, name: str, kind: str, detail: dict[str, Any]) -> None:
+        await self.pool.execute(
+            "INSERT INTO strategy_events (name, kind, detail) VALUES ($1, $2, $3::jsonb)",
+            name,
+            kind,
+            orjson.dumps(detail, default=str).decode(),
+        )
+        log.info("strategy %s: %s %s", name, kind, detail)
+        if kind in ("entry", "exit", "error") or (kind == "skip" and "refused" in str(detail)):
+            await self.bus.publish_json(
+                ALERTS,
+                f"strategy.{kind}",
+                {
+                    "severity": "important" if kind != "error" else "critical",
+                    "title": f"Strategy {name}: {kind}",
+                    "strategy": name,
+                    **detail,
+                },
+            )
+
+
+def _order_id(result: Any) -> int | None:
+    if isinstance(result, str | bytes):
+        result = orjson.loads(result)
+    if isinstance(result, dict):
+        o = result.get("order")
+        if isinstance(o, dict) and o.get("id") is not None:
+            return int(o["id"])
+    return None
+
+
+__all__ = [
+    "RUNNERS",
+    "TRADING_STATES",
+    "RunState",
+    "StrategyRunner",
+    "closed_bar_start",
+]

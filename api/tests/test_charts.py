@@ -134,7 +134,7 @@ async def test_known_strategies_are_registered_without_a_runner(ready):
     by = {r["name"]: r for r in rows}
     assert by["vj_bayes_ob"]["state"] == "research" and by["mtf_trend"]["state"] == "backtested"
     assert "4h EMA 50/200" in by["mtf_trend"]["description"]
-    assert not any(r["has_runner"] for r in rows)
+    assert {r["name"] for r in rows if r["has_runner"]} == {"mtf_trend", "ob_bands"}
     bands = by["ob_bands"]
     d = bands["schema"]["defaults"]
     assert (d["ltf_minutes"], d["trend_source"], d["setups"]) == (15, "ltf_bayes", ["ob_retest"])
@@ -176,3 +176,35 @@ async def test_mtf_settings_form_and_validation(ready):
     ]:
         r = await put(bad)
         assert r.status_code == 422 and why in r.json()["detail"]["detail"], (bad, r.text)
+
+
+async def test_runner_start_pause_and_one_strategy_per_symbol(ready):
+    api = ready
+    await api.expire_stepup()
+    # starting (a trading state, unpaused) needs step-up; pausing never does
+    start = {"state": "paper", "paused": False}
+    r = await api.req("PUT", "/strategies/mtf_trend/state", json=start)
+    assert r.status_code == 403
+    await api.step_up()
+    r = await api.req("PUT", "/strategies/mtf_trend/state", json=start)
+    assert r.status_code == 200 and r.json()["state"] == "paper" and not r.json()["paused"]
+    # ob_bands defaults to BTCUSD, mtf_trend to ETHUSD: both may run...
+    r = await api.req("PUT", "/strategies/ob_bands/state", json={"state": "paper", "paused": False})
+    assert r.status_code == 200
+    # ...but not two on the same symbol
+    await api.req("PUT", "/strategies/ob_bands/state", json={"paused": True})
+    await api.req("PUT", "/strategies/ob_bands/params", json={"params": {"symbol": "ETHUSD"}})
+    r = await api.req("PUT", "/strategies/ob_bands/state", json={"paused": False})
+    assert r.status_code == 409
+    assert "mtf_trend already trades ETHUSD" in r.json()["detail"]["detail"]
+    await api.expire_stepup()
+    r = await api.req("PUT", "/strategies/mtf_trend/state", json={"paused": True})
+    assert r.status_code == 200 and r.json()["paused"]
+    rows = {x["name"]: x for x in (await api.c.get("/strategies")).json()}
+    assert rows["mtf_trend"]["has_runner"] and rows["mtf_trend"]["run"] is None
+    await api.pool.execute(
+        "INSERT INTO strategy_events (name, kind, detail) VALUES ('mtf_trend', 'entry', $1::jsonb)",
+        '{"side": "buy"}',
+    )
+    ev = (await api.c.get("/strategies/mtf_trend/events")).json()
+    assert ev[0]["kind"] == "entry" and ev[0]["detail"] == {"side": "buy"}
