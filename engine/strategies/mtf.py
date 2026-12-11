@@ -1,0 +1,267 @@
+"""Multi-timeframe trend strategy ("mtf_trend").
+
+The higher timeframe (default 1h) sets the direction, re-read at the start of each hour from
+the hour that just closed. The lower timeframe (default 3m or 7m) times entries in that
+direction with three setups:
+
+- pullback: the 1h trend is up, the 3m/7m trend is up (EMA fast > slow), price dips to the
+  slow EMA and a bullish candle closes back above the fast EMA;
+- reversal: the 1h trend has just turned up (within `reversal_hours`) and the lower timeframe
+  confirms it with a change of character (a close above its last swing high after a down
+  structure);
+- bos_retest: the 1h trend is up, the lower timeframe breaks structure upward (close above the
+  last swing high), then price comes back to the broken level and a bullish candle closes
+  above it (the level held).
+
+Mirrored for shorts. Every entry has a stop beyond the setup's swing (plus an ATR buffer) and a
+target at `rr` times the risk; positions are closed when the 1h trend turns against them.
+Signals are evaluated on closed bars only and acted on at the next bar's open.
+
+Pure functions: the backtester and (later) the live strategy runner call the same `evaluate`.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass, field, fields
+from typing import Any
+
+from engine.strategies.bayes import BayesSettings, compute_bayes
+from engine.strategies.structure import market_structure
+from engine.strategies.ta import Bar, atr, ema, isna
+
+STRATEGY_NAME = "mtf_trend"
+
+
+@dataclass
+class MtfParams:
+    ltf_minutes: int = 7
+    htf_minutes: int = 240
+    # higher-timeframe trend: "bayes" (the owner's indicator), "ema" or "both"
+    htf_mode: str = "ema"
+    htf_bayes_length: int = 100
+    htf_bayes_gap_length: int = 80
+    htf_bayes_gap: int = 50
+    htf_margin: float = 0.03  # posterior must clear 0.5 by this much
+    htf_ema_fast: int = 50
+    htf_ema_slow: int = 200
+    # lower timeframe
+    ltf_ema_fast: int = 20
+    ltf_ema_slow: int = 50
+    atr_len: int = 14
+    swing_k: int = 3
+    pullback_lookback: int = 10  # bars back that the dip to the slow EMA may have happened
+    pullback_touch_atr: float = 0.2  # "touched" = low within this many ATR of the slow EMA
+    reversal_hours: int = 3
+    retest_bars: int = 20  # how long after a BOS a retest still counts
+    retest_atr: float = 0.15
+    stop_atr: float = 0.25  # stop buffer beyond the swing
+    min_stop_atr: float = 0.5  # stops tighter than this are widened (noise)
+    min_stop_pct: float = 0.6  # ...and at least this % of price, so fees stay a small part of 1R
+    max_stop_atr: float = 4.0  # setups needing a wider stop are skipped
+    # execution and exits (used by the backtester and the live runner alike)
+    entry_mode: str = "limit"  # limit (maker, at the signal close) | market
+    limit_bars: int = 3  # bars a limit entry may rest before it is cancelled
+    rr: float = 0.0  # fixed target at rr x risk; 0 = no target (trail instead)
+    breakeven_r: float = 0.0  # move the stop to entry after this many R (0 = off)
+    trail_atr: float = 6.0  # trailing stop distance in lower-timeframe ATR (0 = off)
+    trail_after_r: float = 1.0  # start trailing once the trade is this many R in profit
+    max_hold_bars: int = 100_000
+    exit_on_htf_flip: bool = True
+    setups: list[str] = field(default_factory=lambda: ["pullback"])
+
+    @classmethod
+    def from_params(cls, params: dict[str, Any] | None) -> MtfParams:
+        p = cls()
+        for f in fields(cls):
+            v = (params or {}).get(f.name)
+            if v is None:
+                continue
+            cur = getattr(p, f.name)
+            if isinstance(cur, bool):
+                if isinstance(v, bool):
+                    setattr(p, f.name, v)
+            elif isinstance(cur, int):
+                if isinstance(v, int | float) and not isinstance(v, bool):
+                    setattr(p, f.name, round(v))
+            elif isinstance(cur, float):
+                if isinstance(v, int | float) and not isinstance(v, bool):
+                    setattr(p, f.name, float(v))
+            elif isinstance(cur, str):
+                if isinstance(v, str):
+                    setattr(p, f.name, v)
+            elif isinstance(cur, list) and isinstance(v, list):
+                setattr(p, f.name, [x for x in v if isinstance(x, str)])
+        return p
+
+
+@dataclass(frozen=True)
+class Signal:
+    bar: int  # lower-timeframe bar whose close produced it; enter at the next open
+    side: int  # +1 long, -1 short
+    setup: str
+    stop: float
+    target: float
+    price: float = 0.0  # close of the signal bar (limit entries rest here)
+    note: str = ""
+
+
+@dataclass
+class Evaluation:
+    htf_trend: list[int]  # per lower-timeframe bar: 1h trend known at that bar's close
+    signals: list[Signal | None]
+    atr: list[float]
+
+
+def htf_trend_series(htf: Sequence[Bar], p: MtfParams) -> list[int]:
+    close = [b.close for b in htf]
+    ef = ema(close, p.htf_ema_fast)
+    es = ema(close, p.htf_ema_slow)
+    post: list[float] = []
+    if p.htf_mode in ("bayes", "both"):
+        bs = BayesSettings(
+            length=p.htf_bayes_length, gap_length=p.htf_bayes_gap_length, gap=p.htf_bayes_gap
+        )
+        post = compute_bayes(htf, bs).posterior
+    out: list[int] = []
+    for i in range(len(htf)):
+        ema_dir = 0
+        if not isna(ef[i]) and not isna(es[i]):
+            if ef[i] > es[i] and close[i] > es[i]:
+                ema_dir = 1
+            elif ef[i] < es[i] and close[i] < es[i]:
+                ema_dir = -1
+        bayes_dir = 0
+        if post:
+            if post[i] > 0.5 + p.htf_margin:
+                bayes_dir = 1
+            elif post[i] < 0.5 - p.htf_margin:
+                bayes_dir = -1
+        if p.htf_mode == "ema":
+            out.append(ema_dir)
+        elif p.htf_mode == "bayes":
+            out.append(bayes_dir)
+        else:
+            out.append(ema_dir if ema_dir == bayes_dir else 0)
+    return out
+
+
+def evaluate(ltf: Sequence[Bar], htf: Sequence[Bar], p: MtfParams) -> Evaluation:
+    """Signals per closed lower-timeframe bar. `ltf` bars must be closed except possibly the
+    last; callers act only on closed bars."""
+    n = len(ltf)
+    ltf_span = p.ltf_minutes * 60
+    # the 1h value known at each 3m bar's close = last 1h bar with start + 1h <= bar close
+    trend_h = htf_trend_series(htf, p)
+    htf_at: list[int] = []
+    j = -1
+    for b in ltf:
+        bar_close = b.time + ltf_span
+        while j + 1 < len(htf) and htf[j + 1].time + p.htf_minutes * 60 <= bar_close:
+            j += 1
+        htf_at.append(trend_h[j] if j >= 0 else 0)
+
+    close = [b.close for b in ltf]
+    ef = ema(close, p.ltf_ema_fast)
+    es = ema(close, p.ltf_ema_slow)
+    a = atr(ltf, p.atr_len)
+    st = market_structure(ltf, p.swing_k)
+
+    signals: list[Signal | None] = [None] * n
+    flip_bar_up = flip_bar_down = -(10**9)
+    last_bos_up: tuple[int, float] | None = None
+    last_bos_down: tuple[int, float] | None = None
+    bars_per_hour = max(1, (60 // p.ltf_minutes) if p.ltf_minutes else 1)
+
+    def stop_ok(side: int, entry: float, stop: float, atr_v: float) -> float | None:
+        dist = (entry - stop) * side
+        if dist <= 0 or dist > p.max_stop_atr * atr_v:
+            return None
+        floor = max(p.min_stop_atr * atr_v, entry * p.min_stop_pct / 100)
+        if dist < floor:
+            stop, dist = entry - side * floor, floor
+        return stop
+
+    for i in range(1, n):
+        t = htf_at[i]
+        if t == 1 and htf_at[i - 1] != 1:
+            flip_bar_up = i
+        if t == -1 and htf_at[i - 1] != -1:
+            flip_bar_down = i
+        s = st[i]
+        if s.bos_up or s.choch_up:
+            last_bos_up = (i, s.broken_level)
+        if s.bos_down or s.choch_down:
+            last_bos_down = (i, s.broken_level)
+        av = a[i]
+        if isna(av) or isna(es[i]) or av <= 0:
+            continue
+        b = ltf[i]
+        c = b.close
+        sig: Signal | None = None
+        for side in (1, -1):
+            if t != side or sig is not None:
+                continue
+            bull_candle = (c > b.open) if side == 1 else (c < b.open)
+            lo_k = max(0, i - p.pullback_lookback)
+            # pullback in the trend
+            if "pullback" in p.setups and bull_candle:
+                trend_ok = ef[i] > es[i] if side == 1 else ef[i] < es[i]
+                window = ltf[lo_k : i + 1]
+                if side == 1:
+                    touched = any(
+                        x.low <= es[lo_k + k] + p.pullback_touch_atr * av
+                        for k, x in enumerate(window)
+                    )
+                    reclaim = c > ef[i] and ltf[i - 1].close <= ef[i - 1]
+                    swing = min(x.low for x in window)
+                else:
+                    touched = any(
+                        x.high >= es[lo_k + k] - p.pullback_touch_atr * av
+                        for k, x in enumerate(window)
+                    )
+                    reclaim = c < ef[i] and ltf[i - 1].close >= ef[i - 1]
+                    swing = max(x.high for x in window)
+                if trend_ok and touched and reclaim:
+                    stop = stop_ok(side, c, swing - side * p.stop_atr * av, av)
+                    if stop is not None:
+                        sig = Signal(i, side, "pullback", stop, c + side * p.rr * abs(c - stop), c)
+            # reversal: fresh 1h flip confirmed by a lower-timeframe change of character
+            if sig is None and "reversal" in p.setups:
+                fresh = (i - (flip_bar_up if side == 1 else flip_bar_down)) <= (
+                    p.reversal_hours * bars_per_hour
+                )
+                choch = s.choch_up if side == 1 else s.choch_down
+                if fresh and choch:
+                    swing = s.swing_low if side == 1 else s.swing_high
+                    if not isna(swing):
+                        stop = stop_ok(side, c, swing - side * p.stop_atr * av, av)
+                        if stop is not None:
+                            tgt = c + side * p.rr * abs(c - stop)
+                            sig = Signal(i, side, "reversal", stop, tgt, c)
+            # break of structure, then a retest of the broken level that holds
+            if sig is None and "bos_retest" in p.setups and bull_candle:
+                bos = last_bos_up if side == 1 else last_bos_down
+                if bos is not None and 0 < i - bos[0] <= p.retest_bars:
+                    level = bos[1]
+                    since = ltf[bos[0] + 1 : i + 1]
+                    if side == 1:
+                        retest = b.low <= level + p.retest_atr * av and c > level
+                        held = all(x.close > level - p.retest_atr * av for x in since)
+                        swing = min(x.low for x in since)
+                    else:
+                        retest = b.high >= level - p.retest_atr * av and c < level
+                        held = all(x.close < level + p.retest_atr * av for x in since)
+                        swing = max(x.high for x in since)
+                    if retest and held:
+                        stop = stop_ok(side, c, swing - side * p.stop_atr * av, av)
+                        if stop is not None:
+                            sig = Signal(
+                                i, side, "bos_retest", stop, c + side * p.rr * abs(c - stop), c
+                            )
+                            if side == 1:
+                                last_bos_up = None  # one entry per break
+                            else:
+                                last_bos_down = None
+        signals[i] = sig
+    return Evaluation(htf_at, signals, a)

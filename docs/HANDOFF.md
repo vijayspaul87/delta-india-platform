@@ -76,6 +76,10 @@ viewport on Chromium. The e2e server can also be started by hand
   position not tracked; liquidation price is an isolated-margin approximation; chart
   drag-to-modify is Phase 8. The old `/ui` page is still there; remove it once Phase 5 passes.
 
+## Strategy research (started early, owner request)
+
+`docs/strategies/mtf_trend.md`: research tools and results. Stage 2 (live runner) not built.
+
 ## Next: Phase 6 (strategies and backtesting)
 
 PLAN.md §4.2, §4.3, §10 and §12 Phase 6: strategy interface, strategy runner, allocator, one

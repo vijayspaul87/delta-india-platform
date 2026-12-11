@@ -1,0 +1,128 @@
+"""Market structure, the multi-timeframe strategy (no look-ahead) and the backtester's fills."""
+
+import json
+import math
+from pathlib import Path
+
+from engine.backtest.report import stats
+from engine.backtest.sim import Costs, SimConfig, simulate
+from engine.strategies.mtf import Evaluation, MtfParams, Signal, evaluate
+from engine.strategies.structure import market_structure
+from engine.strategies.ta import Bar, resample
+
+FIXTURE = Path(__file__).resolve().parent.parent / "fixtures" / "bayes_parity.json"
+T0 = 1_796_947_200
+
+
+def bars_from(closes, spread=1.0, step=60):
+    out = []
+    prev = closes[0]
+    for i, c in enumerate(closes):
+        o = prev
+        out.append(Bar(T0 + i * step, o, max(o, c) + spread, min(o, c) - spread, c, 1.0))
+        prev = c
+    return out
+
+
+def test_structure_swings_are_confirmed_late_and_breaks_are_labelled():
+    # up to 110, down to 100, up through 110 (CHoCH up after a down break), then higher
+    path = [100, 104, 108, 110, 107, 103, 100, 102, 105, 109, 112, 115, 113, 111, 116, 118]
+    st = market_structure(bars_from(path, spread=0.0), k=2)
+    # the swing high at bar 3 (110) is only known at bar 5
+    assert math.isnan(st[4].swing_high) and st[5].swing_high == 110
+    breaks = [(i, s.bos_up, s.choch_up) for i, s in enumerate(st) if s.bos_up or s.choch_up]
+    assert breaks[0] == (10, False, True)  # first break of 110: character change (trend unknown)
+    assert any(b for _, b, _ in breaks[1:]) or len(breaks) == 1
+
+
+def test_params_from_params_and_defaults():
+    p = MtfParams.from_params({"ltf_minutes": 3.0, "setups": ["pullback", 5], "rr": "x"})
+    assert p.ltf_minutes == 3 and p.setups == ["pullback"] and p.rr == 0.0
+    d = MtfParams()
+    assert (d.htf_minutes, d.ltf_minutes, d.htf_mode, d.entry_mode) == (240, 7, "ema", "limit")
+
+
+def fixture_bars():
+    data = json.loads(FIXTURE.read_text())
+    return [
+        Bar(b["time"], b["open"], b["high"], b["low"], b["close"], b["volume"])
+        for b in data["bars"]
+    ]
+
+
+def test_no_look_ahead_signals_do_not_change_when_newer_bars_arrive():
+    ltf = fixture_bars()  # 1501 real 3m bars
+    p = MtfParams.from_params(
+        {"ltf_minutes": 3, "htf_minutes": 60, "htf_ema_fast": 5, "htf_ema_slow": 10,
+         "setups": ["pullback", "reversal", "bos_retest"], "min_stop_pct": 0.05}
+    )  # fmt: skip
+    one_min = ltf  # resampling 3m bars into 1h is exact (3 divides 60)
+    full = evaluate(ltf, resample(one_min, 60), p)
+    assert sum(s is not None for s in full.signals) > 0
+    for cut in (700, 1000, 1300):
+        part_ltf = ltf[:cut]
+        part = evaluate(part_ltf, resample(part_ltf, 60), p)
+        assert part.htf_trend == full.htf_trend[:cut]
+        assert part.signals[: cut - 1] == full.signals[: cut - 1]
+
+
+def flat_eval(n, signals=None, atr=1.0):
+    sig = [None] * n
+    for k, v in (signals or {}).items():
+        sig[k] = v
+    return Evaluation([1] * n, sig, [atr] * n)
+
+
+ZERO = Costs(taker=0.0, maker=0.0, gst=0.0, slippage=0.0, contract_value=1.0)
+
+
+def test_market_entry_stop_and_target_with_costs_and_pessimistic_bars():
+    bars = bars_from([100, 100, 101, 103, 106, 99], spread=0.0)
+    ev = flat_eval(6, {1: Signal(1, 1, "pullback", 98.0, 0.0, 100.0)})
+    res = simulate(bars, ev, SimConfig(equity=1000, risk_pct=1, rr=2, breakeven_r=0, costs=ZERO))
+    (t,) = res.trades
+    assert (t.entry_bar, t.entry, t.contracts) == (2, 100.0, 5)  # next open; 10 USD / 2 USD risk
+    assert t.reason == "target" and t.exit == 104.0 and t.r == 2.0
+    # both stop and target inside one bar: the stop is assumed first
+    wide = [Bar(T0, 100, 100, 100, 100), Bar(T0 + 60, 100, 100, 100, 100),
+            Bar(T0 + 120, 100, 105, 97, 101)]  # fmt: skip
+    res = simulate(wide, flat_eval(3, {1: Signal(1, 1, "p", 98.0, 0.0, 100.0)}),
+                   SimConfig(equity=1000, rr=2, breakeven_r=0, costs=ZERO))  # fmt: skip
+    assert res.trades[0].reason == "stop" and res.trades[0].r == -1.0
+    # fees and slippage come off the result
+    res = simulate(
+        bars, ev, SimConfig(equity=1000, rr=2, breakeven_r=0, costs=Costs(contract_value=1.0))
+    )
+    t = res.trades[0]
+    assert t.fees > 0 and t.pnl < t.r_gross * 10
+
+
+def test_limit_entry_fills_only_on_a_retrace_and_expires():
+    sig = Signal(1, 1, "pullback", 95.0, 0.0, 100.0)
+    up = [Bar(T0 + i * 60, *v) for i, v in enumerate(
+        [(100, 100, 100, 100), (100, 100, 100, 100), (101, 103, 100.5, 103), (103, 106, 102, 106),
+         (106, 109, 105, 109), (109, 112, 108, 112)]
+    )]  # fmt: skip  # never back to 100
+    res = simulate(
+        up, flat_eval(6, {1: sig}), SimConfig(entry_mode="limit", limit_bars=3, costs=ZERO)
+    )
+    assert res.trades == []
+    dip = [Bar(T0 + i * 60, *v) for i, v in enumerate(
+        [(100, 100, 100, 100), (100, 100, 100, 100), (101, 102, 99.5, 101), (101, 110, 101, 109)]
+    )]  # fmt: skip
+    res = simulate(dip, flat_eval(4, {1: sig}),
+                   SimConfig(entry_mode="limit", rr=0, trail_atr=0, costs=ZERO))  # fmt: skip
+    (t,) = res.trades
+    assert t.entry_bar == 2 and t.entry == 100.0 and t.reason == "end"
+
+
+def test_trailing_stop_locks_in_profit():
+    closes = [100, 100, 102, 106, 110, 114, 113, 104]
+    bars = bars_from(closes, spread=0.0)
+    ev = flat_eval(len(bars), {1: Signal(1, 1, "pullback", 98.0, 0.0, 100.0)}, atr=2.0)
+    res = simulate(
+        bars, ev, SimConfig(rr=0, trail_atr=3, trail_after_r=1, breakeven_r=0, costs=ZERO)
+    )
+    (t,) = res.trades
+    assert t.reason == "trail" and t.exit == 108.0  # best 114 - 3 x ATR 2
+    assert stats(res.trades, 10_000)["trades"] == 1

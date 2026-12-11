@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Added (strategy research)
+- `engine/strategies/` (series helpers, the Bayesian + OB indicator in Python with a parity
+  test against the chart's port, market structure, the multi-timeframe strategy) and
+  `engine/backtest/` (simulator with maker/taker fees + GST, slippage, limit entries,
+  trailing stops; report with in/out-of-sample splits); `engine/scripts/backtest_mtf.py`.
+  Findings in `docs/strategies/mtf_trend.md`: on 180 days of testnet mark prices the 1h trend
+  did not predict; a 4h trend + 7m pullback with a trailing stop was modestly positive on
+  BTC and ETH after costs (not yet traded).
+
 ### Added (chart indicator)
 - Charts: the owner's TradingView indicator "VJ_Bayesian + OB TP" ported to the app
   (`web/src/indicator/`): trend-coloured candles, filtered LONG/SHORT entries, raw threshold
