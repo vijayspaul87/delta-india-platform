@@ -20,7 +20,8 @@
 ### Fixed
 - Phone install behind Cloudflare Access: the manifest is now fetched with cookies
   (`crossorigin="use-credentials"`); without them Access redirected it and Chrome offered no
-  "Install app".
+  "Install app". The SVG icon is no longer in the manifest (Chrome failed to load it there;
+  the PNG icons are used).
 - Tunnel: cloudflared 2024.12.2 was past Cloudflare's one-year support window; now
   2026.8.1. `TUNNEL_TRANSPORT_PROTOCOL` (auto | http2) for connections that keep dropping.
 - Risk page: after a save the form briefly showed the old limits (caught by CI).
