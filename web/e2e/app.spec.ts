@@ -148,6 +148,17 @@ test("chart renders candles with attribution and no CSP errors", async ({ page }
   errs.check();
 });
 
+test("strategies board lists the registered strategies", async ({ page }) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await nav(page, "Strategies");
+  await expect(page.getByText("mtf_trend")).toBeVisible();
+  await expect(page.getByText("vj_bayes_ob")).toBeVisible();
+  await expect(page.getByText("no runner yet").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Start" })).toHaveCount(0);
+  errs.check();
+});
+
 test("chart indicator: built timeframes, probability table, settings saved on the server", async ({ page }) => {
   const errs = watchErrors(page);
   await login(page);

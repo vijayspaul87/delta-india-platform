@@ -127,3 +127,11 @@ async def test_strategy_params_saved_free_while_research(ready):
     assert bad.status_code == 422
     nested = await api.req("PUT", "/strategies/x/params", json={"params": {"a": {"b": 1}}})
     assert nested.status_code == 422
+
+
+async def test_known_strategies_are_registered_without_a_runner(ready):
+    rows = (await ready.c.get("/strategies")).json()
+    by = {r["name"]: r for r in rows}
+    assert by["vj_bayes_ob"]["state"] == "research" and by["mtf_trend"]["state"] == "backtested"
+    assert "4h EMA 50/200" in by["mtf_trend"]["description"]
+    assert not any(r["has_runner"] for r in rows)

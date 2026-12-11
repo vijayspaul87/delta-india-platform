@@ -2,6 +2,7 @@ import { put, type Strategy } from "../api";
 import { Badge, Card, Empty, ErrorText, toast } from "../components/ui";
 import { time } from "../format";
 import { useAction, useQuery } from "../hooks";
+import { BASE, navigate } from "../router";
 
 export const STATES = ["research", "backtested", "paper", "live_small", "live"] as const;
 
@@ -18,8 +19,9 @@ export function Strategies() {
     <>
       <Card title="Strategies">
         <p className="muted">
-          Strategies, the backtest runner and per-strategy PnL arrive in Phase 6. The lifecycle board below already works
-          for strategies registered in the database; every change asks you to confirm it's you.
+          Each strategy moves through research → backtested → paper → live small → live. Changing its state asks you to
+          confirm it's you. Only strategies with a running agent can be started; the strategy runner (orders from the app)
+          comes next, until then orders come from TradingView alerts and the trade ticket.
         </p>
         <ErrorText error={q.error ?? a.error} />
         {q.data?.length ? (
@@ -31,7 +33,22 @@ export function Strategies() {
                   ?.filter((s) => s.state === st)
                   .map((s) => (
                     <div key={s.name} className="card mini">
-                      <b>{s.name}</b> {s.paused ? <Badge kind="info">paused</Badge> : <Badge kind="ok">running</Badge>}
+                      <b>{s.name}</b>{" "}
+                      {!s.has_runner ? (
+                        <Badge kind="info">no runner yet</Badge>
+                      ) : s.paused ? (
+                        <Badge kind="info">paused</Badge>
+                      ) : (
+                        <Badge kind="ok">running</Badge>
+                      )}
+                      {s.description && <p className="small strategy-desc">{s.description}</p>}
+                      {s.name === "vj_bayes_ob" && (
+                        <p className="small">
+                          <a href={`${BASE}/charts`} onClick={(e) => (e.preventDefault(), navigate("/charts"))}>
+                            Open on the chart →
+                          </a>
+                        </p>
+                      )}
                       <div className="muted small">
                         {time(s.updated_at)} {s.updated_by ?? ""}
                       </div>
@@ -46,9 +63,11 @@ export function Strategies() {
                             <option key={x}>{x}</option>
                           ))}
                         </select>
-                        <button className="small" disabled={a.busy} onClick={() => void change(s, { paused: !s.paused })}>
-                          {s.paused ? "Start" : "Pause"}
-                        </button>
+                        {s.has_runner && (
+                          <button className="small" disabled={a.busy} onClick={() => void change(s, { paused: !s.paused })}>
+                            {s.paused ? "Start" : "Pause"}
+                          </button>
+                        )}
                       </div>
                     </div>
                   ))}
@@ -56,11 +75,15 @@ export function Strategies() {
             ))}
           </div>
         ) : (
-          <Empty>No strategies yet (Phase 6).</Empty>
+          <Empty>No strategies registered.</Empty>
         )}
       </Card>
       <Card title="Backtests">
-        <Empty>The backtest runner and reports (equity curve, drawdown, trades, metrics) arrive in Phase 6.</Empty>
+        <p className="muted">
+          Backtests run from the server shell for now (<code>python -m engine.scripts.backtest_mtf</code>); results for
+          mtf_trend are in its card above and in docs/strategies/mtf_trend.md. Running them from here, with equity curve
+          and trade list, comes with the strategy runner.
+        </p>
       </Card>
     </>
   );

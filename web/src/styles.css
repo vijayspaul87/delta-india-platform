@@ -694,3 +694,7 @@ legend {
     padding: 4px 8px;
   }
 }
+.strategy-desc {
+  margin: 6px 0;
+  line-height: 1.4;
+}

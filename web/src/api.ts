@@ -432,6 +432,8 @@ export interface Strategy {
   params: Json;
   updated_at: string;
   updated_by: string | null;
+  description?: string | null;
+  has_runner?: boolean;
 }
 
 export type AgentHealth = Record<string, Json | null>;

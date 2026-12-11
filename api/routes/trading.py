@@ -29,6 +29,10 @@ from engine.common.trading.streams import ALERTS, CONTROL, submit_intent
 
 router = APIRouter(tags=["trading"])
 
+# Strategies that a running agent actually trades. Starting one that is not listed does
+# nothing, so the UI hides Start/Pause for it. Empty until the strategy runner exists.
+STRATEGY_RUNNERS: frozenset[str] = frozenset()
+
 STRATEGY_STATES = ("research", "backtested", "paper", "live_small", "live")
 
 
@@ -390,7 +394,10 @@ async def put_limits(
 @router.get("/strategies")
 async def strategies(c: Ctx = Depends(ctx)) -> list[dict[str, Any]]:  # noqa: B008
     rows = await c.st.pool.fetch("SELECT * FROM strategies ORDER BY name")
-    return [dict(r) | {"params": jload(r["params"])} for r in rows]
+    return [
+        dict(r) | {"params": jload(r["params"]), "has_runner": r["name"] in STRATEGY_RUNNERS}
+        for r in rows
+    ]
 
 
 @router.get("/strategies/{name}/state")
