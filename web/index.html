@@ -9,7 +9,9 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Delta India" />
-    <link rel="manifest" href="/app/manifest.webmanifest" />
+    <!-- use-credentials: behind Cloudflare Access the manifest needs the Access cookie, or
+         Chrome gets the login redirect and offers no "Install app". -->
+    <link rel="manifest" href="/app/manifest.webmanifest" crossorigin="use-credentials" />
     <link rel="icon" href="/app/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/app/apple-touch-icon.png" />
     <title>Delta India</title>

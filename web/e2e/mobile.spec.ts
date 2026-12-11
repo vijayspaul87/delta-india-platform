@@ -29,4 +29,6 @@ test("installable: manifest, icons, service worker scope", async ({ page, reques
   expect(sw.headers()["service-worker-allowed"]).toBe("/app/");
   await page.goto("/app/");
   await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", "/app/manifest.webmanifest");
+  // Sent with cookies, so it still loads behind Cloudflare Access.
+  await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("crossorigin", "use-credentials");
 });
