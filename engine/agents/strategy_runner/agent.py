@@ -34,6 +34,7 @@ from typing import Any
 import asyncpg
 import orjson
 
+from engine.backtest.run import warmup_minutes
 from engine.common.bus import RedisBus
 from engine.common.products import ProductCache
 from engine.common.trading.intents import IntentStore
@@ -322,6 +323,21 @@ class StrategyRunner:
         ltf = [b for b in resample(one_min, p.ltf_minutes) if b.time <= bar]
         htf = resample(one_min, p.htf_minutes)
         if not ltf or ltf[-1].time != bar:
+            return
+        need = warmup_minutes(p) * 60
+        have = one_min[-1].time - one_min[0].time
+        if have < need and st.phase == "flat":
+            # indicators not warmed up: signals would not match the backtests, so no entries
+            if st.extra.get("short_history") != bar // 86400:
+                st.extra["short_history"] = bar // 86400  # say so once a day, not every bar
+                await self.event(
+                    name,
+                    "skip",
+                    {
+                        "why": f"only {have // 86400} days of 1m history, needs {need // 86400}:"
+                        " backfill candles first (docs/strategies/mtf_trend.md)",
+                    },
+                )
             return
         ev = evaluate(ltf, htf, p)
         i = len(ltf) - 1

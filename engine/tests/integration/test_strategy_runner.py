@@ -64,6 +64,7 @@ async def world(pg_pool, bus, monkeypatch):
     )
     script = Script()
     monkeypatch.setattr(runner_mod, "evaluate", script)
+    monkeypatch.setattr(runner_mod, "warmup_minutes", lambda p: 0)  # tiny test histories
     pc = ProductCache()
     pc.load([ETH])
     clock = {"t": DAY.timestamp() + 16 * 60}
@@ -236,3 +237,14 @@ async def test_no_entry_when_killed_paused_or_symbol_busy(world):
     await pool.execute("UPDATE strategies SET paused = true WHERE name = 'mtf_trend'")
     await r.cycle()
     assert await intents(pool) == []
+
+
+async def test_no_entries_without_enough_history(world, monkeypatch):
+    r, pool, script, _ = world
+    monkeypatch.setattr(runner_mod, "warmup_minutes", lambda p: 60 * 24 * 16)  # 16 days
+    script.by_bar[int(DAY.timestamp())] = ((1, "pullback", 2970.0, 0.0, 3000.0), 1, 10.0)
+    await add_minutes(pool, DAY, 17)
+    await r.cycle()
+    assert await intents(pool) == []
+    ev = await pool.fetchval("SELECT detail FROM strategy_events WHERE kind = 'skip'")
+    assert "backfill" in orjson.loads(ev)["why"]
