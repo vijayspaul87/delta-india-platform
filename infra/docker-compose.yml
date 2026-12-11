@@ -167,12 +167,15 @@ services:
   # Cloudflare dashboard, point the tunnel's public hostname at http://api:8000 and put a
   # Cloudflare Access policy in front of it. Profile "tunnel" (bash scripts/local.sh tunnel-up).
   cloudflared:
-    image: cloudflare/cloudflared:2024.12.2
+    # Cloudflare supports each cloudflared release for one year: keep this current.
+    image: cloudflare/cloudflared:2026.8.1
     profiles: [tunnel]
     restart: unless-stopped
     command: ["tunnel", "--no-autoupdate", "run"]
     environment:
       TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+      # auto (QUIC, falls back to HTTP/2) or http2 if connections keep dropping.
+      TUNNEL_TRANSPORT_PROTOCOL: ${TUNNEL_TRANSPORT_PROTOCOL:-auto}
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
