@@ -25,3 +25,32 @@ export function bucketStart(sec: number, minutes: number): number {
   const day = Math.floor(sec / 86400) * 86400;
   return day + Math.floor((sec - day) / 60 / minutes) * minutes * 60;
 }
+
+type Num = string | number | null;
+
+export interface LiveCandle {
+  time: number;
+  open: Num;
+  high: Num;
+  low: Num;
+  close: Num;
+  volume: Num;
+}
+
+/** Fold a live candle of the stored base resolution into a built timeframe's bars at once:
+ * same bar -> widen high/low and move the close; a newer bar -> start it. Volume is left to
+ * the periodic re-read (the base candle's own volume would be double counted). */
+export function mergeBase<T extends LiveCandle>(bars: T[], ev: LiveCandle, minutes: number): T[] {
+  const start = bucketStart(ev.time, minutes);
+  const last = bars.at(-1);
+  if (!last || start > last.time)
+    return [...bars, { ...ev, time: start, volume: ev.volume } as T];
+  if (start < last.time) return bars;
+  const merged = {
+    ...last,
+    high: String(Math.max(Number(last.high), Number(ev.high))),
+    low: String(Math.min(Number(last.low), Number(ev.low))),
+    close: ev.close,
+  };
+  return [...bars.slice(0, -1), merged];
+}

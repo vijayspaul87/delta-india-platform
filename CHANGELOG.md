@@ -33,6 +33,10 @@
   path only, making the webhook, the TradingView alert, message fields and checks.
 
 ### Fixed
+- Charts lag: live ticks now only move the last candle; the indicator runs in a Web Worker
+  and recalculates when a bar starts, settings change, or every 15 s; built timeframes (7m…)
+  fold live 1m candles in at once instead of re-reading. On phones the indicator table shows
+  only the probability line.
 - Phone install behind Cloudflare Access: the manifest is now fetched with cookies
   (`crossorigin="use-credentials"`); without them Access redirected it and Chrome offered no
   "Install app". The SVG icon is no longer in the manifest (Chrome failed to load it there;

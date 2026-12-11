@@ -685,3 +685,12 @@ legend {
   flex-direction: column;
   align-items: stretch;
 }
+@media (max-width: 600px) {
+  .indicator-table table {
+    display: none; /* phones: just the probability line, so the chart stays visible */
+  }
+  .indicator-table {
+    bottom: 32px;
+    padding: 4px 8px;
+  }
+}

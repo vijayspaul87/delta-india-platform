@@ -13,9 +13,9 @@ import {
   type Time,
   type UTCTimestamp,
 } from "lightweight-charts";
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { get, qs, type AppConfig, type Candle, type Fill, type Order, type Position, type Product } from "../api";
-import { baseResolution, bucketStart, RES_MIN } from "../chartTime";
+import { baseResolution, bucketStart, mergeBase, RES_MIN } from "../chartTime";
 import { IndicatorPanel } from "../components/IndicatorPanel";
 import { Card, ErrorText } from "../components/ui";
 import { decimalsOf, num } from "../format";
@@ -25,6 +25,7 @@ import {
   cleanSettings,
   computeBayes,
   STRATEGY_NAME,
+  type BayesBar,
   warmupBars,
   type BayesResult,
   type BayesSettings,
@@ -94,6 +95,50 @@ export function mergeBars(bars: Candle[], incoming: Candle[]): Candle[] {
   return out;
 }
 
+const toBayes = (bars: Candle[]): BayesBar[] =>
+  bars.map((c) => ({
+    time: c.time,
+    open: Number(c.open),
+    high: Number(c.high),
+    low: Number(c.low),
+    close: Number(c.close),
+    volume: Number(c.volume ?? 0),
+  }));
+
+/** The indicator for `bars`, computed in a Web Worker (in the page itself where workers are
+ * missing, e.g. tests). Returns the result together with the bars it belongs to. */
+function useIndicator(bars: Candle[] | undefined, settings: BayesSettings, enabled: boolean) {
+  const [out, setOut] = useState<{ bars: Candle[]; settings: BayesSettings; result: BayesResult } | null>(null);
+  const worker = useRef<Worker | null>(null);
+  const seq = useRef(0);
+  useEffect(() => {
+    if (typeof Worker === "undefined") return;
+    const w = new Worker(new URL("../indicator/worker.ts", import.meta.url), { type: "module" });
+    worker.current = w;
+    return () => {
+      w.terminate();
+      worker.current = null;
+    };
+  }, []);
+  useEffect(() => {
+    if (!enabled || !bars?.length) return;
+    const id = ++seq.current;
+    const input = toBayes(bars);
+    const w = worker.current;
+    if (!w) {
+      void Promise.resolve().then(() => setOut({ bars, settings, result: computeBayes(input, settings) }));
+      return;
+    }
+    const onMsg = (e: MessageEvent<{ id: number; result: BayesResult }>) => {
+      if (e.data.id === id && id === seq.current) setOut({ bars, settings, result: e.data.result });
+    };
+    w.addEventListener("message", onMsg);
+    w.postMessage({ id, bars: input, settings });
+    return () => w.removeEventListener("message", onMsg);
+  }, [bars, settings, enabled]);
+  return enabled && out && bars && out.bars.length > 0 ? out : null;
+}
+
 const ZONE_COLORS = {
   bull: "rgba(33, 87, 243, 0.8)",
   bullBreak: "rgba(255, 17, 0, 0.8)",
@@ -124,27 +169,13 @@ export function Charts({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
   const [edit, setEdit] = useState<{ base: BayesSettings; value: BayesSettings } | null>(null);
   const settings = edit && edit.base === saved ? edit.value : saved;
 
-  // bars = REST candles plus live updates (kept with the response they extend)
-  const [liveBars, setLiveBars] = useState<{ from: Candle[]; bars: Candle[] } | null>(null);
-  const bars = candles.data && liveBars?.from === candles.data ? liveBars.bars : candles.data;
-  const shown = useDeferredValue(bars);
-  const result = useMemo(
-    () =>
-      showInd && shown && shown.length
-        ? computeBayes(
-            shown.map((c) => ({
-              time: c.time,
-              open: Number(c.open),
-              high: Number(c.high),
-              low: Number(c.low),
-              close: Number(c.close),
-              volume: Number(c.volume ?? 0),
-            })),
-            settings,
-          )
-        : null,
-    [shown, settings, showInd],
-  );
+  // bars = REST candles plus live updates. Live ticks only move the last candle on the chart;
+  // the bar list (and the indicator) is updated when a bar starts, or every 15 s at most.
+  const [committed, setCommitted] = useState<{ from: Candle[]; bars: Candle[] } | null>(null);
+  const bars = candles.data && committed?.from === candles.data ? committed.bars : candles.data;
+  const ind = useIndicator(bars, settings, showInd);
+  const view = ind ? ind.bars : bars; // what is drawn, aligned with the indicator's arrays
+  const result = ind?.result ?? null;
 
   const box = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
@@ -153,6 +184,9 @@ export function Charts({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
   const lines = useRef<IPriceLine[]>([]);
   const zoneSeries = useRef<ISeriesApi<"Line">[]>([]);
   const loadedKey = useRef("");
+  const latest = useRef<Candle[] | null>(null); // newest bars, including live ticks
+  const drawnLast = useRef(0); // time of the last bar drawn with setData
+  const lastCommit = useRef(0);
 
   // create the chart once
   useEffect(() => {
@@ -196,57 +230,77 @@ export function Charts({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
 
   // candles, coloured by the indicator's trend when enabled
   useEffect(() => {
-    if (!series.current || !shown) return;
+    const s = series.current;
+    if (!s || !view) return;
     const colour = result && settings.color_candles;
-    series.current.setData(
-      shown.map((c, i) => {
+    s.setData(
+      view.map((c, i) => {
         const b = toBar(c);
         const col = colour ? result.candleColor[i] : undefined;
         return col ? { ...b, color: col, borderColor: col, wickColor: col } : b;
       }),
     );
+    drawnLast.current = view.at(-1)?.time ?? 0;
+    // live ticks that arrived after this snapshot
+    for (const c of latest.current ?? []) if (c.time >= drawnLast.current) s.update(toBar(c));
     const key = `${sym}|${res}|${mark}`;
-    if (loadedKey.current !== key && shown.length) {
+    if (loadedKey.current !== key && view.length) {
       loadedKey.current = key;
       chart.current?.timeScale().scrollToRealTime();
     }
-  }, [shown, result, settings.color_candles, sym, res, mark]);
+  }, [view, result, settings.color_candles, sym, res, mark]);
 
-  // live updates: stored timeframes come straight from the stream; built ones are re-read
+  // live updates: stored timeframes come straight from the stream; built ones (7m, ...) fold
+  // each 1m candle into the current bar at once and re-read the newest bars every 30 s
   useEffect(() => {
-    if (mark) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const apply = (incoming: Candle[]) =>
-      setLiveBars((prev) => {
-        const from = candles.data;
-        if (!from) return prev;
-        const current = prev?.from === from ? prev.bars : from;
-        return { from, bars: mergeBars(current, incoming) };
-      });
+    const from = candles.data;
+    latest.current = from ?? null;
+    if (mark || !from) return;
+    const onBars = (next: Candle[]) => {
+      const prev = latest.current ?? from;
+      latest.current = next;
+      const last = next.at(-1);
+      if (last && last.time >= drawnLast.current) series.current?.update(toBar(last));
+      const now = Date.now();
+      if (next.length !== prev.length || now - lastCommit.current > 15_000) {
+        lastCommit.current = now;
+        setCommitted({ from, bars: next });
+      }
+    };
     const stop = live.watchCandles(sym, base, (d) => {
       if (typeof d.start_s !== "number") return;
-      if (base === res) {
-        apply([{ time: d.start_s, open: String(d.open), high: String(d.high), low: String(d.low), close: String(d.close), volume: String(d.volume ?? "") }]);
-        return;
-      }
-      if (timer) return;
-      timer = setTimeout(() => {
-        timer = undefined;
-        void get<Candle[]>(`/market/candles${qs({ symbol: sym, resolution: res, limit: 2 })}`).then(apply, () => undefined);
-      }, 1500);
+      const ev = {
+        time: d.start_s,
+        open: String(d.open),
+        high: String(d.high),
+        low: String(d.low),
+        close: String(d.close),
+        volume: d.volume == null ? null : String(d.volume),
+      };
+      const cur = latest.current ?? from;
+      onBars(base === res ? mergeBars(cur, [ev as Candle]) : mergeBase(cur, ev, minutes));
     });
+    const refresh =
+      base === res
+        ? undefined
+        : setInterval(() => {
+            void get<Candle[]>(`/market/candles${qs({ symbol: sym, resolution: res, limit: 2 })}`).then(
+              (c) => onBars(mergeBars(latest.current ?? from, c)),
+              () => undefined,
+            );
+          }, 30_000);
     return () => {
       stop();
-      if (timer) clearTimeout(timer);
+      if (refresh) clearInterval(refresh);
     };
-  }, [sym, res, base, mark, candles.data]);
+  }, [sym, res, base, mark, minutes, candles.data]);
 
   useEffect(() => {
     const own = fills.data ? fillMarkers(fills.data, minutes) : [];
-    const ind = result && shown ? indicatorMarkers(shown, result, settings) : [];
-    const all = [...own, ...ind].sort((a, b) => (a.time as number) - (b.time as number));
+    const indMarks = result && view ? indicatorMarkers(view, result, settings) : [];
+    const all = [...own, ...indMarks].sort((a, b) => (a.time as number) - (b.time as number));
     markers.current?.setMarkers(all);
-  }, [fills.data, minutes, result, shown, settings]);
+  }, [fills.data, minutes, result, view, settings]);
 
   // order-block zones: top and bottom lines from the OB candle to the latest bar
   useEffect(() => {
@@ -254,7 +308,7 @@ export function Charts({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
     if (!c) return;
     zoneSeries.current.forEach((s) => c.removeSeries(s));
     zoneSeries.current = [];
-    const lastTime = shown?.at(-1)?.time;
+    const lastTime = view?.at(-1)?.time;
     if (!result || !lastTime) return;
     for (const z of result.zones) {
       if (!Number.isFinite(z.loc) || !Number.isFinite(z.top) || !Number.isFinite(z.btm)) continue;
@@ -279,7 +333,7 @@ export function Charts({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
         zoneSeries.current.push(s);
       }
     }
-  }, [result, shown]);
+  }, [result, view]);
 
   // order lines, entry and liquidation price
   useEffect(() => {
