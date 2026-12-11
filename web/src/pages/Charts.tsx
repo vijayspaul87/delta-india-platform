@@ -1,6 +1,7 @@
 import {
   CandlestickSeries,
   ColorType,
+  LineSeries,
   LineStyle,
   createChart,
   createSeriesMarkers,
@@ -17,6 +18,7 @@ import { get, qs, type AppConfig, type Candle, type Fill, type Order, type Posit
 import { baseResolution, bucketStart, mergeBase, RES_MIN } from "../chartTime";
 import { IndicatorPanel } from "../components/IndicatorPanel";
 import { BandsPrimitive, bandFor } from "../indicator/bands";
+import { EMAS, RSI_LEN, ema, loadStudies, rsi, saveStudies, type StudyPrefs } from "../indicator/studies";
 import { Card, ErrorText } from "../components/ui";
 import { decimalsOf, num } from "../format";
 import { useQuery } from "../hooks";
@@ -158,6 +160,11 @@ export function Charts({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
   const [res, setRes] = useState(cfg.resolutions.includes("7m") ? "7m" : (cfg.resolutions[0] ?? "1m"));
   const [mark, setMark] = useState(false);
   const [showInd, setShowInd] = useState(true);
+  const [studies, setStudiesState] = useState<StudyPrefs>(loadStudies);
+  const setStudies = (p: StudyPrefs) => {
+    setStudiesState(p);
+    saveStudies(p);
+  };
   const minutes = RES_MIN[res] ?? 1;
   const base = baseResolution(res, cfg.stored_resolutions ?? cfg.resolutions) ?? res;
   const products = useQuery<Product[]>("/market/products");
@@ -190,6 +197,8 @@ export function Charts({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
   const markers = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
   const lines = useRef<IPriceLine[]>([]);
   const bands = useRef(new BandsPrimitive());
+  const emaSeries = useRef<Map<number, ISeriesApi<"Line">>>(new Map());
+  const rsiSeries = useRef<ISeriesApi<"Line"> | null>(null);
   const loadedKey = useRef("");
   const latest = useRef<Candle[] | null>(null); // newest bars, including live ticks
   const drawnLast = useRef(0); // time of the last bar drawn with setData
@@ -221,6 +230,31 @@ export function Charts({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
     });
     markers.current = createSeriesMarkers(series.current, []);
     series.current.attachPrimitive(bands.current);
+    for (const e of EMAS) {
+      emaSeries.current.set(
+        e.len,
+        c.addSeries(LineSeries, {
+          color: e.color,
+          lineWidth: 1,
+          priceLineVisible: false,
+          lastValueVisible: false,
+          crosshairMarkerVisible: false,
+          title: `EMA ${e.len}`,
+        }),
+      );
+    }
+    // RSI in its own pane under the price
+    const r = c.addSeries(
+      LineSeries,
+      { color: "#58a6ff", lineWidth: 1, priceLineVisible: false, title: `RSI ${RSI_LEN}` },
+      1,
+    );
+    r.createPriceLine({ price: 70, color: "#8b96a3", lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false, title: "" });
+    r.createPriceLine({ price: 30, color: "#8b96a3", lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false, title: "" });
+    rsiSeries.current = r;
+    const panes = c.panes();
+    panes[0]?.setStretchFactor(3);
+    panes[1]?.setStretchFactor(1);
     return () => {
       c.remove();
       chart.current = null;
@@ -309,6 +343,27 @@ export function Charts({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
     markers.current?.setMarkers(all);
   }, [fills.data, minutes, result, view, settings]);
 
+  // EMAs on the price, RSI in the pane below
+  useEffect(() => {
+    const c = chart.current;
+    if (!c || !view) return;
+    const close = view.map((b) => Number(b.close));
+    const pts = (vals: number[]) =>
+      view.flatMap((b, i) => (Number.isFinite(vals[i]!) ? [{ time: b.time as UTCTimestamp, value: vals[i]! }] : []));
+    for (const e of EMAS) {
+      const s = emaSeries.current.get(e.len);
+      if (!s) continue;
+      const on = studies.ema[e.len] ?? true;
+      s.applyOptions({ visible: on });
+      s.setData(on ? pts(ema(close, e.len)) : []);
+    }
+    const r = rsiSeries.current;
+    if (r) {
+      r.setData(studies.rsi ? pts(rsi(close)) : []);
+      c.panes()[1]?.setVisible(studies.rsi);
+    }
+  }, [view, studies]);
+
   // order-block zones as filled bands from the OB candle to the right edge
   useEffect(() => {
     bands.current.setBands(
@@ -364,6 +419,20 @@ export function Charts({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
         )}
         <label className="check">
           <input type="checkbox" checked={showInd} onChange={(e) => setShowInd(e.target.checked)} /> Bayesian + OB
+        </label>
+        {EMAS.map((e) => (
+          <label key={e.len} className="check">
+            <input
+              type="checkbox"
+              checked={studies.ema[e.len] ?? true}
+              onChange={(ev) => setStudies({ ...studies, ema: { ...studies.ema, [e.len]: ev.target.checked } })}
+            />{" "}
+            <span style={{ color: e.color }}>EMA {e.len}</span>
+          </label>
+        ))}
+        <label className="check">
+          <input type="checkbox" checked={studies.rsi} onChange={(ev) => setStudies({ ...studies, rsi: ev.target.checked })} />{" "}
+          RSI {RSI_LEN}
         </label>
       </div>
       {showInd && (

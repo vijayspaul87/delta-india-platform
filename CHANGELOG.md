@@ -41,6 +41,16 @@
 - `docs/tradingview-webhooks.md`: Cloudflare Access bypass for TradingView's IPs on that
   path only, making the webhook, the TradingView alert, message fields and checks.
 
+### Added (chart studies, ticket warning)
+- Charts: EMA 13 / 20 / 50 / 150 (yellow, teal, orange, purple) and RSI 14 in its own pane
+  (70/30 lines), each switchable; computed like TradingView's ta.ema / ta.rsi; the choice is
+  remembered in the browser.
+- Trade ticket review shows what the order does to your position ("Opens long 1", "Closes
+  your long 1 and opens short 1"), with a warning when it adds to a position.
+
+### Changed
+- One kill switch: the header button (on every page); the dashboard card is gone.
+
 ### Added (webhook target actions)
 - Webhook actions `long`/`short` ("hold this position": the app compares it with the
   position, resting orders and in-flight intents and sends only what is missing, closing the

@@ -1,7 +1,6 @@
 import { useState } from "react";
 import type { AlertRow, Intent, Pnl, Position, Product } from "../api";
 import { unrealizedPnl } from "../calc";
-import { KillSwitch } from "../components/KillSwitch";
 import { Badge, Card, Empty, ErrorText, Tabs } from "../components/ui";
 import { ago, fmt, pnlClass, price, signed, time } from "../format";
 import { useNow, useQuery } from "../hooks";
@@ -42,11 +41,6 @@ export function Dashboard() {
           <Stat label="Round trips" value={p ? `${p.closed_positions} (${p.wins} won)` : "—"} />
         </div>
         <p className="muted small">{p?.note}</p>
-      </Card>
-
-      <Card title="Kill switch">
-        <p className="muted">Cancels all orders and closes all positions. Never asks for a code.</p>
-        <KillSwitch big />
       </Card>
 
       <Card title="Open positions" actions={<Link to="/positions">All positions →</Link>}>

@@ -142,3 +142,30 @@ export function buildOrder(t: Ticket, ref?: number | null): Built {
 export function needsSecondConfirm(notionalValue: number | null, threshold: number): boolean {
   return notionalValue !== null && notionalValue > threshold;
 }
+
+/** What an order does to the position in its symbol: "adds" when it increases the size on
+ * the same side (the case worth a second look), "flips" when it crosses to the other side. */
+export function positionEffect(
+  current: number,
+  side: "buy" | "sell",
+  size: number,
+  reduceOnly = false,
+): { after: number; adds: boolean; flips: boolean; text: string } {
+  const delta = side === "buy" ? size : -size;
+  let after = current + delta;
+  if (reduceOnly && Math.sign(after) !== Math.sign(current)) after = 0; // reduce-only never flips
+  const adds = current !== 0 && Math.sign(delta) === Math.sign(current);
+  const flips = current !== 0 && after !== 0 && Math.sign(after) !== Math.sign(current);
+  const word = (n: number) => (n > 0 ? `long ${n}` : n < 0 ? `short ${-n}` : "flat");
+  const text =
+    current === 0
+      ? `Opens ${word(after)}.`
+      : adds
+        ? `You already hold ${word(current)}; this makes it ${word(after)}.`
+        : flips
+          ? `Closes your ${word(current)} and opens ${word(after)}.`
+          : after === 0
+            ? `Closes your ${word(current)}.`
+            : `Reduces your ${word(current)} to ${word(after)}.`;
+  return { after, adds, flips, text };
+}

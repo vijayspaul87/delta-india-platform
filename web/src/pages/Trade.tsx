@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { newKey, post, type AppConfig, type IntentResult, type Preview, type Product, type Quote } from "../api";
-import { KINDS, buildOrder, emptyTicket, hasLimit, isStop, needsSecondConfirm, type Kind, type Ticket } from "../calc";
+import { newKey, post, type AppConfig, type IntentResult, type Position, type Preview, type Product, type Quote } from "../api";
+import { KINDS, buildOrder, emptyTicket, hasLimit, isStop, needsSecondConfirm, positionEffect, type Kind, type Ticket } from "../calc";
 import { Badge, Card, ErrorText, Modal, toast } from "../components/ui";
 import { fmt, num, pct, price, rate } from "../format";
 import { useAction, useDebounced, useMark, useQuery } from "../hooks";
@@ -332,6 +332,9 @@ function ReviewDialog({
 }) {
   // One key per review: a double click or a step-up retry can never place a second order.
   const [key] = useState(newKey);
+  const positions = useQuery<Position[]>("/positions", { topics: ["positions"] });
+  const current = num(positions.data?.find((p) => p.symbol === body.symbol)?.size) ?? 0;
+  const effect = positionEffect(current, body.side as "buy" | "sell", Number(body.size), Boolean(body.reduce_only));
   const large = needsSecondConfirm(num(preview?.notional), cfg.stepup_order_notional) && !body.reduce_only;
   const [step, setStep] = useState<1 | 2>(1);
   const [result, setResult] = useState<IntentResult | null>(null);
@@ -364,6 +367,12 @@ function ReviewDialog({
             <p>
               Notional <b>{fmt(preview.notional)} USD</b> · margin ≈ {fmt(preview.margin)} · fee ≈ {fmt(preview.fee, 4)} · liq ≈{" "}
               {price(preview.liquidation_price_approx, tick)}
+            </p>
+          )}
+          {positions.data && (
+            <p className={effect.adds ? "warn" : "muted"} data-testid="position-effect" role={effect.adds ? "alert" : undefined}>
+              {effect.adds ? "⚠ " : ""}
+              {effect.text}
             </p>
           )}
           {preview && !preview.risk.approved && <p className="error">Risk would reject this now: {preview.risk.reason}</p>}

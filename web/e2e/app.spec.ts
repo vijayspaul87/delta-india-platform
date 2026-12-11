@@ -40,6 +40,7 @@ test("trade ticket: preview, place a limit order, modify it, cancel it", async (
   await expect(page.getByText("would pass")).toBeVisible();
   await expect(page.getByTestId("liq")).not.toHaveText("—");
   await page.getByRole("button", { name: "Review buy order" }).click();
+  await expect(page.getByTestId("position-effect")).toContainText(/Opens long|You already hold|Reduces|Closes/);
   await page.getByRole("button", { name: "Place buy order" }).click();
   await expect(page.getByTestId("order-status")).toContainText("done");
   await page.getByRole("button", { name: "Close" }).click();
@@ -191,6 +192,7 @@ test("chart indicator: built timeframes, probability table, settings saved on th
   const options = await res.locator("option").allTextContents();
   expect(options).toEqual(["1m", "3m", "5m", "7m", "10m", "15m", "30m", "1h", "2h", "4h", "1d"]);
   await expect(page.getByTestId("indicator-table")).toContainText("Probability of up trend");
+  for (const label of ["EMA 13", "EMA 20", "EMA 50", "EMA 150", "RSI 14"]) await expect(page.getByLabel(label)).toBeChecked();
   await expect(page.getByTestId("indicator-warmup")).toBeVisible(); // the seed has only 4 h of 1m candles
   await res.selectOption("3m");
   await expect(page.getByTestId("indicator-table")).toBeVisible();

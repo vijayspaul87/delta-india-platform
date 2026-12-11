@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildOrder, emptyTicket, liqDistancePct, needsSecondConfirm, notional, unrealizedPnl } from "./calc";
+import { buildOrder, emptyTicket, liqDistancePct, needsSecondConfirm, notional, positionEffect, unrealizedPnl } from "./calc";
 
 const vanilla = { contract_value: "0.001", notional_type: "vanilla" };
 const inverse = { contract_value: "1", notional_type: "inverse" };
@@ -62,5 +62,18 @@ describe("buildOrder", () => {
   it("warns when the limit is far from the mark", () => {
     expect(buildOrder(t, 52000).warnings[0]).toMatch(/5\.8% from the mark/);
     expect(buildOrder(t, 49100).warnings).toEqual([]);
+  });
+});
+
+
+describe("positionEffect", () => {
+  it("describes adding, reducing, closing and flipping", () => {
+    expect(positionEffect(0, "buy", 1)).toMatchObject({ after: 1, adds: false, text: "Opens long 1." });
+    expect(positionEffect(3, "buy", 1)).toMatchObject({ after: 4, adds: true, text: "You already hold long 3; this makes it long 4." });
+    expect(positionEffect(3, "sell", 1)).toMatchObject({ after: 2, adds: false, text: "Reduces your long 3 to long 2." });
+    expect(positionEffect(3, "sell", 3).text).toBe("Closes your long 3.");
+    expect(positionEffect(1, "sell", 2)).toMatchObject({ after: -1, flips: true, text: "Closes your long 1 and opens short 1." });
+    expect(positionEffect(1, "sell", 2, true)).toMatchObject({ after: 0, flips: false });
+    expect(positionEffect(-2, "sell", 1).adds).toBe(true);
   });
 });

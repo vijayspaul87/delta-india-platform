@@ -652,7 +652,7 @@ legend {
 .indicator-table {
   position: absolute;
   left: 8px;
-  bottom: 36px;
+  top: 8px;
   z-index: 2;
   background: rgba(15, 20, 25, 0.85);
   border: 1px solid var(--line);
@@ -690,7 +690,6 @@ legend {
     display: none; /* phones: just the probability line, so the chart stays visible */
   }
   .indicator-table {
-    bottom: 32px;
     padding: 4px 8px;
   }
 }
