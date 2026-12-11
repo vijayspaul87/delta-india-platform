@@ -41,6 +41,10 @@
 - `docs/tradingview-webhooks.md`: Cloudflare Access bypass for TradingView's IPs on that
   path only, making the webhook, the TradingView alert, message fields and checks.
 
+### Added (webhook ping)
+- Webhook action `ping`: authenticated and logged like an order ("accepted: ping"), trades
+  nothing; for checking that TradingView alerts reach the app.
+
 ### Added (webhook guard rails)
 - Repeated TradingView alerts (e.g. a test alert set to "once per minute") placed several
   buys in a row. Each webhook now has a **max position** (refuses a buy/sell that would take

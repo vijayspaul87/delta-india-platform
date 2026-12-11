@@ -84,7 +84,7 @@ The message is JSON. Fields:
 |---|---|---|
 | `secret` | yes | from step 2; never share it |
 | `symbol` | yes | Delta symbol, e.g. `BTCUSD` (not TradingView's ticker name) |
-| `action` | yes | `buy`, `sell`, `close` (closes the position) or `cancel` (cancels open orders on the symbol) |
+| `action` | yes | `buy`, `sell`, `close` (closes the position), `cancel` (cancels open orders on the symbol) or `ping` (delivery test: checked and logged, trades nothing) |
 | `size` | buy/sell | Delta contracts, whole number, at most the webhook's max size |
 | `type` | no | `market` (default) or `limit` |
 | `price` | limit only | limit price |

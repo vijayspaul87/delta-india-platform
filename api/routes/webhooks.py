@@ -97,7 +97,7 @@ class TVMessage(BaseModel):
 
     secret: str = Field(min_length=1, max_length=200)
     symbol: str = Field(min_length=1, max_length=40)
-    action: Literal["buy", "sell", "close", "cancel"]
+    action: Literal["buy", "sell", "close", "cancel", "ping"]  # ping: test, trades nothing
     size: int | None = Field(default=None, gt=0)  # Delta contracts (not TradingView units)
     type: Literal["market", "limit"] = "market"
     price: Decimal | None = Field(default=None, gt=0)
@@ -317,7 +317,7 @@ async def tradingview(
 
     try:
         msg = TVMessage.model_validate(data)
-        action, params = msg.intent_args()
+        action, params = msg.intent_args() if msg.action != "ping" else (Action.CANCEL_ALL, {})
     except (ValidationError, ValueError) as e:
         detail = (
             "; ".join(f"{'.'.join(map(str, x['loc']))}: {x['msg']}" for x in e.errors())
@@ -345,6 +345,11 @@ async def tradingview(
             detail=f"{msg.symbol} is not in this webhook's symbols",
             alert="symbol not allowed",
         )
+    if msg.action == "ping":
+        # a delivery test: authenticated and logged like an order, but nothing is traded
+        await st.pool.execute("UPDATE webhooks SET last_used_at = now() WHERE id = $1", hook["id"])
+        await _record(st, hook["id"], ip, True, "ping: test only, nothing traded", _redact(data))
+        return {"accepted": True, "ping": True}
     if msg.size is not None and msg.size > hook["max_size"]:
         return await _refuse(
             st,

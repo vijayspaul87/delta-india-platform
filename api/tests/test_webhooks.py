@@ -291,3 +291,15 @@ async def test_cooldown_between_entries(ready):
         "PATCH", f"/webhooks/{hook['id']}", json={"cooldown_s": 0, "max_position": 3}
     )
     assert patch.json()["cooldown_s"] == 0 and patch.json()["max_position"] == 3
+
+
+async def test_ping_is_authenticated_and_logged_but_trades_nothing(hook, ready):
+    api = ready
+    r = await send(api, hook, {"action": "ping", "id": "p1"})
+    assert r.status_code == 202 and r.json() == {"accepted": True, "ping": True}
+    assert await api.pool.fetchval("SELECT count(*) FROM order_intents") == 0
+    d = await api.pool.fetchrow("SELECT * FROM webhook_deliveries")
+    assert d["accepted"] and d["reason"].startswith("ping")
+    assert (await send(api, hook, {"action": "ping", "secret": "wrong"})).status_code == 401
+    bad = await send(api, hook, {"action": "ping", "symbol": "ETHUSD"})
+    assert bad.status_code == 422 and bad.json()["error"] == "symbol_not_allowed"

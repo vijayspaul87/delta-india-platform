@@ -51,6 +51,7 @@ export function messageText(example: Record<string, unknown>): string {
 export function describe(p: Record<string, unknown> | null): string {
   if (!p) return "";
   if ("text" in p) return String(p.text).slice(0, 60);
+  if (p.action === "ping") return `ping ${String(p.symbol ?? "")} (test)`;
   const trade = p.action === "buy" || p.action === "sell";
   const bits = [
     p.action,
