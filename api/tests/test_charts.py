@@ -135,3 +135,41 @@ async def test_known_strategies_are_registered_without_a_runner(ready):
     assert by["vj_bayes_ob"]["state"] == "research" and by["mtf_trend"]["state"] == "backtested"
     assert "4h EMA 50/200" in by["mtf_trend"]["description"]
     assert not any(r["has_runner"] for r in rows)
+
+
+async def test_mtf_settings_form_and_validation(ready):
+    api = ready
+    rows = (await api.c.get("/strategies")).json()
+    mtf = next(r for r in rows if r["name"] == "mtf_trend")
+    keys = [f["key"] for f in mtf["schema"]["fields"]]
+    assert keys[:5] == ["symbol", "risk_pct", "max_contracts", "htf_minutes", "ltf_minutes"]
+    sym = next(f for f in mtf["schema"]["fields"] if f["key"] == "symbol")
+    assert set(sym["options"]) >= {"BTCUSD", "ETHUSD"}
+    d = mtf["schema"]["defaults"]
+    assert (d["symbol"], d["risk_pct"], d["htf_minutes"], d["ltf_minutes"]) == (
+        "ETHUSD",
+        0.5,
+        240,
+        7,
+    )
+    assert next(r for r in rows if r["name"] == "vj_bayes_ob")["schema"] is None
+
+    async def put(params):
+        return await api.req("PUT", "/strategies/mtf_trend/params", json={"params": params})
+
+    ok = await put({"symbol": "BTCUSD", "risk_pct": 0.25, "htf_minutes": 60,
+                    "setups": ["bos_retest", "pullback"]})  # fmt: skip
+    assert ok.status_code == 200, ok.text
+    assert ok.json()["params"]["setups"] == ["pullback", "bos_retest"]  # form order
+    for bad, why in [
+        ({"risk_pct": 5}, "between"),
+        ({"symbol": "DOGEUSD"}, "one of"),
+        ({"htf_minutes": 30}, "one of"),
+        ({"setups": []}, "one or more"),
+        ({"max_contracts": 1.5}, "whole number"),
+        ({"surprise": 1}, "unknown setting"),
+        ({"htf_ema_fast": 300, "htf_ema_slow": 200}, "shorter than slow"),
+        ({"exit_on_htf_flip": "yes"}, "true or false"),
+    ]:
+        r = await put(bad)
+        assert r.status_code == 422 and why in r.json()["detail"]["detail"], (bad, r.text)

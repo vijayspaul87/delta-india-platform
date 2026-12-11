@@ -41,6 +41,15 @@
 - `docs/tradingview-webhooks.md`: Cloudflare Access bypass for TradingView's IPs on that
   path only, making the webhook, the TradingView alert, message fields and checks.
 
+### Added (strategy settings)
+- Strategies page: a Settings box per strategy. `mtf_trend` gets a form (market & size,
+  timeframes 1h/4h and 3/5/7/15m, trend filter, setups, entries & exits) defined and
+  validated on the server (`engine/strategies/registry.py`; `GET /strategies` returns each
+  strategy's schema and defaults; `PUT /strategies/{name}/params` rejects unknown keys,
+  out-of-range values and inconsistent EMAs). `vj_bayes_ob` shows the chart's indicator
+  panel. `MtfParams` gains `symbol` (default ETHUSD, apart from the TradingView BTCUSD
+  alerts), `risk_pct` (0.5) and `max_contracts` (50).
+
 ### Fixed
 - Strategies tab was empty: migration `0005_strategy_registry.sql` registers `vj_bayes_ob`
   (chart indicator) and `mtf_trend` (backtested) with descriptions; `GET /strategies` adds

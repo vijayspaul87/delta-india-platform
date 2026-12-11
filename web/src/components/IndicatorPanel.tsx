@@ -11,13 +11,16 @@ export function IndicatorPanel({
   saved,
   onChange,
   onSaved,
+  alwaysOpen = false,
 }: {
   value: BayesSettings;
   saved: BayesSettings;
   onChange: (s: BayesSettings) => void;
   onSaved: (s: BayesSettings) => void;
+  alwaysOpen?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [toggled, setOpen] = useState(false);
+  const open = alwaysOpen || toggled;
   const a = useAction();
   const dirty = JSON.stringify(value) !== JSON.stringify(saved);
   const groups = [...new Set(FIELDS.map((f) => f.group))];
@@ -32,9 +35,11 @@ export function IndicatorPanel({
   return (
     <div className="indicator-panel">
       <div className="row">
-        <button className="small" onClick={() => setOpen(!open)} aria-expanded={open}>
-          {open ? "Hide settings" : "Indicator settings"}
-        </button>
+        {!alwaysOpen && (
+          <button className="small" onClick={() => setOpen(!open)} aria-expanded={open}>
+            {open ? "Hide settings" : "Indicator settings"}
+          </button>
+        )}
         {dirty && (
           <>
             <span className="badge warn" data-testid="indicator-unsaved">

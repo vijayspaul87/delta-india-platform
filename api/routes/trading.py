@@ -26,6 +26,9 @@ from engine.common.trading.orders import notional_usd
 from engine.common.trading.risk import evaluate
 from engine.common.trading.state import latest_mark, load_risk_context
 from engine.common.trading.streams import ALERTS, CONTROL, submit_intent
+from engine.strategies.registry import InvalidParams
+from engine.strategies.registry import schema as strategy_schema
+from engine.strategies.registry import validate as validate_params
 
 router = APIRouter(tags=["trading"])
 
@@ -394,8 +397,14 @@ async def put_limits(
 @router.get("/strategies")
 async def strategies(c: Ctx = Depends(ctx)) -> list[dict[str, Any]]:  # noqa: B008
     rows = await c.st.pool.fetch("SELECT * FROM strategies ORDER BY name")
+    symbols = c.st.settings.md_symbol_list
     return [
-        dict(r) | {"params": jload(r["params"]), "has_runner": r["name"] in STRATEGY_RUNNERS}
+        dict(r)
+        | {
+            "params": jload(r["params"]),
+            "has_runner": r["name"] in STRATEGY_RUNNERS,
+            "schema": strategy_schema(r["name"], symbols),
+        }
         for r in rows
     ]
 
@@ -436,7 +445,7 @@ async def put_strategy_state(
 
 
 class StrategyParamsBody(BaseModel):
-    params: dict[str, str | int | float | bool | None] = Field(max_length=100)
+    params: dict[str, str | int | float | bool | list[str] | None] = Field(max_length=100)
 
 
 STRATEGY_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
@@ -457,6 +466,12 @@ async def put_strategy_params(
     for k, v in body.params.items():
         if len(k) > 40 or (isinstance(v, str) and len(v) > 200):
             raise HTTPException(422, {"error": "invalid_params", "detail": k[:40]})
+        if isinstance(v, list) and (len(v) > 20 or any(len(x) > 40 for x in v)):
+            raise HTTPException(422, {"error": "invalid_params", "detail": k[:40]})
+    try:
+        params = validate_params(name, body.params, c.st.settings.md_symbol_list)
+    except InvalidParams as e:
+        raise HTTPException(422, {"error": "invalid_params", "detail": str(e)}) from None
     before = await c.st.pool.fetchrow("SELECT * FROM strategies WHERE name = $1", name)
     if before is not None and before["state"] in TRADING_STATES:
         c.require_stepup(f"changing the settings of a {before['state']} strategy")
@@ -465,14 +480,14 @@ async def put_strategy_params(
         " now(), $3) ON CONFLICT (name) DO UPDATE SET params = EXCLUDED.params,"
         " updated_at = now(), updated_by = EXCLUDED.updated_by RETURNING *",
         name,
-        orjson.dumps(body.params).decode(),
+        orjson.dumps(params).decode(),
         c.actor,
     )
     await c.audit(
         "api.strategy_params",
         name,
         before=jload(before["params"]) if before else None,
-        after=body.params,
+        after=params,
     )
     return dict(r) | {"params": jload(r["params"])}
 

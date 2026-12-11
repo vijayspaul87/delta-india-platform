@@ -698,3 +698,7 @@ legend {
   margin: 6px 0;
   line-height: 1.4;
 }
+.strategy-form label.changed,
+.strategy-form .changed {
+  color: var(--warn);
+}

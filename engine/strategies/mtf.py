@@ -35,6 +35,10 @@ STRATEGY_NAME = "mtf_trend"
 
 @dataclass
 class MtfParams:
+    # market and size (used by the live runner; the backtester takes risk_pct)
+    symbol: str = "ETHUSD"  # TradingView alerts trade BTCUSD: keep them apart (net positions)
+    risk_pct: float = 0.5  # % of equity risked per trade (stop distance x size)
+    max_contracts: int = 50  # hard cap per order
     ltf_minutes: int = 7
     htf_minutes: int = 240
     # higher-timeframe trend: "bayes" (the owner's indicator), "ema" or "both"

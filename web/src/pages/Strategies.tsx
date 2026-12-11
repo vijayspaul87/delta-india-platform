@@ -1,4 +1,8 @@
+import { useMemo, useState } from "react";
 import { put, type Strategy } from "../api";
+import { IndicatorPanel } from "../components/IndicatorPanel";
+import { StrategyForm, type StrategySchema } from "../components/StrategyForm";
+import { cleanSettings, STRATEGY_NAME as INDICATOR, type BayesSettings } from "../indicator/bayes";
 import { Badge, Card, Empty, ErrorText, toast } from "../components/ui";
 import { time } from "../format";
 import { useAction, useQuery } from "../hooks";
@@ -9,6 +13,8 @@ export const STATES = ["research", "backtested", "paper", "live_small", "live"] 
 export function Strategies() {
   const q = useQuery<Strategy[]>("/strategies");
   const a = useAction();
+  const [open, setOpen] = useState<string | null>(null);
+  const selected = q.data?.find((s) => s.name === open);
   const change = (s: Strategy, body: { state?: string; paused?: boolean }) =>
     a.run(async () => {
       await put(`/strategies/${encodeURIComponent(s.name)}/state`, body);
@@ -63,6 +69,13 @@ export function Strategies() {
                             <option key={x}>{x}</option>
                           ))}
                         </select>
+                        <button
+                          className="small"
+                          aria-expanded={open === s.name}
+                          onClick={() => setOpen(open === s.name ? null : s.name)}
+                        >
+                          {open === s.name ? "Hide settings" : "Settings"}
+                        </button>
                         {s.has_runner && (
                           <button className="small" disabled={a.busy} onClick={() => void change(s, { paused: !s.paused })}>
                             {s.paused ? "Start" : "Pause"}
@@ -78,6 +91,23 @@ export function Strategies() {
           <Empty>No strategies registered.</Empty>
         )}
       </Card>
+      {selected && (
+        <Card title={`Settings · ${selected.name}`}>
+          {selected.name === INDICATOR ? (
+            <IndicatorSettings params={selected.params as Record<string, unknown>} onSaved={() => q.reload()} />
+          ) : selected.schema ? (
+            <StrategyForm
+              name={selected.name}
+              schema={selected.schema as unknown as StrategySchema}
+              params={(selected.params ?? {}) as Record<string, unknown>}
+              trading={["paper", "live_small", "live"].includes(selected.state)}
+              onSaved={() => q.reload()}
+            />
+          ) : (
+            <p className="muted">This strategy has no settings form.</p>
+          )}
+        </Card>
+      )}
       <Card title="Backtests">
         <p className="muted">
           Backtests run from the server shell for now (<code>python -m engine.scripts.backtest_mtf</code>); results for
@@ -86,5 +116,21 @@ export function Strategies() {
         </p>
       </Card>
     </>
+  );
+}
+
+/** The chart indicator's settings (same panel as on the Charts page). */
+function IndicatorSettings({ params, onSaved }: { params: Record<string, unknown>; onSaved: () => void }) {
+  const saved = useMemo(() => cleanSettings(params), [params]);
+  const [edit, setEdit] = useState<{ base: BayesSettings; value: BayesSettings } | null>(null);
+  const value = edit && edit.base === saved ? edit.value : saved;
+  return (
+    <IndicatorPanel
+      value={value}
+      saved={saved}
+      onChange={(v) => setEdit({ base: saved, value: v })}
+      onSaved={onSaved}
+      alwaysOpen
+    />
   );
 }

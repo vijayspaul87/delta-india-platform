@@ -156,6 +156,23 @@ test("strategies board lists the registered strategies", async ({ page }) => {
   await expect(page.getByText("vj_bayes_ob")).toBeVisible();
   await expect(page.getByText("no runner yet").first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Start" })).toHaveCount(0);
+
+  // settings box for mtf_trend: change two values, save, still there after a reload
+  const card = page.locator(".card.mini", { hasText: "mtf_trend" });
+  await card.getByRole("button", { name: "Settings" }).click();
+  const form = page.getByTestId("strategy-form-mtf_trend");
+  await expect(form.getByLabel("Trend timeframe")).toHaveValue("240");
+  await form.getByLabel("Symbol").selectOption("BTCUSD");
+  await form.getByLabel("Risk per trade (% of equity)").fill("0.25");
+  await form.getByRole("button", { name: "Save 2 changes" }).click();
+  await expect(page.getByText("mtf_trend: 2 settings saved")).toBeVisible();
+  await page.reload();
+  await page.locator(".card.mini", { hasText: "mtf_trend" }).getByRole("button", { name: "Settings" }).click();
+  await expect(page.getByTestId("strategy-form-mtf_trend").getByLabel("Symbol")).toHaveValue("BTCUSD");
+  await expect(page.getByTestId("strategy-form-mtf_trend").getByLabel("Risk per trade (% of equity)")).toHaveValue("0.25");
+  // the chart indicator's box opens here too
+  await page.locator(".card.mini", { hasText: "vj_bayes_ob" }).getByRole("button", { name: "Settings" }).click();
+  await expect(page.getByLabel("Posterior threshold")).toBeVisible();
   errs.check();
 });
 
