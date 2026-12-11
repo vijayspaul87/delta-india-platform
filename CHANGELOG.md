@@ -41,6 +41,14 @@
 - `docs/tradingview-webhooks.md`: Cloudflare Access bypass for TradingView's IPs on that
   path only, making the webhook, the TradingView alert, message fields and checks.
 
+### Added (daily summary, roadmap)
+- Alert agent: a daily summary at `ALERT_DAILY_SUMMARY_UTC` (default 15:30 UTC = 21:00 IST):
+  equity change, fills by source (manual / TradingView / each strategy), webhook alerts
+  accepted vs refused, strategy entries/exits/skips, orders refused by Risk, open positions,
+  kill switch; sent once a day (the alert log prevents repeats after a restart).
+- `docs/ROADMAP.md`: what is left, in order (testing, next builds, real-money gates,
+  production hosting, known limitations).
+
 ### Added (strategy runner)
 - `engine/agents/strategy_runner` (compose service in the trading profile; `trading-up`
   starts it): trades `mtf_trend` / `ob_bands` from the app when started. Entry on the closed

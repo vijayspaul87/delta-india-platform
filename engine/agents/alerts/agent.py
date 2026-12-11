@@ -28,6 +28,7 @@ import asyncpg
 import orjson
 
 from engine.agents.alerts.channels import Alert
+from engine.agents.alerts.summary import build_summary
 from engine.common.bus import RedisBus
 from engine.common.trading.limits import LimitStore
 from engine.common.trading.state import latest_mark
@@ -105,8 +106,12 @@ class AlertAgent:
         check_interval_s: float = 15,
         hc_interval_s: float = 60,
         health_interval_s: float = 5,
+        daily_summary_utc: str = "",
+        clock: Any = None,
     ) -> None:
         self.pool, self.bus = pool, bus
+        self.daily_summary_utc = daily_summary_utc
+        self._clock = clock or (lambda: datetime.now(UTC))
         self.routes: dict[str, list[tuple[str, Channel]]] = {
             "info": [("mattermost", mattermost)],
             "important": [("mattermost", mattermost), ("webpush", webpush), ("ntfy", ntfy)],
@@ -134,6 +139,27 @@ class AlertAgent:
     def stop(self) -> None:
         self._stop.set()
 
+    async def daily_summary(self) -> None:
+        """Once a day after ALERT_DAILY_SUMMARY_UTC: the last 24 hours in a few lines. The
+        alert log remembers it was sent, so a restart does not send it twice."""
+        if not self.daily_summary_utc:
+            return
+        try:
+            hh, mm = (int(x) for x in self.daily_summary_utc.split(":"))
+        except ValueError:
+            return
+        now = self._clock()
+        due = now.replace(hour=hh, minute=mm, second=0, microsecond=0)
+        if now < due:
+            return
+        sent = await self.pool.fetchval(
+            "SELECT 1 FROM alert_log WHERE kind = 'summary.daily' AND ts >= $1 LIMIT 1", due
+        )
+        if sent:
+            return
+        title, body, payload = await build_summary(self.pool, now)
+        await self.emit("summary.daily", title, body, payload, severity="important", dedupe_s=0)
+
     async def run(self) -> None:
         for s in STREAMS:
             await self.bus.ensure_group(s, GROUP)
@@ -144,6 +170,7 @@ class AlertAgent:
             asyncio.create_task(self._every(self.check_interval_s, self.check_agents)),
             asyncio.create_task(self._every(self.hc_interval_s, self.ping_healthchecks)),
             asyncio.create_task(self._every(self.health_interval_s, self._health)),
+            asyncio.create_task(self._every(60, self.daily_summary)),
         ]
         log.info("alert agent started")
         await self._stop.wait()

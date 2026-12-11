@@ -1,6 +1,7 @@
-# Handoff: where the build stands (2026-12-10)
+# Handoff: where the build stands (2026-12-12)
 
-Read this first in a new session, then PLAN.md (the spec) and CHANGELOG.md (what changed).
+Read this first in a new session, then docs/ROADMAP.md (what is left, in order), PLAN.md
+(the spec) and CHANGELOG.md (what changed).
 
 ## Phase status
 
@@ -11,7 +12,8 @@ Read this first in a new session, then PLAN.md (the spec) and CHANGELOG.md (what
 | 3 Risk / Execution / Reconciliation | **PASS on demo** (docs/phase3-acceptance.md) | none |
 | 4 Control API + Alerts | built, tests green, CI green; **not yet run on the Mac** | run docs/phase4-acceptance.md |
 | 5 Web + phone UI | **built**: pytest, vitest and Playwright e2e green; not yet run on the Mac or phones | run docs/phase5-acceptance.md (after Phase 4) |
-| 6 Strategies (next), 7 Production, 8 Later | not started | |
+| 6 Strategies | strategy runner, backtests in the app, two strategies (`mtf_trend`, `ob_bands`) built and tested; **paper trading on testnet not started** | backfill history, then Start one strategy (docs/ROADMAP.md A4–A6) |
+| 7 Production, 8 Later | not started | see docs/ROADMAP.md |
 
 The owner explicitly allowed overlapping phases (PLAN.md §0 says one at a time). Phase 4 bugs
 found on the Mac may surface during Phase 5 testing; fix them in place and note them in the

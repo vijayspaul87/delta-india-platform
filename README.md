@@ -7,7 +7,7 @@ Phase 4 (control API, alerts) and Phase 5 (web + phone UI) built and tested, acc
 demo pending; Phase 2 24 h report pending. Testnet only. Acceptance steps:
 [Phase 2](docs/phase2-acceptance.md), [Phase 3](docs/phase3-acceptance.md),
 [Phase 4](docs/phase4-acceptance.md), [Phase 5](docs/phase5-acceptance.md).
-Next: Phase 6 (strategies, backtesting); see [docs/HANDOFF.md](docs/HANDOFF.md).
+What is left, in order: [docs/ROADMAP.md](docs/ROADMAP.md). Status: [docs/HANDOFF.md](docs/HANDOFF.md).
 
 ## Quick start (your Mac, Delta demo exchange)
 

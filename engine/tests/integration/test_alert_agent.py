@@ -237,3 +237,47 @@ async def test_webpush_sends_and_prunes_gone_subscriptions(pg_pool, monkeypatch)
     assert res == "sent 1/2; error: gone"
     assert sorted(calls) == [("https://push.example/gone", "T"), ("https://push.example/ok", "T")]
     assert await pg_pool.fetchval("SELECT count(*) FROM push_subscriptions") == 1
+
+
+async def test_daily_summary_once_a_day_with_the_numbers(pg_pool, bus):
+    from datetime import timedelta
+
+    from engine.common.trading.state import add_wallet_snapshot
+
+    pool = pg_pool
+    now = datetime.now(UTC).replace(microsecond=0)
+    await pool.execute(
+        "INSERT INTO wallet_snapshots (ts, asset, balance, equity, raw)"
+        " VALUES ($1, 'USD', 10000, 10000, '{}')",
+        now - timedelta(hours=25),
+    )
+    await add_wallet_snapshot(pool, [{"asset_symbol": "USD", "balance": "10250"}])
+    for i, origin in enumerate(["manual", "webhook:tv-btc", "webhook:tv-btc", "strategy:ob_bands"]):
+        await pool.execute(
+            "INSERT INTO fills (fill_id, origin, symbol, side, size, price, ts)"
+            " VALUES ($1, $2, 'BTCUSD', 'buy', 1, 50000, $3)",
+            f"f{i}", origin, now - timedelta(hours=1),
+        )  # fmt: skip
+    await pool.execute(
+        "INSERT INTO positions (symbol, product_id, size, raw) VALUES ('BTCUSD', 84, 2, '{}')"
+    )
+    due = (now - timedelta(minutes=1)).strftime("%H:%M")
+    agent, ch = make(pool, bus, daily_summary_utc=due, clock=lambda: now)
+    await agent.daily_summary()
+    (a,) = ch["ntfy"].got  # important: phone push + ntfy + Mattermost
+    assert a.kind == "summary.daily" and a.title == "Daily summary: +250.00 USD"
+    assert "Equity 10,250.00 USD, +250.00 (+2.50%) in 24h" in a.body
+    assert "Fills: 4 (TradingView 2, manual 1, ob_bands 1)" in a.body
+    assert "Open positions: BTCUSD +2" in a.body
+    # sent once: the next minute (or a restart) does not send it again
+    await agent.daily_summary()
+    agent2, ch2 = make(pool, bus, daily_summary_utc=due, clock=lambda: now)
+    await agent2.daily_summary()
+    assert len(ch["ntfy"].got) == 1 and ch2["ntfy"].got == []
+    # not before its time, and off when unset
+    later = (now + timedelta(minutes=5)).strftime("%H:%M")
+    agent3, ch3 = make(pool, bus, daily_summary_utc=later, clock=lambda: now)
+    await agent3.daily_summary()
+    agent4, ch4 = make(pool, bus, daily_summary_utc="", clock=lambda: now)
+    await agent4.daily_summary()
+    assert ch3["ntfy"].got == [] and ch4["ntfy"].got == []
