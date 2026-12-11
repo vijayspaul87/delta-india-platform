@@ -33,6 +33,10 @@ test("trade ticket: preview, place a limit order, modify it, cancel it", async (
   const errs = watchErrors(page);
   await login(page);
   await nav(page, "Trade");
+  // one trading screen: chart, order book, ticket, positions/orders tabs
+  await expect(page.getByTestId("chart").locator("canvas").first()).toBeVisible();
+  await expect(page.getByTestId("order-book")).toContainText("spread");
+  await expect(page.getByRole("tab", { name: "Open orders" })).toBeVisible();
   const mark = await markPrice(page);
   const limit = Math.round(mark * 0.99);
   await fillTicket(page, { kind: "limit", size: "2", limit: String(limit) });

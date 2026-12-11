@@ -155,7 +155,9 @@ function useIndicator(bars: Candle[] | undefined, settings: BayesSettings, enabl
 }
 
 
-export function Charts({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
+/** The chart. `embedded` (the Trade screen): no card title and no symbol picker of its own,
+ * the screen around it chooses the symbol. */
+export function Charts({ cfg, symbol, embedded = false }: { cfg: AppConfig; symbol?: string; embedded?: boolean }) {
   const sym = symbol ?? cfg.symbols[0] ?? "BTCUSD";
   const [res, setRes] = useState(cfg.resolutions.includes("7m") ? "7m" : (cfg.resolutions[0] ?? "1m"));
   const [mark, setMark] = useState(false);
@@ -400,13 +402,15 @@ export function Charts({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
   const have = bars?.length ?? 0;
   const t = result?.table;
   return (
-    <Card title={`Chart · ${sym}`}>
-      <div className="row">
-        <select aria-label="Symbol" value={sym} onChange={(e) => navigate(`/charts/${encodeURIComponent(e.target.value)}`)}>
-          {[...new Set([sym, ...cfg.symbols])].map((s) => (
-            <option key={s}>{s}</option>
-          ))}
-        </select>
+    <Card title={embedded ? undefined : `Chart · ${sym}`}>
+      <div className="row wrap">
+        {!embedded && (
+          <select aria-label="Symbol" value={sym} onChange={(e) => navigate(`/charts/${encodeURIComponent(e.target.value)}`)}>
+            {[...new Set([sym, ...cfg.symbols])].map((s) => (
+              <option key={s}>{s}</option>
+            ))}
+          </select>
+        )}
         <select aria-label="Resolution" value={res} onChange={(e) => setRes(e.target.value)}>
           {cfg.resolutions.map((r) => (
             <option key={r}>{r}</option>

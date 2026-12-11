@@ -96,7 +96,9 @@ class FeedFake(FakeDelta):
 async def market_feed(pool: asyncpg.Pool, bus: RedisBus, fake: FeedFake) -> None:
     """Mark prices (random walk), live 1m candles and fills, twice a second."""
     rng = random.Random(7)  # noqa: S311 - fake prices
+    tick = 0
     while True:
+        tick += 1
         now = datetime.now(UTC)
         start = now.replace(second=0, microsecond=0)
         for sym in ("BTCUSD", "ETHUSD"):
@@ -135,6 +137,20 @@ async def market_feed(pool: asyncpg.Pool, bus: RedisBus, fake: FeedFake) -> None
             )
         while fake.fill_events:
             await bus.publish(fake.fill_events.pop(0))
+        if tick % 6 == 1:  # an order book snapshot every 3 s, around the mark
+            for sym, step in (("BTCUSD", Decimal("0.5")), ("ETHUSD", Decimal("0.05"))):
+                m = fake.marks[sym]
+                bids = [[str(m - step * (i + 1)), str(rng.randint(1, 400))] for i in range(20)]
+                asks = [[str(m + step * (i + 1)), str(rng.randint(1, 400))] for i in range(20)]
+                await pool.execute(
+                    "INSERT INTO orderbook_snapshots (ts, symbol, seq, bids, asks)"
+                    " VALUES ($1, $2, $3, $4::jsonb, $5::jsonb) ON CONFLICT DO NOTHING",
+                    now,
+                    sym,
+                    tick,
+                    orjson.dumps(bids).decode(),
+                    orjson.dumps(asks).decode(),
+                )
         await asyncio.sleep(0.5)
 
 

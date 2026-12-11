@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Added (trade screen)
+- Trade page laid out like an exchange terminal: the chart (with EMAs, RSI and the
+  indicator) on the left, market info + order ticket + cost preview on the right, and
+  Positions / Open orders tabs with a live order book below. The ticket still goes through
+  review and Risk -> Execution as before.
+- `GET /market/book/{symbol}?depth=` (1-50, default 10): the latest stored order-book
+  snapshot from the market-data feed; empty lists when none has been stored yet.
+
 ### Added (strategy research)
 - `engine/strategies/` (series helpers, the Bayesian + OB indicator in Python with a parity
   test against the chart's port, market structure, the multi-timeframe strategy) and

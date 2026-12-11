@@ -3,6 +3,7 @@
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
+import orjson
 import pytest
 
 from api.routes.market import base_resolution, bucket_start
@@ -208,3 +209,19 @@ async def test_runner_start_pause_and_one_strategy_per_symbol(ready):
     )
     ev = (await api.c.get("/strategies/mtf_trend/events")).json()
     assert ev[0]["kind"] == "entry" and ev[0]["detail"] == {"side": "buy"}
+
+
+async def test_order_book_snapshot(ready):
+    api = ready
+    empty = (await api.c.get("/market/book/BTCUSD")).json()
+    assert empty == {"symbol": "BTCUSD", "ts": None, "bids": [], "asks": []}
+    bids = [[str(50000 - i), str(i + 1)] for i in range(20)]
+    asks = [[str(50001 + i), str(i + 1)] for i in range(20)]
+    await api.pool.execute(
+        "INSERT INTO orderbook_snapshots (ts, symbol, seq, bids, asks)"
+        " VALUES (now(), 'BTCUSD', 1, $1::jsonb, $2::jsonb)",
+        orjson.dumps(bids).decode(),
+        orjson.dumps(asks).decode(),
+    )
+    b = (await api.c.get("/market/book/BTCUSD?depth=5")).json()
+    assert b["bids"] == bids[:5] and b["asks"] == asks[:5] and b["ts"]

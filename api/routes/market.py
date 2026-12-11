@@ -297,3 +297,25 @@ async def candles(
     if len(rows) == want and bars:
         bars = bars[1:]  # the oldest bar may be cut by the row limit
     return bars[-limit:]
+
+
+@router.get("/market/book/{symbol}")
+async def book(
+    symbol: str,
+    depth: int = Query(10, ge=1, le=50),
+    c: Ctx = Depends(ctx),  # noqa: B008
+) -> dict[str, Any]:
+    """The latest stored order book snapshot (the market data agent saves one every
+    MD_BOOK_SNAPSHOT_INTERVAL_S, default 10 s): best levels first, [price, size]."""
+    r = await c.st.pool.fetchrow(
+        "SELECT bids, asks, ts FROM orderbook_snapshots WHERE symbol = $1 ORDER BY ts DESC LIMIT 1",
+        symbol,
+    )
+    if r is None:
+        return {"symbol": symbol, "ts": None, "bids": [], "asks": []}
+    return {
+        "symbol": symbol,
+        "ts": r["ts"],
+        "bids": (jload(r["bids"]) or [])[:depth],
+        "asks": (jload(r["asks"]) or [])[:depth],
+    }
