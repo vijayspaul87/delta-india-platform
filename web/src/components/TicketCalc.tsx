@@ -1,9 +1,12 @@
 // Order-ticket helpers that work from the leverage: size by margin or % of available margin,
 // live cost / liquidation summary, and TP / SL set by return on margin (ROE).
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Product } from "../api";
 import {
   contractsForMargin,
+  contractsForRisk,
+  rewardRisk,
+  roundDownToStep,
   liquidationPrice,
   marginFor,
   notional,
@@ -13,7 +16,7 @@ import {
 } from "../calc";
 import { fmt, num, price } from "../format";
 
-export type SizeMode = "contracts" | "margin";
+export type SizeMode = "contracts" | "margin" | "risk";
 
 const PCTS = [10, 25, 50, 75, 100];
 
@@ -24,47 +27,74 @@ export interface CalcInputs {
   available: number | null;
   long: boolean;
   postOnly: boolean;
+  stop?: number | null; // bracket stop-loss price, if set
 }
 
-function feeRate(p: Product | undefined, postOnly: boolean): number {
+export function feeRate(p: Product | undefined, postOnly: boolean): number {
   return (
     num(postOnly ? p?.maker_commission_rate : p?.taker_commission_rate) ?? 0
   );
 }
 
-/** Size input: contracts, or USD margin turned into contracts at the current leverage. */
+/** Size input: contracts, USD margin at the current leverage, or USD risked to the stop;
+ * always rounded down to the lot (e.g. multiples of 500). */
 export function Sizing({
   c,
   size,
   onSize,
+  lot,
+  onLot,
 }: {
   c: CalcInputs;
   size: string;
   onSize: (contracts: string) => void;
+  lot: number;
+  onLot: (lot: number) => void;
 }) {
   const [mode, setMode] = useState<SizeMode>("contracts");
-  const [margin, setMargin] = useState("");
+  const [amount, setAmount] = useState("");
   const lev = c.leverage ?? 0;
   const fee = feeRate(c.product, c.postOnly);
-  const fromMargin = (m: number) =>
-    c.entry && lev ? contractsForMargin(m, lev, c.entry, c.product, fee) : 0;
-  const setFromMargin = (v: string) => {
-    setMargin(v);
-    const m = Number(v);
-    onSize(m > 0 ? String(fromMargin(m)) : "");
+  const step = lot > 0 ? lot : 1;
+  const fromAmount = (m: number, md: SizeMode) => {
+    if (!(m > 0) || !c.entry) return 0;
+    if (md === "risk")
+      return c.stop ? contractsForRisk(m, c.entry, c.stop, c.product, step) : 0;
+    return lev
+      ? roundDownToStep(
+          contractsForMargin(m, lev, c.entry, c.product, fee),
+          step,
+        )
+      : 0;
   };
+  const setFromAmount = (v: string, md: SizeMode = mode) => {
+    setAmount(v);
+    const n0 = fromAmount(Number(v), md);
+    onSize(Number(v) > 0 ? String(n0) : "");
+  };
+  // risk sizing follows the stop and the entry as they change
+  useEffect(() => {
+    if (mode !== "risk" || !(Number(amount) > 0)) return;
+    const next = String(fromAmount(Number(amount), "risk"));
+    if (next !== size) onSize(next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, amount, c.stop, c.entry, step]);
   const n = Number(size) || 0;
   const unit = c.product?.contract_unit_currency ?? "";
   const cv = num(c.product?.contract_value ?? null);
+  const offLot = step > 1 && n > 0 && n % step !== 0;
+  const bump = (d: number) =>
+    onSize(String(Math.max(0, roundDownToStep(n, step) + d * step)));
   return (
     <div className="sizing">
       <div className="sizing-head">
         <span>Size</span>
-        <div className="seg small" role="radiogroup" aria-label="Size in">
+        <div className="seg small seg3" role="radiogroup" aria-label="Size in">
           {(
             [
               ["contracts", "Contracts"],
-              ["margin", "Margin (USD)"],
+              ["margin", "Margin $"],
+              ["risk", "Risk $"],
             ] as const
           ).map(([m, label]) => (
             <button
@@ -73,7 +103,10 @@ export function Sizing({
               role="radio"
               aria-checked={mode === m}
               className={mode === m ? "on" : ""}
-              onClick={() => setMode(m)}
+              onClick={() => {
+                setMode(m);
+                if (m !== "contracts" && amount) setFromAmount(amount, m);
+              }}
             >
               {label}
             </button>
@@ -81,46 +114,94 @@ export function Sizing({
         </div>
       </div>
       {mode === "contracts" ? (
-        <input
-          name="size"
-          aria-label="Size (contracts)"
-          inputMode="numeric"
-          value={size}
-          onChange={(e) => onSize(e.target.value)}
-        />
-      ) : (
-        <input
-          name="margin"
-          aria-label="Margin (USD)"
-          inputMode="decimal"
-          placeholder="USD of margin to use"
-          value={margin}
-          onChange={(e) => setFromMargin(e.target.value)}
-        />
-      )}
-      <div
-        className="pct-row"
-        role="group"
-        aria-label="Use a share of available margin"
-      >
-        {PCTS.map((p) => (
+        <span className="with-btn">
           <button
             type="button"
-            key={p}
-            disabled={!c.available || !c.entry || !lev}
-            onClick={() => {
-              setMode("margin");
-              setFromMargin(((c.available ?? 0) * p) / 100 + "");
-            }}
+            aria-label="One lot less"
+            onClick={() => bump(-1)}
           >
-            {p}%
+            −
           </button>
-        ))}
+          <input
+            name="size"
+            aria-label="Size (contracts)"
+            inputMode="numeric"
+            value={size}
+            onChange={(e) => onSize(e.target.value)}
+          />
+          <button
+            type="button"
+            aria-label="One lot more"
+            onClick={() => bump(1)}
+          >
+            +
+          </button>
+        </span>
+      ) : (
+        <input
+          name={mode === "risk" ? "risk_usd" : "margin"}
+          aria-label={mode === "risk" ? "Risk (USD)" : "Margin (USD)"}
+          inputMode="decimal"
+          placeholder={
+            mode === "risk"
+              ? "USD you accept to lose at the stop"
+              : "USD of margin to use"
+          }
+          value={amount}
+          onChange={(e) => setFromAmount(e.target.value)}
+        />
+      )}
+      {mode !== "risk" && (
+        <div
+          className="pct-row"
+          role="group"
+          aria-label="Use a share of available margin"
+        >
+          {PCTS.map((p) => (
+            <button
+              type="button"
+              key={p}
+              disabled={!c.available || !c.entry || !lev}
+              onClick={() => {
+                setMode("margin");
+                setFromAmount(((c.available ?? 0) * p) / 100 + "", "margin");
+              }}
+            >
+              {p}%
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="lot-row small">
+        <label className="inline">
+          Lot
+          <input
+            name="lot"
+            aria-label="Lot size (contracts)"
+            inputMode="numeric"
+            value={String(step)}
+            onChange={(e) =>
+              onLot(Math.max(1, Math.floor(Number(e.target.value) || 1)))
+            }
+          />
+        </label>
+        <span className="muted">
+          {step > 1
+            ? `sizes round down to multiples of ${step}`
+            : "any whole number of contracts"}
+        </span>
       </div>
-      <p className="muted small sizing-note" data-testid="size-note">
-        {mode === "margin"
-          ? `= ${fmt(n, 0)} contracts${cv ? ` · ${fmt(n * cv, 4)} ${unit}` : ""} at ${lev || "?"}x`
-          : `${cv ? `${fmt(n * cv, 4)} ${unit} · ` : ""}1 contract = ${cv ?? "?"} ${unit}`}
+      <p
+        className={`small sizing-note ${offLot ? "warn" : "muted"}`}
+        data-testid="size-note"
+      >
+        {mode === "risk" && !c.stop
+          ? "Set a stop-loss below (Bracket) to size from risk."
+          : offLot
+            ? `${fmt(n, 0)} is not a multiple of your lot (${step}).`
+            : `= ${fmt(n, 0)} contracts${step > 1 ? ` (${fmt(n / step, 2)} lots)` : ""}${
+                cv ? ` · ${fmt(n * cv, 4)} ${unit}` : ""
+              } at ${lev || "?"}x`}
       </p>
     </div>
   );
@@ -253,6 +334,57 @@ export function BracketLeg({
           {price(liq, c.product?.tick_size)}): you would be liquidated first.
         </span>
       )}
+    </div>
+  );
+}
+
+/** Reward:risk of the bracket, before and after round-trip fees, and the auto take-profit. */
+export function RewardRiskRow({
+  c,
+  takeProfit,
+  rr,
+  autoTp,
+  onPrefs,
+}: {
+  c: CalcInputs;
+  takeProfit: number | null;
+  rr: number;
+  autoTp: boolean;
+  onPrefs: (p: { rr: number; autoTp: boolean }) => void;
+}) {
+  const fee = feeRate(c.product, c.postOnly);
+  const v =
+    c.entry && c.stop && takeProfit
+      ? rewardRisk(c.entry, c.stop, takeProfit, fee)
+      : null;
+  // fees taking a quarter or more of the planned edge is worth a warning
+  const weak = v !== null && v.net < v.gross * 0.75;
+  return (
+    <div className="rr-row">
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={autoTp}
+          onChange={(e) => onPrefs({ rr, autoTp: e.target.checked })}
+        />{" "}
+        Take-profit at 1:
+        <input
+          className="rr-input"
+          aria-label="Reward to risk"
+          inputMode="decimal"
+          value={String(rr)}
+          onChange={(e) => {
+            const x = Number(e.target.value);
+            if (x > 0) onPrefs({ rr: x, autoTp });
+          }}
+        />{" "}
+        from the stop
+      </label>
+      <span className={`small ${weak ? "warn" : "muted"}`} data-testid="rr">
+        {v
+          ? `R:R 1:${fmt(v.gross, 2)} · after fees 1:${fmt(v.net, 2)}${weak ? " (fees take much of the edge: a wider stop and target, or maker limit orders, keep more)" : ""}`
+          : "Set a stop-loss to see the reward:risk."}
+      </span>
     </div>
   );
 }

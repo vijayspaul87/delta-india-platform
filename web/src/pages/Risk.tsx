@@ -20,7 +20,10 @@ const LABELS: Record<string, string> = {
 };
 
 /** Only the fields that changed, typed like the original values. */
-export function diffLimits(orig: Json, form: Record<string, string>): { changes: Json; errors: string[] } {
+export function diffLimits(
+  orig: Json,
+  form: Record<string, string>,
+): { changes: Json; errors: string[] } {
   const changes: Json = {};
   const errors: string[] = [];
   for (const [k, v] of Object.entries(form)) {
@@ -34,7 +37,8 @@ export function diffLimits(orig: Json, form: Record<string, string>): { changes:
       }
     } else if (typeof o === "number") {
       const n = Number(v);
-      if (v.trim() === "" || !Number.isFinite(n)) errors.push(`${k}: not a number`);
+      if (v.trim() === "" || !Number.isFinite(n))
+        errors.push(`${k}: not a number`);
       else if (n !== o) changes[k] = n;
     } else if (String(o ?? "") !== v) {
       changes[k] = v;
@@ -43,18 +47,60 @@ export function diffLimits(orig: Json, form: Record<string, string>): { changes:
   return { changes, errors };
 }
 
-const show = (v: unknown) => (typeof v === "object" && v !== null ? JSON.stringify(v, null, 2) : String(v ?? ""));
+/** Starting points the owner can load into the form, review and save (loosening still asks
+ * for a code). Values are what the form expects: strings, JSON for groups. */
+export const PRESETS: {
+  name: string;
+  note: string;
+  values: Record<string, string>;
+}[] = [
+  {
+    name: "100x, 500-contract lots",
+    note:
+      "For orders of 500-2,000 BTCUSD contracts (about 24k-96k USD notional) at up to 100x. " +
+      "At 100x liquidation is only about 0.5% from entry, so the liquidation-distance minimum " +
+      "drops to 0.25% (below that the Alert agent warns, and Risk refuses adding to the " +
+      "position). Daily loss and the other checks are left as they are.",
+    values: {
+      max_leverage: "100",
+      max_order_size: "2000",
+      max_order_notional: "100000",
+      max_position_notional: "120000",
+      max_total_exposure: "150000",
+      min_liq_distance_pct: "0.25",
+      correlation_groups: JSON.stringify(
+        {
+          crypto_majors: {
+            symbols: ["BTCUSD", "ETHUSD"],
+            max_notional: 150000,
+          },
+        },
+        null,
+        2,
+      ),
+    },
+  },
+];
+
+const show = (v: unknown) =>
+  typeof v === "object" && v !== null
+    ? JSON.stringify(v, null, 2)
+    : String(v ?? "");
 
 export function Risk() {
   const [scope, setScope] = useState("*");
-  const q = useQuery<Json>(`/risk-limits${qs({ symbol: scope === "*" ? undefined : scope })}`);
+  const q = useQuery<Json>(
+    `/risk-limits${qs({ symbol: scope === "*" ? undefined : scope })}`,
+  );
   const [edits, setEdits] = useState<Record<string, string>>({});
   const a = useAction();
   const form: Record<string, string> = Object.fromEntries(
     Object.entries(q.data ?? {}).map(([k, v]) => [k, edits[k] ?? show(v)]),
   );
   const setForm = (f: Record<string, string>) => setEdits(f);
-  const { changes, errors } = q.data ? diffLimits(q.data, form) : { changes: {}, errors: [] };
+  const { changes, errors } = q.data
+    ? diffLimits(q.data, form)
+    : { changes: {}, errors: [] };
   const save = () =>
     a.run(async () => {
       // Show the limits the server saved at once, so the form never flashes the old values.
@@ -65,8 +111,8 @@ export function Risk() {
   return (
     <Card title="Risk limits">
       <p className="muted">
-        Tightening a limit applies immediately. Raising (loosening) one asks you to confirm it's you. Every change is in the
-        audit log.
+        Tightening a limit applies immediately. Raising (loosening) one asks you
+        to confirm it's you. Every change is in the audit log.
       </p>
       <label className="inline">
         Scope
@@ -80,6 +126,27 @@ export function Risk() {
           placeholder="* = global, or a symbol"
         />
       </label>
+      {scope === "*" && (
+        <div className="presets">
+          <span className="muted small">Presets (review, then save):</span>
+          {PRESETS.map((p) => (
+            <button
+              type="button"
+              key={p.name}
+              title={p.note}
+              onClick={() => {
+                setEdits({ ...edits, ...p.values });
+                toast(
+                  "info",
+                  `Loaded "${p.name}": check the values, then save. ${p.note}`,
+                );
+              }}
+            >
+              {p.name}
+            </button>
+          ))}
+        </div>
+      )}
       <ErrorText error={q.error} />
       <form
         className="limits"
@@ -92,9 +159,18 @@ export function Risk() {
           <label key={k}>
             {LABELS[k] ?? k}
             {k === "correlation_groups" ? (
-              <textarea name={k} rows={6} value={form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />
+              <textarea
+                name={k}
+                rows={6}
+                value={form[k]}
+                onChange={(e) => setForm({ ...form, [k]: e.target.value })}
+              />
             ) : (
-              <input name={k} value={form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />
+              <input
+                name={k}
+                value={form[k]}
+                onChange={(e) => setForm({ ...form, [k]: e.target.value })}
+              />
             )}
           </label>
         ))}
@@ -104,8 +180,15 @@ export function Risk() {
           </p>
         ))}
         <div className="row">
-          <button type="submit" className="primary" disabled={a.busy || errors.length > 0 || Object.keys(changes).length === 0}>
-            Save {Object.keys(changes).length || ""} change{Object.keys(changes).length === 1 ? "" : "s"}
+          <button
+            type="submit"
+            className="primary"
+            disabled={
+              a.busy || errors.length > 0 || Object.keys(changes).length === 0
+            }
+          >
+            Save {Object.keys(changes).length || ""} change
+            {Object.keys(changes).length === 1 ? "" : "s"}
           </button>
           <button
             type="button"

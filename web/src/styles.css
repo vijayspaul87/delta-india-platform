@@ -1343,3 +1343,32 @@ dl.calc dd.full {
     gap: 8px;
   }
 }
+.seg.seg3 {
+  grid-template-columns: repeat(3, auto);
+}
+.lot-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lot-row input {
+  width: 70px;
+  padding: 3px 6px;
+}
+.rr-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.rr-input {
+  width: 46px;
+  padding: 2px 4px;
+  margin-left: 2px;
+}
+.presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 8px 0 12px;
+}

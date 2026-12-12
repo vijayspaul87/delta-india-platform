@@ -17,6 +17,8 @@ import {
   isStop,
   needsSecondConfirm,
   positionEffect,
+  roundToTick,
+  takeProfitForRatio,
   type Kind,
   type Ticket,
 } from "../calc";
@@ -28,9 +30,11 @@ import { Charts } from "./Charts";
 import {
   BracketLeg,
   CostSummary,
+  RewardRiskRow,
   Sizing,
   type CalcInputs,
 } from "../components/TicketCalc";
+import { loadPrefs, savePrefs, type TicketPrefs } from "../ticketPrefs";
 import { FillsTable, OrdersTable, type Filters } from "./History";
 import { Orders } from "./Orders";
 import { Positions } from "./Positions";
@@ -40,7 +44,7 @@ export function Trade({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
   const sym = symbol ?? cfg.symbols[0] ?? "";
   const product = products.data?.find((p) => p.symbol === sym);
   const [draft, setT] = useState<Ticket>(() => emptyTicket(sym));
-  const t = useMemo(() => ({ ...draft, symbol: sym }), [draft, sym]);
+  const t0 = useMemo(() => ({ ...draft, symbol: sym }), [draft, sym]);
 
   const quote = useQuery<Quote>(
     sym ? `/market/quote/${encodeURIComponent(sym)}` : null,
@@ -48,6 +52,36 @@ export function Trade({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
   );
   const liveMark = useMark(sym);
   const mark = liveMark ?? num(quote.data?.mark_price) ?? null;
+  const entryRef =
+    (hasLimit(t0.kind) ? num(t0.limitPrice) : null) ??
+    (isStop(t0.kind) ? num(t0.stopPrice) : null) ??
+    mark;
+  const calcEntry = entryRef && entryRef > 0 ? entryRef : null;
+  const [prefs, setPrefsState] = useState<TicketPrefs>(loadPrefs);
+  const setPrefs = (p: TicketPrefs) => {
+    setPrefsState(p);
+    savePrefs(p);
+  };
+  const lot = prefs.lot[sym] ?? 1;
+  // The automatic take-profit follows the stop, the ratio and the entry (a market order's
+  // entry is the live mark) until a take-profit is typed by hand.
+  const [tpManual, setTpManual] = useState(false);
+  const autoTp =
+    prefs.autoTp &&
+    !tpManual &&
+    t0.bracket &&
+    calcEntry &&
+    Number(t0.stopLoss) > 0 &&
+    Number(t0.stopLoss) !== calcEntry
+      ? roundToTick(
+          takeProfitForRatio(calcEntry, Number(t0.stopLoss), prefs.rr),
+          product?.tick_size,
+        )
+      : null;
+  const t = useMemo(
+    () => (autoTp !== null ? { ...t0, takeProfit: autoTp } : t0),
+    [t0, autoTp],
+  );
   const built = useMemo(() => buildOrder(t, mark), [t, mark]);
   const bodyKey = built.body ? JSON.stringify(built.body) : null;
   const debouncedKey = useDebounced(bodyKey, 400);
@@ -82,15 +116,16 @@ export function Trade({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
   const tick = product?.tick_size;
   const fillPrice = (k: "limitPrice" | "stopPrice") =>
     mark && set(k, String(mark));
+  const setStopLoss = (v: string) => {
+    set("stopLoss", v);
+    setTpManual(false);
+  };
 
-  const entryRef =
-    (hasLimit(t.kind) ? num(t.limitPrice) : null) ??
-    (isStop(t.kind) ? num(t.stopPrice) : null) ??
-    mark;
   const calc: CalcInputs = {
+    stop: num(t.stopLoss),
     product,
     leverage: num(quote.data?.leverage),
-    entry: entryRef && entryRef > 0 ? entryRef : null,
+    entry: calcEntry,
     available: num(quote.data?.available_margin),
     long: t.side === "buy",
     postOnly: t.postOnly,
@@ -247,7 +282,15 @@ export function Trade({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
                 </label>
               </div>
             )}
-            <Sizing c={calc} size={t.size} onSize={(v) => set("size", v)} />
+            <Sizing
+              c={calc}
+              size={t.size}
+              onSize={(v) => set("size", v)}
+              lot={lot}
+              onLot={(n) =>
+                setPrefs({ ...prefs, lot: { ...prefs.lot, [sym]: n } })
+              }
+            />
             <div className="row">
               <label className="check">
                 <input
@@ -273,14 +316,27 @@ export function Trade({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
                   c={calc}
                   size={sizeN}
                   value={t.takeProfit}
-                  onPrice={(v) => set("takeProfit", v)}
+                  onPrice={(v) => {
+                    setTpManual(true);
+                    set("takeProfit", v);
+                  }}
                 />
                 <BracketLeg
                   kind="sl"
                   c={calc}
                   size={sizeN}
                   value={t.stopLoss}
-                  onPrice={(v) => set("stopLoss", v)}
+                  onPrice={setStopLoss}
+                />
+                <RewardRiskRow
+                  c={calc}
+                  takeProfit={num(t.takeProfit)}
+                  rr={prefs.rr}
+                  autoTp={prefs.autoTp}
+                  onPrefs={(p) => {
+                    setTpManual(false);
+                    setPrefs({ ...prefs, ...p });
+                  }}
                 />
               </div>
             )}

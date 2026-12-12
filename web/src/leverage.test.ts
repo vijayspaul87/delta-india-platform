@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
   contractsForMargin,
+  contractsForRisk,
   liquidationPrice,
   marginFor,
   outcomeAt,
   priceForRoe,
+  rewardRisk,
+  roundDownToStep,
   roundToTick,
+  takeProfitForRatio,
 } from "./calc";
 
 const BTC = { contract_value: "0.001", notional_type: "vanilla" };
@@ -37,5 +41,29 @@ describe("leverage maths", () => {
   it("rounds to the tick", () => {
     expect(roundToTick(51000.26, "0.5")).toBe("51000.5");
     expect(roundToTick(3000.123, "0.05")).toBe("3000.10");
+  });
+});
+
+describe("lots, risk sizing and reward:risk", () => {
+  it("rounds down to lots", () => {
+    expect(roundDownToStep(1499, 500)).toBe(1000);
+    expect(roundDownToStep(1500, 500)).toBe(1500);
+    expect(roundDownToStep(7, 1)).toBe(7);
+  });
+  it("sizes from risk and stop distance", () => {
+    // stop 100 USD away, 0.001 BTC per contract: 0.1 USD per contract; 60 USD -> 600 -> 500
+    expect(contractsForRisk(60, 50000, 49900, BTC, 500)).toBe(500);
+    expect(contractsForRisk(60, 50000, 49900, BTC, 1)).toBe(600);
+    expect(contractsForRisk(60, 50000, 50000, BTC, 1)).toBe(0);
+  });
+  it("1:2 take-profit for longs and shorts", () => {
+    expect(takeProfitForRatio(50000, 49900, 2)).toBe(50200);
+    expect(takeProfitForRatio(50000, 50100, 2)).toBe(49800);
+  });
+  it("fees shrink the reward:risk", () => {
+    const rr = rewardRisk(50000, 49900, 50200, 0.0005)!;
+    expect(rr.gross).toBeCloseTo(2);
+    // risk 100 + 49.95 fees, reward 200 - 50.05 fees
+    expect(rr.net).toBeCloseTo((200 - 50.05) / (100 + 49.95), 3);
   });
 });

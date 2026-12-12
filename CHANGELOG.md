@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Added (lots, risk sizing, 1:2 targets)
+- Order ticket: a **lot** per symbol (e.g. 500 contracts; remembered in this browser).
+  Sizes from margin, % of margin and risk round down to whole lots; −/+ buttons step one
+  lot; a size off the lot is flagged.
+- **Risk $** sizing: enter the USD you accept to lose at the stop-loss; the size follows the
+  stop and the entry, in whole lots.
+- **Take-profit at 1:R from the stop** (default 1:2, remembered): the take-profit follows the
+  stop and the live entry until you type one by hand. The ticket shows the reward:risk
+  before and **after round-trip fees** and warns when fees take a quarter or more of it
+  (at 100x with tight stops they often do).
+- Risk page: a **"100x, 500-contract lots"** preset that loads limits for review (max
+  leverage 100, order size 2,000, order notional 100k, position 120k, exposure and the
+  crypto group 150k, liquidation-distance minimum 0.25%). Saving still asks for a code.
+
 ### Added (trades on the chart)
 - The chart shows your journal trades: an L/S arrow at the entry, a dot labelled with the
   net result at the exit, and a dashed line between them (green win, red loss): two marks

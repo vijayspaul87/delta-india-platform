@@ -287,3 +287,38 @@ export function roundToTick(price: number, tick?: Dec): string {
   const decimals = Math.max(0, (String(t).split(".")[1] ?? "").length);
   return (Math.round(price / t) * t).toFixed(decimals);
 }
+
+/** Rounds a contract count down to a multiple of the lot step (e.g. 500). */
+export function roundDownToStep(contracts: number, step: number): number {
+  const s = step > 0 ? Math.floor(step) : 1;
+  return Math.max(0, Math.floor(contracts / s + 1e-9) * s);
+}
+
+/** Contracts so that hitting the stop loses about `riskUsd` (fees not included), in lots. */
+export function contractsForRisk(riskUsd: number, entry: number, stop: number, product?: Contract, step = 1): number {
+  const cv = num(product?.contract_value ?? null) ?? 1;
+  const perContract = Math.abs(entry - stop) * cv;
+  if (!(riskUsd > 0 && perContract > 0)) return 0;
+  return roundDownToStep(riskUsd / perContract, step);
+}
+
+/** Take-profit at `ratio` times the stop distance (1:2 -> ratio 2). */
+export function takeProfitForRatio(entry: number, stop: number, ratio: number): number {
+  // long: stop below entry, target above by ratio x the distance; short: the mirror
+  return entry + (entry - stop) * ratio;
+}
+
+/** Reward:risk before and after round-trip fees (taker both ways unless given). */
+export function rewardRisk(
+  entry: number,
+  stop: number,
+  target: number,
+  feeRate: number,
+): { gross: number; net: number } | null {
+  const risk = Math.abs(entry - stop);
+  const reward = Math.abs(target - entry);
+  if (!(risk > 0)) return null;
+  const netRisk = risk + feeRate * (entry + stop);
+  const netReward = reward - feeRate * (entry + target);
+  return { gross: reward / risk, net: netReward / netRisk };
+}

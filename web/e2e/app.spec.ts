@@ -630,3 +630,47 @@ test("journal explains the webhook trade and saves a note", async ({
   await expect(again.getByLabel("Trade note")).toHaveValue("e2e note");
   errs.check();
 });
+
+test("ticket: lots of 500, size from risk, take-profit at 1:2; Risk page preset for 100x", async ({
+  page,
+}) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await page.goto("/app/trade/BTCUSD");
+  const mark = await markPrice(page);
+  await page.locator('select[name="kind"]').selectOption("market");
+  await page.getByLabel("Lot size (contracts)").fill("500");
+  await page.getByLabel("Bracket (TP / SL)").check();
+  // stop 100 below the mark: take-profit is set 200 above (1:2)
+  await page.locator('input[name="sl"]').fill(String(Math.round(mark - 100)));
+  const tp = Number(await page.locator('input[name="tp"]').inputValue());
+  expect(
+    Math.abs(
+      tp - (Math.round(mark - 100) + 3 * (mark - Math.round(mark - 100))),
+    ),
+  ).toBeLessThan(1);
+  await expect(page.getByTestId("rr")).toContainText("R:R 1:2.00");
+  await expect(page.getByTestId("rr")).toContainText("after fees");
+  // risk 60 USD at 0.1 USD per contract = 600 -> 500 (one lot)
+  await page.getByRole("radio", { name: "Risk $" }).click();
+  await page.getByLabel("Risk (USD)").fill("60");
+  await expect(page.getByTestId("size-note")).toContainText(
+    "500 contracts (1.00 lots)",
+  );
+  await page.getByRole("radio", { name: "Contracts" }).click();
+  await expect(page.locator('input[name="size"]')).toHaveValue("500");
+  await page.getByRole("button", { name: "One lot more" }).click();
+  await expect(page.locator('input[name="size"]')).toHaveValue("1000");
+
+  await nav(page, "Risk");
+  await page.getByRole("button", { name: "100x, 500-contract lots" }).click();
+  await expect(page.locator('input[name="max_leverage"]')).toHaveValue("100");
+  await expect(page.locator('input[name="min_liq_distance_pct"]')).toHaveValue(
+    "0.25",
+  );
+  await expect(
+    page.getByRole("button", { name: /Save 7 changes/ }),
+  ).toBeEnabled();
+  await page.getByRole("button", { name: "Reset" }).click();
+  errs.check();
+});
