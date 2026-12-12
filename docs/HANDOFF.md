@@ -5,6 +5,12 @@ owner's decisions), docs/ROADMAP.md (what is left), PLAN.md (the spec) and CHANG
 
 ## Start here (end of the 2026-12-12 session)
 
+**Morning, owner (one-time, as root on the VPS):** get the new code, install the deployer
+timer, restart (asks for LIVE):
+`sudo -iu tradearena bash -c 'cd /opt/tradearena/delta-india-platform && git pull --ff-only' && bash /opt/tradearena/delta-india-platform/infra/vps/provision.sh && sudo -iu tradearena bash -c 'cd /opt/tradearena/delta-india-platform && bash scripts/server.sh up && bash scripts/server.sh status'`
+(prefix provision.sh with the same ADMIN_IP=... if it was used). Then Mattermost: add the
+`/deploy` slash command (runbook §9 step 9). After that, updates are `/deploy` + code.
+
 **Latest (end of this session):** phone Quick Trade (hold to confirm), Risk-refusal
 reasons with one-tap fixes, bottom tab bar. The owner's live refusal was very likely size:
 Default order size 1000 BTC lots (~$100k) vs live limits 50 lots / $2,500. **Next, asked by
