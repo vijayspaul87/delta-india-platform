@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Changed (less clutter on the Trade screen)
+- The order ticket sits **under the chart**, laid out across four columns (side / leverage
+  / type / prices · size · reduce-only, bracket, TP / SL · costs, Review). The order book
+  and recent trades keep the right column. The risk verdict (would pass / would be
+  rejected and why, "you will confirm twice") stays visible; costs and the list of checks
+  fold under "Costs and all checks".
+- Chart controls: **Indicators (n) ▾** menu (Bayesian + OB, EMA 13/20/50/150, RSI 14, mark
+  price, your trades) and **Draw ▾** menu (select, trend line, horizontal line, box,
+  colours, clear all; the button shows the active tool). A **Delete** button appears when
+  a drawing is selected. Reusable `Dropdown` in `web/src/components/ui.tsx`.
+
 ### Changed (more themes, Black by default)
 - Themes: **Black** (new default: true black with neon green / pink / cyan), Dark, Aurora,
   **Ocean** (deep navy and teal), **Sunset** (plum with orange and pink glow) and Light.

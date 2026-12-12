@@ -386,6 +386,7 @@ test("chart indicator: built timeframes, probability table, settings saved on th
   await expect(page.getByTestId("indicator-table")).toContainText(
     "Probability of up trend",
   );
+  await page.getByTestId("indicators-menu").click();
   for (const label of ["EMA 13", "EMA 20", "EMA 50", "EMA 150", "RSI 14"])
     await expect(page.getByLabel(label)).toBeChecked();
   await expect(page.getByTestId("indicator-warmup")).toBeVisible(); // the seed has only 4 h of 1m candles
@@ -402,6 +403,7 @@ test("chart indicator: built timeframes, probability table, settings saved on th
   await page.getByRole("button", { name: "Indicator settings" }).click();
   await expect(page.getByLabel("Posterior threshold")).toHaveValue("0.55");
   // switching it off hides the table
+  await page.getByTestId("indicators-menu").click();
   await page.getByLabel("Bayesian + OB").uncheck();
   await expect(page.getByTestId("indicator-table")).toBeHidden();
   errs.check();
@@ -687,14 +689,17 @@ test("chart drawings: trend line, horizontal line and box; kept after reload; se
     await page.mouse.click(box.x + box.width * fx, box.y + box.height * fy);
     await page.waitForTimeout(150);
   };
+  await page.getByTestId("draw-menu").click();
   await page.getByRole("button", { name: "Horizontal line" }).click();
   await click(0.3, 0.2);
   // a trend line can start left of the first candle (empty space)
+  await page.getByTestId("draw-menu").click();
   await page.getByRole("button", { name: "Trend line" }).click();
   await expect(page.getByTestId("draw-hint")).toContainText("first point");
   await click(0.1, 0.45);
   await expect(page.getByTestId("draw-hint")).toContainText("second point");
   await click(0.5, 0.35);
+  await page.getByTestId("draw-menu").click();
   await page.getByRole("button", { name: "Box" }).click();
   await click(0.55, 0.4);
   await click(0.7, 0.5);

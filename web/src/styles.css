@@ -936,12 +936,13 @@ legend {
    positions / orders / fills / history tabs below. */
 .trade-screen {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 290px 330px;
+  grid-template-columns: minmax(0, 1fr) 300px;
   grid-template-areas:
-    "strip strip strip"
-    "note note note"
-    "chart book ticket"
-    "bottom bottom bottom";
+    "strip strip"
+    "note note"
+    "chart book"
+    "ticket book"
+    "bottom bottom";
   gap: 10px;
   padding: 10px;
   align-items: start;
@@ -1031,20 +1032,7 @@ legend {
 }
 @media (max-width: 1350px) {
   .trade-screen {
-    grid-template-columns: minmax(0, 1fr) 340px;
-    grid-template-areas:
-      "strip strip"
-      "note note"
-      "chart ticket"
-      "book ticket"
-      "bottom bottom";
-  }
-  .ts-book {
-    flex-direction: row;
-  }
-  .ts-book > .card {
-    flex: 1;
-    min-width: 0;
+    grid-template-columns: minmax(0, 1fr) 270px;
   }
 }
 @media (max-width: 1000px) {
@@ -1849,4 +1837,139 @@ fieldset.sltp input[name="default_stop_pct"] {
 }
 :root[data-theme="sunset"] .card {
   border-color: rgba(255, 138, 76, 0.18);
+}
+
+/* Order ticket laid out across, under the chart */
+.ts-ticket form.ticket {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px 18px;
+  align-items: start;
+}
+.tk-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.tk-col + .tk-col {
+  border-left: 1px solid var(--line);
+  padding-left: 16px;
+}
+.tk-col .seg {
+  margin-bottom: 4px;
+}
+.tk-confirm > button[type="submit"] {
+  width: 100%;
+  margin-top: 4px;
+}
+.tk-preview .preview h4 {
+  margin: 8px 0 4px;
+}
+.preview-more summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 12px;
+  margin: 4px 0;
+}
+@media (max-width: 1250px) {
+  .ts-ticket form.ticket {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .tk-col:nth-child(3) {
+    border-left: none;
+    padding-left: 0;
+  }
+}
+@media (max-width: 640px) {
+  .ts-ticket form.ticket {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tk-col + .tk-col {
+    border-left: none;
+    padding-left: 0;
+    border-top: 1px solid var(--line);
+    padding-top: 10px;
+  }
+}
+
+/* Dropdown menus (chart indicators, drawing tools) */
+.dropdown {
+  position: relative;
+  display: inline-block;
+}
+.dropdown-btn.on {
+  border-color: var(--accent);
+}
+.dropdown-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 40;
+  min-width: 230px;
+  padding: 10px;
+  background: var(--panel2);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.4);
+}
+.menu-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.menu-col label.check,
+.menu-col label.inline {
+  white-space: nowrap;
+}
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: flex-start;
+  text-align: left;
+}
+.menu-item.on {
+  border-color: var(--accent);
+  background: var(--hover);
+}
+.menu-item .glyph {
+  width: 18px;
+  text-align: center;
+}
+.draw-hint-row {
+  margin: 2px 0 6px;
+}
+.ts-ticket form.ticket {
+  grid-template-columns:
+    minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1.35fr)
+    minmax(0, 1fr);
+}
+.ts-ticket .leg {
+  grid-template-columns: minmax(0, 1fr) 76px;
+}
+.ts-ticket .leg label.inline {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  font-size: 12px;
+}
+.ts-ticket .seg.small button,
+.ts-ticket .lev-btn {
+  white-space: nowrap;
+}
+.ts-ticket .lev-btn .small {
+  font-size: 11px;
+}
+.ts-ticket dl.calc {
+  margin-top: 0;
+}
+.ts-ticket .seg.small button {
+  padding: 3px 6px;
+  font-size: 11px;
+}
+.ts-ticket .sizing-head {
+  flex-wrap: wrap;
+  gap: 4px;
 }

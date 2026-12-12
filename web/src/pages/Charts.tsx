@@ -59,7 +59,7 @@ import {
   saveStudies,
   type StudyPrefs,
 } from "../indicator/studies";
-import { Card, ErrorText } from "../components/ui";
+import { Card, Dropdown, ErrorText } from "../components/ui";
 import { decimalsOf, num } from "../format";
 import { useQuery } from "../hooks";
 import {
@@ -85,6 +85,19 @@ export function toBar(c: Candle) {
     close: Number(c.close),
   };
 }
+
+const TOOL_LABEL: Record<Tool, string> = {
+  cursor: "Select",
+  trend: "Trend line",
+  hline: "Horizontal line",
+  box: "Box",
+};
+const TOOL_GLYPH: Record<Tool, string> = {
+  cursor: "↖",
+  trend: "╱",
+  hline: "—",
+  box: "▭",
+};
 
 type OwnMode = "trades" | "fills" | "off";
 const OWN_KEY = "ta.chart.own";
@@ -874,61 +887,153 @@ export function Charts({
             <option key={r}>{r}</option>
           ))}
         </select>
-        {cfg.mark_candles && (
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={mark}
-              onChange={(e) => setMark(e.target.checked)}
-            />{" "}
-            Mark price
-          </label>
-        )}
-        <label className="inline">
-          My trades
-          <select
-            aria-label="My trades"
-            value={own}
-            onChange={(e) => setOwn(e.target.value as OwnMode)}
+        <Dropdown
+          label={`Indicators (${[showInd, studies.rsi, ...EMAS.map((e) => studies.ema[e.len] ?? true)].filter(Boolean).length})`}
+          className="ind-menu"
+          testId="indicators-menu"
+        >
+          <div className="menu-col">
+            {cfg.mark_candles && (
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={mark}
+                  onChange={(e) => setMark(e.target.checked)}
+                />{" "}
+                Mark price
+              </label>
+            )}
+            <label className="inline">
+              My trades
+              <select
+                aria-label="My trades"
+                value={own}
+                onChange={(e) => setOwn(e.target.value as OwnMode)}
+              >
+                <option value="trades">trades</option>
+                <option value="fills">every fill</option>
+                <option value="off">hide</option>
+              </select>
+            </label>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={showInd}
+                onChange={(e) => setShowInd(e.target.checked)}
+              />{" "}
+              Bayesian + OB
+            </label>
+            {EMAS.map((e) => (
+              <label key={e.len} className="check">
+                <input
+                  type="checkbox"
+                  checked={studies.ema[e.len] ?? true}
+                  onChange={(ev) =>
+                    setStudies({
+                      ...studies,
+                      ema: { ...studies.ema, [e.len]: ev.target.checked },
+                    })
+                  }
+                />{" "}
+                <span style={{ color: e.color }}>EMA {e.len}</span>
+              </label>
+            ))}
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={studies.rsi}
+                onChange={(ev) =>
+                  setStudies({ ...studies, rsi: ev.target.checked })
+                }
+              />{" "}
+              RSI {RSI_LEN}
+            </label>
+          </div>
+        </Dropdown>
+        <Dropdown
+          label={tool === "cursor" ? "Draw" : `Drawing: ${TOOL_LABEL[tool]}`}
+          className="draw-menu"
+          testId="draw-menu"
+        >
+          {(close) => (
+            <div className="menu-col">
+              {(["cursor", "trend", "hline", "box"] as const).map((t) => (
+                <button
+                  type="button"
+                  key={t}
+                  className={`menu-item ${tool === t ? "on" : ""}`}
+                  aria-pressed={tool === t}
+                  aria-label={TOOL_LABEL[t]}
+                  onClick={() => {
+                    pickTool(t);
+                    close();
+                  }}
+                >
+                  <span className="glyph" aria-hidden="true">
+                    {TOOL_GLYPH[t]}
+                  </span>
+                  {TOOL_LABEL[t]}
+                </button>
+              ))}
+              <span
+                className="draw-colors"
+                role="radiogroup"
+                aria-label="Drawing colour"
+              >
+                {DRAW_COLORS.map((col) => (
+                  <button
+                    type="button"
+                    key={col}
+                    role="radio"
+                    aria-checked={drawColor === col}
+                    aria-label={`colour ${col}`}
+                    className={`swatch ${drawColor === col ? "on" : ""}`}
+                    style={{ background: col }}
+                    onClick={() => {
+                      setDrawColor(col);
+                      if (selected)
+                        setDrawings(
+                          drawings.map((d) =>
+                            d.id === selected ? { ...d, color: col } : d,
+                          ),
+                        );
+                    }}
+                  />
+                ))}
+              </span>
+              <button
+                type="button"
+                className="menu-item"
+                disabled={!drawings.length}
+                onClick={() => {
+                  if (
+                    window.confirm(
+                      `Remove all ${drawings.length} drawings on ${sym}?`,
+                    )
+                  ) {
+                    setDrawings([]);
+                    setSelected(null);
+                  }
+                  close();
+                }}
+              >
+                Clear all drawings
+              </button>
+            </div>
+          )}
+        </Dropdown>
+        {selected && (
+          <button
+            type="button"
+            className="small-btn"
+            onClick={() => {
+              setDrawings(drawings.filter((d) => d.id !== selected));
+              setSelected(null);
+            }}
           >
-            <option value="trades">trades</option>
-            <option value="fills">every fill</option>
-            <option value="off">hide</option>
-          </select>
-        </label>
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={showInd}
-            onChange={(e) => setShowInd(e.target.checked)}
-          />{" "}
-          Bayesian + OB
-        </label>
-        {EMAS.map((e) => (
-          <label key={e.len} className="check">
-            <input
-              type="checkbox"
-              checked={studies.ema[e.len] ?? true}
-              onChange={(ev) =>
-                setStudies({
-                  ...studies,
-                  ema: { ...studies.ema, [e.len]: ev.target.checked },
-                })
-              }
-            />{" "}
-            <span style={{ color: e.color }}>EMA {e.len}</span>
-          </label>
-        ))}
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={studies.rsi}
-            onChange={(ev) =>
-              setStudies({ ...studies, rsi: ev.target.checked })
-            }
-          />{" "}
-          RSI {RSI_LEN}
-        </label>
+            Delete
+          </button>
+        )}
         {studies.rsi && lastRsi !== null && (
           <span
             className="small rsi-now"
@@ -960,79 +1065,7 @@ export function Charts({
           More history: backfill 1m candles (README, "Market Data agent").
         </p>
       )}
-      <div className="draw-bar" role="toolbar" aria-label="Drawing tools">
-        {(
-          [
-            ["cursor", "Select", "↖"],
-            ["trend", "Trend line", "╱"],
-            ["hline", "Horizontal line", "—"],
-            ["box", "Box", "▭"],
-          ] as const
-        ).map(([t, label, glyph]) => (
-          <button
-            type="button"
-            key={t}
-            className={tool === t ? "on" : ""}
-            aria-pressed={tool === t}
-            title={label}
-            aria-label={label}
-            onClick={() => pickTool(t)}
-          >
-            <span aria-hidden="true">{glyph}</span>
-          </button>
-        ))}
-        <span
-          className="draw-colors"
-          role="radiogroup"
-          aria-label="Drawing colour"
-        >
-          {DRAW_COLORS.map((col) => (
-            <button
-              type="button"
-              key={col}
-              role="radio"
-              aria-checked={drawColor === col}
-              aria-label={`colour ${col}`}
-              className={`swatch ${drawColor === col ? "on" : ""}`}
-              style={{ background: col }}
-              onClick={() => {
-                setDrawColor(col);
-                if (selected)
-                  setDrawings(
-                    drawings.map((d) =>
-                      d.id === selected ? { ...d, color: col } : d,
-                    ),
-                  );
-              }}
-            />
-          ))}
-        </span>
-        <button
-          type="button"
-          disabled={!selected}
-          onClick={() => {
-            setDrawings(drawings.filter((d) => d.id !== selected));
-            setSelected(null);
-          }}
-        >
-          Delete
-        </button>
-        <button
-          type="button"
-          disabled={!drawings.length}
-          onClick={() => {
-            if (
-              window.confirm(
-                `Remove all ${drawings.length} drawings on ${sym}?`,
-              )
-            ) {
-              setDrawings([]);
-              setSelected(null);
-            }
-          }}
-        >
-          Clear all
-        </button>
+      <div className="draw-hint-row">
         <span className="muted small" data-testid="draw-hint">
           {tool === "hline"
             ? "Click a price to place the line."

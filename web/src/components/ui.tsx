@@ -1,4 +1,10 @@
-import { useEffect, useSyncExternalStore, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 
 export function Modal({
   title,
@@ -17,8 +23,16 @@ export function Modal({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
   return (
-    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
-      <div className={`modal${danger ? " danger" : ""}`} role="dialog" aria-modal="true" aria-label={title}>
+    <div
+      className="overlay"
+      onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}
+    >
+      <div
+        className={`modal${danger ? " danger" : ""}`}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+      >
         <h2>{title}</h2>
         {children}
       </div>
@@ -34,11 +48,25 @@ export function ErrorText({ error }: { error: string | null | undefined }) {
   ) : null;
 }
 
-export function Badge({ kind, children }: { kind?: string; children: ReactNode }) {
+export function Badge({
+  kind,
+  children,
+}: {
+  kind?: string;
+  children: ReactNode;
+}) {
   return <span className={`badge ${kind ?? ""}`}>{children}</span>;
 }
 
-export function Card({ title, children, actions }: { title?: string; children: ReactNode; actions?: ReactNode }) {
+export function Card({
+  title,
+  children,
+  actions,
+}: {
+  title?: string;
+  children: ReactNode;
+  actions?: ReactNode;
+}) {
   return (
     <section className="card">
       {(title || actions) && (
@@ -68,7 +96,13 @@ export function Tabs<T extends string>({
   return (
     <div className="tabs" role="tablist">
       {tabs.map(([v, label]) => (
-        <button key={v} role="tab" aria-selected={v === value} className={v === value ? "on" : ""} onClick={() => onChange(v)}>
+        <button
+          key={v}
+          role="tab"
+          aria-selected={v === value}
+          className={v === value ? "on" : ""}
+          onClick={() => onChange(v)}
+        >
           {label}
         </button>
       ))}
@@ -110,10 +144,66 @@ export function Toasts() {
   return (
     <div className="toasts" aria-live="polite">
       {list.map((t) => (
-        <div key={t.id} className={`toast ${t.kind}`} onClick={() => dismiss(t.id)}>
+        <div
+          key={t.id}
+          className={`toast ${t.kind}`}
+          onClick={() => dismiss(t.id)}
+        >
           {t.text}
         </div>
       ))}
+    </div>
+  );
+}
+
+/** A button that opens a small panel under it; closes on outside click or Escape. `children`
+ * may be a function that gets `close` (to close after picking something). */
+export function Dropdown({
+  label,
+  children,
+  className = "",
+  testId,
+}: {
+  label: ReactNode;
+  children: ReactNode | ((close: () => void) => ReactNode);
+  className?: string;
+  testId?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node))
+        setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+  const close = () => setOpen(false);
+  return (
+    <div className={`dropdown ${className}`} ref={ref}>
+      <button
+        type="button"
+        className={`dropdown-btn ${open ? "on" : ""}`}
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        data-testid={testId}
+      >
+        {label} <span aria-hidden="true">▾</span>
+      </button>
+      {open && (
+        <div className="dropdown-panel">
+          {typeof children === "function" ? children(close) : children}
+        </div>
+      )}
     </div>
   );
 }

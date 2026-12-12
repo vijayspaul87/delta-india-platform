@@ -221,218 +221,234 @@ export function Trade({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
                 });
             }}
           >
-            <div className="seg" role="radiogroup" aria-label="Side">
-              {(["buy", "sell"] as const).map((s) => (
-                <button
-                  type="button"
-                  key={s}
-                  role="radio"
-                  aria-checked={t.side === s}
-                  className={t.side === s ? `on ${s}` : ""}
-                  onClick={() => set("side", s)}
-                >
-                  {s === "buy" ? "Buy / Long" : "Sell / Short"}
-                </button>
-              ))}
-            </div>
-            <LeverageControl
-              symbol={sym}
-              quote={quote.data}
-              product={product}
-              onChanged={quote.reload}
-            />
-            <label>
-              Order type
-              <select
-                name="kind"
-                value={t.kind}
-                onChange={(e) => set("kind", e.target.value as Kind)}
-              >
-                {KINDS.map(([k, label]) => (
-                  <option key={k} value={k}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {isStop(t.kind) && (
-              <label>
-                Trigger price
-                <span className="with-btn">
-                  <input
-                    name="stop_price"
-                    inputMode="decimal"
-                    value={t.stopPrice}
-                    onChange={(e) => set("stopPrice", e.target.value)}
-                  />
-                  <button type="button" onClick={() => fillPrice("stopPrice")}>
-                    Mark
+            <div className="tk-col tk-setup">
+              <div className="seg" role="radiogroup" aria-label="Side">
+                {(["buy", "sell"] as const).map((s) => (
+                  <button
+                    type="button"
+                    key={s}
+                    role="radio"
+                    aria-checked={t.side === s}
+                    className={t.side === s ? `on ${s}` : ""}
+                    onClick={() => set("side", s)}
+                  >
+                    {s === "buy" ? "Buy / Long" : "Sell / Short"}
                   </button>
-                </span>
-              </label>
-            )}
-            {isStop(t.kind) && (
+                ))}
+              </div>
+              <LeverageControl
+                symbol={sym}
+                quote={quote.data}
+                product={product}
+                onChanged={quote.reload}
+              />
               <label>
-                Trigger on
+                Order type
                 <select
-                  value={t.triggerMethod}
-                  onChange={(e) =>
-                    set(
-                      "triggerMethod",
-                      e.target.value as Ticket["triggerMethod"],
-                    )
-                  }
+                  name="kind"
+                  value={t.kind}
+                  onChange={(e) => set("kind", e.target.value as Kind)}
                 >
-                  <option value="">exchange default</option>
-                  <option value="mark_price">mark price</option>
-                  <option value="last_traded_price">last traded price</option>
+                  {KINDS.map(([k, label]) => (
+                    <option key={k} value={k}>
+                      {label}
+                    </option>
+                  ))}
                 </select>
               </label>
-            )}
-            {hasLimit(t.kind) && (
-              <label>
-                Limit price
-                <span className="with-btn">
-                  <input
-                    name="limit_price"
-                    inputMode="decimal"
-                    value={t.limitPrice}
-                    onChange={(e) => set("limitPrice", e.target.value)}
-                  />
-                  <button type="button" onClick={() => fillPrice("limitPrice")}>
-                    Mark
-                  </button>
-                </span>
-              </label>
-            )}
-            {t.kind === "limit" && (
-              <div className="row">
-                <label className="inline">
-                  Time in force
+              {isStop(t.kind) && (
+                <label>
+                  Trigger price
+                  <span className="with-btn">
+                    <input
+                      name="stop_price"
+                      inputMode="decimal"
+                      value={t.stopPrice}
+                      onChange={(e) => set("stopPrice", e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => fillPrice("stopPrice")}
+                    >
+                      Mark
+                    </button>
+                  </span>
+                </label>
+              )}
+              {isStop(t.kind) && (
+                <label>
+                  Trigger on
                   <select
-                    value={t.tif}
+                    value={t.triggerMethod}
                     onChange={(e) =>
-                      set("tif", e.target.value as Ticket["tif"])
+                      set(
+                        "triggerMethod",
+                        e.target.value as Ticket["triggerMethod"],
+                      )
                     }
                   >
-                    <option value="gtc">GTC</option>
-                    <option value="ioc">IOC</option>
+                    <option value="">exchange default</option>
+                    <option value="mark_price">mark price</option>
+                    <option value="last_traded_price">last traded price</option>
                   </select>
+                </label>
+              )}
+              {hasLimit(t.kind) && (
+                <label>
+                  Limit price
+                  <span className="with-btn">
+                    <input
+                      name="limit_price"
+                      inputMode="decimal"
+                      value={t.limitPrice}
+                      onChange={(e) => set("limitPrice", e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => fillPrice("limitPrice")}
+                    >
+                      Mark
+                    </button>
+                  </span>
+                </label>
+              )}
+              {t.kind === "limit" && (
+                <div className="row">
+                  <label className="inline">
+                    Time in force
+                    <select
+                      value={t.tif}
+                      onChange={(e) =>
+                        set("tif", e.target.value as Ticket["tif"])
+                      }
+                    >
+                      <option value="gtc">GTC</option>
+                      <option value="ioc">IOC</option>
+                    </select>
+                  </label>
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={t.postOnly}
+                      onChange={(e) => set("postOnly", e.target.checked)}
+                    />{" "}
+                    Post-only
+                  </label>
+                </div>
+              )}
+            </div>
+            <div className="tk-col tk-size">
+              <Sizing
+                c={calc}
+                size={t.size}
+                onSize={(v) => set("size", v)}
+                lot={lot}
+                onLot={(n) =>
+                  setPrefs({ ...prefs, lot: { ...prefs.lot, [sym]: n } })
+                }
+              />
+            </div>
+            <div className="tk-col tk-protect">
+              <div className="row">
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={t.reduceOnly}
+                    onChange={(e) => set("reduceOnly", e.target.checked)}
+                  />{" "}
+                  Reduce-only
                 </label>
                 <label className="check">
                   <input
                     type="checkbox"
-                    checked={t.postOnly}
-                    onChange={(e) => set("postOnly", e.target.checked)}
+                    checked={t.bracket}
+                    disabled={t0.reduceOnly}
+                    title={
+                      t0.reduceOnly
+                        ? "Reduce-only orders close a position: no bracket"
+                        : undefined
+                    }
+                    onChange={(e) => {
+                      set("bracket", e.target.checked);
+                      setSlManual(false);
+                      setTpManual(false);
+                    }}
                   />{" "}
-                  Post-only
+                  Bracket (TP / SL)
                 </label>
               </div>
-            )}
-            <Sizing
-              c={calc}
-              size={t.size}
-              onSize={(v) => set("size", v)}
-              lot={lot}
-              onLot={(n) =>
-                setPrefs({ ...prefs, lot: { ...prefs.lot, [sym]: n } })
-              }
-            />
-            <div className="row">
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={t.reduceOnly}
-                  onChange={(e) => set("reduceOnly", e.target.checked)}
-                />{" "}
-                Reduce-only
-              </label>
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={t.bracket}
-                  disabled={t0.reduceOnly}
-                  title={
-                    t0.reduceOnly
-                      ? "Reduce-only orders close a position: no bracket"
-                      : undefined
-                  }
-                  onChange={(e) => {
-                    set("bracket", e.target.checked);
-                    setSlManual(false);
-                    setTpManual(false);
-                  }}
-                />{" "}
-                Bracket (TP / SL)
-              </label>
+              {t.bracket && (
+                <div className="bracket">
+                  <BracketLeg
+                    kind="tp"
+                    c={calc}
+                    size={sizeN}
+                    value={t.takeProfit}
+                    onPrice={(v) => {
+                      setTpManual(true);
+                      set("takeProfit", v);
+                    }}
+                  />
+                  <BracketLeg
+                    kind="sl"
+                    c={calc}
+                    size={sizeN}
+                    value={t.stopLoss}
+                    onPrice={setStopLoss}
+                  />
+                  <RewardRiskRow
+                    c={calc}
+                    takeProfit={num(t.takeProfit)}
+                    rr={rr}
+                    autoTp={prefs.autoTp}
+                    onPrefs={(p) => {
+                      setTpManual(false);
+                      if (p.rr !== rr) setRrOverride(p.rr);
+                      setPrefs({ ...prefs, autoTp: p.autoTp });
+                    }}
+                    defaultStopPct={defaultStopPct}
+                    onDefaultStop={() => {
+                      // back to the automatic stop at the default distance
+                      setSlManual(false);
+                      setTpManual(false);
+                    }}
+                  />
+                </div>
+              )}
             </div>
-            {t.bracket && (
-              <div className="bracket">
-                <BracketLeg
-                  kind="tp"
-                  c={calc}
-                  size={sizeN}
-                  value={t.takeProfit}
-                  onPrice={(v) => {
-                    setTpManual(true);
-                    set("takeProfit", v);
-                  }}
-                />
-                <BracketLeg
-                  kind="sl"
-                  c={calc}
-                  size={sizeN}
-                  value={t.stopLoss}
-                  onPrice={setStopLoss}
-                />
-                <RewardRiskRow
-                  c={calc}
-                  takeProfit={num(t.takeProfit)}
-                  rr={rr}
-                  autoTp={prefs.autoTp}
-                  onPrefs={(p) => {
-                    setTpManual(false);
-                    if (p.rr !== rr) setRrOverride(p.rr);
-                    setPrefs({ ...prefs, autoTp: p.autoTp });
-                  }}
-                  defaultStopPct={defaultStopPct}
-                  onDefaultStop={() => {
-                    // back to the automatic stop at the default distance
-                    setSlManual(false);
-                    setTpManual(false);
-                  }}
-                />
+            <div className="tk-col tk-confirm">
+              <CostSummary c={calc} size={sizeN} />
+              {built.errors.length > 0 && t.size !== "" && (
+                <ul className="errors">
+                  {built.errors.map((e) => (
+                    <li key={e}>{e}</li>
+                  ))}
+                </ul>
+              )}
+              {built.warnings.map((w) => (
+                <p key={w} className="warn">
+                  {w}
+                </p>
+              ))}
+              <button
+                type="submit"
+                className={`primary ${t.side}`}
+                disabled={!built.body}
+              >
+                Review {t.side} order
+              </button>
+              <div className="tk-preview">
+                {preview ? (
+                  <PreviewView p={preview} tick={tick} />
+                ) : (
+                  <p className="muted small">
+                    {previewErr ??
+                      "Fill in the ticket to see costs and risk checks."}
+                  </p>
+                )}
               </div>
-            )}
-            <CostSummary c={calc} size={sizeN} />
-            {built.errors.length > 0 && t.size !== "" && (
-              <ul className="errors">
-                {built.errors.map((e) => (
-                  <li key={e}>{e}</li>
-                ))}
-              </ul>
-            )}
-            {built.warnings.map((w) => (
-              <p key={w} className="warn">
-                {w}
-              </p>
-            ))}
-            <button
-              type="submit"
-              className={`primary ${t.side}`}
-              disabled={!built.body}
-            >
-              Review {t.side} order
-            </button>
+            </div>
           </form>
-          <h4 className="ticket-preview-title">Before you confirm</h4>
-          {preview ? (
-            <PreviewView p={preview} tick={tick} />
-          ) : (
-            <p className="muted small">
-              {previewErr ?? "Fill in the ticket to see costs and risk checks."}
-            </p>
-          )}
         </Card>
       </div>
       <div className="ts-bottom">
@@ -736,29 +752,6 @@ export function PreviewView({
 }) {
   return (
     <div className="preview">
-      <dl>
-        <dt>Price used</dt>
-        <dd>
-          {price(p.price, tick)}{" "}
-          <span className="muted small">({p.price_source})</span>
-        </dd>
-        <dt>Notional</dt>
-        <dd data-testid="notional">{fmt(p.notional)} USD</dd>
-        <dt>Leverage</dt>
-        <dd>
-          {fmt(p.leverage, 0)}x{" "}
-          <span className="muted small">({p.leverage_source})</span>
-        </dd>
-        <dt>Est. margin</dt>
-        <dd data-testid="margin">{fmt(p.margin)}</dd>
-        <dt>Est. fee ({p.fee_role})</dt>
-        <dd>
-          {fmt(p.fee, 4)}{" "}
-          <span className="muted small">@ {rate(p.fee_rate)}</span>
-        </dd>
-        <dt>Liq. price (approx.)</dt>
-        <dd data-testid="liq">{price(p.liquidation_price_approx, tick)}</dd>
-      </dl>
       <h4>
         Risk check:{" "}
         {p.risk.approved ? (
@@ -767,21 +760,50 @@ export function PreviewView({
           <Badge kind="critical">would be rejected</Badge>
         )}
       </h4>
-      <ul className="checks" data-testid="risk-checks">
-        {p.risk.checks.map((c) => (
-          <li key={c.check} className={c.ok ? "ok" : "fail"}>
-            {c.ok ? "✓" : "✗"} {c.check.replace(/_/g, " ")}{" "}
-            {c.detail && <span className="muted small">{c.detail}</span>}
-          </li>
-        ))}
-      </ul>
+      {!p.risk.approved && p.risk.reason && (
+        <p className="error small">{p.risk.reason}</p>
+      )}
       {p.step_up_required && (
         <p className="warn">
           Above {fmt(p.stepup_threshold, 0)} USD: you will confirm twice and{" "}
           {p.stepped_up ? "may" : "will"} be asked for a code or passkey.
         </p>
       )}
-      <p className="muted small">{p.note}</p>
+      <details className="preview-more">
+        <summary>Costs and all checks</summary>
+        <dl>
+          <dt>Price used</dt>
+          <dd>
+            {price(p.price, tick)}{" "}
+            <span className="muted small">({p.price_source})</span>
+          </dd>
+          <dt>Notional</dt>
+          <dd data-testid="notional">{fmt(p.notional)} USD</dd>
+          <dt>Leverage</dt>
+          <dd>
+            {fmt(p.leverage, 0)}x{" "}
+            <span className="muted small">({p.leverage_source})</span>
+          </dd>
+          <dt>Est. margin</dt>
+          <dd data-testid="margin">{fmt(p.margin)}</dd>
+          <dt>Est. fee ({p.fee_role})</dt>
+          <dd>
+            {fmt(p.fee, 4)}{" "}
+            <span className="muted small">@ {rate(p.fee_rate)}</span>
+          </dd>
+          <dt>Liq. price (approx.)</dt>
+          <dd data-testid="liq">{price(p.liquidation_price_approx, tick)}</dd>
+        </dl>
+        <ul className="checks" data-testid="risk-checks">
+          {p.risk.checks.map((c) => (
+            <li key={c.check} className={c.ok ? "ok" : "fail"}>
+              {c.ok ? "✓" : "✗"} {c.check.replace(/_/g, " ")}{" "}
+              {c.detail && <span className="muted small">{c.detail}</span>}
+            </li>
+          ))}
+        </ul>
+        <p className="muted small">{p.note}</p>
+      </details>
     </div>
   );
 }
