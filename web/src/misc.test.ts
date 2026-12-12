@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { pct, ratioText, usdFor } from "./components/BracketPresets";
 import { newsPath, safeLink } from "./components/MarketNews";
 import { toUrgent } from "./components/UrgentPopups";
+import { sheetCalc } from "./pages/QuickTrade";
 import { shouldLock } from "./lock";
 import { includedCommits } from "./pages/Deployments";
 import { bounds } from "./pages/History";
@@ -216,5 +217,24 @@ describe("urgent pop-ups", () => {
     expect(n?.title).toBe("News: Fed cuts");
     expect(n?.link).toBe("https://x.test/a");
     expect(toUrgent(ev("news.major", { critical: true, title: "t", link: "javascript:x" }))?.link).toBeUndefined();
+  });
+});
+
+describe("quick trade sheet maths", () => {
+  it("BTC: 1000 lots, SL 100 / TP 300 points -> -$100 / +$300; fees cut the R:R", () => {
+    const c = sheetCalc("buy", 100_000, 1000, 100, 300, 0.001, 0.0002, 0.0005, false);
+    expect(c.sl).toBe(99_900);
+    expect(c.tp).toBe(100_300);
+    expect(c.riskUsd).toBeCloseTo(100);
+    expect(c.rewardUsd).toBeCloseTo(300);
+    expect(c.perPointUsd).toBeCloseTo(1);
+    expect(c.rrAfterFees).toBeLessThan(3);
+    expect(c.rrAfterFees).toBeGreaterThan(1);
+  });
+  it("short mirrors; ETH 100 lots x 10 points = $10", () => {
+    const c = sheetCalc("sell", 3_500, 100, 10, 20, 0.01, 0.0002, 0.0005, true);
+    expect(c.sl).toBe(3_510);
+    expect(c.tp).toBe(3_480);
+    expect(c.riskUsd).toBeCloseTo(10);
   });
 });

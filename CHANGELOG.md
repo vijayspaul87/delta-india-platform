@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### Added (Quick Trade on phones)
+- Phones open **Quick Trade** on the Trade tab: symbol pills, big live price with a 3 h mini
+  chart (tap for the full chart), your **position** card (side, lots, entry, live PnL $ and
+  % of margin, SL / TP with points and $, liquidation; Close 50 %, Close, SL to breakeven),
+  open orders with Cancel, and big **LONG / SHORT** buttons.
+- Order sheet: Long / Short, Market / Limit (limit pre-filled at the best bid / ask, tick
+  steppers), size starting at the Risk page's default ("= $x per point"), SL / TP in points
+  from the points table (or stop % / R:R) with prices and $, a summary (risk $ / reward $,
+  R:R after fees, margin, leverage, liquidation, Risk's verdict from the preview) and
+  **hold to confirm** (~0.9 s; Enter for keyboards). Step-up and Risk apply as always.
+- "Advanced" switches to the full Chart / Trade / Book / Positions screen ("Quick trade"
+  back); the choice is remembered. Desktop unchanged.
+
 ### Changed (phone layout)
 - Phones (< 800 px): a bottom tab bar (Dashboard, Trade, Positions, News, More; More opens
   the other pages and the theme picker) instead of the sideways-scrolling top menu.

@@ -2231,3 +2231,283 @@ nav.nav .nav-theme {
     font-weight: 600;
   }
 }
+
+/* ---------- Quick Trade (phones) ---------- */
+.qt {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 80px;
+}
+.qt-pills {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+}
+.qt-pills button {
+  border-radius: 999px;
+  padding: 6px 14px;
+}
+.qt-pills button.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+.qt-pills .qt-adv {
+  margin-left: auto;
+  background: none;
+}
+.qt-price {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.qt-price > div {
+  flex: 1;
+  min-width: 0;
+}
+.qt-big {
+  font-size: 32px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+.qt-chart-btn {
+  width: 42%;
+  padding: 4px;
+  background: var(--panel);
+}
+.qt-spark {
+  display: block;
+  width: 100%;
+  height: 56px;
+}
+.qt-spark.up polyline {
+  stroke: var(--pos);
+}
+.qt-spark.down polyline {
+  stroke: var(--neg);
+}
+.qt-card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px;
+}
+.qt-card h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+.qt-pos-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.qt-pnl {
+  margin-left: auto;
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.qt-legs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 10px 0;
+}
+.qt-legs > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.qt-actions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.qt-actions button {
+  padding: 10px 4px;
+}
+.qt-orders {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.qt-orders li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.qt-orders li button {
+  margin-left: auto;
+}
+.qt-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(56px + env(safe-area-inset-bottom));
+  z-index: 30;
+  display: flex;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+}
+.qt-bar button,
+.qt-hold {
+  flex: 1;
+  padding: 14px;
+  font-size: 16px;
+  font-weight: 700;
+  border: none;
+  border-radius: 12px;
+  color: #fff;
+}
+.qt-bar .buy,
+.qt-hold.buy {
+  background: var(--pos);
+}
+.qt-bar .sell,
+.qt-hold.sell {
+  background: var(--neg);
+}
+.qt-sheet-wrap {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: flex-end;
+}
+.qt-sheet {
+  width: 100%;
+  max-height: 92vh;
+  overflow-y: auto;
+  background: var(--panel);
+  border-radius: 16px 16px 0 0;
+  padding: 8px 14px calc(14px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.qt-grab {
+  width: 40px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+  margin: 4px auto 2px;
+}
+.qt-seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.qt-seg button {
+  padding: 10px;
+  font-weight: 600;
+}
+.qt-seg.small button {
+  padding: 6px;
+  font-weight: 500;
+}
+.qt-seg button.on {
+  border-color: var(--accent);
+  background: rgba(91, 140, 255, 0.18);
+}
+.qt-seg button.on.buy {
+  background: var(--pos);
+  border-color: var(--pos);
+  color: #fff;
+}
+.qt-seg button.on.sell {
+  background: var(--neg);
+  border-color: var(--neg);
+  color: #fff;
+}
+.qt-two {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+@media (min-width: 560px) {
+  .qt-two {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.qt-step {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.qt-step-row {
+  display: flex;
+  gap: 4px;
+}
+.qt-step-row input {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.qt-step-row button {
+  width: 40px;
+  font-size: 18px;
+}
+.qt-sum {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--panel2);
+}
+.qt-sum dt {
+  color: var(--muted);
+}
+.qt-sum dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.qt-hold {
+  position: relative;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.qt-hold:disabled {
+  opacity: 0.45;
+}
+.qt-hold-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: rgba(255, 255, 255, 0.28);
+}
+.qt-hold-label {
+  position: relative;
+}
+.qt-cancel {
+  background: none;
+  border: none;
+  color: var(--muted);
+}
+.qt-result {
+  text-align: center;
+  font-weight: 600;
+  margin: 0;
+}
+.ts-quick {
+  display: none;
+}
+@media (max-width: 800px) {
+  .ts-quick {
+    display: inline-block;
+    align-self: flex-start;
+  }
+}

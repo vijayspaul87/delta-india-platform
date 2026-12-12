@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { QuickTrade, useIsPhone } from "./QuickTrade";
 import {
   newKey,
   post,
@@ -51,7 +52,32 @@ const MOBILE_TABS: [MobileTab, string][] = [
   ["positions", "Positions"],
 ];
 
+const VIEW_KEY = "ta.trade.view"; // phones: "quick" (default) or "advanced"
+
+/** Phones get Quick Trade (placing and checking orders); "Advanced" is the full screen. */
 export function Trade({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
+  const phone = useIsPhone();
+  const [view, setView] = useState<string>(() => {
+    try {
+      return localStorage.getItem(VIEW_KEY) ?? "quick";
+    } catch {
+      return "quick";
+    }
+  });
+  const pick = (v: string) => {
+    setView(v);
+    try {
+      localStorage.setItem(VIEW_KEY, v);
+    } catch {
+      /* ignore */
+    }
+  };
+  if (phone && view !== "advanced")
+    return <QuickTrade cfg={cfg} symbol={symbol} onAdvanced={() => pick("advanced")} />;
+  return <TradeFull cfg={cfg} symbol={symbol} onQuick={phone ? () => pick("quick") : undefined} />;
+}
+
+function TradeFull({ cfg, symbol, onQuick }: { cfg: AppConfig; symbol?: string; onQuick?: () => void }) {
   const [mtab, setMtab] = useState<MobileTab>("chart");
   const products = useQuery<Product[]>("/market/products");
   const sym = symbol ?? cfg.symbols[0] ?? "";
@@ -222,6 +248,11 @@ export function Trade({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
         </p>
       )}
       <ErrorText error={quote.error} />
+      {onQuick && (
+        <button type="button" className="ts-quick small" onClick={onQuick}>
+          ← Quick trade
+        </button>
+      )}
       <div className="ts-mtabs seg" role="tablist" aria-label="Trade sections">
         {MOBILE_TABS.map(([k, label]) => (
           <button
