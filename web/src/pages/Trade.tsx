@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { QuickTrade, useIsPhone } from "./QuickTrade";
+import { RiskFixes } from "../components/RiskFixes";
 import {
   newKey,
   post,
@@ -166,6 +167,7 @@ function TradeFull({ cfg, symbol, onQuick }: { cfg: AppConfig; symbol?: string; 
   const built = useMemo(() => buildOrder(t, mark), [t, mark]);
   const bodyKey = built.body ? JSON.stringify(built.body) : null;
   const debouncedKey = useDebounced(bodyKey, 400);
+  const [recheck, setRecheck] = useState(0); // bump to re-run the preview after a fix
   const [pv, setPv] = useState<{
     key: string;
     p: Preview | null;
@@ -196,7 +198,7 @@ function TradeFull({ cfg, symbol, onQuick }: { cfg: AppConfig; symbol?: string; 
     return () => {
       stale = true;
     };
-  }, [debouncedKey]);
+  }, [debouncedKey, recheck]);
 
   const set = <K extends keyof Ticket>(k: K, v: Ticket[K]) =>
     setT((x) => ({ ...x, [k]: v }));
@@ -514,6 +516,15 @@ function TradeFull({ cfg, symbol, onQuick }: { cfg: AppConfig; symbol?: string; 
                 Review {t.side} order
               </button>
               <div className="tk-preview">
+                <RiskFixes
+                  preview={preview}
+                  quote={quote.data}
+                  symbol={sym}
+                  onChanged={() => {
+                    quote.reload();
+                    setRecheck((n) => n + 1);
+                  }}
+                />
                 {preview ? (
                   <PreviewView p={preview} tick={tick} />
                 ) : (
@@ -1013,9 +1024,7 @@ function ReviewDialog({
             </p>
           )}
           {preview && !preview.risk.approved && (
-            <p className="error">
-              Risk would reject this now: {preview.risk.reason}
-            </p>
+            <RiskFixes preview={preview} symbol={String(body.symbol)} onChanged={onClose} />
           )}
           {step === 2 && (
             <p className="warn" role="alert">

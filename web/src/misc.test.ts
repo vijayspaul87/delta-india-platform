@@ -3,6 +3,7 @@ import { pct, ratioText, usdFor } from "./components/BracketPresets";
 import { newsPath, safeLink } from "./components/MarketNews";
 import { toUrgent } from "./components/UrgentPopups";
 import { sheetCalc } from "./pages/QuickTrade";
+import { fixesFor, leverageChoices } from "./components/RiskFixes";
 import { shouldLock } from "./lock";
 import { includedCommits } from "./pages/Deployments";
 import { bounds } from "./pages/History";
@@ -236,5 +237,24 @@ describe("quick trade sheet maths", () => {
     expect(c.sl).toBe(3_510);
     expect(c.tp).toBe(3_480);
     expect(c.riskUsd).toBeCloseTo(10);
+  });
+});
+
+describe("risk fixes", () => {
+  const pv = (checks: { check: string; ok: boolean; detail?: string }[]) =>
+    ({ leverage: "100", max_leverage: "10", risk: { approved: false, reason: "x", checks } }) as never;
+  it("explains a failed check and offers the fix", () => {
+    const quote = { leverage: "100", risk_max_leverage: "10" } as never;
+    const [f] = fixesFor(pv([{ check: "max_leverage", ok: false, detail: "100 > 10" }, { check: "kill_switch", ok: true }]), quote);
+    expect(f?.title).toContain("100x is above your limit of 10x");
+    expect(f?.leverage).toBe(10);
+    expect(f?.riskPage).toBe(true);
+    const [g] = fixesFor(pv([{ check: "max_order_notional", ok: false, detail: "3000 > 2500" }]));
+    expect(g?.title).toContain("Too large");
+    expect(g?.leverage).toBeUndefined();
+  });
+  it("leverage choices stay within Delta's and your limit", () => {
+    expect(leverageChoices(100, 10)).toEqual([1, 2, 3, 5, 10]);
+    expect(leverageChoices(200, null).at(-1)).toBe(200);
   });
 });

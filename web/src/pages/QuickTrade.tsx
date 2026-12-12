@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { del, patch, post, type AppConfig, type Candle, type Dec, type Order, type Position, type Preview, type Product, type Quote } from "../api";
+import { del, patch, post, type AppConfig, type Candle, type Dec, type Order, type Position, type Preview, type IntentResult, type Product, type Quote } from "../api";
 import type { Preset } from "../components/BracketPresets";
+import { leverageChoices, RiskFixes } from "../components/RiskFixes";
 import { Badge, ErrorText, toast } from "../components/ui";
 import { roundToTick, unrealizedPnl } from "../calc";
 import { fmt, num, price, signed } from "../format";
@@ -147,6 +148,45 @@ function Stepper({ label, value, onChange, step, suffix }: { label: string; valu
   );
 }
 
+function LeveragePicker({
+  sym,
+  current,
+  productMax,
+  riskMax,
+  onChanged,
+}: {
+  sym: string;
+  current: number | null;
+  productMax: number | null;
+  riskMax: number | null;
+  onChanged: () => void;
+}) {
+  const a = useAction();
+  const choices = leverageChoices(productMax, riskMax);
+  const over = current !== null && riskMax !== null && current > riskMax;
+  const set = (x: number) =>
+    a.run(async () => {
+      const r = await post<IntentResult>("/leverage?wait_s=8", { symbol: sym, leverage: String(x) });
+      toast(r.status === "done" ? "ok" : "error", `Leverage ${x}x: ${r.status}${r.reject_reason ? ` (${r.reject_reason})` : ""}`);
+      onChanged();
+    });
+  return (
+    <div className="qt-lev">
+      <span className={`small ${over ? "neg" : "muted"}`}>
+        Leverage {current === null ? "—" : `${fmt(current, 0)}x`}
+        {riskMax !== null ? ` · your limit ${fmt(riskMax, 0)}x` : ""}
+      </span>
+      <div className="qt-lev-row" role="group" aria-label="Leverage">
+        {choices.map((x) => (
+          <button key={x} type="button" className={current === x ? "on" : ""} disabled={a.busy} onClick={() => void set(x)}>
+            {x}x
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function OrderSheet({
   side: side0,
   sym,
@@ -157,6 +197,7 @@ function OrderSheet({
   slDefault,
   tpDefault,
   onClose,
+  onLeverage,
 }: {
   side: "buy" | "sell";
   sym: string;
@@ -167,6 +208,7 @@ function OrderSheet({
   slDefault: number;
   tpDefault: number;
   onClose: () => void;
+  onLeverage: () => void;
 }) {
   const tick = product?.tick_size;
   const tickN = num(tick) ?? 0.5;
@@ -198,6 +240,7 @@ function OrderSheet({
       }
     : null;
   const key = useDebounced(body ? JSON.stringify(body) : null, 400);
+  const [recheck, setRecheck] = useState(0);
   const [pv, setPv] = useState<{ key: string; p: Preview | null; err: string | null } | null>(null);
   useEffect(() => {
     if (!key) return;
@@ -208,7 +251,7 @@ function OrderSheet({
     return () => {
       live = false;
     };
-  }, [key]);
+  }, [key, recheck]);
   const preview = pv && pv.key === key ? pv.p : null;
   const place = () =>
     a.run(async () => {
@@ -265,6 +308,16 @@ function OrderSheet({
           step={Math.max(1, Math.round(defaultSize / 10) || 1)}
           suffix={c ? `= $${fmt(c.perPointUsd, 3)} per point` : undefined}
         />
+        <LeveragePicker
+          sym={sym}
+          current={num(preview?.leverage ?? quote?.leverage)}
+          productMax={num(product?.max_leverage)}
+          riskMax={num(quote?.risk_max_leverage)}
+          onChanged={() => {
+            onLeverage();
+            setRecheck((n) => n + 1);
+          }}
+        />
         <div className="qt-two">
           <Stepper label="Stop-loss (points)" value={slPts} onChange={setSlPts} step={tickN * 10} suffix={c ? `${price(c.sl, tick)} · −$${fmt(c.riskUsd)}` : undefined} />
           <Stepper label="Take-profit (points)" value={tpPts} onChange={setTpPts} step={tickN * 10} suffix={c ? `${price(c.tp, tick)} · +$${fmt(c.rewardUsd)}` : undefined} />
@@ -285,10 +338,19 @@ function OrderSheet({
           <dt>Liquidation ≈</dt>
           <dd>{price(preview?.liquidation_price_approx, tick)}</dd>
         </dl>
-        {preview && !preview.risk.approved && <p className="error small">Risk would refuse: {preview.risk.reason}</p>}
+        <RiskFixes
+          preview={preview}
+          quote={quote}
+          symbol={sym}
+          onChanged={() => {
+            onLeverage();
+            setRecheck((n) => n + 1);
+          }}
+        />
         {preview?.step_up_required && !preview.stepped_up && <p className="muted small">Large order: you will be asked for your code.</p>}
         <ErrorText error={a.error ?? (pv && pv.key === key ? pv.err : null)} />
         {result && <p className="qt-result">{result}</p>}
+        <div className="qt-sheet-foot">
         <HoldButton
           side={side}
           disabled={!body || a.busy || (preview !== null && !preview.risk.approved)}
@@ -298,6 +360,7 @@ function OrderSheet({
         <button type="button" className="qt-cancel" onClick={onClose}>
           Cancel
         </button>
+        </div>
       </div>
     </div>
   );
@@ -468,6 +531,7 @@ export function QuickTrade({ cfg, symbol, onAdvanced }: { cfg: AppConfig; symbol
           slDefault={slDefault}
           tpDefault={tpDefault}
           onClose={() => setSheet(null)}
+          onLeverage={() => quote.reload()}
         />
       )}
     </div>

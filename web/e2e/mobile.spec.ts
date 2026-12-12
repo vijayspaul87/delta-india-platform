@@ -65,3 +65,43 @@ test("quick trade: LONG sheet, hold to confirm, position card, close", async ({ 
   await expect(page.locator(".qt-bar")).toBeVisible();
   errs.check();
 });
+
+test("risk refusal shows the reason and the fix (quick sheet)", async ({ page }) => {
+  const errs = watchErrors(page);
+  await login(page);
+  const put = (data: Record<string, string>, n: string) =>
+    page.request.put("/risk-limits?symbol=BTCUSD", {
+      data,
+      headers: { origin: new URL(page.url()).origin, "idempotency-key": `e2e-${Date.now()}-${n}` },
+    });
+  // a default size above the max order size (tightening needs no step-up)
+  expect((await put({ max_order_size: "2" }, "a")).ok()).toBeTruthy();
+  try {
+    await page.evaluate(() => localStorage.setItem("ta.trade.view", "quick"));
+    await nav(page, "Trade");
+    await page.locator(".qt-bar .buy").click();
+    await page.getByLabel("Size (lots)", { exact: true }).fill("5");
+    const fixes = page.getByTestId("risk-fixes");
+    await expect(fixes).toContainText("Too large for your limits");
+    await expect(page.locator(".qt-hold")).toBeDisabled();
+    await page.getByLabel("Size (lots)", { exact: true }).fill("1");
+    await expect(fixes).toBeHidden();
+    await expect(page.locator(".qt-hold")).toBeEnabled();
+  } finally {
+    await expireAndRestore(page, put);
+  }
+  errs.check();
+});
+
+/** Raising a limit back needs step-up: answer it through the test hook first. */
+async function expireAndRestore(
+  page: import("@playwright/test").Page,
+  put: (d: Record<string, string>, n: string) => Promise<import("@playwright/test").APIResponse>,
+) {
+  const code = ((await (await page.request.get("/__e2e__/totp")).json()) as { code: string }).code;
+  await page.request.post("/auth/step-up", {
+    data: { code },
+    headers: { origin: new URL(page.url()).origin, "idempotency-key": `e2e-${Date.now()}-s` },
+  });
+  expect((await put({ max_order_size: "500" }, "b")).ok()).toBeTruthy();
+}

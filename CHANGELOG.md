@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Fixed (order refused by Risk: say why, offer the fix)
+- Quick sheet and Advanced ticket (and its review) show each failed Risk check in plain
+  words with the fix: Set leverage, "Risk limits →", smaller size, closer price, and so
+  on, and re-check after a fix. Quick sheet: leverage chips within Delta's maximum and
+  your Risk limit; the Hold button is pinned at the bottom of the sheet (it could scroll
+  out of view on smaller phones).
+
 ### Added (Quick Trade on phones)
 - Phones open **Quick Trade** on the Trade tab: symbol pills, big live price with a 3 h mini
   chart (tap for the full chart), your **position** card (side, lots, entry, live PnL $ and
