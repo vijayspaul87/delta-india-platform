@@ -7,6 +7,8 @@
 #   bash scripts/local.sh report    data-quality report (Phase 2 acceptance), default 24h
 #   bash scripts/local.sh smoke     Phase 1 check: products, tickers, wallet on demo
 #   bash scripts/local.sh test      lint, type checks, unit + integration tests (uses the stack's DB)
+#   bash scripts/local.sh web-test  web app: lint, type checks, unit tests, build (needs Node)
+#   bash scripts/local.sh e2e       browser tests: desktop, Android and iPhone screens (after web-test)
 #   bash scripts/local.sh down      stop everything (data is kept)
 #
 # Phase 3 (trading on demo; needs DELTA_TRADE_API_KEY in .env):
@@ -115,6 +117,17 @@ case "${1:-}" in
     ;;
   smoke)
     uv run python -m engine.scripts.phase1_smoke
+    ;;
+  web-test)
+    (cd web && { [[ -d node_modules ]] || npm ci; } && npm run lint && npm run typecheck \
+      && npm test && npm run build)
+    ;;
+  e2e)
+    pw_pg="$(envval POSTGRES_PASSWORD)"; pw_redis="$(envval REDIS_PASSWORD)"
+    (cd web && npx playwright install chromium && \
+      DELTA_TEST_PG_DSN="postgresql://delta:${pw_pg}@localhost:5432/postgres" \
+      DELTA_TEST_REDIS_URL="redis://:${pw_redis}@localhost:6379/14" \
+      npm run e2e)
     ;;
   test)
     pw_pg="$(envval POSTGRES_PASSWORD)"; pw_redis="$(envval REDIS_PASSWORD)"
