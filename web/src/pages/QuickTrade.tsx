@@ -338,10 +338,13 @@ function OrderSheet({
           <dt>Liquidation ≈</dt>
           <dd>{price(preview?.liquidation_price_approx, tick)}</dd>
         </dl>
+        <div className="qt-sheet-foot">
         <RiskFixes
           preview={preview}
           quote={quote}
           symbol={sym}
+          size={sizeN}
+          onSize={(n) => setSize(String(n))}
           onChanged={() => {
             onLeverage();
             setRecheck((n) => n + 1);
@@ -350,7 +353,6 @@ function OrderSheet({
         {preview?.step_up_required && !preview.stepped_up && <p className="muted small">Large order: you will be asked for your code.</p>}
         <ErrorText error={a.error ?? (pv && pv.key === key ? pv.err : null)} />
         {result && <p className="qt-result">{result}</p>}
-        <div className="qt-sheet-foot">
         <HoldButton
           side={side}
           disabled={!body || a.busy || (preview !== null && !preview.risk.approved)}

@@ -3,7 +3,7 @@ import { pct, ratioText, usdFor } from "./components/BracketPresets";
 import { newsPath, safeLink } from "./components/MarketNews";
 import { toUrgent } from "./components/UrgentPopups";
 import { sheetCalc } from "./pages/QuickTrade";
-import { fixesFor, leverageChoices } from "./components/RiskFixes";
+import { fixesFor, leverageChoices, maxAllowedSize } from "./components/RiskFixes";
 import { shouldLock } from "./lock";
 import { includedCommits } from "./pages/Deployments";
 import { bounds } from "./pages/History";
@@ -256,5 +256,26 @@ describe("risk fixes", () => {
   it("leverage choices stay within Delta's and your limit", () => {
     expect(leverageChoices(100, 10)).toEqual([1, 2, 3, 5, 10]);
     expect(leverageChoices(200, null).at(-1)).toBe(200);
+  });
+});
+
+describe("largest allowed size", () => {
+  it("takes the tightest of the size and value limits", () => {
+    const p = {
+      risk: {
+        approved: false,
+        reason: "x",
+        checks: [
+          { check: "max_order_size", ok: false, detail: "1000 > 50" },
+          { check: "max_order_notional", ok: false, detail: "49825.80 > 2500" },
+          { check: "kill_switch", ok: true, detail: "" },
+        ],
+      },
+    } as never;
+    expect(maxAllowedSize(p, 1000)).toBe(50); // 2500 / 49.83 per lot = 50
+    const q = { risk: { approved: false, reason: "x", checks: [{ check: "max_order_notional", ok: false, detail: "49825.80 > 2500" }] } } as never;
+    expect(maxAllowedSize(q, 1000)).toBe(50);
+    const k = { risk: { approved: false, reason: "x", checks: [{ check: "kill_switch", ok: false, detail: "active" }] } } as never;
+    expect(maxAllowedSize(k, 10)).toBeNull();
   });
 });

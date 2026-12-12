@@ -7,7 +7,8 @@
   words with the fix: Set leverage, "Risk limits →", smaller size, closer price, and so
   on, and re-check after a fix. Quick sheet: leverage chips within Delta's maximum and
   your Risk limit; the Hold button is pinned at the bottom of the sheet (it could scroll
-  out of view on smaller phones).
+  out of view on smaller phones). The refusal shows above the Hold button, with one
+  "Risk limits →" and "Use N lots (largest allowed)" from the failed size / value limits.
 
 ### Added (Quick Trade on phones)
 - Phones open **Quick Trade** on the Trade tab: symbol pills, big live price with a 3 h mini

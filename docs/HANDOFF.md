@@ -5,6 +5,14 @@ owner's decisions), docs/ROADMAP.md (what is left), PLAN.md (the spec) and CHANG
 
 ## Start here (end of the 2026-12-12 session)
 
+**Latest (end of this session):** phone Quick Trade (hold to confirm), Risk-refusal
+reasons with one-tap fixes, bottom tab bar. The owner's live refusal was very likely size:
+Default order size 1000 BTC lots (~$100k) vs live limits 50 lots / $2,500. **Next, asked by
+the owner: the Mattermost bot should trade by itself** (today setups need Place order +
+TOTP). Not started: needs the owner's decision on automatic orders without a code per order
+(caps: per-trade risk $, trades per day, daily loss, symbols; testnet first, then live
+small), and PLAN §8 updated before building.
+
 **Then: position guard** (CHANGELOG top; PLAN §8): positions without SL / TP (also opened on
 Delta by hand) get a position bracket via Risk -> Execution. Not yet verified against live
 Delta: watch the first `guard.protect` alert and that the bracket shows on Delta. If Delta

@@ -61,11 +61,45 @@ export function fixesFor(p: Preview, quote?: Quote): Fix[] {
     });
 }
 
-/** The failed checks with one-tap fixes (set leverage, open the Risk page). */
-export function RiskFixes({ preview, quote, symbol, onChanged }: { preview: Preview | null; quote?: Quote; symbol: string; onChanged: () => void }) {
+/** The largest size that passes the failed size / value limits ("1000 > 50" details), or null. */
+export function maxAllowedSize(p: Preview, size: number): number | null {
+  let best: number | null = null;
+  for (const c of p.risk.checks) {
+    if (c.ok) continue;
+    const m = /([\d.]+)\s*>\s*([\d.]+)/.exec(c.detail ?? "");
+    if (!m) continue;
+    const have = Number(m[1]);
+    const cap = Number(m[2]);
+    let lots: number | null = null;
+    if (c.check === "max_order_size") lots = Math.floor(cap);
+    else if (have > 0 && (c.check.startsWith("max_") || c.check.startsWith("correlation_group")))
+      lots = Math.floor((size * cap) / have); // value grows with size
+    if (lots !== null) best = best === null ? lots : Math.min(best, lots);
+  }
+  return best !== null && best >= 1 && best < size ? best : null;
+}
+
+/** The failed checks with one-tap fixes (set leverage, largest allowed size, Risk page). */
+export function RiskFixes({
+  preview,
+  quote,
+  symbol,
+  onChanged,
+  size,
+  onSize,
+}: {
+  preview: Preview | null;
+  quote?: Quote;
+  symbol: string;
+  onChanged: () => void;
+  size?: number;
+  onSize?: (lots: number) => void;
+}) {
   const a = useAction();
   if (!preview || preview.risk.approved) return null;
   const fixes = fixesFor(preview, quote);
+  const maxLots = size && onSize ? maxAllowedSize(preview, size) : null;
+  const riskPage = fixes.some((f) => f.riskPage);
   const setLev = (x: number) =>
     a.run(async () => {
       const r = await post<IntentResult>("/leverage?wait_s=8", { symbol, leverage: String(x) });
@@ -87,15 +121,22 @@ export function RiskFixes({ preview, quote, symbol, onChanged }: { preview: Prev
                   Set leverage {f.leverage}x
                 </button>
               )}
-              {f.riskPage && (
-                <button type="button" className="small" onClick={() => navigate("/risk")}>
-                  Risk limits →
-                </button>
-              )}
             </div>
           </li>
         ))}
       </ul>
+      <div className="row">
+        {maxLots !== null && onSize && (
+          <button type="button" className="small primary" onClick={() => onSize(maxLots)}>
+            Use {maxLots} lots (largest allowed)
+          </button>
+        )}
+        {riskPage && (
+          <button type="button" className="small" onClick={() => navigate("/risk")}>
+            Risk limits →
+          </button>
+        )}
+      </div>
       {a.error && <p className="error small">{a.error}</p>}
     </div>
   );

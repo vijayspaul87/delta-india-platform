@@ -2566,3 +2566,9 @@ nav.nav .nav-theme {
   gap: 4px;
   z-index: 2;
 }
+
+.qt-sheet-foot .risk-fixes {
+  margin: 0;
+  max-height: 34vh;
+  overflow-y: auto;
+}
