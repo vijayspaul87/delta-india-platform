@@ -1,0 +1,115 @@
+# Live server runbook (Indian VPS, Ubuntu 24.04)
+
+How to set up, run and recover the live TradeArena server. Plan and decisions:
+`docs/GO_LIVE_PLAN.md`. The server first runs against **testnet** for 2-3 days (dress
+rehearsal); only then are production keys added.
+
+## 1. Before you start
+
+- VPS: Ubuntu 24.04, **in India**, fixed IPv4, KVM, root access, 4 vCPU / 8 GB / 250 GB.
+- `tradearena.co.in` on Cloudflare (nameservers changed, domain "Active").
+- An SSH key on your Mac (`ls ~/.ssh/id_ed25519.pub`; if missing:
+  `ssh-keygen -t ed25519`). Add it to the VPS in the provider's panel when ordering.
+
+## 2. Provision (once)
+
+```bash
+ssh root@<VPS-IP>
+```
+
+```bash
+git clone https://github.com/vijayspaul87/delta-india-platform.git /root/ta-setup && cd /root/ta-setup
+```
+
+```bash
+ADMIN_IP=<your home IP> bash infra/vps/provision.sh
+```
+
+(Leave out `ADMIN_IP=...` if your home IP changes often; SSH is then rate-limited instead.)
+It installs updates, the firewall (nothing open except SSH), fail2ban, Docker, the
+`tradearena` user and the nightly backup timer. Keep the SSH window open and test a new SSH
+login in a second window before closing it.
+
+## 3. Get the app
+
+```bash
+sudo -iu tradearena
+```
+
+```bash
+cd /opt/tradearena && git clone https://github.com/vijayspaul87/delta-india-platform.git && cd delta-india-platform
+```
+
+(The repository is private: use a GitHub deploy key or a fine-grained read-only token for
+this clone.)
+
+## 4. The .env file (secrets stay on the server)
+
+Create `/opt/tradearena/delta-india-platform/.env` from `.env.example`, then lock it:
+
+```bash
+chmod 600 .env
+```
+
+Dress rehearsal values: `DELTA_ENV=testnet` with your **testnet** keys, new random
+`POSTGRES_PASSWORD` / `REDIS_PASSWORD`, `API_ORIGIN=https://tradearena.co.in`,
+`API_RP_ID=tradearena.co.in` (passkeys), `API_COOKIE_SECURE=true`, the tunnel
+token (step 5) and your alert settings. Never paste keys into chat.
+
+## 5. Cloudflare Tunnel and login screen
+
+Cloudflare dashboard → Zero Trust → Networks → Tunnels → Create (cloudflared) → name
+`tradearena-live` → copy the token into `.env` as `TUNNEL_TOKEN`. Public hostname:
+`tradearena.co.in` → `http://api:8000`. Then Access → Applications → add
+`tradearena.co.in` with a policy allowing only your email, plus the bypass for TradingView's
+IPs on `/inbound/tradingview/*` (as in `docs/tradingview-webhooks.md`).
+
+## 6. Backups
+
+Create a bucket (Backblaze B2 or S3) and an access key limited to it. As root, fill
+`/etc/tradearena/backup.env` (`RESTIC_REPOSITORY`, e.g. `s3:https://s3.<region>.backblazeb2.com/<bucket>`,
+a long `RESTIC_PASSWORD` you also store safely elsewhere, and the key pair). Test:
+
+```bash
+sudo /usr/local/sbin/tradearena-backup
+```
+
+**Restore test (do once):** `restic restore latest --target /var/tmp/restore-test` (with
+`/etc/tradearena/backup.env` loaded), then
+`pg_restore --list /var/tmp/restore-test/var/tmp/*/delta.dump | head`.
+
+## 7. Start (dress rehearsal on testnet)
+
+```bash
+bash scripts/server.sh up
+```
+
+```bash
+bash scripts/server.sh add-user vijay
+```
+
+Open `https://tradearena.co.in`, sign in, check the header (DEMO / TESTNET, Dead-man on).
+Run 2-3 days, then `bash scripts/server.sh report 24` must PASS. Failure drills: reboot the
+VPS mid-position (`sudo reboot`), stop the network for a minute, `docker restart` an agent;
+positions must keep their stops and the app must recover by itself.
+
+## 8. Switch to live
+
+1. On Delta India (production): create a **read** key and a **trade** key, **withdrawals
+   never enabled**, both whitelisted to the VPS IP only.
+2. In `.env`: `DELTA_ENV=production`, `DELTA_ALLOW_PRODUCTION=true`, the two live keys.
+3. `bash scripts/server.sh up` (asks you to type LIVE). The app shows a red LIVE bar.
+4. Risk page: check the live limits; start at minimum size (GO_LIVE_PLAN §4).
+5. New TradingView webhook for live (its own URL and secret); never reuse the testnet one.
+
+## 9. Everyday
+
+- Update: `bash scripts/server.sh update` (shows the new commits, asks, then restarts).
+- Status: `bash scripts/server.sh status`; logs: `bash scripts/server.sh logs execution`.
+
+## 10. Incident
+
+1. **Kill switch** (header button, or `bash scripts/server.sh kill`).
+2. Revoke the Delta keys on Delta's website.
+3. Rotate secrets (new Delta keys, `.env` passwords, tunnel token).
+4. Snapshot the VPS in the provider panel for investigation before changing anything else.

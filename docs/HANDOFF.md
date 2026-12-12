@@ -26,7 +26,9 @@ automatic SL/TP; Positions show Side, SL and TP.
    numbers (100x, lot 500, order 1,000, position ~USD 50k, daily/weekly loss); add a
    **weekly loss** limit and a Risk check **stop must sit before the liquidation price**
    (both proposed, not built).
-3. Go-live build step 3: production mode (refuse to start unless explicitly configured,
+3. DONE (end of session): production mode + VPS tooling (`scripts/server.sh`,
+   `infra/vps/provision.sh`, `infra/vps/backup.sh`, `docs/SERVER_RUNBOOK.md`). Next is 4b
+   (Prometheus + Grafana) and running the runbook on the VPS. Was: Go-live build step 3: production mode (refuse to start unless explicitly configured,
    red LIVE bar in the app, secrets from a root-only file on the VPS since there is no AWS
    Secrets Manager).
 4. Steps 4-6 for a **VPS (not AWS)**: provisioning script (Ubuntu hardening, Docker,

@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+### Added (go-live step 3-4: live server tooling)
+- Live mode in the app: a permanent red **LIVE · REAL MONEY** bar and a LIVE badge when the
+  API runs against production (`DELTA_ENV=production`, which also needs
+  `DELTA_ALLOW_PRODUCTION=true`).
+- `scripts/server.sh` for the VPS: up / status / logs / report / kill / update (shows the
+  new commits and asks) / backup / down / add-user; refuses a `.env` that is not `chmod
+  600`; on production asks you to type LIVE before starting.
+- `infra/vps/provision.sh` (Ubuntu 24.04): security updates + unattended upgrades, SSH keys
+  only, ufw denying everything in except SSH (optionally from one IP), fail2ban, Docker
+  from Docker's repo, a `tradearena` user, and a nightly backup timer.
+- `infra/vps/backup.sh`: pg_dump + `.env`, encrypted with restic to off-site storage
+  (B2/S3), keeps 14 daily / 8 weekly / 12 monthly, verifies a sample.
+- `docs/SERVER_RUNBOOK.md`: provision → app → `.env` → Cloudflare Tunnel + Access for
+  `tradearena.co.in` → backups and a restore test → testnet dress rehearsal and failure
+  drills → switch to live → everyday use → incident steps. CI shellchecks `infra/vps/*.sh`.
+- Data retention was already in place (Timescale: ticks and mark prices 1 year, order-book
+  snapshots 30 days, compression after 3-7 days; candles kept).
+
 ### Added (self-healing market data)
 - **Candle repair**: every 5 minutes the Market Data agent looks back 24 hours and fetches
   every missing candle (all symbols, resolutions, mark and trade) from REST, whatever made

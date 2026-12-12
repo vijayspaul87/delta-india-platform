@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# Run TradeArena on the live server (Ubuntu 24.04 VPS, set up by infra/vps/provision.sh).
+# See docs/SERVER_RUNBOOK.md. Everything runs in Docker; the only way in from outside is the
+# Cloudflare Tunnel (no open ports).
+#
+#   bash scripts/server.sh up            start everything (data, trading, API + alerts, tunnel)
+#   bash scripts/server.sh status        containers + agent health + which exchange (TESTNET/LIVE)
+#   bash scripts/server.sh logs [svc]    follow a service's logs (default market_data)
+#   bash scripts/server.sh report [h]    market data check (default 24 h)
+#   bash scripts/server.sh kill          KILL SWITCH: cancel all orders, close all positions
+#   bash scripts/server.sh update        git pull, rebuild, restart (asks first)
+#   bash scripts/server.sh backup        run the nightly backup now
+#   bash scripts/server.sh down          stop the trading agents and the API (data keeps running)
+#   bash scripts/server.sh add-user NAME create a login (prints the TOTP secret once)
+#
+# Live trading needs, in .env: DELTA_ENV=production and DELTA_ALLOW_PRODUCTION=true. When they
+# are set, `up` and `update` ask you to type LIVE before starting.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+[[ -f .env ]] || { echo "No .env (see docs/SERVER_RUNBOOK.md, step 4)."; exit 1; }
+perm=$(stat -c %a .env)
+[[ "$perm" == "600" ]] || { echo "Refusing: .env must be readable by its owner only (chmod 600 .env), it is $perm."; exit 1; }
+export DOCKER_CLI_HINTS=false
+COMPOSE=(docker compose -f infra/docker-compose.yml --env-file .env)
+ALL=(--profile trading --profile control --profile tunnel)
+envval() { grep -E "^$1=" .env | head -1 | cut -d= -f2- | tr -d '"'"'"; }
+is_live() { [[ "$(envval DELTA_ENV)" == "production" ]]; }
+
+confirm_live() {
+  if is_live; then
+    [[ "$(envval DELTA_ALLOW_PRODUCTION)" == "true" ]] || {
+      echo "DELTA_ENV=production needs DELTA_ALLOW_PRODUCTION=true in .env."; exit 1; }
+    echo "This server trades REAL MONEY on Delta Exchange India."
+    read -r -p "Type LIVE to continue: " answer
+    [[ "$answer" == "LIVE" ]] || { echo "Not started."; exit 1; }
+  else
+    echo "Exchange: TESTNET (demo)."
+  fi
+}
+
+case "${1:-}" in
+  up)
+    confirm_live
+    "${COMPOSE[@]}" "${ALL[@]}" up -d --build
+    echo "Started. Check: bash scripts/server.sh status"
+    ;;
+  status)
+    if is_live; then echo "Exchange: LIVE (real money)"; else echo "Exchange: TESTNET"; fi
+    "${COMPOSE[@]}" "${ALL[@]}" ps
+    for agent in market_data risk execution reconciliation strategy_runner alerts; do
+      echo "== ${agent}"
+      "${COMPOSE[@]}" exec -T redis sh -c \
+        "redis-cli -a \"\$REDIS_PASSWORD\" --no-auth-warning get health:${agent}" \
+        | python3 -m json.tool 2>/dev/null || echo "(no health: not running)"
+    done
+    ;;
+  logs)
+    "${COMPOSE[@]}" "${ALL[@]}" logs -f --tail 100 "${2:-market_data}"
+    ;;
+  report)
+    "${COMPOSE[@]}" run --rm market_data python -m engine.scripts.md_gap_report --hours "${2:-24}"
+    ;;
+  kill)
+    "${COMPOSE[@]}" --profile trading run --rm --no-deps risk \
+      python -m engine.scripts.trade kill --reason "${2:-manual kill (server.sh)}"
+    ;;
+  update)
+    git fetch origin main
+    git log --oneline HEAD..origin/main
+    read -r -p "Deploy these commits? (yes/no) " answer
+    [[ "$answer" == "yes" ]] || { echo "Not deployed."; exit 1; }
+    git merge --ff-only origin/main
+    confirm_live
+    "${COMPOSE[@]}" "${ALL[@]}" up -d --build
+    ;;
+  backup)
+    sudo /usr/local/sbin/tradearena-backup
+    ;;
+  down)
+    "${COMPOSE[@]}" --profile trading --profile control stop risk execution reconciliation \
+      strategy_runner api alerts
+    ;;
+  add-user)
+    [[ -n "${2:-}" ]] || { echo "usage: server.sh add-user NAME"; exit 1; }
+    "${COMPOSE[@]}" --profile control run --rm --no-deps api python -m api.admin add-user "$2"
+    ;;
+  *)
+    sed -n '2,18p' "$0"
+    exit 1
+    ;;
+esac

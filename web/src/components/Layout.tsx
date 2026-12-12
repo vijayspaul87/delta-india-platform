@@ -74,7 +74,7 @@ export function Layout({
               <span className="hide-phone">DEMO / </span>TESTNET
             </>
           ) : (
-            env.toUpperCase()
+            "LIVE"
           )}
         </span>
         <span
@@ -113,6 +113,11 @@ export function Layout({
         </select>
         <KillSwitch />
       </header>
+      {env !== "testnet" && (
+        <div className="banner live" role="status" data-testid="live-bar">
+          LIVE · REAL MONEY on Delta Exchange India · every order is real
+        </div>
+      )}
       {kill && (
         <div className="banner danger" role="alert">
           Kill switch is active: only cancels and reduce-only closes are
