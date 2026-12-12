@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### Fixed (missing fills: dashboard round trips, journal, closed positions)
+- Fills were only recorded from the private WebSocket (`v2/user_trades`); any made while
+  it was down (key / IP changes, restarts) were never stored, so the Dashboard showed 0
+  round trips and the Journal missed trades although equity moved. Reconciliation now
+  backfills from `GET /v2/fills` (docs.delta.exchange: start_time in µs, cursor paging):
+  the last 30 days on its first run, then about once a minute from the newest stored fill
+  minus 10 minutes. A REST fill matching a stored one (same order, side, size, price,
+  within 2 s; the WS and REST ids differ) is skipped. Tested with the fake exchange.
+
+### Added
+- Positions: **Recently closed** (last 10 round trips with side, size, entry, exit, gross
+  PnL, time held, and the total), linking to the Journal for net results.
+
 ### Fixed
 - Phones: the order ticket kept its four desktop columns (a wide-screen column rule
   overrode the phone layout), so the page scrolled sideways. The rule now applies to wide

@@ -20,7 +20,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -73,6 +73,9 @@ class ReconciliationAgent:
         self.rest = rest
         self.consumer = consumer
         self.interval_s = interval_s
+        self.fill_every = max(
+            1, int(60 / max(interval_s, 0.1))
+        )  # fill backfill about once a minute
         self.alert_after = alert_after
         self.kill_after = kill_after
         self.unknown_grace_s = unknown_grace_s
@@ -168,9 +171,43 @@ class ReconciliationAgent:
         balances = await self.rest.get_wallet_balances()
         await add_wallet_snapshot(self.pool, balances, upnl_by_settling_asset(exch_positions))
         report["unknown_settled"] = await self._settle_unknown_intents()
+        if self.stats["cycles"] % self.fill_every == 0:
+            try:
+                report["fills_backfilled"] = await self.backfill_fills()
+            except Exception:
+                log.warning("fill backfill failed; retrying next time", exc_info=True)
         self.stats["cycles"] += 1
         self.last_cycle = time.time()
         return report
+
+    async def backfill_fills(self) -> int:
+        """Fills come live from the private WebSocket (v2/user_trades); any missed while it was
+        down (key or network trouble, restarts) are fetched from GET /v2/fills. First run:
+        the last 30 days; then from the newest stored fill minus 10 minutes. A REST fill that
+        matches one already stored (same order, side, size, price, within 2 s) is skipped, so
+        the WebSocket and REST copies of one fill are never counted twice."""
+        newest = await self.pool.fetchval("SELECT max(ts) FROM fills")
+        since = (
+            (newest - timedelta(minutes=10)) if newest else datetime.now(UTC) - timedelta(days=30)
+        )
+        rows = await self.rest.get_fills(int(since.timestamp() * 1_000_000))
+        added = 0
+        for r in rows:
+            f = _rest_fill(r)
+            if f is None:
+                continue
+            dup = await self.pool.fetchval(
+                "SELECT 1 FROM fills WHERE fill_id = $1 OR (order_id = $2 AND side = $3"
+                " AND size = $4 AND price = $5 AND abs(extract(epoch FROM ts - $6)) <= 2)",
+                f["fill_id"], f["order_id"], f["side"], f["size"], f["price"], f["ts"],
+            )  # fmt: skip
+            if dup:
+                continue
+            await add_fill(self.pool, f)
+            added += 1
+        if added:
+            log.info("backfilled fills from REST", extra={"added": added})
+        return added
 
     async def _reconcile_orders(self) -> dict[str, int]:
         exch = await self.rest.get_open_orders()
@@ -314,3 +351,31 @@ class ReconciliationAgent:
                 await asyncio.wait_for(self._stop.wait(), timeout=interval_s)
             except TimeoutError:
                 pass
+
+
+def _rest_fill(r: dict[str, Any]) -> dict[str, Any] | None:
+    """A GET /v2/fills row in the shape add_fill() stores."""
+    try:
+        raw_ts = r.get("created_at")
+        if isinstance(raw_ts, int | float) or (isinstance(raw_ts, str) and raw_ts.isdigit()):
+            ts = us_to_dt(int(raw_ts))
+        else:
+            ts = datetime.fromisoformat(str(raw_ts).replace("Z", "+00:00"))
+        pos = ((r.get("meta_data") or {}).get("new_position") or {}).get("size")
+        reason = r.get("fill_type")
+        return {
+            "fill_id": str(r["id"]),
+            "order_id": int(r["order_id"]) if r.get("order_id") else None,
+            "client_order_id": r.get("client_order_id"),
+            "symbol": r.get("product_symbol") or (r.get("product") or {}).get("symbol"),
+            "side": r["side"],
+            "size": Decimal(str(r["size"])),
+            "price": Decimal(str(r["price"])),
+            "role": r.get("role"),
+            "reason": None if reason in (None, "normal") else reason,
+            "position_after": pos,
+            "ts": ts,
+        }
+    except (KeyError, TypeError, ValueError, ArithmeticError):
+        log.warning("unreadable fill from REST", extra={"id": r.get("id")})
+        return None

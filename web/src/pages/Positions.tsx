@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   post,
+  type ClosedPosition,
   type Fill,
   type IntentResult,
   type Order,
@@ -9,7 +10,7 @@ import {
 } from "../api";
 import { liqDistancePct, protection, unrealizedPnl } from "../calc";
 import { Card, Empty, ErrorText, Modal, toast } from "../components/ui";
-import { fmt, pnlClass, price, signed } from "../format";
+import { duration, fmt, pnlClass, price, signed, time } from "../format";
 import { useAction, useQuery } from "../hooks";
 import { Link } from "../router";
 import { useLive } from "../stream";
@@ -173,7 +174,75 @@ export function Positions() {
         <Empty>No open positions.</Empty>
       )}
       {close && <CloseDialog target={close} onClose={() => setClose(null)} />}
+      <RecentlyClosed />
     </Card>
+  );
+}
+
+/** The latest closed positions (round trips) with their result. Gross of fees and funding;
+ * the Journal shows the net and the story of each trade. */
+function RecentlyClosed() {
+  const q = useQuery<ClosedPosition[]>("/positions/closed", {
+    topics: ["fills", "positions"],
+  });
+  const rows = (q.data ?? []).slice(0, 10);
+  const total = rows.reduce((a, r) => a + (Number(r.realized_pnl) || 0), 0);
+  return (
+    <div className="recently-closed" data-testid="recently-closed">
+      <h4>
+        Recently closed{" "}
+        {rows.length > 0 && (
+          <span className={`small ${pnlClass(total)}`}>
+            ({signed(total)} USD over the last {rows.length})
+          </span>
+        )}
+      </h4>
+      {rows.length === 0 ? (
+        <Empty>No closed positions yet.</Empty>
+      ) : (
+        <div className="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Closed</th>
+                <th>Symbol</th>
+                <th>Side</th>
+                <th className="num">Size</th>
+                <th className="num">Entry</th>
+                <th className="num">Exit</th>
+                <th className="num">PnL (gross)</th>
+                <th className="num">Held</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={`${r.symbol}-${r.closed_at}`}>
+                  <td className="nowrap">{time(r.closed_at)}</td>
+                  <td>{r.symbol}</td>
+                  <td>
+                    <span className={`side-pill ${r.side}`}>
+                      {r.side.toUpperCase()}
+                    </span>
+                  </td>
+                  <td className="num">{fmt(r.size, 0)}</td>
+                  <td className="num">{price(r.entry_price)}</td>
+                  <td className="num">{price(r.exit_price)}</td>
+                  <td className={`num ${pnlClass(r.realized_pnl)}`}>
+                    {signed(r.realized_pnl)} USD
+                  </td>
+                  <td className="num">{duration(r.duration_s)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="muted small">
+            PnL here is before fees and funding.{" "}
+            <Link to="/journal">Journal</Link> shows the net result and what
+            happened in each trade.
+          </p>
+        </div>
+      )}
+    </div>
   );
 }
 

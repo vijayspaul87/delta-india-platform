@@ -263,6 +263,12 @@ class DeltaClient:
     async def get_open_orders(self) -> list[dict[str, Any]]:
         return await self.paginate("/v2/orders", {"states": "open,pending"}, auth=True)
 
+    async def get_fills(self, start_time_us: int | None = None) -> list[dict[str, Any]]:
+        """GET /v2/fills (docs.delta.exchange "Get user fills"): newest first, cursor paginated;
+        start_time in epoch microseconds."""
+        query = {"start_time": start_time_us} if start_time_us else {}
+        return await self.paginate("/v2/fills", query, auth=True)
+
     async def get_positions(self) -> list[dict[str, Any]]:
         return list(await self.request("GET", "/v2/positions/margined", auth=True))
 

@@ -1985,3 +1985,9 @@ fieldset.sltp input[name="default_stop_pct"] {
     margin-left: auto;
   }
 }
+
+.recently-closed {
+  margin-top: 16px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}

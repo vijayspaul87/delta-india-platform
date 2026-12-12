@@ -54,6 +54,7 @@ class FakeDelta(httpx.AsyncBaseTransport):
         self.heartbeat_expires_at: float | None = None
         self.deadman_cancels = 0
         self.unsigned_requests = 0
+        self.fills: list[dict[str, Any]] = []  # REST shape of GET /v2/fills
         # Live demo behaviour: DELETE /v2/orders/all with no filter says success, cancels nothing.
         self.blanket_cancel_noop = True
 
@@ -147,6 +148,8 @@ class FakeDelta(httpx.AsyncBaseTransport):
             if pid is not None or not self.blanket_cancel_noop:
                 self._cancel_all(pid)
             return 200, {}
+        if path == "/v2/fills":
+            return 200, list(self.fills)
         if path == "/v2/positions/margined":
             return 200, [self._position_row(s, n) for s, n in self.positions.items() if n]
         if path == "/v2/wallet/balances":
@@ -216,6 +219,13 @@ class FakeDelta(httpx.AsyncBaseTransport):
         self.positions[o["product_symbol"]] = self.positions.get(o["product_symbol"], 0) + (
             sign * o["unfilled_size"]
         )
+        self.fills.append(
+            {"id": f"{next(self.ids):032x}", "product_symbol": o["product_symbol"],
+             "product_id": o["product_id"], "order_id": str(o["id"]), "side": o["side"],
+             "size": str(o["unfilled_size"]), "price": str(price), "role": "taker",
+             "fill_type": "normal", "commission": "0", "created_at": _iso(),
+             "meta_data": {"new_position": {"size": self.positions[o["product_symbol"]]}}}
+        )  # fmt: skip
         o.update(unfilled_size=0, state="closed", average_fill_price=str(price),
                  updated_at=_iso())  # fmt: skip
 

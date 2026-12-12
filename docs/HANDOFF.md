@@ -34,7 +34,11 @@ automatic SL/TP; Positions show Side, SL and TP.
    off-site backups (restic to B2/S3) with a restore test, data retention (ticks ~30 d,
    order-book ~7 d, Timescale compression), failure drills and runbooks. Update PLAN.md §9
    (hosting changed from AWS to an Indian VPS) when it is confirmed.
-5. Smaller follow-ups: position SL/TP is read from open orders only (Delta's bracket legs);
+5. Fill backfill from REST was added at the very end (reconciliation `backfill_fills`):
+   confirm on the Mac that today's demo trades appear in the Journal / Dashboard after
+   `trading-down` + `trading-up`; consider storing Delta's real `commission` from
+   `/v2/fills` (fees are estimates today).
+6. Smaller follow-ups: position SL/TP is read from open orders only (Delta's bracket legs);
    verify on demo that bracket legs appear in `orders` with `stop_order_type`; chart keeps
    the previous timeframe's candles behind "No candles stored" when a timeframe is empty.
 

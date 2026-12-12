@@ -212,6 +212,9 @@ test("positions update live and close 100%; history shows fills, round trip and 
   await expect(page.getByText("No open positions.")).toBeVisible({
     timeout: 20_000,
   });
+  await expect(page.getByTestId("recently-closed")).toContainText("LONG", {
+    timeout: 15_000,
+  });
 
   await nav(page, "History");
   await page.getByRole("tab", { name: "Fills" }).click();
@@ -566,7 +569,7 @@ test("TradingView webhook: create with step-up, alerts trade through risk, log s
   expect((await tooBig.json()).error).toBe("size_above_max");
 
   await nav(page, "Positions");
-  await expect(page.locator("tbody")).toContainText("webhook:tv-e2e");
+  await expect(page.getByTestId("pos-BTCUSD")).toContainText("webhook:tv-e2e");
   expect((await send({ action: "close", id: "e2e-3" })).status()).toBe(202);
   await expect(page.getByText("No open positions.")).toBeVisible();
 

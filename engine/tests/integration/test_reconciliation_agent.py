@@ -151,3 +151,32 @@ async def test_unknown_intents_settled(pg_pool, bus, exch):
     lost_rec = await store.get(lost.id)
     assert lost_rec.status is Status.FAILED and "never placed" in lost_rec.error
     assert uuid.UUID(str(found.id))
+
+
+async def test_missed_fills_are_backfilled_from_rest_without_duplicates(pg_pool, bus, exch):
+    fake, client = exch
+    now = datetime.now(UTC)
+    iso = lambda t: t.strftime("%Y-%m-%dT%H:%M:%S.%fZ")  # noqa: E731
+    # one fill the WebSocket already stored (its id differs from the REST id)
+    await pg_pool.execute(
+        "INSERT INTO fills (fill_id, order_id, symbol, side, size, price, role, ts)"
+        " VALUES ('ws-1', 501, 'BTCUSD', 'buy', 2, 50000, 'taker', $1)",
+        now - timedelta(minutes=5),
+    )
+    fake.fills = [
+        {"id": "aa01", "order_id": "501", "product_symbol": "BTCUSD", "side": "buy",
+         "size": "2", "price": "50000", "role": "taker", "fill_type": "normal",
+         "created_at": iso(now - timedelta(minutes=5) + timedelta(milliseconds=300))},
+        {"id": "aa02", "order_id": "502", "product_symbol": "BTCUSD", "side": "sell",
+         "size": "2", "price": "50100", "role": "taker", "fill_type": "normal",
+         "created_at": iso(now - timedelta(minutes=1)),
+         "meta_data": {"new_position": {"size": 0}}},
+    ]  # fmt: skip
+    agent = ReconciliationAgent(pg_pool, bus, client)
+    assert await agent.backfill_fills() == 1
+    rows = await pg_pool.fetch("SELECT fill_id, side, position_after FROM fills ORDER BY ts")
+    assert [(r["fill_id"], r["side"]) for r in rows] == [("ws-1", "buy"), ("aa02", "sell")]
+    assert rows[1]["position_after"] == 0
+    assert await agent.backfill_fills() == 0  # idempotent
+    report = await agent.cycle()  # first cycle runs the backfill too
+    assert report["fills_backfilled"] == 0
