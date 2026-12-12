@@ -54,7 +54,17 @@ instance ~40-55, disk ~9, public IPv4 ~4, backups + Secrets Manager + KMS + Guar
 5. **Scale up in steps**, e.g. double size only after 30+ trades positive after fees.
    500-contract lots are the destination, not the start.
 
-## 5. From the owner
+## 5. Decisions so far (2026-12-12)
+
+| # | Decision | Owner's answer | Notes |
+|---|---|---|---|
+| 1 | Hosting | Indian VPS candidate: 4 vCPU / 8 GB / 250 GB NVMe, ₹1,999/month (+₹150 setup) instead of AWS | Specs fine. Open: provider and city (must be in India), dedicated fixed IPv4, KVM (Docker), Ubuntu 24.04 + root, snapshots/firewall/SLA. Without AWS: keys in a root-only file on an encrypted disk (no Secrets Manager), encrypted off-site backups (B2/S3) |
+| 2 | Capital | ₹3 lakh (~USD 3,400) | Open: daily and weekly loss limits (proposed 3% ≈ USD 100 / 8% ≈ USD 270) |
+| 3 | Leverage | 100x | One 500-contract lot ≈ USD 24k notional, ≈ USD 240 margin, liquidated after ~0.5%; ~USD 28 fees per round trip. Proposed: start at 100-200 contracts; stop must sit before the liquidation price (new check) |
+| 4 | What trades live | Manual + TradingView | Build step 2 (automatic stop-loss and 1:2 take-profit on alert entries) is required before live |
+| 5 | Domain | **tradearena.co.in**, live only | Live app at `https://tradearena.co.in` behind Cloudflare Access; TradingView live webhooks at `https://tradearena.co.in/inbound/tradingview/<id>`. The domain's nameservers move to Cloudflare (free plan). Testnet stays on its own address, never this domain |
+
+## 6. From the owner
 
 **Decisions (open):**
 1. AWS at about USD 60-80/month?
