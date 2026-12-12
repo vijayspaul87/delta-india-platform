@@ -588,3 +588,45 @@ test("TradingView webhook: create with step-up, alerts trade through risk, log s
   );
   errs.check();
 });
+
+test("journal explains the webhook trade and saves a note", async ({
+  page,
+}) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await nav(page, "Journal");
+  await expect(page.getByTestId("journal-stats")).toContainText(
+    "Closed trades",
+  );
+  // the webhook test above bought 2 BTCUSD from TradingView and closed it from TradingView
+  const card = page
+    .locator("section.trade-card")
+    .filter({ hasText: "TradingView → TradingView" })
+    .first();
+  await expect(card).toBeVisible();
+  if (
+    (await card.locator(".trade-head").getAttribute("aria-expanded")) !== "true"
+  )
+    await card.locator(".trade-head").click();
+  await expect(card.getByTestId("trade-story")).toContainText(
+    "TradingView alert “tv-e2e”",
+  );
+  await card.getByLabel("Trade note").fill("e2e note");
+  await card.getByRole("button", { name: "fomo" }).click();
+  await card.getByRole("radio", { name: "4 stars" }).click();
+  await card.getByRole("button", { name: "Save note" }).click();
+  await expect(page.getByText("Journal note saved")).toBeVisible();
+  await page.reload();
+  const again = page
+    .locator("section.trade-card")
+    .filter({ hasText: "TradingView → TradingView" })
+    .first();
+  await expect(again).toBeVisible();
+  if (
+    (await again.locator(".trade-head").getAttribute("aria-expanded")) !==
+    "true"
+  )
+    await again.locator(".trade-head").click();
+  await expect(again.getByLabel("Trade note")).toHaveValue("e2e note");
+  errs.check();
+});

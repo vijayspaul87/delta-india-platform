@@ -98,7 +98,19 @@ def create_app(
     async def health() -> dict[str, str]:
         return {"status": "ok"}
 
-    from api.routes import auth, backtests, data, market, push, stream, trading, ui, web, webhooks
+    from api.routes import (
+        auth,
+        backtests,
+        data,
+        journal,
+        market,
+        push,
+        stream,
+        trading,
+        ui,
+        web,
+        webhooks,
+    )
 
     app.include_router(auth.router)
     app.include_router(trading.router)
@@ -110,4 +122,5 @@ def create_app(
     app.include_router(web.router)
     app.include_router(webhooks.router)
     app.include_router(backtests.router)
+    app.include_router(journal.router)
     return app

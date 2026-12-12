@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Added (trade journal)
+- **Journal** page (sidebar): every trade from opening to flat, explained in plain words:
+  what opened it (you, a TradingView alert with its message, a strategy, or an order placed
+  outside the app), how the entry filled against the mark at the request (or how long a
+  limit rested), leverage and margin, the bracket, the best and worst price while open,
+  what closed it (stop-loss, take-profit, alert, you, kill switch, liquidation), gross and
+  net PnL (fees estimated), ROE on margin and R. A timeline of each step, a few factual
+  "worth a look" observations (winner turned loser, no stop, profit given back, slippage,
+  fees vs profit), and totals (win rate, net, average R) with symbol/status filters.
+- Your notes per trade: free text, quick tags and a 1-5 rating (`journal_notes`, migration
+  0010; audited as `journal.note`).
+- `GET /journal?symbol=&limit=`, `PUT /journal/{key}/note`; logic in
+  `engine/common/trading/journal.py` (tested).
+
 ### Fixed
 - Pages could keep showing a position or order for up to 15 s after it changed: the change
   signal can arrive before Reconciliation has stored the change, so the page re-read old

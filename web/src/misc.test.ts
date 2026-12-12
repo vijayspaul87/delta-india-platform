@@ -124,3 +124,21 @@ describe("countdown", () => {
     expect(countdown("2026-12-12T09:00:00Z", now)).toBe("now");
   });
 });
+
+describe("journal summary", () => {
+  it("counts closed trades, win rate, net and average R", async () => {
+    const { summarize } = await import("./pages/Journal");
+    const base = { status: "closed", r_multiple: null } as const;
+    const s = summarize([
+      { ...base, net: "10", r_multiple: "1" },
+      { ...base, net: "-4", r_multiple: "-0.5" },
+      { ...base, net: "2" },
+      { status: "open", net: null, r_multiple: null },
+    ] as never);
+    expect(s.closed).toBe(3);
+    expect(s.open).toBe(1);
+    expect(s.winRate).toBeCloseTo(66.67, 1);
+    expect(s.net).toBe(8);
+    expect(s.avgR).toBeCloseTo(0.25);
+  });
+});

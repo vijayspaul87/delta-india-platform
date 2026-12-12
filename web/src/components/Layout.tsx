@@ -13,6 +13,7 @@ export const NAV: [string, string][] = [
   ["/positions", "Positions"],
   ["/orders", "Orders"],
   ["/history", "History"],
+  ["/journal", "Journal"],
   ["/strategies", "Strategies"],
   ["/risk", "Risk"],
   ["/audit", "Audit"],

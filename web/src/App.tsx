@@ -1,11 +1,19 @@
 import { useCallback, useEffect, useState } from "react";
-import { ApiError, get, setAuthLostHandler, type AppConfig, type KillState, type Me } from "./api";
+import {
+  ApiError,
+  get,
+  setAuthLostHandler,
+  type AppConfig,
+  type KillState,
+  type Me,
+} from "./api";
 import { Layout } from "./components/Layout";
 import { StepUpDialog } from "./components/StepUp";
 import { Toasts, toast } from "./components/ui";
 import { useIdleLock } from "./lock";
 import { Audit } from "./pages/Audit";
 import { Dashboard } from "./pages/Dashboard";
+import { Journal } from "./pages/Journal";
 import { History } from "./pages/History";
 import { Lock } from "./pages/Lock";
 import { Login } from "./pages/Login";
@@ -18,14 +26,21 @@ import { Trade } from "./pages/Trade";
 import { match, usePath } from "./router";
 import { live } from "./stream";
 
-type Boot = { state: "loading" } | { state: "out" } | { state: "in"; me: Me; cfg: AppConfig };
+type Boot =
+  | { state: "loading" }
+  | { state: "out" }
+  | { state: "in"; me: Me; cfg: AppConfig };
 
 export function App() {
   const [boot, setBoot] = useState<Boot>({ state: "loading" });
 
   const load = useCallback(
     () =>
-      Promise.all([get<Me>("/auth/me"), get<AppConfig>("/app-config"), get<KillState>("/kill-switch")])
+      Promise.all([
+        get<Me>("/auth/me"),
+        get<AppConfig>("/app-config"),
+        get<KillState>("/kill-switch"),
+      ])
         .then(([me, cfg, kill]) => {
           live.setKill(kill);
           live.start();
@@ -33,7 +48,10 @@ export function App() {
         })
         .catch((e: unknown) => {
           if (!(e instanceof ApiError && e.status === 401))
-            toast("error", `Cannot reach the API: ${e instanceof Error ? e.message : String(e)}`);
+            toast(
+              "error",
+              `Cannot reach the API: ${e instanceof Error ? e.message : String(e)}`,
+            );
           setBoot({ state: "out" });
         }),
     [],
@@ -57,7 +75,8 @@ export function App() {
     if (locked) live.stop();
   }, [locked]);
 
-  if (boot.state === "loading") return <div className="center muted">Loading…</div>;
+  if (boot.state === "loading")
+    return <div className="center muted">Loading…</div>;
   if (boot.state === "out")
     return (
       <>
@@ -91,19 +110,29 @@ export function App() {
   );
 }
 
-function Routes({ cfg, onSignedOut }: { cfg: AppConfig; onSignedOut: () => void }) {
+function Routes({
+  cfg,
+  onSignedOut,
+}: {
+  cfg: AppConfig;
+  onSignedOut: () => void;
+}) {
   const path = usePath();
   let m: Record<string, string> | null;
   if (path === "/") return <Dashboard />;
-  if ((m = match("/trade/:symbol?", path))) return <Trade cfg={cfg} symbol={m.symbol} />;
+  if ((m = match("/trade/:symbol?", path)))
+    return <Trade cfg={cfg} symbol={m.symbol} />;
   if (path === "/positions") return <Positions />;
   if (path === "/orders") return <Orders />;
   if ((m = match("/history/:tab?", path))) return <History tab={m.tab} />;
+  if (match("/journal", path)) return <Journal cfg={cfg} />;
   // the chart lives on the Trade screen now; old /charts links still work
-  if ((m = match("/charts/:symbol?", path))) return <Trade cfg={cfg} symbol={m.symbol} />;
+  if ((m = match("/charts/:symbol?", path)))
+    return <Trade cfg={cfg} symbol={m.symbol} />;
   if (path === "/strategies") return <Strategies />;
   if (path === "/risk") return <Risk />;
   if (path === "/audit") return <Audit />;
-  if ((m = match("/settings/:tab?", path))) return <Settings tab={m.tab} cfg={cfg} onSignedOut={onSignedOut} />;
+  if ((m = match("/settings/:tab?", path)))
+    return <Settings tab={m.tab} cfg={cfg} onSignedOut={onSignedOut} />;
   return <p className="muted">Not found: {path}</p>;
 }

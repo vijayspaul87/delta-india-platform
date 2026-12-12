@@ -196,6 +196,7 @@ class Strategy:
 - **Positions**: live PnL, entry, mark, liq. price, margin, origin; close 25/50/75/100%.
 - **Open orders**: modify price/size/TP/SL, cancel, cancel all.
 - **History**: orders (filled/cancelled/rejected + reason), fills (fees, slippage), closed positions (realized PnL, funding, duration); filters by symbol/date/strategy/origin; CSV export.
+- **Journal**: one card per trade (first fill that opens a position to the fill that makes it flat), derived from fills, orders, intents, webhook deliveries, strategy events and 1m candles: what opened it (manual / TradingView alert / strategy / outside the app), entry fill vs the mark at the request, best and worst price while open, what closed it (stop-loss / take-profit / alert / manual / kill switch / liquidation), gross and net PnL (fees estimated from product rates), ROE at the leverage then, R when a stop was set, and factual observations. The owner adds a note, tags and a 1–5 rating (`journal_notes`, audited; no step-up: it changes no trading state). API: `GET /journal`, `PUT /journal/{key}/note`.
 - **Charts**: TradingView Lightweight Charts with entry/exit markers and order lines (drag-to-modify in a later phase).
 - **Strategies**: lifecycle board, per-strategy PnL, start/pause, backtest runner + report (equity curve, drawdown, trade list, metrics).
 - **Risk**: view/edit limits (step-up auth).

@@ -59,6 +59,13 @@ export const ICONS: Record<string, ReactNode> = {
       <path d="M12 7v5l3 2" />
     </I>
   ),
+  "/journal": (
+    <I>
+      <path d="M5 4a2 2 0 0 1 2-2h11v18H7a2 2 0 0 0-2 2V4Z" />
+      <path d="M5 20a2 2 0 0 1 2-2h11" />
+      <path d="M9 7h6M9 11h4" />
+    </I>
+  ),
   "/strategies": (
     <I>
       <path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z" />
