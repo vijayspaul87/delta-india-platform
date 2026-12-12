@@ -292,7 +292,7 @@ Tools: vectorbt, own simulator, Optuna (with walk-forward only), QuantStats.
 
 **Phase 2 — Market data**
 - Market Data agent (public + private WS, heartbeat, reconnect + snapshot resync), candle backfill script, Timescale storage.
-- ✅ Runs 24h without gaps; kill WS manually → recovers and resyncs; candles match REST.
+- ✅ Runs 24h without gaps; kill WS manually → recovers and resyncs; candles match REST. *(Owner decision 2026-12-12: 6 h on the Mac, kept awake, is enough to sign off Phase 2; the full 24 h check is repeated on the live server during its dress rehearsal.)*
 
 **Phase 3 — Risk + Execution + Reconciliation**
 - Order intents, Risk agent with limits + kill switch, Execution agent (all order types, modify, cancel, close, idempotency, dead-man switch), Reconciliation agent.
