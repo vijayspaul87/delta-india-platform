@@ -9,6 +9,9 @@ import { KillSwitch } from "./KillSwitch";
 import { LogoMark, Wordmark } from "./Logo";
 import { MindsetTicker } from "./Mindset";
 
+// Shown in the phone bottom bar; the rest sit behind "More".
+export const PHONE_NAV = new Set(["/", "/trade", "/positions", "/news"]);
+
 export const NAV: [string, string][] = [
   ["/", "Dashboard"],
   ["/trade", "Trade"],
@@ -52,6 +55,7 @@ export function Layout({
   const dm = deadmanStatus(health, now / 1000);
   const theme = useTheme();
   const [collapsed, setCollapsed] = useState(initialCollapsed);
+  const [more, setMore] = useState(false);
   const toggle = () =>
     setCollapsed((c) => {
       try {
@@ -126,18 +130,42 @@ export function Layout({
         </div>
       )}
       <div className="shell">
-        <nav className="nav" aria-label="Main">
+        <nav className={`nav ${more ? "more-open" : ""}`} aria-label="Main">
           {NAV.map(([to, label]) => (
             <Link
               key={to}
               to={to}
-              className={section === to ? "on" : ""}
+              className={`${section === to ? "on" : ""} ${PHONE_NAV.has(to) ? "pm" : ""}`}
               title={label}
+              onClick={() => setMore(false)}
             >
               {ICONS[to]}
               <span className="label">{label}</span>
             </Link>
           ))}
+          <button
+            type="button"
+            className={`nav-more ${more ? "on" : ""} ${!PHONE_NAV.has(section) ? "here" : ""}`}
+            aria-expanded={more}
+            onClick={() => setMore((m) => !m)}
+          >
+            {ICONS.more}
+            <span className="label">More</span>
+          </button>
+          {more && (
+            <select
+              className="nav-theme"
+              aria-label="Theme (menu)"
+              value={theme}
+              onChange={(e) => setTheme(e.target.value as Theme)}
+            >
+              {THEMES.map(([t, label]) => (
+                <option key={t} value={t}>
+                  Theme: {label}
+                </option>
+              ))}
+            </select>
+          )}
           <button
             type="button"
             className="nav-toggle"

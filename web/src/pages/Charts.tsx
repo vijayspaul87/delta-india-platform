@@ -1059,13 +1059,13 @@ export function Charts({
         </p>
       )}
       {showInd && have > 0 && have < need && (
-        <p className="warn small" data-testid="indicator-warmup">
+        <p className="warn small chart-warmup" data-testid="indicator-warmup">
           Only {have} bars of {res} history: the indicator needs about {need}{" "}
           before its signals match TradingView. Older signals here may differ.
           More history: backfill 1m candles (README, "Market Data agent").
         </p>
       )}
-      <div className="draw-hint-row">
+      <div className={`draw-hint-row ${tool === "cursor" && !selected ? "idle" : ""}`}>
         <span className="muted small" data-testid="draw-hint">
           {tool === "hline"
             ? "Click a price to place the line."
@@ -1111,13 +1111,18 @@ export function Charts({
           </div>
         )}
       </div>
-      <p className="muted small">
+      <details className="chart-about">
+        <summary className="muted small">About this chart</summary>
+        <p className="muted small">
         Markers: your trades (L/S arrow at entry, dot with the net result at
         exit, dashed line between: green win, red loss; details in the Journal)
         or every fill (B/S); indicator LONG/SHORT (filtered), dots (raw
         threshold crosses), TP (order-block take-profit). Lines: open orders
         (dashed = limit, dotted = trigger), position entry and liquidation,
-        order-block bands.{" "}
+        order-block bands.
+        </p>
+      </details>
+      <p className="muted small chart-credit">
         <a
           href="https://www.tradingview.com/"
           target="_blank"

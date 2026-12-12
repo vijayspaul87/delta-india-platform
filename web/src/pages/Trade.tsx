@@ -42,7 +42,17 @@ import { FillsTable, OrdersTable, type Filters } from "./History";
 import { Orders } from "./Orders";
 import { Positions } from "./Positions";
 
+// Phone layout: one section at a time (CSS hides the others below 800 px wide).
+type MobileTab = "chart" | "trade" | "book" | "positions";
+const MOBILE_TABS: [MobileTab, string][] = [
+  ["chart", "Chart"],
+  ["trade", "Trade"],
+  ["book", "Book"],
+  ["positions", "Positions"],
+];
+
 export function Trade({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
+  const [mtab, setMtab] = useState<MobileTab>("chart");
   const products = useQuery<Product[]>("/market/products");
   const sym = symbol ?? cfg.symbols[0] ?? "";
   const product = products.data?.find((p) => p.symbol === sym);
@@ -188,8 +198,14 @@ export function Trade({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
     set("limitPrice", p);
   };
 
+  const goTicket = (side: "buy" | "sell") => {
+    set("side", side);
+    setMtab("trade");
+    window.scrollTo({ top: 0 });
+  };
+
   return (
-    <div className="trade-screen">
+    <div className="trade-screen" data-mtab={mtab}>
       <div className="ts-strip">
         <MarketStrip
           sym={sym}
@@ -206,6 +222,20 @@ export function Trade({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
         </p>
       )}
       <ErrorText error={quote.error} />
+      <div className="ts-mtabs seg" role="tablist" aria-label="Trade sections">
+        {MOBILE_TABS.map(([k, label]) => (
+          <button
+            key={k}
+            type="button"
+            role="tab"
+            aria-selected={mtab === k}
+            className={mtab === k ? "on" : ""}
+            onClick={() => setMtab(k)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
       <div className="ts-chart">
         <Charts cfg={cfg} symbol={sym} embedded />
       </div>
@@ -469,6 +499,14 @@ export function Trade({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
       <div className="ts-bottom">
         <TradeTabs />
       </div>
+      <div className="ts-mbar" aria-label="Quick order">
+        <button type="button" className="buy" onClick={() => goTicket("buy")}>
+          Buy / Long
+        </button>
+        <button type="button" className="sell" onClick={() => goTicket("sell")}>
+          Sell / Short
+        </button>
+      </div>
       {review && (
         <ReviewDialog
           body={review.body}
@@ -527,15 +565,16 @@ function MarketStrip({
         value={pct(q?.change_24h_pct)}
         cls={dir}
       />
-      <Stat label="Last traded" value={price(q?.last_price, tick)} />
+      <Stat label="Last traded" value={price(q?.last_price, tick)} wrap="desk" />
       <Stat
         label="Bid / Ask"
         value={`${price(q?.best_bid, tick)} / ${price(q?.best_ask, tick)}`}
       />
       <Stat label="24h high" value={price(q?.high_24h, tick)} />
       <Stat label="24h low" value={price(q?.low_24h, tick)} />
-      <Stat label="24h vol (contracts)" value={fmt(q?.volume_24h, 0)} />
+      <Stat label="24h vol (contracts)" value={fmt(q?.volume_24h, 0)} wrap="desk" />
       <Stat
+        wrap="desk"
         label="Funding"
         value={`${rate(q?.funding_rate)}${q?.next_funding_at ? " · " + countdown(q.next_funding_at) : ""}`}
       />
@@ -547,13 +586,15 @@ function Stat({
   label,
   value,
   cls = "",
+  wrap = "",
 }: {
   label: string;
   value: string;
   cls?: string;
+  wrap?: string;
 }) {
   return (
-    <span className="stat">
+    <span className={`stat ${wrap}`}>
       <span className="muted small">{label}</span>
       <span className={cls}>{value}</span>
     </span>

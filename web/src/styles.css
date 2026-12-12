@@ -2053,3 +2053,181 @@ ul.news a:hover {
   color: inherit;
   text-decoration: underline;
 }
+
+/* ---------- chart: help text folded away ---------- */
+.chart-about summary {
+  cursor: pointer;
+  margin-top: 6px;
+}
+.chart-credit {
+  margin: 4px 0 0;
+}
+
+/* ---------- phone-only controls are hidden on wider screens ---------- */
+.ts-mtabs,
+.ts-mbar,
+nav.nav .nav-more {
+  display: none;
+}
+
+/* ---------- phones: bottom tab bar, Trade one section at a time ---------- */
+@media (max-width: 800px) {
+  nav.nav,
+  .nav-collapsed nav.nav {
+    position: fixed;
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: auto;
+    height: auto;
+    max-height: none;
+    z-index: 40;
+    display: flex;
+    align-items: stretch;
+    flex-direction: row;
+    justify-content: space-around;
+    overflow: visible;
+    padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
+    border-bottom: none;
+    background: var(--panel);
+  }
+  nav.nav a,
+  .nav-collapsed nav.nav a,
+  nav.nav .nav-more {
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 6px 2px;
+    font-size: 11px;
+    border-radius: 8px;
+    background: none;
+    border: none;
+    color: var(--muted);
+  }
+  nav.nav a.on,
+  nav.nav .nav-more.on,
+  nav.nav .nav-more.here {
+    color: var(--text);
+  }
+  nav.nav a:not(.pm) {
+    display: none;
+  }
+  nav.nav .nav-more {
+    display: flex;
+    cursor: pointer;
+  }
+  /* "More": the other pages as a sheet above the bar */
+  nav.nav.more-open a:not(.pm) {
+    display: flex;
+    position: static;
+  }
+  nav.nav.more-open {
+    flex-wrap: wrap;
+    box-shadow: 0 -12px 32px rgba(0, 0, 0, 0.45);
+  }
+  nav.nav.more-open a:not(.pm),
+  nav.nav.more-open a.pm,
+  nav.nav.more-open .nav-more {
+    flex: 1 0 25%;
+  }
+  .content {
+    padding-bottom: calc(64px + env(safe-area-inset-bottom));
+  }
+
+  /* Trade: sticky price strip, section tabs, sticky Buy / Sell bar */
+  .ts-mtabs {
+    display: flex;
+    gap: 4px;
+  }
+  .ts-mtabs button {
+    flex: 1;
+  }
+  .trade-screen[data-mtab="chart"] .ts-book,
+  .trade-screen[data-mtab="chart"] .ts-ticket,
+  .trade-screen[data-mtab="chart"] .ts-bottom,
+  .trade-screen[data-mtab="trade"] .ts-chart,
+  .trade-screen[data-mtab="trade"] .ts-book,
+  .trade-screen[data-mtab="trade"] .ts-bottom,
+  .trade-screen[data-mtab="book"] .ts-chart,
+  .trade-screen[data-mtab="book"] .ts-ticket,
+  .trade-screen[data-mtab="book"] .ts-bottom,
+  .trade-screen[data-mtab="positions"] .ts-chart,
+  .trade-screen[data-mtab="positions"] .ts-book,
+  .trade-screen[data-mtab="positions"] .ts-ticket {
+    display: none;
+  }
+  .trade-screen[data-mtab="chart"] .ts-chart .chart {
+    height: 58vh;
+    min-height: 300px;
+  }
+  .chart-warmup,
+  .draw-hint-row.idle {
+    display: none;
+  }
+  .ts-mbar {
+    display: flex;
+    gap: 8px;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: calc(56px + env(safe-area-inset-bottom));
+    z-index: 30;
+    padding: 8px 10px;
+    background: var(--bg);
+    border-top: 1px solid var(--line);
+  }
+  .trade-screen[data-mtab="trade"] .ts-mbar {
+    display: none; /* the ticket has its own side switch and Review button */
+  }
+  .ts-mbar button {
+    flex: 1;
+    padding: 12px;
+    font-weight: 600;
+    border: none;
+    border-radius: 10px;
+    color: #fff;
+  }
+  .ts-mbar .buy {
+    background: var(--pos);
+  }
+  .ts-mbar .sell {
+    background: var(--neg);
+  }
+  .trade-screen {
+    padding-bottom: 64px;
+  }
+  /* the ticket's Review button stays reachable */
+  .ts-ticket button[type="submit"] {
+    position: sticky;
+    bottom: calc(60px + env(safe-area-inset-bottom));
+    z-index: 5;
+    box-shadow: 0 -8px 16px var(--bg);
+  }
+}
+
+/* phones: compact header and price strip, clear active tab */
+nav.nav .nav-theme {
+  display: none;
+}
+@media (max-width: 800px) {
+  header.top .theme-pick {
+    display: none;
+  }
+  nav.nav.more-open .nav-theme {
+    display: block;
+    flex: 1 0 100%;
+    margin: 4px 6px 2px;
+  }
+  .market-strip .stat.desk {
+    display: none;
+  }
+  .ts-mtabs button.on {
+    border-color: var(--accent);
+    color: var(--text);
+    background: rgba(91, 140, 255, 0.18);
+    font-weight: 600;
+  }
+}

@@ -10,7 +10,12 @@ test("phone layout: login, dashboard, trade ticket, no sideways scrolling", asyn
   expect(await overflow()).toBeLessThanOrEqual(1);
   await nav(page, "Trade");
   await markPrice(page);
-  await expect(page.getByRole("button", { name: /Review buy order/ })).toBeVisible();
+  // phones: one section at a time; the sticky Buy bar opens the ticket
+  await expect(page.getByRole("tab", { name: "Chart" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("button", { name: /Review buy order/ })).toBeHidden();
+  await page.locator(".ts-mbar").getByRole("button", { name: "Sell / Short" }).click();
+  await expect(page.getByRole("tab", { name: "Trade" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("button", { name: /Review sell order/ })).toBeVisible();
   expect(await overflow()).toBeLessThanOrEqual(1);
   // tables scroll inside their card, not the page
   await nav(page, "History");

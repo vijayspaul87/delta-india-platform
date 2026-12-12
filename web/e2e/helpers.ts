@@ -50,5 +50,7 @@ export async function markPrice(page: Page): Promise<number> {
 }
 
 export async function nav(page: Page, name: string): Promise<void> {
-  await page.locator("nav.nav").getByRole("link", { name, exact: true }).click();
+  const link = page.locator("nav.nav").getByRole("link", { name, exact: true });
+  if (!(await link.isVisible())) await page.locator("nav.nav .nav-more").click();
+  await link.click();
 }

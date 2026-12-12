@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Changed (phone layout)
+- Phones (< 800 px): a bottom tab bar (Dashboard, Trade, Positions, News, More; More opens
+  the other pages and the theme picker) instead of the sideways-scrolling top menu.
+- Trade on phones: compact price strip, section tabs Chart / Trade / Book / Positions (one
+  at a time; the page went from ~3,600 px to one screen), a taller chart with its help text
+  folded into "About this chart", a sticky Buy / Sell bar that opens the ticket on that
+  side, and the ticket's Review button kept in reach. Desktop unchanged.
+
 ### Added (position guard: every position gets SL / TP)
 - Every reconciliation cycle, any open position without a stop-loss and / or take-profit
   order, including positions opened by hand on Delta's website / app, gets them after a
