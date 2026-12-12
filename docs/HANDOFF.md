@@ -18,8 +18,7 @@ in `docs/tradingview/delta-btc.pine` (exit alerts once per trade); live safety r
 automatic SL/TP; Positions show Side, SL and TP.
 
 **Leftover tasks, in order (ask the owner where marked):**
-1. Owner answers still open (docs/GO_LIVE_PLAN.md §5): VPS provider + India city, fixed
-   IPv4, KVM, Ubuntu 24.04/root, snapshots; daily/weekly loss limits (proposed 3% / 8% of
+1. VPS confirmed (India, static IP, Ubuntu 24.04, KVM, root). Still open (GO_LIVE_PLAN §5): daily/weekly loss limits (proposed 3% / 8% of
    ₹3 lakh ≈ USD 100 / 270); start lot 100-200 vs 500; domain `tradearena.co.in` moved
    to Cloudflare nameservers.
 2. When answered: set LIVE_DEFAULTS in `engine/common/trading/limits.py` to the owner's

@@ -59,7 +59,7 @@ instance ~40-55, disk ~9, public IPv4 ~4, backups + Secrets Manager + KMS + Guar
 
 | # | Decision | Owner's answer | Notes |
 |---|---|---|---|
-| 1 | Hosting | Indian VPS candidate: 4 vCPU / 8 GB / 250 GB NVMe, ₹1,999/month (+₹150 setup) instead of AWS | Specs fine. Open: provider and city (must be in India), dedicated fixed IPv4, KVM (Docker), Ubuntu 24.04 + root, snapshots/firewall/SLA. Without AWS: keys in a root-only file on an encrypted disk (no Secrets Manager), encrypted off-site backups (B2/S3) |
+| 1 | Hosting | Indian VPS candidate: 4 vCPU / 8 GB / 250 GB NVMe, ₹1,999/month (+₹150 setup) instead of AWS | Specs fine. Confirmed by the owner 2026-12-12: in India, static IPv4, Ubuntu 24.04 64-bit, KVM, full root (4 core / 8 GB / 250 GB NVMe / 1 Gbps). Setup: docs/SERVER_RUNBOOK.md. Without AWS: keys in a root-only file on an encrypted disk (no Secrets Manager), encrypted off-site backups (B2/S3) |
 | 2 | Capital | ₹3 lakh (~USD 3,400) | Open: daily and weekly loss limits (proposed 3% ≈ USD 100 / 8% ≈ USD 270) |
 | 3 | Leverage | 100x | One 500-contract lot ≈ USD 24k notional, ≈ USD 240 margin, liquidated after ~0.5%; ~USD 28 fees per round trip. Proposed: start at 100-200 contracts; stop must sit before the liquidation price (new check) |
 | 4 | What trades live | Manual + TradingView | Build step 2 (automatic stop-loss and 1:2 take-profit on alert entries) is required before live |
