@@ -106,54 +106,266 @@ export const DEFAULTS: BayesSettings = {
 };
 
 type Field =
-  | { key: keyof BayesSettings; label: string; kind: "int" | "float"; min: number; max: number; step: number; group: string }
+  | {
+      key: keyof BayesSettings;
+      label: string;
+      kind: "int" | "float";
+      min: number;
+      max: number;
+      step: number;
+      group: string;
+    }
   | { key: keyof BayesSettings; label: string; kind: "bool"; group: string }
-  | { key: keyof BayesSettings; label: string; kind: "select"; options: string[]; group: string };
+  | {
+      key: keyof BayesSettings;
+      label: string;
+      kind: "select";
+      options: string[];
+      group: string;
+    };
 
 /** The settings form (same names and limits as the Pine inputs). */
 export const FIELDS: Field[] = [
-  { key: "length", label: "MA length (core)", kind: "int", min: 10, max: 2000, step: 1, group: "Settings" },
-  { key: "gap_length", label: "Gap between fast & slow MA", kind: "int", min: 0, max: 2000, step: 1, group: "Settings" },
-  { key: "gap", label: "Gap (bars) for gradient signal", kind: "int", min: 10, max: 2000, step: 1, group: "Settings" },
-  { key: "bayes_thr", label: "Posterior threshold", kind: "float", min: 0, max: 1, step: 0.01, group: "Settings" },
-  { key: "use_hysteresis", label: "Use hysteresis + debounce", kind: "bool", group: "Anti-fake filters" },
-  { key: "hyst_margin", label: "Margin around threshold", kind: "float", min: 0, max: 0.2, step: 0.005, group: "Anti-fake filters" },
-  { key: "confirm_bars", label: "Bars to confirm hold", kind: "int", min: 1, max: 10, step: 1, group: "Anti-fake filters" },
-  { key: "use_trend_stack", label: "Require EMA stack (20>74>150)", kind: "bool", group: "Anti-fake filters" },
-  { key: "use_slope_gate", label: "Require EMA74 slope with signal", kind: "bool", group: "Anti-fake filters" },
-  { key: "slope_len", label: "Slope lookback (bars)", kind: "int", min: 1, max: 50, step: 1, group: "Anti-fake filters" },
-  { key: "use_adx_gate", label: "Require ADX ≥ threshold", kind: "bool", group: "Anti-fake filters" },
-  { key: "adx_len", label: "ADX length", kind: "int", min: 5, max: 50, step: 1, group: "Anti-fake filters" },
-  { key: "adx_min", label: "ADX min", kind: "float", min: 5, max: 50, step: 0.5, group: "Anti-fake filters" },
-  { key: "use_atr_gate", label: "Require ATR% ≥ min", kind: "bool", group: "Anti-fake filters" },
-  { key: "atr_len", label: "ATR length", kind: "int", min: 5, max: 100, step: 1, group: "Anti-fake filters" },
-  { key: "atr_pct_min", label: "ATR% min", kind: "float", min: 0, max: 5, step: 0.05, group: "Anti-fake filters" },
-  { key: "cooldown_bars", label: "Cooldown bars after entry", kind: "int", min: 0, max: 500, step: 1, group: "Anti-fake filters" },
-  { key: "one_way_lock", label: "Lock direction until opposite cross", kind: "bool", group: "Anti-fake filters" },
-  { key: "ob_len", label: "OB swing lookback", kind: "int", min: 3, max: 200, step: 1, group: "Order blocks (TP)" },
-  { key: "ob_lookback", label: "Draw last N OBs per side", kind: "int", min: 0, max: 10, step: 1, group: "Order blocks (TP)" },
-  { key: "ob_use_body", label: "Use candle body for OB bounds", kind: "bool", group: "Order blocks (TP)" },
-  { key: "stall_bars", label: "Bars to stall inside OB to TP", kind: "int", min: 1, max: 20, step: 1, group: "Order blocks (TP)" },
-  { key: "min_stall_gap", label: "Min bars between stall marks", kind: "int", min: 0, max: 500, step: 1, group: "Order blocks (TP)" },
-  { key: "marker_mode", label: "OB marker mode", kind: "select", options: ["Off", "Important only", "Debug – inside any OB"], group: "Order blocks (TP)" },
+  {
+    key: "length",
+    label: "MA length (core)",
+    kind: "int",
+    min: 10,
+    max: 2000,
+    step: 1,
+    group: "Settings",
+  },
+  {
+    key: "gap_length",
+    label: "Gap between fast & slow MA",
+    kind: "int",
+    min: 0,
+    max: 2000,
+    step: 1,
+    group: "Settings",
+  },
+  {
+    key: "gap",
+    label: "Gap (bars) for gradient signal",
+    kind: "int",
+    min: 10,
+    max: 2000,
+    step: 1,
+    group: "Settings",
+  },
+  {
+    key: "bayes_thr",
+    label: "Posterior threshold",
+    kind: "float",
+    min: 0,
+    max: 1,
+    step: 0.01,
+    group: "Settings",
+  },
+  {
+    key: "use_hysteresis",
+    label: "Use hysteresis + debounce",
+    kind: "bool",
+    group: "Anti-fake filters",
+  },
+  {
+    key: "hyst_margin",
+    label: "Margin around threshold",
+    kind: "float",
+    min: 0,
+    max: 0.2,
+    step: 0.005,
+    group: "Anti-fake filters",
+  },
+  {
+    key: "confirm_bars",
+    label: "Bars to confirm hold",
+    kind: "int",
+    min: 1,
+    max: 10,
+    step: 1,
+    group: "Anti-fake filters",
+  },
+  {
+    key: "use_trend_stack",
+    label: "Require EMA stack (20>74>150)",
+    kind: "bool",
+    group: "Anti-fake filters",
+  },
+  {
+    key: "use_slope_gate",
+    label: "Require EMA74 slope with signal",
+    kind: "bool",
+    group: "Anti-fake filters",
+  },
+  {
+    key: "slope_len",
+    label: "Slope lookback (bars)",
+    kind: "int",
+    min: 1,
+    max: 50,
+    step: 1,
+    group: "Anti-fake filters",
+  },
+  {
+    key: "use_adx_gate",
+    label: "Require ADX ≥ threshold",
+    kind: "bool",
+    group: "Anti-fake filters",
+  },
+  {
+    key: "adx_len",
+    label: "ADX length",
+    kind: "int",
+    min: 5,
+    max: 50,
+    step: 1,
+    group: "Anti-fake filters",
+  },
+  {
+    key: "adx_min",
+    label: "ADX min",
+    kind: "float",
+    min: 5,
+    max: 50,
+    step: 0.5,
+    group: "Anti-fake filters",
+  },
+  {
+    key: "use_atr_gate",
+    label: "Require ATR% ≥ min",
+    kind: "bool",
+    group: "Anti-fake filters",
+  },
+  {
+    key: "atr_len",
+    label: "ATR length",
+    kind: "int",
+    min: 5,
+    max: 100,
+    step: 1,
+    group: "Anti-fake filters",
+  },
+  {
+    key: "atr_pct_min",
+    label: "ATR% min",
+    kind: "float",
+    min: 0,
+    max: 5,
+    step: 0.05,
+    group: "Anti-fake filters",
+  },
+  {
+    key: "cooldown_bars",
+    label: "Cooldown bars after entry",
+    kind: "int",
+    min: 0,
+    max: 500,
+    step: 1,
+    group: "Anti-fake filters",
+  },
+  {
+    key: "one_way_lock",
+    label: "Lock direction until opposite cross",
+    kind: "bool",
+    group: "Anti-fake filters",
+  },
+  {
+    key: "ob_len",
+    label: "OB swing lookback",
+    kind: "int",
+    min: 3,
+    max: 200,
+    step: 1,
+    group: "Order blocks (TP)",
+  },
+  {
+    key: "ob_lookback",
+    label: "Draw last N OBs per side",
+    kind: "int",
+    min: 0,
+    max: 10,
+    step: 1,
+    group: "Order blocks (TP)",
+  },
+  {
+    key: "ob_use_body",
+    label: "Use candle body for OB bounds",
+    kind: "bool",
+    group: "Order blocks (TP)",
+  },
+  {
+    key: "stall_bars",
+    label: "Bars to stall inside OB to TP",
+    kind: "int",
+    min: 1,
+    max: 20,
+    step: 1,
+    group: "Order blocks (TP)",
+  },
+  {
+    key: "min_stall_gap",
+    label: "Min bars between stall marks",
+    kind: "int",
+    min: 0,
+    max: 500,
+    step: 1,
+    group: "Order blocks (TP)",
+  },
+  {
+    key: "marker_mode",
+    label: "OB marker mode",
+    kind: "select",
+    options: ["Off", "Important only", "Debug – inside any OB"],
+    group: "Order blocks (TP)",
+  },
   { key: "show_ob", label: "Draw OB zones", kind: "bool", group: "Display" },
   { key: "show_raw", label: "Raw crosses (◆)", kind: "bool", group: "Display" },
-  { key: "show_filtered", label: "Filtered entries (▲/▼)", kind: "bool", group: "Display" },
-  { key: "show_tp", label: "Take-profit marks (TP)", kind: "bool", group: "Display" },
-  { key: "color_candles", label: "Colour candles by trend", kind: "bool", group: "Display" },
+  {
+    key: "show_filtered",
+    label: "Filtered entries (▲/▼)",
+    kind: "bool",
+    group: "Display",
+  },
+  {
+    key: "show_tp",
+    label: "Take-profit marks (TP)",
+    kind: "bool",
+    group: "Display",
+  },
+  {
+    key: "color_candles",
+    label: "Colour candles by trend",
+    kind: "bool",
+    group: "Display",
+  },
 ];
 
 /** Settings saved on the server may be old or partial: keep known keys with valid values. */
-export function cleanSettings(raw: Record<string, unknown> | null | undefined): BayesSettings {
+export function cleanSettings(
+  raw: Record<string, unknown> | null | undefined,
+): BayesSettings {
   const out: BayesSettings = { ...DEFAULTS };
   if (!raw) return out;
   for (const f of FIELDS) {
     const v = raw[f.key];
-    if (f.kind === "bool" && typeof v === "boolean") (out as unknown as Record<string, unknown>)[f.key] = v;
-    else if ((f.kind === "int" || f.kind === "float") && typeof v === "number" && Number.isFinite(v)) {
-      const n = Math.min(f.max, Math.max(f.min, f.kind === "int" ? Math.round(v) : v));
+    if (f.kind === "bool" && typeof v === "boolean")
+      (out as unknown as Record<string, unknown>)[f.key] = v;
+    else if (
+      (f.kind === "int" || f.kind === "float") &&
+      typeof v === "number" &&
+      Number.isFinite(v)
+    ) {
+      const n = Math.min(
+        f.max,
+        Math.max(f.min, f.kind === "int" ? Math.round(v) : v),
+      );
       (out as unknown as Record<string, unknown>)[f.key] = n;
-    } else if (f.kind === "select" && typeof v === "string" && f.options.includes(v))
+    } else if (
+      f.kind === "select" &&
+      typeof v === "string" &&
+      f.options.includes(v)
+    )
       (out as unknown as Record<string, unknown>)[f.key] = v;
   }
   return out;
@@ -215,7 +427,11 @@ function adx(high: Series, low: Series, close: Series, len: number): Series {
 
 const MAX_OBS = 500; // deeper entries never reach the front of the list in practice
 
-export function computeBayes(bars: BayesBar[], s: BayesSettings): BayesResult {
+export function computeBayes(
+  bars: BayesBar[],
+  s: BayesSettings,
+  background: string = CHART_BG,
+): BayesResult {
   const N = bars.length;
   const open = bars.map((b) => b.open);
   const high = bars.map((b) => b.high);
@@ -244,8 +460,18 @@ export function computeBayes(bars: BayesBar[], s: BayesSettings): BayesResult {
   );
   const vwmaF = vwma(source, vol, lf);
 
-  const fast = [sig(source, emaF, s.gap), sig(source, smaF, s.gap), sig(source, demaF, s.gap), sig(source, vwmaF, s.gap)];
-  const slow = [sig(source, emaS, s.gap), sig(source, smaS, s.gap), sig(source, demaS, s.gap), sig(source, vwmaS, s.gap)];
+  const fast = [
+    sig(source, emaF, s.gap),
+    sig(source, smaF, s.gap),
+    sig(source, demaF, s.gap),
+    sig(source, vwmaF, s.gap),
+  ];
+  const slow = [
+    sig(source, emaS, s.gap),
+    sig(source, smaS, s.gap),
+    sig(source, demaS, s.gap),
+    sig(source, vwmaS, s.gap),
+  ];
   const posterior = source.map((_, i) => {
     const pu = (slow[0]![i]! + slow[1]![i]! + slow[2]![i]! + slow[3]![i]!) / 4;
     const lu = (fast[0]![i]! + fast[1]![i]! + fast[2]![i]! + fast[3]![i]!) / 4;
@@ -266,8 +492,12 @@ export function computeBayes(bars: BayesBar[], s: BayesSettings): BayesResult {
   const sinceNotBelow = barssince(posterior.map((p) => p >= lower));
 
   // ---- order-block swings and lists (stateful, bar by bar)
-  const maxOB = bars.map((b) => (s.ob_use_body ? Math.max(b.close, b.open) : b.high));
-  const minOB = bars.map((b) => (s.ob_use_body ? Math.min(b.close, b.open) : b.low));
+  const maxOB = bars.map((b) =>
+    s.ob_use_body ? Math.max(b.close, b.open) : b.high,
+  );
+  const minOB = bars.map((b) =>
+    s.ob_use_body ? Math.min(b.close, b.open) : b.low,
+  );
   const hi = highest(high, s.ob_len);
   const lo = lowest(low, s.ob_len);
   let os = 0;
@@ -300,22 +530,39 @@ export function computeBayes(bars: BayesBar[], s: BayesSettings): BayesResult {
     rawLong[i] = crossover(posterior, s.bayes_thr, i);
     rawShort[i] = crossunder(posterior, s.bayes_thr, i);
 
-    const stackLong = e20[i]! > e74[i]! && e74[i]! > e150[i]! && close[i]! > e20[i]!;
-    const stackShort = e20[i]! < e74[i]! && e74[i]! < e150[i]! && close[i]! < e20[i]!;
+    const stackLong =
+      e20[i]! > e74[i]! && e74[i]! > e150[i]! && close[i]! > e20[i]!;
+    const stackShort =
+      e20[i]! < e74[i]! && e74[i]! < e150[i]! && close[i]! < e20[i]!;
     const slope = e74[i]! - at(e74, i, s.slope_len);
     const adxOk = adxv[i]! >= s.adx_min;
     const atrOk = (atrv[i]! / close[i]!) * 100 >= s.atr_pct_min;
-    const longHold = s.use_hysteresis ? sinceNotAbove[i]! > s.confirm_bars - 1 : p > s.bayes_thr;
-    const shortHold = s.use_hysteresis ? sinceNotBelow[i]! > s.confirm_bars - 1 : p < s.bayes_thr;
-    const cooldownOk = isNa(lastSignalBar) || i - lastSignalBar > s.cooldown_bars;
-    const gates = (!s.use_adx_gate || adxOk) && (!s.use_atr_gate || atrOk) && cooldownOk;
+    const longHold = s.use_hysteresis
+      ? sinceNotAbove[i]! > s.confirm_bars - 1
+      : p > s.bayes_thr;
+    const shortHold = s.use_hysteresis
+      ? sinceNotBelow[i]! > s.confirm_bars - 1
+      : p < s.bayes_thr;
+    const cooldownOk =
+      isNa(lastSignalBar) || i - lastSignalBar > s.cooldown_bars;
+    const gates =
+      (!s.use_adx_gate || adxOk) && (!s.use_atr_gate || atrOk) && cooldownOk;
     const longBase =
-      rawLong[i]! && longHold && (!s.use_trend_stack || stackLong) && (!s.use_slope_gate || slope > 0) && gates;
+      rawLong[i]! &&
+      longHold &&
+      (!s.use_trend_stack || stackLong) &&
+      (!s.use_slope_gate || slope > 0) &&
+      gates;
     const shortBase =
-      rawShort[i]! && shortHold && (!s.use_trend_stack || stackShort) && (!s.use_slope_gate || slope < 0) && gates;
+      rawShort[i]! &&
+      shortHold &&
+      (!s.use_trend_stack || stackShort) &&
+      (!s.use_slope_gate || slope < 0) &&
+      gates;
     if (longBase || shortBase) lastSignalBar = i;
 
-    const neutral = crossover(posterior, 0.5, i) || crossunder(posterior, 0.5, i);
+    const neutral =
+      crossover(posterior, 0.5, i) || crossunder(posterior, 0.5, i);
     if (neutral) dirLock = 0;
     const longExpr = longBase && (!s.one_way_lock || dirLock <= 0);
     const shortExpr = shortBase && (!s.one_way_lock || dirLock >= 0);
@@ -329,10 +576,21 @@ export function computeBayes(bars: BayesBar[], s: BayesSettings): BayesResult {
     if (shortEntry[i]) posState = -1;
     if (neutral) posState = 0;
     const inferDir =
-      posState !== 0 ? posState : p > s.bayes_thr + s.hyst_margin ? 1 : p < s.bayes_thr - s.hyst_margin ? -1 : 0;
+      posState !== 0
+        ? posState
+        : p > s.bayes_thr + s.hyst_margin
+          ? 1
+          : p < s.bayes_thr - s.hyst_margin
+            ? -1
+            : 0;
 
     // swings
-    os = at(high, i, s.ob_len) > hi[i]! ? 0 : at(low, i, s.ob_len) < lo[i]! ? 1 : os;
+    os =
+      at(high, i, s.ob_len) > hi[i]!
+        ? 0
+        : at(low, i, s.ob_len) < lo[i]!
+          ? 1
+          : os;
     if (os === 0 && prevOs !== 0) {
       topy = at(high, i, s.ob_len);
       topx = i - s.ob_len;
@@ -354,7 +612,13 @@ export function computeBayes(bars: BayesBar[], s: BayesSettings): BayesResult {
         maxima = minima === at(minOB, i, k) ? at(maxOB, i, k) : maxima;
         loc = minima === at(minOB, i, k) ? bars[i - k]!.time : loc;
       }
-      bull.unshift({ side: "bull", top: maxima, btm: minima, loc, breaker: false });
+      bull.unshift({
+        side: "bull",
+        top: maxima,
+        btm: minima,
+        loc,
+        breaker: false,
+      });
       if (bull.length > MAX_OBS) bull.pop();
     }
     if (close[i]! < nz(btmy) && !isNa(btmy)) {
@@ -367,7 +631,13 @@ export function computeBayes(bars: BayesBar[], s: BayesSettings): BayesResult {
         minima = maxima === at(maxOB, i, k) ? at(minOB, i, k) : minima;
         loc = maxima === at(maxOB, i, k) ? bars[i - k]!.time : loc;
       }
-      bear.unshift({ side: "bear", top: maxima, btm: minima, loc, breaker: false });
+      bear.unshift({
+        side: "bear",
+        top: maxima,
+        btm: minima,
+        loc,
+        breaker: false,
+      });
       if (bear.length > MAX_OBS) bear.pop();
     }
 
@@ -395,7 +665,8 @@ export function computeBayes(bars: BayesBar[], s: BayesSettings): BayesResult {
     const allowLong = debug || (important && inferDir === 1);
     const allowShort = debug || (important && inferDir === -1);
     const c = close[i]!;
-    const inside = (top: number, btm: number) => !isNa(top) && !isNa(btm) && c <= top && c >= btm;
+    const inside = (top: number, btm: number) =>
+      !isNa(top) && !isNa(btm) && c <= top && c >= btm;
     if (allowLong && inside(bt, bb) && c <= bt) {
       stallLong += 1;
       if (stallLong >= s.stall_bars) tpLong[i] = true;
@@ -405,22 +676,29 @@ export function computeBayes(bars: BayesBar[], s: BayesSettings): BayesResult {
       if (stallShort >= s.stall_bars) tpShort[i] = true;
     } else stallShort = 0;
     const gapOk = isNa(lastStallMark) || i - lastStallMark > s.min_stall_gap;
-    const preLong = allowLong && stallLong === Math.max(1, s.stall_bars - 1) && gapOk;
-    const preShort = allowShort && stallShort === Math.max(1, s.stall_bars - 1) && gapOk;
+    const preLong =
+      allowLong && stallLong === Math.max(1, s.stall_bars - 1) && gapOk;
+    const preShort =
+      allowShort && stallShort === Math.max(1, s.stall_bars - 1) && gapOk;
     if (preLong || preShort || tpLong[i] || tpShort[i]) lastStallMark = i;
   }
 
   // ---- candle colours (trend_col)
-  const bg = hex(CHART_BG);
-  const bg20: Rgba = hex(CHART_BG, 20);
+  // neutral candles take the chart background, as the Pine script uses chart.bg_color
+  const bg = hex(background);
+  const bg20: Rgba = hex(background, 20);
   const candleColor = posterior.map((p) => {
-    if (p < s.bayes_thr - 0.02) return css(gradient(p, 0, s.bayes_thr - 0.02, COLOR_DN, bg20));
-    if (p > s.bayes_thr + 0.02) return css(gradient(p, s.bayes_thr + 0.02, 1, bg20, COLOR_UP));
+    if (p < s.bayes_thr - 0.02)
+      return css(gradient(p, 0, s.bayes_thr - 0.02, COLOR_DN, bg20));
+    if (p > s.bayes_thr + 0.02)
+      return css(gradient(p, s.bayes_thr + 0.02, 1, bg20, COLOR_UP));
     return css(bg);
   });
 
   const zones: OrderBlock[] =
-    s.show_ob && s.ob_lookback > 0 ? [...bull.slice(0, s.ob_lookback), ...bear.slice(0, s.ob_lookback)] : [];
+    s.show_ob && s.ob_lookback > 0
+      ? [...bull.slice(0, s.ob_lookback), ...bear.slice(0, s.ob_lookback)]
+      : [];
   const last = N - 1;
   const table =
     N === 0
@@ -435,8 +713,24 @@ export function computeBayes(bars: BayesBar[], s: BayesSettings): BayesResult {
           ] as [string, number, number][],
         };
 
-  return { posterior, candleColor, rawLong, rawShort, longEntry, shortEntry, tpLong, tpShort, zones, table };
+  return {
+    posterior,
+    candleColor,
+    rawLong,
+    rawShort,
+    longEntry,
+    shortEntry,
+    tpLong,
+    tpShort,
+    zones,
+    table,
+  };
 }
 
 /** Webhook messages the Pine script sends for these signals (for reference in the UI). */
-export const SIGNAL_ACTIONS = { longEntry: "buy", shortEntry: "sell", tpLong: "close", tpShort: "close" } as const;
+export const SIGNAL_ACTIONS = {
+  longEntry: "buy",
+  shortEntry: "sell",
+  tpLong: "close",
+  tpShort: "close",
+} as const;

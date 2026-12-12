@@ -51,6 +51,7 @@ export function Positions() {
             <thead>
               <tr>
                 <th>Symbol</th>
+                <th>Side</th>
                 <th className="num">Size</th>
                 <th className="num">Entry</th>
                 <th className="num">Mark</th>
@@ -91,6 +92,13 @@ export function Positions() {
                       <Link to={`/trade/${encodeURIComponent(x.symbol)}`}>
                         {x.symbol}
                       </Link>
+                    </td>
+                    <td data-testid={`side-${x.symbol}`}>
+                      <span
+                        className={`side-pill ${size > 0 ? "long" : "short"}`}
+                      >
+                        {size > 0 ? "LONG · buy" : "SHORT · sell"}
+                      </span>
                     </td>
                     <td className={`num ${pnlClass(x.size)}`}>
                       {signed(x.size, 0)}

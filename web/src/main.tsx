@@ -3,6 +3,9 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { registerWorker } from "./push";
 import "./styles.css";
+import { applyTheme } from "./theme";
+
+applyTheme();
 
 createRoot(document.getElementById("root") as HTMLElement).render(
   <StrictMode>

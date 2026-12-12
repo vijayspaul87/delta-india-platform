@@ -3,6 +3,7 @@ import { deadmanStatus } from "../deadman";
 import { useNow } from "../hooks";
 import { Link, usePath } from "../router";
 import { useLive } from "../stream";
+import { THEMES, setTheme, useTheme, type Theme } from "../theme";
 import { ICONS } from "./icons";
 import { KillSwitch } from "./KillSwitch";
 import { LogoMark, Wordmark } from "./Logo";
@@ -48,6 +49,7 @@ export function Layout({
   const health = useLive((s) => s.health);
   const now = useNow(5000);
   const dm = deadmanStatus(health, now / 1000);
+  const theme = useTheme();
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const toggle = () =>
     setCollapsed((c) => {
@@ -97,6 +99,18 @@ export function Layout({
           </span>
         </Link>
         <span className="muted user">{user}</span>
+        <select
+          className="theme-pick"
+          aria-label="Theme"
+          value={theme}
+          onChange={(e) => setTheme(e.target.value as Theme)}
+        >
+          {THEMES.map(([t, label]) => (
+            <option key={t} value={t}>
+              {label}
+            </option>
+          ))}
+        </select>
         <KillSwitch />
       </header>
       {kill && (

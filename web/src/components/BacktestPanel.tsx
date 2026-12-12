@@ -1,4 +1,10 @@
-import { ColorType, LineSeries, createChart, type UTCTimestamp } from "lightweight-charts";
+import {
+  ColorType,
+  LineSeries,
+  createChart,
+  type UTCTimestamp,
+} from "lightweight-charts";
+import { chartColors, getTheme } from "../theme";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, get, post, type Strategy } from "../api";
 import { fmt, time } from "../format";
@@ -52,7 +58,12 @@ interface BtResult {
 interface Backtest {
   id: string;
   strategy: string;
-  request: { symbol?: string | null; days: number; price: string; risk_pct: number };
+  request: {
+    symbol?: string | null;
+    days: number;
+    price: string;
+    risk_pct: number;
+  };
   status: "running" | "done" | "failed";
   error: string | null;
   summary: Record<string, Stats> | null;
@@ -63,26 +74,60 @@ interface Backtest {
 
 const DAYS = [30, 60, 90, 180, 365];
 const START_EQUITY = 10_000; // the simulator's starting equity (USD)
-const date = (t: number | null) => (t ? new Date(t * 1000).toISOString().slice(0, 10) : "—");
+const date = (t: number | null) =>
+  t ? new Date(t * 1000).toISOString().slice(0, 10) : "—";
 const rCls = (v: number) => (v > 0 ? "pos" : v < 0 ? "neg" : "");
 
-function EquityChart({ points, start }: { points: [number, number][]; start: number }) {
+function EquityChart({
+  points,
+  start,
+}: {
+  points: [number, number][];
+  start: number;
+}) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!box.current) return;
     const c = createChart(box.current, {
       autoSize: true,
-      layout: { background: { type: ColorType.Solid, color: "#18202b" }, textColor: "#c9d1d9", attributionLogo: false },
-      grid: { vertLines: { color: "#1c232b" }, horzLines: { color: "#1c232b" } },
-      timeScale: { timeVisible: true, borderColor: "#2a323c" },
-      rightPriceScale: { borderColor: "#2a323c" },
+      layout: {
+        background: {
+          type: ColorType.Solid,
+          color: chartColors(getTheme()).bg,
+        },
+        textColor: chartColors(getTheme()).text,
+        attributionLogo: false,
+      },
+      grid: {
+        vertLines: { color: chartColors(getTheme()).grid },
+        horzLines: { color: chartColors(getTheme()).grid },
+      },
+      timeScale: {
+        timeVisible: true,
+        borderColor: chartColors(getTheme()).border,
+      },
+      rightPriceScale: { borderColor: chartColors(getTheme()).border },
     });
-    const s = c.addSeries(LineSeries, { color: "#58a6ff", lineWidth: 2, priceLineVisible: false });
+    const s = c.addSeries(LineSeries, {
+      color: "#58a6ff",
+      lineWidth: 2,
+      priceLineVisible: false,
+    });
     // one point per closed trade; equal times (two trades closing together) keep the last
     const seen = new Map<number, number>();
     for (const [t, e] of points) seen.set(t, e);
-    s.setData([...seen].sort((a, b) => a[0] - b[0]).map(([t, e]) => ({ time: t as UTCTimestamp, value: e })));
-    s.createPriceLine({ price: start, color: "#8b96a3", lineWidth: 1, lineStyle: 2, title: "start" });
+    s.setData(
+      [...seen]
+        .sort((a, b) => a[0] - b[0])
+        .map(([t, e]) => ({ time: t as UTCTimestamp, value: e })),
+    );
+    s.createPriceLine({
+      price: start,
+      color: "#8b96a3",
+      lineWidth: 1,
+      lineStyle: 2,
+      title: "start",
+    });
     c.timeScale().fitContent();
     return () => c.remove();
   }, [points, start]);
@@ -96,9 +141,15 @@ function StatsRow({ name, s }: { name: string; s?: Stats }) {
       <td>{name}</td>
       <td>{s.trades}</td>
       <td>{s.win_rate}%</td>
-      <td className={rCls(s.avg_r)}>{s.avg_r >= 0 ? "+" : ""}{s.avg_r.toFixed(2)}R</td>
+      <td className={rCls(s.avg_r)}>
+        {s.avg_r >= 0 ? "+" : ""}
+        {s.avg_r.toFixed(2)}R
+      </td>
       <td>{s.profit_factor ?? "—"}</td>
-      <td className={rCls(s.return_pct)}>{s.return_pct >= 0 ? "+" : ""}{s.return_pct}%</td>
+      <td className={rCls(s.return_pct)}>
+        {s.return_pct >= 0 ? "+" : ""}
+        {s.return_pct}%
+      </td>
       <td>{s.max_dd_pct}%</td>
     </tr>
   );
@@ -124,13 +175,16 @@ function Result({ bt }: { bt: Backtest }) {
   return (
     <div data-testid="backtest-result">
       <p className="small">
-        <b>{bt.strategy}</b> on {c.symbol} ({c.price} price), {date(c.from)} → {date(c.to)}, {c.bars} bars of{" "}
-        {String(c.params.ltf_minutes)}m, risk {c.risk_pct}% per trade, after fees (incl. GST) and slippage.
+        <b>{bt.strategy}</b> on {c.symbol} ({c.price} price), {date(c.from)} →{" "}
+        {date(c.to)}, {c.bars} bars of {String(c.params.ltf_minutes)}m, risk{" "}
+        {c.risk_pct}% per trade, after fees (incl. GST) and slippage.
       </p>
       {c.short_history && (
         <p className="warn small">
-          Short history: the indicators need about {Math.round(c.warmup_minutes / 1440)} days to warm up, so early signals
-          here are less reliable. Backfill more 1m candles for a fuller test.
+          Short history: the indicators need about{" "}
+          {Math.round(c.warmup_minutes / 1440)} days to warm up, so early
+          signals here are less reliable. Backfill more 1m candles for a fuller
+          test.
         </p>
       )}
       <div className="scroll">
@@ -147,10 +201,18 @@ function Result({ bt }: { bt: Backtest }) {
         </table>
       </div>
       <p className="muted small">
-        Exits: {Object.entries(r.exits).map(([k, v]) => `${k} ${v}`).join(", ") || "none"}. "Last third" is the honest
-        check: a strategy that only works in the first part is probably fitted to noise.
+        Exits:{" "}
+        {Object.entries(r.exits)
+          .map(([k, v]) => `${k} ${v}`)
+          .join(", ") || "none"}
+        . "Last third" is the honest check: a strategy that only works in the
+        first part is probably fitted to noise.
       </p>
-      {r.equity.length > 0 ? <EquityChart points={r.equity} start={START_EQUITY} /> : <Empty>No trades in this period.</Empty>}
+      {r.equity.length > 0 ? (
+        <EquityChart points={r.equity} start={START_EQUITY} />
+      ) : (
+        <Empty>No trades in this period.</Empty>
+      )}
       <h4>By month</h4>
       <div className="scroll">
         <table>
@@ -183,8 +245,16 @@ function Result({ bt }: { bt: Backtest }) {
               .reverse()
               .map((t, i) => (
                 <tr key={i}>
-                  <td className="small">{time(new Date(t.entry_time * 1000).toISOString())}</td>
-                  <td>{t.side === 1 ? <Badge kind="ok">long</Badge> : <Badge kind="critical">short</Badge>}</td>
+                  <td className="small">
+                    {time(new Date(t.entry_time * 1000).toISOString())}
+                  </td>
+                  <td>
+                    {t.side === 1 ? (
+                      <Badge kind="ok">long</Badge>
+                    ) : (
+                      <Badge kind="critical">short</Badge>
+                    )}
+                  </td>
                   <td>{t.setup}</td>
                   <td>{fmt(t.entry, 2)}</td>
                   <td>{fmt(t.exit, 2)}</td>
@@ -206,8 +276,14 @@ export function BacktestPanel({ strategies }: { strategies: Strategy[] }) {
   const [strategy, setStrategy] = useState(testable[0]?.name ?? "");
   const current = testable.find((s) => s.name === strategy) ?? testable[0];
   const schema = current?.schema as unknown as StrategySchema | undefined;
-  const savedSymbol = String((current?.params as Record<string, unknown> | undefined)?.symbol ?? schema?.defaults.symbol ?? "");
-  const symbols = (schema?.fields.find((f) => f.key === "symbol")?.options ?? []).map(String);
+  const savedSymbol = String(
+    (current?.params as Record<string, unknown> | undefined)?.symbol ??
+      schema?.defaults.symbol ??
+      "",
+  );
+  const symbols = (
+    schema?.fields.find((f) => f.key === "symbol")?.options ?? []
+  ).map(String);
   const [symbol, setSymbol] = useState<string | null>(null);
   const [days, setDays] = useState(90);
   const [price, setPrice] = useState("mark");
@@ -253,19 +329,28 @@ export function BacktestPanel({ strategies }: { strategies: Strategy[] }) {
         setViewing(r.id);
         history.reload();
       } catch (e) {
-        if (e instanceof ApiError && e.status === 409) toast("error", "A backtest is already running: wait for it to finish");
+        if (e instanceof ApiError && e.status === 409)
+          toast(
+            "error",
+            "A backtest is already running: wait for it to finish",
+          );
         else throw e;
       }
     });
 
-  if (!testable.length) return <Empty>No strategy can be backtested yet.</Empty>;
+  if (!testable.length)
+    return <Empty>No strategy can be backtested yet.</Empty>;
   const sel = shown && shown.id === viewing ? shown : null;
   return (
     <div className="backtest-panel">
       <div className="row wrap">
         <label>
           Strategy
-          <select aria-label="Backtest strategy" value={current?.name} onChange={(e) => (setStrategy(e.target.value), setSymbol(null))}>
+          <select
+            aria-label="Backtest strategy"
+            value={current?.name}
+            onChange={(e) => (setStrategy(e.target.value), setSymbol(null))}
+          >
             {testable.map((s) => (
               <option key={s.name}>{s.name}</option>
             ))}
@@ -273,7 +358,11 @@ export function BacktestPanel({ strategies }: { strategies: Strategy[] }) {
         </label>
         <label>
           Symbol
-          <select aria-label="Backtest symbol" value={symbol ?? savedSymbol} onChange={(e) => setSymbol(e.target.value)}>
+          <select
+            aria-label="Backtest symbol"
+            value={symbol ?? savedSymbol}
+            onChange={(e) => setSymbol(e.target.value)}
+          >
             {symbols.map((s) => (
               <option key={s}>{s}</option>
             ))}
@@ -281,7 +370,11 @@ export function BacktestPanel({ strategies }: { strategies: Strategy[] }) {
         </label>
         <label>
           Period
-          <select aria-label="Backtest period" value={days} onChange={(e) => setDays(Number(e.target.value))}>
+          <select
+            aria-label="Backtest period"
+            value={days}
+            onChange={(e) => setDays(Number(e.target.value))}
+          >
             {DAYS.map((d) => (
               <option key={d} value={d}>
                 last {d} days
@@ -291,27 +384,50 @@ export function BacktestPanel({ strategies }: { strategies: Strategy[] }) {
         </label>
         <label>
           Prices
-          <select aria-label="Backtest prices" value={price} onChange={(e) => setPrice(e.target.value)}>
+          <select
+            aria-label="Backtest prices"
+            value={price}
+            onChange={(e) => setPrice(e.target.value)}
+          >
             <option value="mark">mark price (recommended)</option>
             <option value="traded">traded price</option>
           </select>
         </label>
         <label>
           Risk per trade %
-          <input aria-label="Backtest risk" type="number" min={0.05} max={5} step={0.05} value={risk} onChange={(e) => setRisk(e.target.value)} />
+          <input
+            aria-label="Backtest risk"
+            type="number"
+            min={0.05}
+            max={5}
+            step={0.05}
+            value={risk}
+            onChange={(e) => setRisk(e.target.value)}
+          />
         </label>
-        <button className="primary" onClick={() => void run()} disabled={a.busy || sel?.status === "running"}>
+        <button
+          className="primary"
+          onClick={() => void run()}
+          disabled={a.busy || sel?.status === "running"}
+        >
           {sel?.status === "running" ? "Running…" : "Run backtest"}
         </button>
       </div>
       <p className="muted small">
-        Uses {current?.name}'s saved settings (its Settings box above) on the 1m candles stored on this server, with
-        Delta's fees plus GST and slippage. Places no orders. Testnet traded prices have unrealistic spikes; mark price is
-        the honest test.
+        Uses {current?.name}'s saved settings (its Settings box above) on the 1m
+        candles stored on this server, with Delta's fees plus GST and slippage.
+        Places no orders. Testnet traded prices have unrealistic spikes; mark
+        price is the honest test.
       </p>
       <ErrorText error={a.error ?? history.error} />
-      {sel?.status === "running" && <p data-testid="backtest-running">Running… this takes a few seconds to a minute.</p>}
-      {sel?.status === "failed" && <p className="error">Backtest failed: {sel.error}</p>}
+      {sel?.status === "running" && (
+        <p data-testid="backtest-running">
+          Running… this takes a few seconds to a minute.
+        </p>
+      )}
+      {sel?.status === "failed" && (
+        <p className="error">Backtest failed: {sel.error}</p>
+      )}
       {sel?.status === "done" && <Result bt={sel} />}
 
       <h4>Previous runs</h4>
@@ -341,7 +457,9 @@ export function BacktestPanel({ strategies }: { strategies: Strategy[] }) {
                     {b.request.days}d {b.request.price}
                   </td>
                   <td>{b.summary?.all?.trades ?? ""}</td>
-                  <td className={rCls(b.summary?.all?.avg_r ?? 0)}>{b.summary ? `${b.summary.all!.avg_r.toFixed(2)}R` : ""}</td>
+                  <td className={rCls(b.summary?.all?.avg_r ?? 0)}>
+                    {b.summary ? `${b.summary.all!.avg_r.toFixed(2)}R` : ""}
+                  </td>
                   <td>{b.summary ? `${b.summary.all!.return_pct}%` : ""}</td>
                   <td>
                     {b.status === "done" ? (
@@ -353,7 +471,11 @@ export function BacktestPanel({ strategies }: { strategies: Strategy[] }) {
                     )}
                   </td>
                   <td>
-                    <button className="small" onClick={() => setViewing(b.id)} disabled={viewing === b.id}>
+                    <button
+                      className="small"
+                      onClick={() => setViewing(b.id)}
+                      disabled={viewing === b.id}
+                    >
                       View
                     </button>
                   </td>

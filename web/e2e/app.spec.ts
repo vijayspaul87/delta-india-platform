@@ -206,6 +206,7 @@ test("positions update live and close 100%; history shows fills, round trip and 
   await nav(page, "Positions");
   const row = page.getByTestId("pos-BTCUSD");
   await expect(row).toContainText("+60", { timeout: 15_000 });
+  await expect(page.getByTestId("side-BTCUSD")).toHaveText("LONG · buy");
   await row.getByRole("button", { name: "100%" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
   await expect(page.getByText("No open positions.")).toBeVisible({
@@ -771,4 +772,16 @@ test("manual orders get the default stop-loss and take-profit unless changed", a
   await expect(bracket).toBeDisabled();
   await expect(bracket).not.toBeChecked();
   errs.check();
+});
+
+test("theme picker: light by default, dark and aurora remembered", async ({
+  page,
+}) => {
+  await login(page);
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await page.getByLabel("Theme").selectOption("aurora");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "aurora");
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "aurora");
+  await page.getByLabel("Theme").selectOption("light");
 });

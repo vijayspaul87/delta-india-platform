@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Added (themes, side on positions)
+- **Themes**: Light (new default: white panels on a soft blue-grey canvas), Dark, and
+  **Aurora** (deep indigo with neon teal / violet / pink glow and glassy panels). Picker in
+  the header, remembered per browser. The chart, its grid, candle colours, the indicator's
+  neutral candles, RSI and the backtest chart follow the theme. `web/src/theme.ts`.
+- Positions: a **Side** column (LONG · buy / SHORT · sell).
+
 ### Fixed
 - Order review is now a snapshot: with the automatic SL/TP following the live price, the
   order could change while the review dialog was open, so what was placed could differ

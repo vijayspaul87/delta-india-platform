@@ -27,6 +27,7 @@ import {
 import { baseResolution, bucketStart, mergeBase, RES_MIN } from "../chartTime";
 import { IndicatorPanel } from "../components/IndicatorPanel";
 import { BandsPrimitive, bandFor } from "../indicator/bands";
+import { chartColors, getTheme, useTheme } from "../theme";
 import {
   DRAW_COLORS,
   DrawingsPrimitive,
@@ -62,7 +63,6 @@ import { Card, ErrorText } from "../components/ui";
 import { decimalsOf, num } from "../format";
 import { useQuery } from "../hooks";
 import {
-  CHART_BG,
   cleanSettings,
   computeBayes,
   STRATEGY_NAME,
@@ -230,6 +230,7 @@ function useIndicator(
   bars: Candle[] | undefined,
   settings: BayesSettings,
   enabled: boolean,
+  bg: string,
 ) {
   const [out, setOut] = useState<{
     bars: Candle[];
@@ -256,7 +257,7 @@ function useIndicator(
     const w = worker.current;
     if (!w) {
       void Promise.resolve().then(() =>
-        setOut({ bars, settings, result: computeBayes(input, settings) }),
+        setOut({ bars, settings, result: computeBayes(input, settings, bg) }),
       );
       return;
     }
@@ -265,9 +266,9 @@ function useIndicator(
         setOut({ bars, settings, result: e.data.result });
     };
     w.addEventListener("message", onMsg);
-    w.postMessage({ id, bars: input, settings });
+    w.postMessage({ id, bars: input, settings, bg });
     return () => w.removeEventListener("message", onMsg);
-  }, [bars, settings, enabled]);
+  }, [bars, settings, enabled, bg]);
   return enabled && out && bars && out.bars.length > 0 ? out : null;
 }
 
@@ -355,7 +356,9 @@ export function Charts({
     candles.data && committed?.from === candles.data
       ? committed.bars
       : candles.data;
-  const ind = useIndicator(bars, settings, showInd);
+  const theme = useTheme();
+  const colors = chartColors(theme);
+  const ind = useIndicator(bars, settings, showInd, colors.bg);
   const view = ind ? ind.bars : bars; // what is drawn, aligned with the indicator's arrays
   const result = ind?.result ?? null;
   const lastRsi = useMemo(() => {
@@ -401,36 +404,63 @@ export function Charts({
   const drawnLast = useRef(0); // time of the last bar drawn with setData
   const lastCommit = useRef(0);
 
+  // colours follow the light / dark theme
+  useEffect(() => {
+    const c = chart.current;
+    if (!c) return;
+    c.applyOptions({
+      layout: {
+        background: { type: ColorType.Solid, color: colors.bg },
+        textColor: colors.text,
+      },
+      grid: {
+        vertLines: { color: colors.grid },
+        horzLines: { color: colors.grid },
+      },
+      timeScale: { borderColor: colors.border },
+      rightPriceScale: { borderColor: colors.border },
+    });
+    series.current?.applyOptions({
+      upColor: colors.up,
+      downColor: colors.down,
+      wickUpColor: colors.up,
+      wickDownColor: colors.down,
+    });
+  }, [colors]);
+
   // create the chart once
   useEffect(() => {
     if (!box.current) return;
     const c = createChart(box.current, {
       autoSize: true,
       layout: {
-        background: { type: ColorType.Solid, color: CHART_BG },
-        textColor: "#c9d1d9",
+        background: {
+          type: ColorType.Solid,
+          color: chartColors(getTheme()).bg,
+        },
+        textColor: chartColors(getTheme()).text,
         // The logo injects an inline <style> (blocked by our CSP) and sends our hostname to
         // TradingView: attribution is shown as a plain link under the chart instead.
         attributionLogo: false,
       },
       grid: {
-        vertLines: { color: "#243041" },
-        horzLines: { color: "#243041" },
+        vertLines: { color: chartColors(getTheme()).grid },
+        horzLines: { color: chartColors(getTheme()).grid },
       },
       timeScale: {
         timeVisible: true,
         secondsVisible: false,
-        borderColor: "#2a323c",
+        borderColor: chartColors(getTheme()).border,
       },
-      rightPriceScale: { borderColor: "#2a323c" },
+      rightPriceScale: { borderColor: chartColors(getTheme()).border },
     });
     chart.current = c;
     series.current = c.addSeries(CandlestickSeries, {
-      upColor: "#3fb68b",
-      downColor: "#ff5353",
+      upColor: chartColors(getTheme()).up,
+      downColor: chartColors(getTheme()).down,
       borderVisible: false,
-      wickUpColor: "#3fb68b",
-      wickDownColor: "#ff5353",
+      wickUpColor: chartColors(getTheme()).up,
+      wickDownColor: chartColors(getTheme()).down,
     });
     markers.current = createSeriesMarkers(series.current, []);
     series.current.attachPrimitive(bands.current);
