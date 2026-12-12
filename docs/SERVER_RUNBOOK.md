@@ -95,6 +95,11 @@ positions must keep their stops and the app must recover by itself.
 
 ## 8. Switch to live
 
+0. **Wipe the rehearsal data** so live starts clean (demo prices, fills, journal and
+   logins are deleted; the app and settings files stay):
+   `docker compose -f infra/docker-compose.yml --env-file .env --profile trading
+   --profile control --profile tunnel down -v`. Re-create your login afterwards
+   (`bash scripts/server.sh add-user vijay`).
 1. On Delta India (production): create a **read** key and a **trade** key, **withdrawals
    never enabled**, both whitelisted to the VPS IP only.
 2. In `.env`: `DELTA_ENV=production`, `DELTA_ALLOW_PRODUCTION=true`, the two live keys.
