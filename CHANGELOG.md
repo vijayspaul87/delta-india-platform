@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Added (key diagnostics)
+- `bash scripts/local.sh keycheck` (`engine/scripts/keycheck.py`): for "Signature Mismatch",
+  shows each key/secret's length and any whitespace, quotes, `$` or other stray characters,
+  both as `.env` has them and as the execution container receives them. Never prints a
+  secret; no network calls.
+
+### Changed (alerts)
+- "Dead-man switch registration failed" is retried every few seconds by Execution; the alert
+  now goes out at most once per 15 minutes (it was every minute, which got ntfy to answer
+  HTTP 429).
+
 ### Added (trade screen)
 - Trade page laid out like an exchange terminal: the chart (with EMAs, RSI and the
   indicator) on the left, market info + order ticket + cost preview on the right, and

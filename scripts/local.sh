@@ -15,6 +15,8 @@
 #   bash scripts/local.sh trade ARGS     trading CLI, e.g.: trade place BTCUSD buy 1 --limit 49000
 #   bash scripts/local.sh kill           KILL SWITCH: cancel all orders, close all positions
 #   bash scripts/local.sh trading-down   stop the trading agents (dead-man cancels orders)
+#   bash scripts/local.sh keycheck       key/secret lengths and stray characters (never the values),
+#                                        as .env has them and as the execution container sees them
 #
 # Phase 4 (control API and web app on http://localhost:8000/app/, and the Alert agent):
 #   bash scripts/local.sh add-user NAME  create a login; prints the TOTP secret ONCE
@@ -102,6 +104,14 @@ case "${1:-}" in
     ;;
   report)
     "${COMPOSE[@]}" run --rm market_data python -m engine.scripts.md_gap_report --hours "${2:-24}"
+    ;;
+  keycheck)
+    echo "== as read from .env on this Mac"
+    uv run python -m engine.scripts.keycheck || true
+    echo
+    echo "== as the execution container receives them (read key is blank there by design)"
+    "${COMPOSE[@]}" --profile trading run --rm --no-deps -T execution \
+      python -m engine.scripts.keycheck || true
     ;;
   smoke)
     uv run python -m engine.scripts.phase1_smoke

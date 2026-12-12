@@ -87,6 +87,15 @@ async def test_dedupe(pg_pool, bus):
     assert agent.stats["suppressed"] == 2
 
 
+async def test_deadman_failure_alerts_once_per_window(pg_pool, bus):
+    agent, ch = make(pg_pool, bus, dedupe_s=0)  # even with dedupe off, this kind is throttled
+    for _ in range(5):
+        await agent.handle("alerts", "deadman.register_failed",
+                           {"agent": "execution", "error": "Signature Mismatch"})  # fmt: skip
+    assert [a.kind for a in ch["ntfy"].got] == ["deadman.register_failed"]
+    assert agent.stats["suppressed"] == 4
+
+
 async def test_positions_open_close_and_liquidation_risk(pg_pool, bus):
     agent, ch = make(pg_pool, bus)
     await pg_pool.execute(

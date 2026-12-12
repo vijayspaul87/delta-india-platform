@@ -63,6 +63,13 @@ DEFAULT_SEVERITY: dict[str, str] = {
 }
 
 
+# Conditions that are retried in a loop and stay true until someone fixes them: alert once,
+# then at most once per window, so a push channel (ntfy) does not rate-limit us (HTTP 429).
+KIND_DEDUPE_S: dict[str, float] = {
+    "deadman.register_failed": 900,
+}
+
+
 class Channel(Protocol):
     async def send(self, a: Alert) -> str: ...
 
@@ -213,7 +220,8 @@ class AlertAgent:
                 or ""
             )
             subject = f"{who}|{data.get('severity', '')}"
-            await self.emit(kind, self._title(kind, data), _fmt(data), data, subject=subject)
+            await self.emit(kind, self._title(kind, data), _fmt(data), data, subject=subject,
+                            dedupe_s=KIND_DEDUPE_S.get(kind))  # fmt: skip
         elif stream == OUTCOMES:
             await self._outcome(data)
         elif stream == "acct.fills":
