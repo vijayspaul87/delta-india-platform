@@ -5,6 +5,9 @@ owner's decisions), docs/ROADMAP.md (what is left), PLAN.md (the spec) and CHANG
 
 ## Start here (end of the 2026-12-12 session)
 
+**Then: per-symbol SL / TP in points** (Risk page table with data auto-fill from the 15m
+ATR; used by ticket, Mattermost setups, TradingView auto-brackets; CHANGELOG top).
+
 **Built after that: Mattermost /trend, /entry, /close, auto setups, orders with TOTP**
 (CHANGELOG top; runbook §9 Mattermost steps 7-8; PLAN §8 "Orders from Mattermost"). The
 owner chose: TOTP per order, size = Risk page Default order size (ticket starts at it),

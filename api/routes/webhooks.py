@@ -37,7 +37,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from api.deps import AppState, Ctx, client_ip, ctx, jload, state
 from api.routes.market import get_product
 from engine.common.trading.audit import audit
-from engine.common.trading.brackets import bracket_prices
+from engine.common.trading.brackets import bracket_prices, load_preset
 from engine.common.trading.limits import LimitStore
 from engine.common.trading.models import Action, OrderIntent
 from engine.common.trading.state import latest_mark
@@ -182,6 +182,7 @@ async def _auto_bracket(st: AppState, symbol: str, params: dict[str, Any]) -> di
         reward_risk=lim.reward_risk,
         tick=tick,
         stop=Decimal(str(sl)) if sl else None,
+        preset=await load_preset(st.pool, symbol),
     )
     return {
         **params,

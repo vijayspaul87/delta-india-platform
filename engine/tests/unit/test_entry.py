@@ -61,3 +61,9 @@ def test_signed_context_and_card() -> None:
     att = setup_message(s, [{"name": "Place order"}], 25)["attachments"][0]
     assert "LONG BTCUSD" in att["title"] and att["actions"][0]["name"] == "Place order"
     assert any(f["value"] == "25 contracts" for f in att["fields"])
+
+
+def test_points_preset_overrides_percent() -> None:
+    s = build("BTCUSD", m1(1), report(1), stop_pct=0.5, rr=2, preset=(100.0, 300.0))
+    assert round(s.entry - s.stop_loss) == 100 and round(s.take_profit - s.entry) == 300
+    assert round(s.rr, 2) == 3.0

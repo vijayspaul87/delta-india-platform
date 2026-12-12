@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ratioText } from "./components/BracketPresets";
 import { newsPath, safeLink } from "./components/MarketNews";
 import { shouldLock } from "./lock";
 import { includedCommits } from "./pages/Deployments";
@@ -182,5 +183,14 @@ describe("market news", () => {
     expect(newsPath("crypto", true)).toBe("/news?hours=24&limit=25&topic=crypto&major_only=true");
     expect(safeLink("https://x.test/a")).toBe("https://x.test/a");
     expect(safeLink("javascript:alert(1)")).toBeUndefined();
+  });
+});
+
+describe("bracket presets", () => {
+  it("shows the ratio of the points", () => {
+    expect(ratioText("100", "300")).toBe("1 : 3");
+    expect(ratioText("100", "500")).toBe("1 : 5");
+    expect(ratioText("8", "20")).toBe("1 : 2.5");
+    expect(ratioText("", "300")).toBe("");
   });
 });

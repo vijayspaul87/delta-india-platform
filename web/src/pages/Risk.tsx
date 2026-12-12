@@ -1,3 +1,4 @@
+import { BracketPresets } from "../components/BracketPresets";
 import { useState } from "react";
 import { put, qs, type Json } from "../api";
 import { Card, ErrorText, toast } from "../components/ui";
@@ -174,6 +175,7 @@ export function Risk() {
       toast("ok", `Risk limits saved (${Object.keys(changes).join(", ")})`);
     });
   return (
+    <>
     <Card title="Risk limits">
       <p className="muted">
         Tightening a limit applies immediately. Raising (loosening) one asks you
@@ -319,5 +321,7 @@ export function Risk() {
         <ErrorText error={a.error} />
       </form>
     </Card>
+    <BracketPresets />
+    </>
   );
 }

@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Added (SL / TP in points per symbol)
+- Risk page table **Stop-loss / take-profit in points, per symbol** (add, edit, delete; R:R
+  shown): a row replaces the stop % and R:R for that symbol in the order ticket, Mattermost
+  setups and TradingView auto-brackets. **Auto-fill from the data**: SL = 1.5 x ATR(14) of
+  15m candles, TP = SL x R:R, with the price and stop %. Changes need step-up and are
+  audited (migration 0013 `bracket_presets`; `GET/PUT/DELETE /bracket-presets`).
+
 ### Added (entry setups and orders from Mattermost)
 - `/entry [btc|eth]` and an auto-posting `setups` agent (max 4 / hour): short-term long or
   short setups only with the 1h + 4h trend; pullback entry at the 3m EMA 20 (zone half a 5m

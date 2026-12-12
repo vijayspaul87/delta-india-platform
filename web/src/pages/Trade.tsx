@@ -25,6 +25,7 @@ import {
   type Ticket,
 } from "../calc";
 import { Badge, Card, ErrorText, Modal, Tabs, toast } from "../components/ui";
+import type { Preset } from "../components/BracketPresets";
 import { fmt, num, pct, price, rate } from "../format";
 import { useAction, useDebounced, useMark, useQuery } from "../hooks";
 import { Link, navigate } from "../router";
@@ -78,7 +79,14 @@ export function Trade({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
   // the size starts at the Risk page's default order size until you change it
   const [sizeTouched, setSizeTouched] = useState(false);
   const defaultSize = Math.max(0, Math.floor(Number(limits.data?.default_order_size) || 0));
-  const rr = rrOverride ?? (num(limits.data?.reward_risk as Dec) || 2);
+  // a per-symbol preset in points (Risk page table) replaces the stop % and R:R
+  const presets = useQuery<{ presets: Preset[] }>("/bracket-presets");
+  const preset = presets.data?.presets.find((p) => p.symbol === sym);
+  const presetStop = num(preset?.stop_points) ?? 0;
+  const presetTarget = num(preset?.target_points) ?? 0;
+  const rr =
+    rrOverride ??
+    (presetStop > 0 && presetTarget > 0 ? presetTarget / presetStop : num(limits.data?.reward_risk as Dec) || 2);
   const defaultStopPct = num(limits.data?.default_stop_pct as Dec);
   // The bracket starts on. Its stop-loss sits at the Risk page's default distance from the
   // entry (a market order's entry is the live mark) until a stop is typed by hand; the
@@ -87,14 +95,10 @@ export function Trade({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
   const [slManual, setSlManual] = useState(false);
   const [tpManual, setTpManual] = useState(false);
   const bracketOn = t0.bracket && !t0.reduceOnly;
+  const stopDist = presetStop > 0 ? presetStop : calcEntry && defaultStopPct ? (calcEntry * defaultStopPct) / 100 : 0;
   const autoSl =
-    bracketOn && !slManual && calcEntry && defaultStopPct
-      ? roundToTick(
-          t0.side === "buy"
-            ? calcEntry * (1 - defaultStopPct / 100)
-            : calcEntry * (1 + defaultStopPct / 100),
-          product?.tick_size,
-        )
+    bracketOn && !slManual && calcEntry && stopDist > 0
+      ? roundToTick(t0.side === "buy" ? calcEntry - stopDist : calcEntry + stopDist, product?.tick_size)
       : null;
   const stopLoss = autoSl ?? t0.stopLoss;
   const autoTp =
@@ -105,7 +109,11 @@ export function Trade({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
     Number(stopLoss) > 0 &&
     Number(stopLoss) !== calcEntry
       ? roundToTick(
-          takeProfitForRatio(calcEntry, Number(stopLoss), rr),
+          presetTarget > 0 && rrOverride === null && !slManual
+            ? t0.side === "buy"
+              ? calcEntry + presetTarget
+              : calcEntry - presetTarget
+            : takeProfitForRatio(calcEntry, Number(stopLoss), rr),
           product?.tick_size,
         )
       : null;

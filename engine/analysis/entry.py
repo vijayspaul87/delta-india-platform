@@ -4,8 +4,9 @@ Rule-based, not a prediction. Direction only with the bigger trend (1h and 4h ag
 the entry is a pullback to the 3m EMA 20 inside a zone half a 5m ATR deep; "ready" when a
 1m candle has just closed back across the EMA after touching the zone, "wait" (a resting
 limit at the EMA) while price is still away from it. Stop-loss and take-profit come from the
-Risk page (default_stop_pct, reward_risk); the R:R is shown after fees (maker entry and
-take-profit, taker stop) and setups that fees make poor (< 1:1) are skipped. Valid 15 min.
+Risk page (its per-symbol points table, else default_stop_pct and reward_risk); the R:R is
+shown after fees (maker entry and take-profit, taker stop) and setups that fees make poor
+(< 1:1) are skipped. Valid 15 min.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from engine.analysis.trend import Report, load_report
+from engine.common.trading.brackets import load_preset
 from engine.common.trading.limits import LimitStore
 from engine.strategies.ta import Bar, atr, ema, resample
 
@@ -84,6 +86,7 @@ def build(
     taker: float = 0.0005,
     tick: float | None = None,
     now: int | None = None,
+    preset: tuple[float, float] | None = None,
 ) -> Setup:
     now = now if now is not None else (m1[-1].time + 60 if m1 else 0)
     base = Setup(symbol, "no_trade", created=now, valid_until=now + VALID_S)
@@ -128,10 +131,10 @@ def build(
             f"in the zone; enter on a 1m close back {'above' if d > 0 else 'below'} {e3:,.1f}"
         )
     entry = _tick(s.entry, tick)
-    dist = entry * stop_pct / 100
+    dist, target = preset if preset else (entry * stop_pct / 100, entry * stop_pct / 100 * rr)
     s.entry = entry
     s.stop_loss = _tick(entry - d * dist, tick)
-    s.take_profit = _tick(entry + d * rr * dist, tick)
+    s.take_profit = _tick(entry + d * target, tick)
     risk, reward = abs(entry - s.stop_loss), abs(s.take_profit - entry)
     fee_in, fee_tp, fee_sl = entry * maker, s.take_profit * maker, s.stop_loss * taker
     s.rr = reward / risk if risk else 0.0
@@ -144,7 +147,7 @@ def build(
         s.notes.append(f"SL distance {dist:,.1f} is under one 5m ATR ({a5:,.1f})")
     if s.rr_after_fees < 1:
         s.status = "skip"
-        s.reason = f"fees leave R:R {s.rr_after_fees:.2f}: widen the stop % on the Risk page"
+        s.reason = f"fees leave R:R {s.rr_after_fees:.2f}: widen the stop on the Risk page"
     return s
 
 
@@ -181,5 +184,6 @@ async def load_setup(pool: Any, symbol: str) -> tuple[Setup, int]:
         taker=float(raw.get("taker_commission_rate") or 0.0005),
         tick=float(p["tick_size"]) if p and p["tick_size"] else None,
         now=int(time.time()),
+        preset=(float(pr[0]), float(pr[1])) if (pr := await load_preset(pool, symbol)) else None,
     )
     return s, lim.default_order_size
