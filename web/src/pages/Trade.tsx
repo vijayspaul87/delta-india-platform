@@ -17,6 +17,7 @@ import {
   hasLimit,
   isStop,
   needsSecondConfirm,
+  notional,
   positionEffect,
   roundToTick,
   takeProfitForRatio,
@@ -122,7 +123,13 @@ export function Trade({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
     p: Preview | null;
     err: string | null;
   } | null>(null);
-  const [review, setReview] = useState(false);
+  // The review is a snapshot: the automatic SL/TP follow the live price, but what you
+  // confirm is exactly what was shown when you clicked Review.
+  const [review, setReview] = useState<{
+    body: Record<string, unknown>;
+    preview: Preview | null;
+    estNotional: number | null;
+  } | null>(null);
   // only show the preview that matches the ticket as it is now
   const preview = pv && pv.key === bodyKey ? pv.p : null;
   const previewErr = pv && pv.key === bodyKey ? pv.err : null;
@@ -204,7 +211,14 @@ export function Trade({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
             className="ticket"
             onSubmit={(e) => {
               e.preventDefault();
-              if (built.body) setReview(true);
+              if (built.body)
+                setReview({
+                  body: built.body,
+                  preview,
+                  estNotional: calcEntry
+                    ? notional(sizeN, calcEntry, product)
+                    : null,
+                });
             }}
           >
             <div className="seg" role="radiogroup" aria-label="Side">
@@ -424,13 +438,14 @@ export function Trade({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
       <div className="ts-bottom">
         <TradeTabs />
       </div>
-      {review && built.body && (
+      {review && (
         <ReviewDialog
-          body={built.body}
-          preview={preview}
+          body={review.body}
+          preview={review.preview}
+          estNotional={review.estNotional}
           cfg={cfg}
           tick={tick}
-          onClose={() => setReview(false)}
+          onClose={() => setReview(null)}
         />
       )}
     </div>
@@ -773,17 +788,31 @@ export function PreviewView({
 
 function ReviewDialog({
   body,
-  preview,
+  preview: shown,
+  estNotional,
   cfg,
   tick,
   onClose,
 }: {
   body: Record<string, unknown>;
   preview: Preview | null;
+  estNotional: number | null;
   cfg: AppConfig;
   tick?: string | number | null;
   onClose: () => void;
 }) {
+  // costs for exactly this (frozen) order
+  const [fresh, setFresh] = useState<Preview | null>(null);
+  useEffect(() => {
+    let stale = false;
+    post<Preview>("/orders/preview", body, { noStepUp: true })
+      .then((p) => !stale && setFresh(p))
+      .catch(() => undefined);
+    return () => {
+      stale = true;
+    };
+  }, [body]);
+  const preview = fresh ?? shown;
   // One key per review: a double click or a step-up retry can never place a second order.
   const [key] = useState(newKey);
   const positions = useQuery<Position[]>("/positions", {
@@ -798,8 +827,10 @@ function ReviewDialog({
     Boolean(body.reduce_only),
   );
   const large =
-    needsSecondConfirm(num(preview?.notional), cfg.stepup_order_notional) &&
-    !body.reduce_only;
+    needsSecondConfirm(
+      num(preview?.notional) ?? estNotional,
+      cfg.stepup_order_notional,
+    ) && !body.reduce_only;
   const [step, setStep] = useState<1 | 2>(1);
   const [result, setResult] = useState<IntentResult | null>(null);
   const a = useAction();

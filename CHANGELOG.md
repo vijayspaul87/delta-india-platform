@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Fixed
+- Order review is now a snapshot: with the automatic SL/TP following the live price, the
+  order could change while the review dialog was open, so what was placed could differ
+  from what was shown, and a large order could miss its second confirmation. The dialog
+  now places exactly the order shown when Review was clicked, re-prices that exact order,
+  and decides "large" from the preview or a local estimate.
+
 ### Added (SL / TP on positions)
 - Positions table: **SL** and **TP** columns with each level's distance from the mark. They
   come from the position's open orders on the other side: bracket legs
