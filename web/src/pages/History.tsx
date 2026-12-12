@@ -1,5 +1,11 @@
 import { useState } from "react";
-import { qs, type ClosedPosition, type Fill, type Intent, type Order } from "../api";
+import {
+  qs,
+  type ClosedPosition,
+  type Fill,
+  type Intent,
+  type Order,
+} from "../api";
 import { Badge, Card, Empty, ErrorText, Tabs } from "../components/ui";
 import { duration, fmt, pnlClass, signed, time } from "../format";
 import { useQuery } from "../hooks";
@@ -22,8 +28,13 @@ export interface Filters {
 }
 
 /** Local dates -> ISO bounds; `to` is inclusive (up to the end of that day). */
-export function bounds(f: Pick<Filters, "from" | "to">): { since?: string; until?: string } {
-  const since = f.from ? new Date(`${f.from}T00:00:00`).toISOString() : undefined;
+export function bounds(f: Pick<Filters, "from" | "to">): {
+  since?: string;
+  until?: string;
+} {
+  const since = f.from
+    ? new Date(`${f.from}T00:00:00`).toISOString()
+    : undefined;
   let until: string | undefined;
   if (f.to) {
     const d = new Date(`${f.to}T00:00:00`);
@@ -35,7 +46,13 @@ export function bounds(f: Pick<Filters, "from" | "to">): { since?: string; until
 
 export function History({ tab }: { tab?: string }) {
   const current: Tab = (TABS.find(([t]) => t === tab)?.[0] ?? "orders") as Tab;
-  const [f, setF] = useState<Filters>({ symbol: "", origin: "", from: "", to: "", state: "" });
+  const [f, setF] = useState<Filters>({
+    symbol: "",
+    origin: "",
+    from: "",
+    to: "",
+    state: "",
+  });
   const set = (k: keyof Filters, v: string) => setF((x) => ({ ...x, [k]: v }));
   const b = bounds(f);
   const csv = `/export/trades.csv${qs({ since: b.since, until: b.until })}`;
@@ -48,20 +65,48 @@ export function History({ tab }: { tab?: string }) {
         </a>
       }
     >
-      <Tabs tabs={TABS} value={current} onChange={(t) => navigate(`/history/${t}`)} />
+      <Tabs
+        tabs={TABS}
+        value={current}
+        onChange={(t) => navigate(`/history/${t}`)}
+      />
       <div className="filters row">
-        <input aria-label="Symbol filter" placeholder="symbol" value={f.symbol} onChange={(e) => set("symbol", e.target.value.toUpperCase())} />
+        <input
+          aria-label="Symbol filter"
+          placeholder="symbol"
+          value={f.symbol}
+          onChange={(e) => set("symbol", e.target.value.toUpperCase())}
+        />
         {current !== "closed" && current !== "requests" && (
-          <input aria-label="Origin filter" placeholder="origin / strategy" value={f.origin} onChange={(e) => set("origin", e.target.value)} />
+          <input
+            aria-label="Origin filter"
+            placeholder="origin / strategy"
+            value={f.origin}
+            onChange={(e) => set("origin", e.target.value)}
+          />
         )}
         <label className="inline">
-          From <input type="date" value={f.from} onChange={(e) => set("from", e.target.value)} />
+          From{" "}
+          <input
+            type="date"
+            value={f.from}
+            onChange={(e) => set("from", e.target.value)}
+          />
         </label>
         <label className="inline">
-          To <input type="date" value={f.to} onChange={(e) => set("to", e.target.value)} />
+          To{" "}
+          <input
+            type="date"
+            value={f.to}
+            onChange={(e) => set("to", e.target.value)}
+          />
         </label>
         {current === "orders" && (
-          <select aria-label="State filter" value={f.state} onChange={(e) => set("state", e.target.value)}>
+          <select
+            aria-label="State filter"
+            value={f.state}
+            onChange={(e) => set("state", e.target.value)}
+          >
             <option value="">any state</option>
             <option value="closed">filled (closed)</option>
             <option value="cancelled">cancelled</option>
@@ -77,7 +122,7 @@ export function History({ tab }: { tab?: string }) {
   );
 }
 
-function OrdersTable({ f }: { f: Filters }) {
+export function OrdersTable({ f }: { f: Filters }) {
   const b = bounds(f);
   const q = useQuery<Order[]>(
     `/orders/history${qs({ symbol: f.symbol, origin: f.origin, state: f.state, since: b.since, until: b.until, limit: 500 })}`,
@@ -125,11 +170,14 @@ function OrdersTable({ f }: { f: Filters }) {
   );
 }
 
-function FillsTable({ f }: { f: Filters }) {
+export function FillsTable({ f }: { f: Filters }) {
   const b = bounds(f);
-  const q = useQuery<Fill[]>(`/fills${qs({ symbol: f.symbol, origin: f.origin, since: b.since, until: b.until, limit: 500 })}`, {
-    topics: ["fills"],
-  });
+  const q = useQuery<Fill[]>(
+    `/fills${qs({ symbol: f.symbol, origin: f.origin, since: b.since, until: b.until, limit: 500 })}`,
+    {
+      topics: ["fills"],
+    },
+  );
   if (q.error) return <ErrorText error={q.error} />;
   if (!q.data?.length) return <Empty>No fills.</Empty>;
   return (
@@ -158,11 +206,17 @@ function FillsTable({ f }: { f: Filters }) {
               <td className="num">{fmt(x.price)}</td>
               <td>
                 {x.role}
-                {x.reason && x.reason !== "normal" && <Badge kind="critical">{x.reason}</Badge>}
+                {x.reason && x.reason !== "normal" && (
+                  <Badge kind="critical">{x.reason}</Badge>
+                )}
               </td>
               <td className="num">{fmt(x.fee_est, 4)}</td>
-              <td className={`num ${pnlClass(x.slippage === null ? null : -Number(x.slippage))}`}>
-                {x.slippage === null ? "—" : `${signed(x.slippage)} (${Number(x.slippage_pct).toFixed(3)}%)`}
+              <td
+                className={`num ${pnlClass(x.slippage === null ? null : -Number(x.slippage))}`}
+              >
+                {x.slippage === null
+                  ? "—"
+                  : `${signed(x.slippage)} (${Number(x.slippage_pct).toFixed(3)}%)`}
               </td>
               <td>{x.origin}</td>
             </tr>
@@ -170,8 +224,10 @@ function FillsTable({ f }: { f: Filters }) {
         </tbody>
       </table>
       <p className="muted small">
-        Delta's fill feed has no commission, so fees are estimated from the product's maker/taker rate; the fee actually
-        paid per order is under Orders. Positive slippage = filled worse than the mark when the order was created.
+        Delta's fill feed has no commission, so fees are estimated from the
+        product's maker/taker rate; the fee actually paid per order is under
+        Orders. Positive slippage = filled worse than the mark when the order
+        was created.
       </p>
     </div>
   );
@@ -179,9 +235,12 @@ function FillsTable({ f }: { f: Filters }) {
 
 function ClosedTable({ f }: { f: Filters }) {
   const b = bounds(f);
-  const q = useQuery<ClosedPosition[]>(`/positions/closed${qs({ symbol: f.symbol, since: b.since, until: b.until })}`, {
-    topics: ["fills"],
-  });
+  const q = useQuery<ClosedPosition[]>(
+    `/positions/closed${qs({ symbol: f.symbol, since: b.since, until: b.until })}`,
+    {
+      topics: ["fills"],
+    },
+  );
   if (q.error) return <ErrorText error={q.error} />;
   if (!q.data?.length) return <Empty>No closed positions.</Empty>;
   const total = q.data.reduce((a, x) => a + Number(x.realized_pnl ?? 0), 0);
@@ -210,8 +269,12 @@ function ClosedTable({ f }: { f: Filters }) {
               <td className="num">{fmt(x.size, 0)}</td>
               <td className="num">{fmt(x.entry_price)}</td>
               <td className="num">{fmt(x.exit_price)}</td>
-              <td className={`num ${pnlClass(x.realized_pnl)}`}>{signed(x.realized_pnl)}</td>
-              <td className="num">{x.funding === null ? "n/a" : fmt(x.funding)}</td>
+              <td className={`num ${pnlClass(x.realized_pnl)}`}>
+                {signed(x.realized_pnl)}
+              </td>
+              <td className="num">
+                {x.funding === null ? "n/a" : fmt(x.funding)}
+              </td>
               <td>{duration(x.duration_s)}</td>
             </tr>
           ))}
@@ -224,14 +287,18 @@ function ClosedTable({ f }: { f: Filters }) {
           </tr>
         </tfoot>
       </table>
-      <p className="muted small">Realized PnL is gross of fees; funding payments are not tracked yet.</p>
+      <p className="muted small">
+        Realized PnL is gross of fees; funding payments are not tracked yet.
+      </p>
     </div>
   );
 }
 
 function Requests({ f }: { f: Filters }) {
   const [status, setStatus] = useState("");
-  const q = useQuery<Intent[]>(`/intents${qs({ status, limit: 300 })}`, { topics: ["intents"] });
+  const q = useQuery<Intent[]>(`/intents${qs({ status, limit: 300 })}`, {
+    topics: ["intents"],
+  });
   const b = bounds(f);
   const rows = (q.data ?? []).filter(
     (r) =>
@@ -241,9 +308,21 @@ function Requests({ f }: { f: Filters }) {
   );
   return (
     <>
-      <select aria-label="Status filter" value={status} onChange={(e) => setStatus(e.target.value)}>
+      <select
+        aria-label="Status filter"
+        value={status}
+        onChange={(e) => setStatus(e.target.value)}
+      >
         <option value="">any status</option>
-        {["rejected", "done", "failed", "unknown", "pending_risk", "approved", "submitting"].map((s) => (
+        {[
+          "rejected",
+          "done",
+          "failed",
+          "unknown",
+          "pending_risk",
+          "approved",
+          "submitting",
+        ].map((s) => (
           <option key={s}>{s}</option>
         ))}
       </select>
@@ -271,7 +350,15 @@ function Requests({ f }: { f: Filters }) {
                   <td>{r.symbol ?? ""}</td>
                   <td className="small mono">{JSON.stringify(r.params)}</td>
                   <td>
-                    <Badge kind={r.status === "done" ? "ok" : r.status === "rejected" || r.status === "failed" ? "critical" : "info"}>
+                    <Badge
+                      kind={
+                        r.status === "done"
+                          ? "ok"
+                          : r.status === "rejected" || r.status === "failed"
+                            ? "critical"
+                            : "info"
+                      }
+                    >
                       {r.status}
                     </Badge>
                   </td>

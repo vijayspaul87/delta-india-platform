@@ -113,6 +113,11 @@ main {
   max-width: 1400px;
   margin: 0 auto;
 }
+/* the trading screen uses the whole window, like an exchange terminal */
+main:has(> .trade-screen) {
+  max-width: none;
+  padding: 0;
+}
 
 .grid {
   display: grid;
@@ -711,73 +716,138 @@ legend {
   align-items: flex-end;
 }
 
-/* Trade screen: chart left, market + ticket right, positions/orders below */
+/* Trade screen (exchange-style): market strip on top; chart | order book + trades | ticket;
+   positions / orders / fills / history tabs below. */
 .trade-screen {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 380px;
+  grid-template-columns: minmax(0, 1fr) 290px 330px;
   grid-template-areas:
-    "chart side"
-    "bottom bottom";
+    "strip strip strip"
+    "note note note"
+    "chart book ticket"
+    "bottom bottom bottom";
+  gap: 10px;
+  padding: 10px;
+  align-items: start;
+}
+.trade-screen > .error {
+  grid-column: 1 / -1;
+}
+.ts-strip {
+  grid-area: strip;
+  display: flex;
+  align-items: center;
   gap: 12px;
-  padding: 12px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  min-width: 0;
+}
+.ts-strip .lev {
+  margin: 0 0 0 auto;
+}
+.ts-note {
+  grid-area: note;
+  margin: 0;
+}
+.market-strip {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.strip-symbol {
+  font-weight: 700;
+  font-size: 16px;
+}
+.strip-price {
+  font-size: 22px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.market-strip .stat {
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .ts-chart {
   grid-area: chart;
   min-width: 0;
-  display: flex;
 }
-/* the chart fills the height of the column next to it */
-.ts-chart > .card {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-}
-.ts-chart .chart-wrap {
-  flex: 1;
-  display: flex;
-  min-height: 520px;
-}
-.ts-chart .chart {
-  height: auto;
-  flex: 1;
-}
-.ts-side {
-  grid-area: side;
+.ts-book {
+  grid-area: book;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
+}
+.ts-ticket {
+  grid-area: ticket;
   min-width: 0;
 }
 .ts-bottom {
   grid-area: bottom;
   min-width: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 380px;
-  gap: 12px;
-  align-items: start;
-}
-.ts-tabs {
-  min-width: 0;
 }
 .ts-chart > .card,
-.ts-side > .card {
+.ts-book > .card,
+.ts-ticket > .card {
   margin: 0;
+}
+.ts-chart .chart {
+  height: clamp(460px, 68vh, 760px);
+}
+.ticket-preview-title {
+  margin: 14px 0 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.order-book tr.pick {
+  cursor: pointer;
+}
+.order-book tr.pick:hover td {
+  background: rgba(255, 255, 255, 0.05);
+}
+@media (max-width: 1350px) {
+  .trade-screen {
+    grid-template-columns: minmax(0, 1fr) 340px;
+    grid-template-areas:
+      "strip strip"
+      "note note"
+      "chart ticket"
+      "book ticket"
+      "bottom bottom";
+  }
+  .ts-book {
+    flex-direction: row;
+  }
+  .ts-book > .card {
+    flex: 1;
+    min-width: 0;
+  }
 }
 @media (max-width: 1000px) {
   .trade-screen {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "chart" "side" "bottom";
+    grid-template-areas: "strip" "note" "chart" "ticket" "book" "bottom";
     padding: 8px;
   }
-  .ts-chart .chart-wrap {
-    min-height: 0;
-  }
-  .ts-bottom {
-    grid-template-columns: minmax(0, 1fr);
+  .ts-book {
+    flex-direction: column;
   }
   .ts-chart .chart {
     height: 380px;
-    flex: none;
+  }
+  .market-strip {
+    gap: 10px 14px;
+  }
+  .ts-strip .lev {
+    margin: 0;
   }
 }
 .order-book table {
@@ -825,4 +895,15 @@ legend {
 .badge.deadman.stale {
   color: var(--neg);
   border-color: var(--neg);
+}
+.badge.deadman .dm-short {
+  display: none;
+}
+@media (max-width: 600px) {
+  .badge.deadman .dm-long {
+    display: none;
+  }
+  .badge.deadman .dm-short {
+    display: inline;
+  }
 }

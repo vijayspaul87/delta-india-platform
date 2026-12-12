@@ -54,7 +54,7 @@ export function Positions() {
                 return (
                   <tr key={x.symbol} data-testid={`pos-${x.symbol}`}>
                     <td>
-                      <Link to={`/charts/${encodeURIComponent(x.symbol)}`}>{x.symbol}</Link>
+                      <Link to={`/trade/${encodeURIComponent(x.symbol)}`}>{x.symbol}</Link>
                     </td>
                     <td className={`num ${pnlClass(x.size)}`}>{signed(x.size, 0)}</td>
                     <td className="num">{price(x.entry_price, pr?.tick_size)}</td>

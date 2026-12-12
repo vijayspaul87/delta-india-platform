@@ -225,3 +225,27 @@ async def test_order_book_snapshot(ready):
     )
     b = (await api.c.get("/market/book/BTCUSD?depth=5")).json()
     assert b["bids"] == bids[:5] and b["asks"] == asks[:5] and b["ts"]
+
+
+async def test_recent_trades_and_quote_day_stats(ready):
+    api = ready
+    assert (await api.c.get("/market/trades/BTCUSD")).json() == []
+    await api.pool.execute(
+        "INSERT INTO ticks (ts, symbol, price, size, buyer_role) VALUES"
+        " (now() - interval '2 seconds', 'BTCUSD', 50000, 3, 'taker'),"
+        " (now() - interval '1 second', 'BTCUSD', 49990, 2, 'maker'),"
+        " (now() - interval '2 days', 'BTCUSD', 40000, 100, 'taker')"
+    )
+    t = (await api.c.get("/market/trades/BTCUSD?limit=2")).json()
+    assert [(float(x["price"]), float(x["size"]), x["side"]) for x in t] == [
+        (49990, 2, "sell"),
+        (50000, 3, "buy"),
+    ]
+    await api.pool.execute(
+        "INSERT INTO mark_prices (ts, symbol, price) VALUES"
+        " (now() - interval '1 hour', 'BTCUSD', 51000),"
+        " (now() - interval '2 hours', 'BTCUSD', 48000)"
+    )
+    q = (await api.c.get("/market/quote/BTCUSD")).json()
+    assert float(q["volume_24h"]) == 5
+    assert float(q["high_24h"]) >= 51000 and float(q["low_24h"]) <= 48000

@@ -122,6 +122,15 @@ async def market_feed(pool: asyncpg.Pool, bus: RedisBus, fake: FeedFake) -> None
                 start,
                 px,
             )
+            await pool.execute(
+                "INSERT INTO ticks (ts, symbol, price, size, buyer_role) VALUES ($1,$2,$3,$4,$5)"
+                " ON CONFLICT DO NOTHING",
+                now,
+                sym,
+                px,
+                Decimal(rng.randint(1, 50)),
+                rng.choice(("taker", "maker")),
+            )
             await bus.publish(MarkPrice(symbol=sym, price=px, ts_us=int(now.timestamp() * 1e6)))
             await bus.publish(
                 Candle(

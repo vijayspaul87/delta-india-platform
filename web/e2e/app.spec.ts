@@ -33,7 +33,7 @@ test("login, dashboard, agents, strict CSP, service worker", async ({
   await expect(page.getByTestId("agent-market_data")).toContainText(
     "not running",
   );
-  await expect(page.getByTestId("deadman")).toHaveText("Dead-man on");
+  await expect(page.getByTestId("deadman")).toContainText("Dead-man on");
   await expect(page.getByTestId("deadman-detail")).toContainText("Dead-man on");
   await expect(
     page.getByRole("button", { name: "KILL SWITCH" }).first(),
@@ -64,6 +64,22 @@ test("trade ticket: preview, place a limit order, modify it, cancel it", async (
   ).toBeVisible();
   await expect(page.getByTestId("order-book")).toContainText("spread");
   await expect(page.getByRole("tab", { name: "Open orders" })).toBeVisible();
+  await expect(page.getByTestId("market-strip")).toContainText("24h high");
+  await expect(page.getByTestId("recent-trades")).toContainText("Time");
+  // clicking a book level switches to a limit order at that price
+  const level = page.getByTestId("order-book").locator("tr.book-bid").first();
+  const levelPrice = (await level.locator("td").first().textContent())!.replace(
+    /,/g,
+    "",
+  );
+  await level.click();
+  await expect(page.locator('select[name="kind"]')).toHaveValue("limit");
+  expect(
+    Number(await page.locator('input[name="limit_price"]').inputValue()),
+  ).toBe(Number(levelPrice));
+  await page.getByRole("tab", { name: "Fills" }).click();
+  await expect(page.getByRole("heading", { name: "Fills" })).toBeVisible();
+  await page.getByRole("tab", { name: "Positions" }).click();
   const mark = await markPrice(page);
   const limit = Math.round(mark * 0.99);
   await fillTicket(page, { kind: "limit", size: "2", limit: String(limit) });
@@ -209,7 +225,7 @@ test("chart renders candles with attribution and no CSP errors", async ({
 }) => {
   const errs = watchErrors(page);
   await login(page);
-  await nav(page, "Charts");
+  await nav(page, "Trade");
   await expect(
     page.getByTestId("chart").locator("canvas").first(),
   ).toBeVisible();
@@ -217,7 +233,7 @@ test("chart renders candles with attribution and no CSP errors", async ({
     page.getByRole("link", { name: "Charts by TradingView" }),
   ).toBeVisible();
   await page.getByLabel("Symbol").selectOption("ETHUSD");
-  await expect(page).toHaveURL(/\/app\/charts\/ETHUSD$/);
+  await expect(page).toHaveURL(/\/app\/trade\/ETHUSD$/);
   await expect(page.getByText(/No candles stored/)).toBeHidden();
   errs.check();
 });
@@ -300,7 +316,7 @@ test("chart indicator: built timeframes, probability table, settings saved on th
 }) => {
   const errs = watchErrors(page);
   await login(page);
-  await nav(page, "Charts");
+  await nav(page, "Trade");
   const res = page.getByLabel("Resolution");
   await expect(res).toHaveValue("7m"); // built from 1m candles
   const options = await res.locator("option").allTextContents();

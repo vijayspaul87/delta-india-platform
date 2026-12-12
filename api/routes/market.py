@@ -157,6 +157,17 @@ async def quote(symbol: str, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: 
     last = await pool.fetchrow(
         "SELECT price, size, ts FROM ticks WHERE symbol = $1 ORDER BY ts DESC LIMIT 1", symbol
     )
+    day = await pool.fetchrow(
+        "SELECT max(price) AS high, min(price) AS low FROM mark_prices"
+        " WHERE symbol = $1 AND ts > $2",
+        symbol,
+        now - timedelta(hours=24),
+    )
+    volume_24h = await pool.fetchval(
+        "SELECT sum(size) FROM ticks WHERE symbol = $1 AND ts > $2",
+        symbol,
+        now - timedelta(hours=24),
+    )
     book = await pool.fetchrow(
         "SELECT bids, asks, ts FROM orderbook_snapshots WHERE symbol = $1 ORDER BY ts DESC LIMIT 1",
         symbol,
@@ -190,6 +201,9 @@ async def quote(symbol: str, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: 
         "funding_rate": funding["rate"] if funding else None,
         "next_funding_at": funding["next_funding_at"] if funding else None,
         "change_24h_pct": change,
+        "high_24h": day["high"] if day else None,
+        "low_24h": day["low"] if day else None,
+        "volume_24h": volume_24h,  # contracts traded publicly (recorded ticks)
         "leverage": lev,
         "leverage_source": lev_source,
     }
@@ -319,3 +333,27 @@ async def book(
         "bids": (jload(r["bids"]) or [])[:depth],
         "asks": (jload(r["asks"]) or [])[:depth],
     }
+
+
+@router.get("/market/trades/{symbol}")
+async def recent_trades(
+    symbol: str,
+    limit: int = Query(20, ge=1, le=100),
+    c: Ctx = Depends(ctx),  # noqa: B008
+) -> list[dict[str, Any]]:
+    """Latest public trades recorded by the market data agent, newest first. `side` is the
+    aggressor: "buy" when the buyer was the taker."""
+    rows = await c.st.pool.fetch(
+        "SELECT ts, price, size, buyer_role FROM ticks WHERE symbol = $1 ORDER BY ts DESC LIMIT $2",
+        symbol,
+        limit,
+    )
+    return [
+        {
+            "ts": r["ts"],
+            "price": r["price"],
+            "size": r["size"],
+            "side": "buy" if r["buyer_role"] == "taker" else "sell",
+        }
+        for r in rows
+    ]

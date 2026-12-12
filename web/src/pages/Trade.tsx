@@ -25,6 +25,7 @@ import { fmt, num, pct, price, rate } from "../format";
 import { useAction, useDebounced, useMark, useQuery } from "../hooks";
 import { Link, navigate } from "../router";
 import { Charts } from "./Charts";
+import { FillsTable, OrdersTable, type Filters } from "./History";
 import { Orders } from "./Orders";
 import { Positions } from "./Positions";
 
@@ -76,48 +77,47 @@ export function Trade({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
   const fillPrice = (k: "limitPrice" | "stopPrice") =>
     mark && set(k, String(mark));
 
+  const pick = (p: string) => {
+    if (!hasLimit(t.kind)) set("kind", "limit");
+    set("limitPrice", p);
+  };
+
   return (
     <div className="trade-screen">
+      <div className="ts-strip">
+        <MarketStrip
+          sym={sym}
+          products={products.data}
+          q={quote.data}
+          mark={mark}
+          tick={tick}
+        />
+        <LeverageControl
+          symbol={sym}
+          quote={quote.data}
+          product={product}
+          onChanged={quote.reload}
+        />
+      </div>
+      {product && !product.streamed && (
+        <p className="warn ts-note">
+          No market data is recorded for {sym} (not in MD_SYMBOLS): Risk will
+          reject orders without a fresh mark price.
+        </p>
+      )}
+      <ErrorText error={quote.error} />
       <div className="ts-chart">
         <Charts cfg={cfg} symbol={sym} embedded />
       </div>
-      <div className="ts-side">
-        <Card title="Market">
-          <div className="row">
-            <select
-              aria-label="Symbol"
-              value={sym}
-              onChange={(e) =>
-                navigate(`/trade/${encodeURIComponent(e.target.value)}`)
-              }
-            >
-              {!products.data?.some((p) => p.symbol === sym) && (
-                <option value={sym}>{sym}</option>
-              )}
-              {products.data?.map((p) => (
-                <option key={p.symbol} value={p.symbol}>
-                  {p.symbol}
-                  {p.streamed ? "" : " (no market data)"}
-                </option>
-              ))}
-            </select>
-          </div>
-          {product && !product.streamed && (
-            <p className="warn">
-              No market data is recorded for {sym} (not in MD_SYMBOLS): Risk
-              will reject orders without a fresh mark price.
-            </p>
-          )}
-          <QuoteView q={quote.data} mark={mark} tick={tick} />
-          <LeverageControl
-            symbol={sym}
-            quote={quote.data}
-            product={product}
-            onChanged={quote.reload}
-          />
-          <ErrorText error={quote.error} />
+      <div className="ts-book">
+        <Card title="Order book">
+          <OrderBook symbol={sym} mark={mark} tick={tick} onPick={pick} />
         </Card>
-
+        <Card title="Recent trades">
+          <RecentTrades symbol={sym} tick={tick} />
+        </Card>
+      </div>
+      <div className="ts-ticket">
         <Card title="Order ticket">
           <form
             className="ticket"
@@ -301,25 +301,18 @@ export function Trade({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
               Review {t.side} order
             </button>
           </form>
-        </Card>
-
-        <Card title="Before you confirm">
+          <h4 className="ticket-preview-title">Before you confirm</h4>
           {preview ? (
             <PreviewView p={preview} tick={tick} />
           ) : (
-            <p className="muted">
+            <p className="muted small">
               {previewErr ?? "Fill in the ticket to see costs and risk checks."}
             </p>
           )}
         </Card>
       </div>
       <div className="ts-bottom">
-        <div className="ts-tabs">
-          <TradeTabs />
-        </div>
-        <Card title="Order book">
-          <OrderBook symbol={sym} mark={mark} tick={tick} />
-        </Card>
+        <TradeTabs />
       </div>
       {review && built.body && (
         <ReviewDialog
@@ -334,38 +327,137 @@ export function Trade({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
   );
 }
 
-function QuoteView({
+/** Delta-style header strip: symbol, big mark price, 24h stats, funding. */
+function MarketStrip({
+  sym,
+  products,
   q,
   mark,
   tick,
 }: {
+  sym: string;
+  products?: Product[];
   q?: Quote;
   mark: number | null;
   tick?: string | number | null;
 }) {
+  const ch = num(q?.change_24h_pct);
+  const dir = ch === null ? "" : ch < 0 ? "neg" : "pos";
   return (
-    <dl className="quote">
-      <dt>Mark</dt>
-      <dd data-testid="mark">{price(mark, tick)}</dd>
-      <dt>Last</dt>
-      <dd>{price(q?.last_price, tick)}</dd>
-      <dt>Bid / Ask</dt>
-      <dd>
-        {price(q?.best_bid, tick)} / {price(q?.best_ask, tick)}
-      </dd>
-      <dt>24h (mark)</dt>
-      <dd
-        className={
-          num(q?.change_24h_pct) && (num(q?.change_24h_pct) as number) < 0
-            ? "neg"
-            : "pos"
+    <div className="market-strip" data-testid="market-strip">
+      <select
+        aria-label="Symbol"
+        className="strip-symbol"
+        value={sym}
+        onChange={(e) =>
+          navigate(`/trade/${encodeURIComponent(e.target.value)}`)
         }
       >
-        {pct(q?.change_24h_pct)}
-      </dd>
-      <dt>Funding</dt>
-      <dd>{rate(q?.funding_rate)}</dd>
-    </dl>
+        {!products?.some((p) => p.symbol === sym) && (
+          <option value={sym}>{sym}</option>
+        )}
+        {products?.map((p) => (
+          <option key={p.symbol} value={p.symbol}>
+            {p.symbol}
+            {p.streamed ? "" : " (no market data)"}
+          </option>
+        ))}
+      </select>
+      <span className={`strip-price ${dir}`} data-testid="mark">
+        {price(mark, tick)}
+      </span>
+      <Stat
+        label="24h change (mark)"
+        value={pct(q?.change_24h_pct)}
+        cls={dir}
+      />
+      <Stat label="Last traded" value={price(q?.last_price, tick)} />
+      <Stat
+        label="Bid / Ask"
+        value={`${price(q?.best_bid, tick)} / ${price(q?.best_ask, tick)}`}
+      />
+      <Stat label="24h high" value={price(q?.high_24h, tick)} />
+      <Stat label="24h low" value={price(q?.low_24h, tick)} />
+      <Stat label="24h vol (contracts)" value={fmt(q?.volume_24h, 0)} />
+      <Stat
+        label="Funding"
+        value={`${rate(q?.funding_rate)}${q?.next_funding_at ? " · " + countdown(q.next_funding_at) : ""}`}
+      />
+    </div>
+  );
+}
+
+function Stat({
+  label,
+  value,
+  cls = "",
+}: {
+  label: string;
+  value: string;
+  cls?: string;
+}) {
+  return (
+    <span className="stat">
+      <span className="muted small">{label}</span>
+      <span className={cls}>{value}</span>
+    </span>
+  );
+}
+
+/** "03h:17m" until an ISO time (or "now"). */
+export function countdown(iso: string, nowMs: number = Date.now()): string {
+  const s = Math.max(0, Math.floor((new Date(iso).getTime() - nowMs) / 1000));
+  if (!Number.isFinite(s) || s === 0) return "now";
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  return `${String(h).padStart(2, "0")}h:${String(m).padStart(2, "0")}m`;
+}
+
+interface PublicTrade {
+  ts: string;
+  price: string;
+  size: string;
+  side: "buy" | "sell";
+}
+
+function RecentTrades({
+  symbol,
+  tick,
+}: {
+  symbol: string;
+  tick?: string | number | null;
+}) {
+  const q = useQuery<PublicTrade[]>(
+    symbol ? `/market/trades/${encodeURIComponent(symbol)}?limit=9` : null,
+    { pollMs: 3000 },
+  );
+  if (!q.data?.length)
+    return <p className="muted small">No public trades recorded yet.</p>;
+  return (
+    <div className="order-book" data-testid="recent-trades">
+      <table>
+        <thead>
+          <tr>
+            <th>Price</th>
+            <th className="num">Size</th>
+            <th className="num">Time</th>
+          </tr>
+        </thead>
+        <tbody>
+          {q.data.map((x, i) => (
+            <tr key={`${x.ts}${i}`}>
+              <td className={x.side === "buy" ? "pos" : "neg"}>
+                {price(x.price, tick)} {x.side === "buy" ? "↗" : "↘"}
+              </td>
+              <td className="num">{fmt(x.size, 0)}</td>
+              <td className="num muted">
+                {new Date(x.ts).toLocaleTimeString([], { hour12: false })}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -690,13 +782,15 @@ function OrderBook({
   symbol,
   mark,
   tick,
+  onPick,
 }: {
   symbol: string;
   mark: number | null;
   tick?: string | number | null;
+  onPick: (price: string) => void;
 }) {
   const q = useQuery<Book>(
-    symbol ? `/market/book/${encodeURIComponent(symbol)}?depth=8` : null,
+    symbol ? `/market/book/${encodeURIComponent(symbol)}?depth=10` : null,
     { pollMs: 5000 },
   );
   const b = q.data;
@@ -704,7 +798,12 @@ function OrderBook({
     return <p className="muted small">No order book snapshot stored yet.</p>;
   const max = Math.max(1, ...[...b.bids, ...b.asks].map(([, s]) => Number(s)));
   const row = (side: "bid" | "ask", [p, s]: [string, string], i: number) => (
-    <tr key={`${side}${i}`} className={`book-${side}`}>
+    <tr
+      key={`${side}${i}`}
+      className={`book-${side} pick`}
+      title="Use this price as the limit price"
+      onClick={() => onPick(String(Number(p)))}
+    >
       <td className={side === "bid" ? "pos" : "neg"}>{price(p, tick)}</td>
       <td className="num">
         <span
@@ -738,8 +837,8 @@ function OrderBook({
         </tbody>
       </table>
       <p className="muted small">
-        snapshot {b.ts ? new Date(b.ts).toLocaleTimeString() : ""}, refreshed
-        every few seconds
+        snapshot {b.ts ? new Date(b.ts).toLocaleTimeString() : ""} · click a
+        price to use it as the limit
       </p>
     </div>
   );
@@ -748,14 +847,35 @@ function OrderBook({
 const TRADE_TABS = [
   ["positions", "Positions"],
   ["orders", "Open orders"],
+  ["fills", "Fills"],
+  ["history", "Order history"],
 ] as const;
+
+const NO_FILTER: Filters = {
+  symbol: "",
+  origin: "",
+  from: "",
+  to: "",
+  state: "",
+};
 
 function TradeTabs() {
   const [tab, setTab] = useState<(typeof TRADE_TABS)[number][0]>("positions");
   return (
     <>
       <Tabs tabs={TRADE_TABS} value={tab} onChange={setTab} />
-      {tab === "positions" ? <Positions /> : <Orders />}
+      {tab === "positions" && <Positions />}
+      {tab === "orders" && <Orders />}
+      {tab === "fills" && (
+        <Card title="Fills">
+          <FillsTable f={NO_FILTER} />
+        </Card>
+      )}
+      {tab === "history" && (
+        <Card title="Order history">
+          <OrdersTable f={NO_FILTER} />
+        </Card>
+      )}
     </>
   );
 }

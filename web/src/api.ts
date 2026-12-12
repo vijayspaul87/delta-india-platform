@@ -219,6 +219,9 @@ export interface Quote {
   funding_rate: Dec;
   next_funding_at: string | null;
   change_24h_pct: Dec;
+  high_24h?: Dec;
+  low_24h?: Dec;
+  volume_24h?: Dec;
   leverage: Dec;
   leverage_source: string;
 }

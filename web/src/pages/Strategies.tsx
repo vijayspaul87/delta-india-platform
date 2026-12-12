@@ -114,7 +114,7 @@ export function Strategies() {
                       {s.description && <p className="small strategy-desc">{s.description}</p>}
                       {s.name === "vj_bayes_ob" && (
                         <p className="small">
-                          <a href={`${BASE}/charts`} onClick={(e) => (e.preventDefault(), navigate("/charts"))}>
+                          <a href={`${BASE}/trade`} onClick={(e) => (e.preventDefault(), navigate("/trade"))}>
                             Open on the chart →
                           </a>
                         </p>

@@ -11,7 +11,6 @@ export const NAV: [string, string][] = [
   ["/positions", "Positions"],
   ["/orders", "Orders"],
   ["/history", "History"],
-  ["/charts", "Charts"],
   ["/strategies", "Strategies"],
   ["/risk", "Risk"],
   ["/audit", "Audit"],
@@ -55,7 +54,14 @@ export function Layout({
           title={dm.detail}
           data-testid="deadman"
         >
-          {dm.label}
+          <span className="dm-long">{dm.label}</span>
+          <span className="dm-short" aria-hidden="true">
+            {dm.state === "ok"
+              ? "Dead-man ✓"
+              : dm.state === "off"
+                ? "Trading off"
+                : "Dead-man ✗"}
+          </span>
         </Link>
         <span className="muted user">{user}</span>
         <KillSwitch />

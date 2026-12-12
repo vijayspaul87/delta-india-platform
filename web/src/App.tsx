@@ -5,7 +5,6 @@ import { StepUpDialog } from "./components/StepUp";
 import { Toasts, toast } from "./components/ui";
 import { useIdleLock } from "./lock";
 import { Audit } from "./pages/Audit";
-import { Charts } from "./pages/Charts";
 import { Dashboard } from "./pages/Dashboard";
 import { History } from "./pages/History";
 import { Lock } from "./pages/Lock";
@@ -100,7 +99,8 @@ function Routes({ cfg, onSignedOut }: { cfg: AppConfig; onSignedOut: () => void 
   if (path === "/positions") return <Positions />;
   if (path === "/orders") return <Orders />;
   if ((m = match("/history/:tab?", path))) return <History tab={m.tab} />;
-  if ((m = match("/charts/:symbol?", path))) return <Charts cfg={cfg} symbol={m.symbol} />;
+  // the chart lives on the Trade screen now; old /charts links still work
+  if ((m = match("/charts/:symbol?", path))) return <Trade cfg={cfg} symbol={m.symbol} />;
   if (path === "/strategies") return <Strategies />;
   if (path === "/risk") return <Risk />;
   if (path === "/audit") return <Audit />;

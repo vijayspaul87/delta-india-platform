@@ -10,7 +10,9 @@ import type { Fill } from "./api";
 describe("router.match", () => {
   it("matches params and optional params", () => {
     expect(match("/trade/:symbol?", "/trade")).toEqual({});
-    expect(match("/trade/:symbol?", "/trade/BTCUSD")).toEqual({ symbol: "BTCUSD" });
+    expect(match("/trade/:symbol?", "/trade/BTCUSD")).toEqual({
+      symbol: "BTCUSD",
+    });
     expect(match("/history/:tab?", "/history/fills")).toEqual({ tab: "fills" });
     expect(match("/trade/:symbol?", "/orders")).toBeNull();
     expect(match("/trade/:symbol?", "/trade/a/b")).toBeNull();
@@ -27,27 +29,51 @@ describe("idle lock", () => {
 describe("history date bounds", () => {
   it("to is inclusive of the whole day", () => {
     const b = bounds({ from: "2026-12-01", to: "2026-12-01" });
-    expect(new Date(b.until!).getTime() - new Date(b.since!).getTime()).toBe(86_400_000);
-    expect(bounds({ from: "", to: "" })).toEqual({ since: undefined, until: undefined });
+    expect(new Date(b.until!).getTime() - new Date(b.since!).getTime()).toBe(
+      86_400_000,
+    );
+    expect(bounds({ from: "", to: "" })).toEqual({
+      since: undefined,
+      until: undefined,
+    });
   });
 });
 
 describe("risk limit diff", () => {
-  const orig = { max_order_size: 500, pnl_asset: "USD", correlation_groups: { g: { symbols: ["A"] } } };
+  const orig = {
+    max_order_size: 500,
+    pnl_asset: "USD",
+    correlation_groups: { g: { symbols: ["A"] } },
+  };
   it("sends only changed fields with the right types", () => {
-    const form = { max_order_size: "400", pnl_asset: "USD", correlation_groups: '{"g":{"symbols":["A"]}}' };
-    expect(diffLimits(orig, form)).toEqual({ changes: { max_order_size: 400 }, errors: [] });
+    const form = {
+      max_order_size: "400",
+      pnl_asset: "USD",
+      correlation_groups: '{"g":{"symbols":["A"]}}',
+    };
+    expect(diffLimits(orig, form)).toEqual({
+      changes: { max_order_size: 400 },
+      errors: [],
+    });
   });
   it("rejects bad numbers and JSON", () => {
-    const r = diffLimits(orig, { max_order_size: "abc", pnl_asset: "USD", correlation_groups: "{" });
+    const r = diffLimits(orig, {
+      max_order_size: "abc",
+      pnl_asset: "USD",
+      correlation_groups: "{",
+    });
     expect(r.errors).toHaveLength(2);
   });
 });
 
 describe("chart markers", () => {
   it("puts fills on their bar, buys below and sells above", () => {
-    const f = (ts: string, side: "buy" | "sell") => ({ ts, side, size: "2", price: "100" }) as unknown as Fill;
-    const m = fillMarkers([f("2026-12-01T00:01:30Z", "sell"), f("2026-12-01T00:00:10Z", "buy")], 1);
+    const f = (ts: string, side: "buy" | "sell") =>
+      ({ ts, side, size: "2", price: "100" }) as unknown as Fill;
+    const m = fillMarkers(
+      [f("2026-12-01T00:01:30Z", "sell"), f("2026-12-01T00:00:10Z", "buy")],
+      1,
+    );
     expect(m.map((x) => [x.time, x.position, x.shape])).toEqual([
       [Date.UTC(2026, 11, 1, 0, 0) / 1000, "belowBar", "arrowUp"],
       [Date.UTC(2026, 11, 1, 0, 1) / 1000, "aboveBar", "arrowDown"],
@@ -58,7 +84,8 @@ describe("chart markers", () => {
   });
 
   it("groups fills on the same bar and side into one marker with the average price", () => {
-    const f = (ts: string, side: "buy" | "sell", size: string, price: string) => ({ ts, side, size, price }) as unknown as Fill;
+    const f = (ts: string, side: "buy" | "sell", size: string, price: string) =>
+      ({ ts, side, size, price }) as unknown as Fill;
     const m = fillMarkers(
       [
         f("2026-12-01T00:00:10Z", "buy", "1", "100"),
@@ -72,11 +99,28 @@ describe("chart markers", () => {
   });
 
   it("merges live bars: replace the same bar, append newer, ignore unknown older", () => {
-    const c = (time: number, close: string) => ({ time, open: "1", high: "2", low: "0", close, volume: "1" }) as Candle;
+    const c = (time: number, close: string) =>
+      ({ time, open: "1", high: "2", low: "0", close, volume: "1" }) as Candle;
     const base = [c(60, "1"), c(120, "2")];
-    expect(mergeBars(base, [c(120, "3")]).map((b) => b.close)).toEqual(["1", "3"]);
-    expect(mergeBars(base, [c(180, "4")]).map((b) => b.time)).toEqual([60, 120, 180]);
+    expect(mergeBars(base, [c(120, "3")]).map((b) => b.close)).toEqual([
+      "1",
+      "3",
+    ]);
+    expect(mergeBars(base, [c(180, "4")]).map((b) => b.time)).toEqual([
+      60, 120, 180,
+    ]);
     expect(mergeBars(base, [c(0, "9")])).toBe(base);
-    expect(mergeBars(base, [c(60, "5"), c(120, "6")]).map((b) => b.close)).toEqual(["5", "6"]);
+    expect(
+      mergeBars(base, [c(60, "5"), c(120, "6")]).map((b) => b.close),
+    ).toEqual(["5", "6"]);
+  });
+});
+
+describe("countdown", () => {
+  it("formats hours and minutes until a time", async () => {
+    const { countdown } = await import("./pages/Trade");
+    const now = Date.parse("2026-12-12T10:00:00Z");
+    expect(countdown("2026-12-12T13:17:30Z", now)).toBe("03h:17m");
+    expect(countdown("2026-12-12T09:00:00Z", now)).toBe("now");
   });
 });

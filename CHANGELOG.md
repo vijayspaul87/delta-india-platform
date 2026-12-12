@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Changed (one trading screen)
+- Trade and Charts merged into one exchange-style screen; the Charts tab is gone (old
+  `/charts` links open Trade; backtests were already on Strategies). Layout: a market strip
+  (symbol, mark, 24h change/high/low/volume, last, bid/ask, funding with countdown, leverage)
+  on top; chart | order book + recent trades | order ticket with the cost/risk preview; and
+  Positions / Open orders / Fills / Order history tabs below. Uses the whole window width.
+  Clicking an order-book level fills the limit price (switching to a limit order). Orders
+  still go through the review dialog and Risk -> Execution; there is no one-click trading.
+- `GET /market/trades/{symbol}?limit=` (recent public trades, aggressor side) and
+  `high_24h` / `low_24h` (mark) / `volume_24h` on `GET /market/quote/{symbol}`.
+- On phones the dead-man badge shortens to "Dead-man ✓/✗".
+
 ### Added (dead-man status in the app)
 - Header badge: "Dead-man on" (green), "Dead-man failing: <reason>" (red, e.g. "IP not
   whitelisted on the trade key" / "wrong trade API secret"), "Execution not responding" or
