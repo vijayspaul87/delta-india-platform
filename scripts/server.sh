@@ -19,6 +19,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 [[ -f .env ]] || { echo "No .env (see docs/SERVER_RUNBOOK.md, step 4)."; exit 1; }
+[[ -r .env ]] || { echo "Cannot read .env as $(whoami): it must belong to this user (as root: chown tradearena:tradearena .env)."; exit 1; }
+[[ "$(stat -c %U .env)" == "$(whoami)" ]] || { echo "Refusing: .env belongs to $(stat -c %U .env), not $(whoami). Run app commands as the tradearena user (sudo -iu tradearena)."; exit 1; }
 perm=$(stat -c %a .env)
 [[ "$perm" == "600" ]] || { echo "Refusing: .env must be readable by its owner only (chmod 600 .env), it is $perm."; exit 1; }
 export DOCKER_CLI_HINTS=false
