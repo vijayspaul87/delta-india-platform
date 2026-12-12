@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Changed (less noise: critical only)
+- News has its own **News** page in the left menu (all headlines, filters). The Dashboard
+  box shows only **critical** headlines (score >= `NEWS_CRITICAL_SCORE`, default 8), and only
+  critical headlines go to Mattermost / the phone (before: every MAJOR one).
+- **Urgent pop-ups** in the app: every critical alert (kill switch, liquidation risk, agent
+  down, deploy failed, ...) and every critical headline pops up top-right and stays until
+  dismissed (up to 4; Dismiss all).
+
 ### Added (SL / TP in points per symbol)
 - Risk page table **Stop-loss / take-profit in points, per symbol** (add, edit, delete; R:R
   shown): a row replaces the stop % and R:R for that symbol in the order ticket, Mattermost

@@ -498,4 +498,5 @@ export interface NewsItem {
   score: number;
   level: "notable" | "major";
   terms: string[];
+  critical?: boolean;
 }

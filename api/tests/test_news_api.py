@@ -21,7 +21,7 @@ async def test_cycle_and_api(api):
     now = datetime.now(UTC)
     feeds = {
         "https://c.test/rss": rss(
-            ("Bitcoin crashes as ETF outflows mount", "https://c.test/1", now),
+            ("Bitcoin crashes after Fed rate hike as ETF outflows mount", "https://c.test/1", now),
             ("Ethereum upgrade date set", "https://c.test/2", now),
             ("Some altcoin listed", "https://c.test/3", now),
             ("Old bitcoin crash story", "https://c.test/4", now - timedelta(days=5)),
@@ -52,3 +52,6 @@ async def test_cycle_and_api(api):
     assert got[0]["level"] == "major" and got[0]["topic"] == "crypto" and got[0]["terms"]
     assert (await api.req("GET", "/news?major_only=true")).json()[0]["link"] == "https://c.test/1"
     assert (await api.req("GET", "/news?topic=forex")).json() == []
+    crit = (await api.req("GET", "/news?critical_only=true")).json()
+    assert [x["link"] for x in crit] == ["https://c.test/1"] and crit[0]["critical"] is True
+    assert got[1]["critical"] is False

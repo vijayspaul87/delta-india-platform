@@ -28,6 +28,7 @@ async def main() -> None:
             parse_feeds(s.news_feeds or DEFAULT_FEEDS),
             poll_s=s.news_poll_s,
             alert_max_per_hour=s.news_alerts_per_hour,
+            critical_score=s.news_critical_score,
         )
         loop = asyncio.get_running_loop()
         for sig in (signal.SIGINT, signal.SIGTERM):

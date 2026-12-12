@@ -30,6 +30,8 @@ from engine.common.trading.streams import ALERTS
 log = logging.getLogger("news")
 AGENT = "news"
 NOTABLE, MAJOR = 3, 5
+# Critical: strong enough to interrupt you (Dashboard, Mattermost, app pop-up).
+CRITICAL = 8
 MAX_BYTES = 3_000_000
 ATOM = "{http://www.w3.org/2005/Atom}"
 
@@ -231,6 +233,7 @@ class NewsAgent:
     feeds: list[tuple[str, str, str]]
     poll_s: float = 300
     alert_max_per_hour: int = 6
+    critical_score: int = CRITICAL
     keep_days: int = 30
     stats: dict[str, Any] = field(
         default_factory=lambda: {
@@ -286,6 +289,7 @@ class NewsAgent:
                 "severity": "important",
                 "title": f"{topic.capitalize()}: {item.title[:150]}",
                 "agent": f"news:{item.id[:12]}",
+                "critical": True,
                 "source": item.source,
                 "link": item.link,
                 "topic": topic,
@@ -314,8 +318,9 @@ class NewsAgent:
                 self.stats["stored"] += 1
                 if lvl == "major":
                     self.stats["majors"] += 1
-                    if it.published_at > now - timedelta(hours=3):
-                        await self.alert(it, points, topic, terms)
+                if points >= self.critical_score and it.published_at > now - timedelta(hours=3):
+                    self.stats["critical"] = self.stats.get("critical", 0) + 1
+                    await self.alert(it, points, topic, terms)
         await self.pool.execute(
             "DELETE FROM news_items WHERE published_at < now() - make_interval(days => $1)",
             self.keep_days,

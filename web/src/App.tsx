@@ -14,6 +14,8 @@ import { useIdleLock } from "./lock";
 import { Audit } from "./pages/Audit";
 import { Dashboard } from "./pages/Dashboard";
 import { Journal } from "./pages/Journal";
+import { MarketNews } from "./components/MarketNews";
+import { UrgentPopups } from "./components/UrgentPopups";
 import { History } from "./pages/History";
 import { Lock } from "./pages/Lock";
 import { Login } from "./pages/Login";
@@ -105,6 +107,7 @@ export function App() {
         <Routes cfg={boot.cfg} onSignedOut={() => setBoot({ state: "out" })} />
       </Layout>
       <StepUpDialog />
+      <UrgentPopups />
       <Toasts />
     </>
   );
@@ -126,6 +129,7 @@ function Routes({
   if (path === "/orders") return <Orders />;
   if ((m = match("/history/:tab?", path))) return <History tab={m.tab} />;
   if (match("/journal", path)) return <Journal cfg={cfg} />;
+  if (path === "/news") return <MarketNews />;
   // the chart lives on the Trade screen now; old /charts links still work
   if ((m = match("/charts/:symbol?", path)))
     return <Trade cfg={cfg} symbol={m.symbol} />;

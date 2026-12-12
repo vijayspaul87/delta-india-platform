@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { pct, ratioText, usdFor } from "./components/BracketPresets";
 import { newsPath, safeLink } from "./components/MarketNews";
+import { toUrgent } from "./components/UrgentPopups";
 import { shouldLock } from "./lock";
 import { includedCommits } from "./pages/Deployments";
 import { bounds } from "./pages/History";
@@ -179,8 +180,9 @@ describe("includedCommits", () => {
 
 describe("market news", () => {
   it("builds the query and renders only http(s) links", () => {
-    expect(newsPath("all", false)).toBe("/news?hours=24&limit=25");
-    expect(newsPath("crypto", true)).toBe("/news?hours=24&limit=25&topic=crypto&major_only=true");
+    expect(newsPath("all", false)).toBe("/news?hours=24&limit=50");
+    expect(newsPath("crypto", true)).toBe("/news?hours=24&limit=50&topic=crypto&major_only=true");
+    expect(newsPath("all", false, true)).toBe("/news?hours=24&limit=5&critical_only=true");
     expect(safeLink("https://x.test/a")).toBe("https://x.test/a");
     expect(safeLink("javascript:alert(1)")).toBeUndefined();
   });
@@ -201,5 +203,18 @@ describe("point value", () => {
     expect(usdFor(100, 100, 0.01)).toBeCloseTo(100);
     expect(pct("0.0005")).toBe("0.05 %");
     expect(pct(null)).toBe("—");
+  });
+});
+
+describe("urgent pop-ups", () => {
+  const ev = (kind: string, data: Record<string, unknown>) => ({ stream: "alerts", kind, data }) as never;
+  it("pops critical alerts and critical news only", () => {
+    expect(toUrgent(ev("kill.manual", { severity: "critical", title: "KILL", reason: "x" }))?.title).toBe("KILL");
+    expect(toUrgent(ev("fill", { severity: "info" }))).toBeNull();
+    expect(toUrgent(ev("news.major", { severity: "important", title: "Crypto: Fed cuts" }))).toBeNull();
+    const n = toUrgent(ev("news.major", { severity: "important", critical: true, title: "Crypto: Fed cuts", link: "https://x.test/a" }));
+    expect(n?.title).toBe("News: Fed cuts");
+    expect(n?.link).toBe("https://x.test/a");
+    expect(toUrgent(ev("news.major", { critical: true, title: "t", link: "javascript:x" }))?.link).toBeUndefined();
   });
 });

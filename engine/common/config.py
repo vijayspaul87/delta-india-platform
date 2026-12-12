@@ -142,6 +142,8 @@ class Settings(BaseSettings):
     news_feeds: str = ""
     news_poll_s: int = Field(default=300, ge=60)
     news_alerts_per_hour: int = Field(default=6, ge=0)  # 0 = Dashboard only, no alerts
+    # headlines scoring at least this are critical: Dashboard, Mattermost, app pop-up
+    news_critical_score: int = Field(default=8, ge=1)
 
     redis_url: str = "redis://localhost:6379/0"
     postgres_dsn: str = "postgresql://delta@localhost:5432/delta"

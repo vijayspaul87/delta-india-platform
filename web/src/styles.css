@@ -2024,3 +2024,32 @@ ul.news a {
 ul.news a:hover {
   text-decoration: underline;
 }
+
+/* Urgent pop-ups (critical alerts and critical news): stay until dismissed */
+.urgent {
+  position: fixed;
+  top: 64px;
+  right: 16px;
+  z-index: 60;
+  width: min(420px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.urgent-item {
+  background: var(--danger-bg);
+  color: var(--danger-text);
+  border-left: 4px solid var(--neg);
+  border-radius: 8px;
+  padding: 10px 12px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+}
+.urgent-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.urgent-item a {
+  color: inherit;
+  text-decoration: underline;
+}
