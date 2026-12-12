@@ -32,7 +32,8 @@ automatic SL/TP; Positions show Side, SL and TP.
 4. Steps 4-6 for a **VPS (not AWS)**: provisioning script (Ubuntu hardening, Docker,
    firewall with zero inbound ports, Cloudflare Tunnel for `tradearena.co.in`), encrypted
    off-site backups (restic to B2/S3) with a restore test, data retention (ticks ~30 d,
-   order-book ~7 d, Timescale compression), failure drills and runbooks. Update PLAN.md §9
+   order-book ~7 d, Timescale compression), failure drills and runbooks, and
+   **Prometheus + Grafana** behind Cloudflare Access (GO_LIVE_PLAN step 4b). Update PLAN.md §9
    (hosting changed from AWS to an Indian VPS) when it is confirmed.
 5. Fill backfill from REST was added at the very end (reconciliation `backfill_fills`):
    confirm on the Mac that today's demo trades appear in the Journal / Dashboard after
