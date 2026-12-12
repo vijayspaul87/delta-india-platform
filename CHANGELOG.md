@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Added (SL / TP on positions)
+- Positions table: **SL** and **TP** columns with each level's distance from the mark. They
+  come from the position's open orders on the other side: bracket legs
+  (`stop_order_type` `stop_loss_order` / `take_profit_order`, per docs.delta.exchange),
+  reduce-only stops (losing side = SL, winning side = TP) and reduce-only limit exits; the
+  nearest of each is shown. A position without a stop shows **none** in amber. Also on the
+  Trade screen's Positions tab. `protection()` in `web/src/calc.ts` (tested).
+
 ### Changed (manual orders get the default SL/TP)
 - Order ticket: **Bracket (TP / SL) starts ticked.** The stop-loss sits at the Risk page's
   default distance from the entry (following the live price for market orders) until you

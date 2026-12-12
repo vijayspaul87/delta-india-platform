@@ -1,6 +1,6 @@
 // Client-side maths and the trade-ticket model. The server re-checks everything (Risk agent);
 // these only give fast feedback and live numbers between REST refreshes.
-import type { Dec, Product } from "./api";
+import type { Dec, Order, Product } from "./api";
 import { num } from "./format";
 
 export function unrealizedPnl(
@@ -295,7 +295,13 @@ export function roundDownToStep(contracts: number, step: number): number {
 }
 
 /** Contracts so that hitting the stop loses about `riskUsd` (fees not included), in lots. */
-export function contractsForRisk(riskUsd: number, entry: number, stop: number, product?: Contract, step = 1): number {
+export function contractsForRisk(
+  riskUsd: number,
+  entry: number,
+  stop: number,
+  product?: Contract,
+  step = 1,
+): number {
   const cv = num(product?.contract_value ?? null) ?? 1;
   const perContract = Math.abs(entry - stop) * cv;
   if (!(riskUsd > 0 && perContract > 0)) return 0;
@@ -303,7 +309,11 @@ export function contractsForRisk(riskUsd: number, entry: number, stop: number, p
 }
 
 /** Take-profit at `ratio` times the stop distance (1:2 -> ratio 2). */
-export function takeProfitForRatio(entry: number, stop: number, ratio: number): number {
+export function takeProfitForRatio(
+  entry: number,
+  stop: number,
+  ratio: number,
+): number {
   // long: stop below entry, target above by ratio x the distance; short: the mirror
   return entry + (entry - stop) * ratio;
 }
@@ -321,4 +331,67 @@ export function rewardRisk(
   const netRisk = risk + feeRate * (entry + stop);
   const netReward = reward - feeRate * (entry + target);
   return { gross: reward / risk, net: netReward / netRisk };
+}
+
+export interface Protection {
+  sl: number | null;
+  tp: number | null;
+  slCount: number;
+  tpCount: number;
+}
+
+/** The stop-loss and take-profit protecting a position, from its open orders: orders on the
+ * other side that are bracket legs (stop_loss_order / take_profit_order), reduce-only stops
+ * (a stop on the losing side is a stop-loss, on the winning side a take-profit) or
+ * reduce-only limit exits on the winning side. The nearest of each is shown. */
+export function protection(
+  symbol: string,
+  size: number,
+  orders: Pick<
+    Order,
+    | "symbol"
+    | "side"
+    | "stop_order_type"
+    | "stop_price"
+    | "limit_price"
+    | "reduce_only"
+    | "state"
+  >[],
+  ref: number | null,
+): Protection {
+  const out: Protection = { sl: null, tp: null, slCount: 0, tpCount: 0 };
+  if (!size) return out;
+  const long = size > 0;
+  const exitSide = long ? "sell" : "buy";
+  const sls: number[] = [];
+  const tps: number[] = [];
+  for (const o of orders) {
+    if (
+      o.symbol !== symbol ||
+      o.side !== exitSide ||
+      !["open", "pending"].includes(o.state)
+    )
+      continue;
+    const stop = num(o.stop_price);
+    const lim = num(o.limit_price);
+    if (o.stop_order_type === "stop_loss_order" && stop) sls.push(stop);
+    else if (o.stop_order_type === "take_profit_order" && stop) tps.push(stop);
+    else if (o.reduce_only && stop && ref) {
+      const losingSide = long ? stop < ref : stop > ref;
+      (losingSide ? sls : tps).push(stop);
+    } else if (
+      o.reduce_only &&
+      !stop &&
+      lim &&
+      ref &&
+      (long ? lim > ref : lim < ref)
+    )
+      tps.push(lim);
+  }
+  // nearest to the price: the highest stop / lowest target for a long, the reverse for a short
+  if (sls.length) out.sl = long ? Math.max(...sls) : Math.min(...sls);
+  if (tps.length) out.tp = long ? Math.min(...tps) : Math.max(...tps);
+  out.slCount = sls.length;
+  out.tpCount = tps.length;
+  return out;
 }
