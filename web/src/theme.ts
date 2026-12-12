@@ -1,13 +1,25 @@
 // Light / dark theme: a data-theme attribute on <html> switches the CSS variables; charts read
-// their colours from chartColors(). Light is the default; the choice is kept in this browser.
+// their colours from chartColors(). Black is the default; the choice is kept in this browser.
 import { useSyncExternalStore } from "react";
 
-export type Theme = "light" | "dark" | "aurora";
+export type Theme = "black" | "dark" | "aurora" | "ocean" | "sunset" | "light";
 export const THEMES: [Theme, string][] = [
-  ["light", "Light"],
+  ["black", "Black"],
   ["dark", "Dark"],
   ["aurora", "Aurora"],
+  ["ocean", "Ocean"],
+  ["sunset", "Sunset"],
+  ["light", "Light"],
 ];
+const DEFAULT: Theme = "black";
+const BAR: Record<Theme, string> = {
+  black: "#000000",
+  dark: "#151c26",
+  aurora: "#0d1023",
+  ocean: "#04141d",
+  sunset: "#1a0e1d",
+  light: "#f3f5f9",
+};
 const KEY = "ta.theme";
 const listeners = new Set<() => void>();
 
@@ -39,23 +51,50 @@ export const CHART_COLORS = {
     up: "#22d3a6",
     down: "#ff5c8a",
   },
+  black: {
+    bg: "#050505",
+    text: "#c8ccd2",
+    grid: "#151515",
+    border: "#262626",
+    mid: "#4a4a4a",
+    up: "#00e396",
+    down: "#ff3d71",
+  },
+  ocean: {
+    bg: "#06202b",
+    text: "#bfe3ea",
+    grid: "#0c2e3b",
+    border: "#164252",
+    mid: "#3d6b78",
+    up: "#34d399",
+    down: "#fb7185",
+  },
+  sunset: {
+    bg: "#1c1020",
+    text: "#f1d9d2",
+    grid: "#2a1830",
+    border: "#3d2442",
+    mid: "#7a5470",
+    up: "#3ddc97",
+    down: "#ff5a7a",
+  },
 } as const;
 
 function read(): Theme {
   try {
     const v = localStorage.getItem(KEY);
-    if (v === "light" || v === "dark" || v === "aurora") return v;
+    if (THEMES.some(([t]) => t === v)) return v as Theme;
   } catch {
     /* storage blocked */
   }
-  return "light";
+  return DEFAULT;
 }
 
 let current: Theme = read();
 
 export function applyTheme(t: Theme = current): void {
   document.documentElement.dataset.theme = t;
-  const bar = { light: "#f3f5f9", dark: "#151c26", aurora: "#0d1023" }[t];
+  const bar = BAR[t];
   document
     .querySelector('meta[name="theme-color"]')
     ?.setAttribute("content", bar);

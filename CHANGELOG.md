@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Changed (more themes, Black by default)
+- Themes: **Black** (new default: true black with neon green / pink / cyan), Dark, Aurora,
+  **Ocean** (deep navy and teal), **Sunset** (plum with orange and pink glow) and Light.
+  Each has matching chart colours. A theme chosen before stays chosen.
+
 ### Added (themes, side on positions)
 - **Themes**: Light (new default: white panels on a soft blue-grey canvas), Dark, and
   **Aurora** (deep indigo with neon teal / violet / pink glow and glassy panels). Picker in

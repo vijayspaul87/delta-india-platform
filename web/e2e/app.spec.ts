@@ -774,14 +774,16 @@ test("manual orders get the default stop-loss and take-profit unless changed", a
   errs.check();
 });
 
-test("theme picker: light by default, dark and aurora remembered", async ({
-  page,
-}) => {
+test("theme picker: black by default, others remembered", async ({ page }) => {
   await login(page);
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "black");
   await page.getByLabel("Theme").selectOption("aurora");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "aurora");
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "aurora");
-  await page.getByLabel("Theme").selectOption("light");
+  for (const t of ["ocean", "sunset", "light", "dark"]) {
+    await page.getByLabel("Theme").selectOption(t);
+    await expect(page.locator("html")).toHaveAttribute("data-theme", t);
+  }
+  await page.getByLabel("Theme").selectOption("black");
 });

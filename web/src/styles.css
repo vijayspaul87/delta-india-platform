@@ -1723,3 +1723,130 @@ fieldset.sltp input[name="default_stop_pct"] {
   border-radius: 999px;
   font-size: 12px;
 }
+
+/* Black: true black, neon accents */
+:root[data-theme="black"] {
+  --bg: #000000;
+  --panel: #0b0b0c;
+  --panel2: #151517;
+  --line: #232326;
+  --text: #ecedef;
+  --muted: #8c8f96;
+  --pos: #00e396;
+  --neg: #ff3d71;
+  --warn: #ffc542;
+  --accent: #22d3ee;
+  --brand: linear-gradient(90deg, #00e396, #22d3ee);
+  --header-bg: rgba(0, 0, 0, 0.88);
+  --panel-end: #080809;
+  --hover: rgba(34, 211, 238, 0.08);
+  --subtle: rgba(255, 255, 255, 0.025);
+  --shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 0 0 1px rgba(34, 211, 238, 0.04),
+    0 10px 30px rgba(0, 0, 0, 0.6);
+  --danger-bg: #2a0812;
+  --danger-text: #ffb3c6;
+  --on-accent: #00131a;
+  color-scheme: dark;
+}
+:root[data-theme="black"] body {
+  background:
+    radial-gradient(
+      900px 420px at 0% -10%,
+      rgba(0, 227, 150, 0.07),
+      transparent 60%
+    ),
+    radial-gradient(
+      900px 420px at 100% 0%,
+      rgba(34, 211, 238, 0.07),
+      transparent 60%
+    ),
+    #000;
+  background-attachment: fixed;
+}
+:root[data-theme="black"] nav.nav {
+  background: #050505;
+}
+
+/* Ocean: deep navy and teal */
+:root[data-theme="ocean"] {
+  --bg: #04141d;
+  --panel: #0a2230;
+  --panel2: #0f2d3d;
+  --line: #164252;
+  --text: #e3f6f9;
+  --muted: #8fb4be;
+  --pos: #34d399;
+  --neg: #fb7185;
+  --warn: #fbbf24;
+  --accent: #2dd4bf;
+  --brand: linear-gradient(90deg, #34d399, #2dd4bf, #38bdf8);
+  --header-bg: rgba(5, 24, 34, 0.86);
+  --panel-end: #071c28;
+  --hover: rgba(45, 212, 191, 0.09);
+  --subtle: rgba(45, 212, 191, 0.04);
+  --shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 12px 32px rgba(0, 8, 14, 0.55);
+  --danger-bg: #3a1020;
+  --danger-text: #fecdd3;
+  --on-accent: #032027;
+  color-scheme: dark;
+}
+:root[data-theme="ocean"] body {
+  background:
+    radial-gradient(
+      1000px 520px at 10% -10%,
+      rgba(56, 189, 248, 0.18),
+      transparent 60%
+    ),
+    radial-gradient(
+      900px 500px at 100% 100%,
+      rgba(45, 212, 191, 0.14),
+      transparent 60%
+    ),
+    var(--bg);
+  background-attachment: fixed;
+}
+
+/* Sunset: plum with orange and pink glow */
+:root[data-theme="sunset"] {
+  --bg: #150b18;
+  --panel: rgba(36, 20, 40, 0.9);
+  --panel2: #2e1a33;
+  --line: #45284b;
+  --text: #fbeee9;
+  --muted: #c4a3b3;
+  --pos: #3ddc97;
+  --neg: #ff5a7a;
+  --warn: #ffb547;
+  --accent: #ff8a4c;
+  --brand: linear-gradient(90deg, #ffb547, #ff8a4c 45%, #ff5a7a);
+  --header-bg: rgba(26, 14, 29, 0.85);
+  --panel-end: rgba(29, 16, 33, 0.92);
+  --hover: rgba(255, 138, 76, 0.1);
+  --subtle: rgba(255, 138, 76, 0.045);
+  --shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 12px 34px rgba(12, 2, 10, 0.55);
+  --danger-bg: #3d0f1c;
+  --danger-text: #ffc2cf;
+  --on-accent: #1a0e1d;
+  color-scheme: dark;
+}
+:root[data-theme="sunset"] body {
+  background:
+    radial-gradient(
+      1000px 520px at 100% -10%,
+      rgba(255, 138, 76, 0.2),
+      transparent 60%
+    ),
+    radial-gradient(
+      900px 520px at 0% 110%,
+      rgba(255, 90, 122, 0.16),
+      transparent 60%
+    ),
+    var(--bg);
+  background-attachment: fixed;
+}
+:root[data-theme="sunset"] .card {
+  border-color: rgba(255, 138, 76, 0.18);
+}
