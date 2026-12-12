@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Changed (manual orders get the default SL/TP)
+- Order ticket: **Bracket (TP / SL) starts ticked.** The stop-loss sits at the Risk page's
+  default distance from the entry (following the live price for market orders) until you
+  type one; the take-profit follows the stop at the Risk page ratio until you type one.
+  "Stop-loss at the default" puts both back on automatic. Untick to send without a bracket
+  (Risk refuses that when "every new order needs a stop-loss" is on). Reduce-only orders
+  never carry a bracket (the box is disabled). The review shows the SL and TP before you
+  confirm.
+
 ### Added (go-live step 2: stop-loss and take-profit defaults)
 - Risk page, **Stop-loss and take-profit**: "Risk : Reward" boxes (1 : 2, 2 : 10 = 1 : 5...),
   **default stop-loss distance** (% from the entry), and "add these to TradingView entries"

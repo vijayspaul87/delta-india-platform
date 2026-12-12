@@ -44,7 +44,11 @@ export function Trade({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
   const products = useQuery<Product[]>("/market/products");
   const sym = symbol ?? cfg.symbols[0] ?? "";
   const product = products.data?.find((p) => p.symbol === sym);
-  const [draft, setT] = useState<Ticket>(() => emptyTicket(sym));
+  // the bracket (stop-loss / take-profit) starts on: see autoSl / autoTp below
+  const [draft, setT] = useState<Ticket>(() => ({
+    ...emptyTicket(sym),
+    bracket: true,
+  }));
   const t0 = useMemo(() => ({ ...draft, symbol: sym }), [draft, sym]);
 
   const quote = useQuery<Quote>(
@@ -72,24 +76,43 @@ export function Trade({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
   const [rrOverride, setRrOverride] = useState<number | null>(null);
   const rr = rrOverride ?? (num(limits.data?.reward_risk as Dec) || 2);
   const defaultStopPct = num(limits.data?.default_stop_pct as Dec);
-  // The automatic take-profit follows the stop, the ratio and the entry (a market order's
-  // entry is the live mark) until a take-profit is typed by hand.
+  // The bracket starts on. Its stop-loss sits at the Risk page's default distance from the
+  // entry (a market order's entry is the live mark) until a stop is typed by hand; the
+  // take-profit follows the stop and the ratio until one is typed by hand. Reduce-only
+  // (closing) orders never carry a bracket.
+  const [slManual, setSlManual] = useState(false);
   const [tpManual, setTpManual] = useState(false);
+  const bracketOn = t0.bracket && !t0.reduceOnly;
+  const autoSl =
+    bracketOn && !slManual && calcEntry && defaultStopPct
+      ? roundToTick(
+          t0.side === "buy"
+            ? calcEntry * (1 - defaultStopPct / 100)
+            : calcEntry * (1 + defaultStopPct / 100),
+          product?.tick_size,
+        )
+      : null;
+  const stopLoss = autoSl ?? t0.stopLoss;
   const autoTp =
     prefs.autoTp &&
     !tpManual &&
-    t0.bracket &&
+    bracketOn &&
     calcEntry &&
-    Number(t0.stopLoss) > 0 &&
-    Number(t0.stopLoss) !== calcEntry
+    Number(stopLoss) > 0 &&
+    Number(stopLoss) !== calcEntry
       ? roundToTick(
-          takeProfitForRatio(calcEntry, Number(t0.stopLoss), rr),
+          takeProfitForRatio(calcEntry, Number(stopLoss), rr),
           product?.tick_size,
         )
       : null;
   const t = useMemo(
-    () => (autoTp !== null ? { ...t0, takeProfit: autoTp } : t0),
-    [t0, autoTp],
+    () => ({
+      ...t0,
+      bracket: bracketOn,
+      stopLoss,
+      takeProfit: autoTp ?? t0.takeProfit,
+    }),
+    [t0, bracketOn, stopLoss, autoTp],
   );
   const built = useMemo(() => buildOrder(t, mark), [t, mark]);
   const bodyKey = built.body ? JSON.stringify(built.body) : null;
@@ -127,6 +150,7 @@ export function Trade({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
     mark && set(k, String(mark));
   const setStopLoss = (v: string) => {
     set("stopLoss", v);
+    setSlManual(true);
     setTpManual(false);
   };
 
@@ -313,7 +337,17 @@ export function Trade({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
                 <input
                   type="checkbox"
                   checked={t.bracket}
-                  onChange={(e) => set("bracket", e.target.checked)}
+                  disabled={t0.reduceOnly}
+                  title={
+                    t0.reduceOnly
+                      ? "Reduce-only orders close a position: no bracket"
+                      : undefined
+                  }
+                  onChange={(e) => {
+                    set("bracket", e.target.checked);
+                    setSlManual(false);
+                    setTpManual(false);
+                  }}
                 />{" "}
                 Bracket (TP / SL)
               </label>
@@ -349,14 +383,9 @@ export function Trade({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
                   }}
                   defaultStopPct={defaultStopPct}
                   onDefaultStop={() => {
-                    if (!calcEntry || !defaultStopPct) return;
-                    const d = (calcEntry * defaultStopPct) / 100;
-                    setStopLoss(
-                      roundToTick(
-                        t.side === "buy" ? calcEntry - d : calcEntry + d,
-                        tick,
-                      ),
-                    );
+                    // back to the automatic stop at the default distance
+                    setSlManual(false);
+                    setTpManual(false);
                   }}
                 />
               </div>

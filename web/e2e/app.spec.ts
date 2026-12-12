@@ -736,3 +736,39 @@ test("Risk page: risk:reward and default stop; ticket places the stop at the def
   await expect(page.getByTestId("rr")).toContainText("R:R 1:2.00");
   errs.check();
 });
+
+test("manual orders get the default stop-loss and take-profit unless changed", async ({
+  page,
+}) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await page.goto("/app/trade/BTCUSD");
+  const mark = await markPrice(page);
+  await page.locator('select[name="kind"]').selectOption("market");
+  const bracket = page.getByLabel("Bracket (TP / SL)");
+  await expect(bracket).toBeChecked();
+  const sl = () => page.locator('input[name="sl"]').inputValue().then(Number);
+  const tp = () => page.locator('input[name="tp"]').inputValue().then(Number);
+  // buy: stop 0.5% below (testnet default), take-profit at 1:2 above
+  expect(Math.abs((await sl()) / mark - 0.995)).toBeLessThan(0.0006);
+  expect(Math.abs((await tp()) / mark - 1.01)).toBeLessThan(0.0006);
+  // sell: the automatic stop moves above
+  await page.getByRole("radio", { name: "Sell / Short" }).click();
+  expect((await sl()) / mark).toBeGreaterThan(1.004);
+  // a typed stop stays; the take-profit follows it
+  await page.locator('input[name="sl"]').fill(String(Math.round(mark + 200)));
+  await expect(page.locator('input[name="sl"]')).toHaveValue(
+    String(Math.round(mark + 200)),
+  );
+  expect(await tp()).toBeLessThan(mark - 300);
+  // the review shows the bracket
+  await page.getByRole("button", { name: "Review sell order" }).click();
+  await expect(page.getByRole("dialog")).toContainText("SL");
+  await expect(page.getByRole("dialog")).toContainText("TP");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  // reduce-only (a close) never carries a bracket
+  await page.getByLabel("Reduce-only").check();
+  await expect(bracket).toBeDisabled();
+  await expect(bracket).not.toBeChecked();
+  errs.check();
+});
