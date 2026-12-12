@@ -51,6 +51,15 @@ async def test_trend_command(api):
     assert "strong up" in a["title"] and "What to do" in a["text"]
     r = await api.c.post(url, **form(token="tok123", text="doge"))
     assert "Unknown symbol" in r.json()["text"]
+    # token in the Authorization header, JSON body, or a GET query string
+    r = await api.c.post(url, json={"text": "help"}, headers={"authorization": "Token tok123"})
+    assert r.status_code == 200 and "/trend" in r.json()["text"]
+    r = await api.c.post(url, json={"token": "tok123", "text": "help"})
+    assert r.status_code == 200
+    r = await api.c.get(url, params={"token": "tok123", "text": "help"})
+    assert r.status_code == 200
+    r = await api.c.post(url, json={"text": "help"}, headers={"authorization": "Token nope"})
+    assert r.status_code == 401
 
 
 async def test_disabled_without_token(pg_pool, bus, settings):

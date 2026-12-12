@@ -9,6 +9,8 @@ ALLOWEDUNTRUSTEDINTERNALCONNECTIONS=api). Authenticated by the command's token
 from __future__ import annotations
 
 import hmac
+import json
+import logging
 from typing import Any
 from urllib.parse import parse_qs
 
@@ -19,6 +21,7 @@ from api.deps import AppState, state
 from engine.analysis.trend import load_report
 from engine.common.mmformat import trend_message
 
+log = logging.getLogger("api.mattermost")
 router = APIRouter(tags=["mattermost"])
 SYMBOLS = {"btc": "BTCUSD", "btcusd": "BTCUSD", "eth": "ETHUSD", "ethusd": "ETHUSD"}
 HELP = (
@@ -29,11 +32,28 @@ HELP = (
 PER_MIN = 20
 
 
+def _params(request: Request, body: bytes) -> dict[str, str]:
+    """Slash command fields from the query string (GET), a form body or a JSON body."""
+    out = {k: v for k, v in request.query_params.items()}
+    if "json" in request.headers.get("content-type", ""):
+        try:
+            data = json.loads(body or b"{}")
+        except ValueError:
+            data = {}
+        if isinstance(data, dict):
+            out.update({k: str(v) for k, v in data.items()})
+    else:
+        out.update({k: v[0] for k, v in parse_qs(body.decode("utf-8", "replace")).items()})
+    return out
+
+
 def _private(text: str) -> dict[str, Any]:
     return {"response_type": "ephemeral", "text": text}
 
 
-@router.post("/integrations/mattermost/command", include_in_schema=False)
+@router.api_route(
+    "/integrations/mattermost/command", methods=["GET", "POST"], include_in_schema=False
+)
 async def command(request: Request, st: AppState = Depends(state)) -> JSONResponse:  # noqa: B008
     expected = st.settings.mattermost_command_token
     if not expected:
@@ -41,8 +61,18 @@ async def command(request: Request, st: AppState = Depends(state)) -> JSONRespon
     body = await request.body()
     if len(body) > 8192:
         return JSONResponse(_private("Request too large."), status_code=413)
-    form = {k: v[0] for k, v in parse_qs(body.decode("utf-8", "replace")).items()}
-    if not hmac.compare_digest(form.get("token", "").encode(), expected.encode()):
+    form = _params(request, body)
+    auth = request.headers.get("authorization", "")
+    sent = auth[6:].strip() if auth.lower().startswith("token ") else form.get("token", "")
+    if not hmac.compare_digest(sent.encode(), expected.encode()):
+        log.warning(
+            "slash command refused",
+            extra={
+                "reason": "no token" if not sent else f"token mismatch (length {len(sent)})",
+                "content_type": request.headers.get("content-type", ""),
+                "method": request.method,
+            },
+        )
         return JSONResponse(_private("Not allowed."), status_code=401)
     key = st.bus.prefix + "mm:trend:rate"
     n = await st.bus.redis.incr(key)
