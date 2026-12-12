@@ -12,7 +12,8 @@ UI through an SSH tunnel (`ssh -N -L 8000:127.0.0.1:8000 root@<VPS-IP>`, then
 http://localhost:8000/app/; `.env` has `API_ORIGIN=http://localhost:8000`,
 `API_RP_ID=localhost`). Not done yet on the server: Risk limits set by the owner, a
 1-contract test order, backups (runbook step 6), Cloudflare tunnel + Access for
-`tradearena.co.in` (then switch API_ORIGIN / API_RP_ID), Grafana (4b), the Deploy button.
+`tradearena.co.in` (then switch API_ORIGIN / API_RP_ID), installing the Deploy button's
+timer and Grafana (built, see below).
 Server `.env`: `MD_CANDLE_RESOLUTIONS=1m,5m,15m,30m,1h,2h,4h,1d`; 30 days of candles (trade +
 mark) backfilled with `--no-resume`. Small fixes DONE (were owed): (a) the market data agent must skip
 a resolution Delta does not offer (e.g. `10m`) with a warning instead of failing at start;
@@ -20,18 +21,19 @@ a resolution Delta does not offer (e.g. `10m`) with a warning instead of failing
 (today it only continues after the newest, so `--no-resume` was needed).
 
 
-**Next to build (owner asked, agreed design): Deploy button.** Pull-based, no inbound
-ports: a host-side deployer (systemd timer or service as `tradearena`, uses the read-only
-GitHub deploy key) runs `git fetch`, records current HEAD / origin/main / pending commits in
-a DB table the API reads (`deploy_state`), and executes requests from `deploy_requests`
-(inserted by `POST /deploy`, step-up + typing DEPLOY; only commits on origin/main, ideally
-CI-green via a read-only GitHub token). It runs `git merge --ff-only`, `docker compose up
--d --build` (all profiles), waits for API + agent health, rolls back (`git reset --hard
-<previous>` + rebuild) on failure, writes the log, and alerts via the ALERTS stream. UI:
-Settings → Deployments (available commits, CI state, open positions warning, "deploy when
-flat", history, roll back). The API container must never get Docker or git access.
-Then: Grafana + Prometheus (GO_LIVE_PLAN 4b). Server user rule: app commands as
-`tradearena` (`sudo -iu tradearena`), system files as root; `.env` owned by tradearena.
+**Built (later session, 2026-12-12): Deploy button + Prometheus/Grafana** (CHANGELOG top,
+SERVER_RUNBOOK §9 "Deploying from the app" and "Monitoring"). Not yet on the VPS. Owner's
+steps there, in order: (1) as tradearena `bash scripts/server.sh update` (manual one last
+time; applies migration 0011); (2) as root re-run `infra/vps/provision.sh` (same ADMIN_IP if
+used) to install `tradearena-deployer.timer`, optionally a read-only GITHUB_TOKEN in
+`/etc/tradearena/deployer.env`; (3) Settings -> Deployments should show "Deployer online";
+(4) add `GRAFANA_ADMIN_PASSWORD` to `.env`, `server.sh up`, open Grafana through
+`ssh -L 3000:127.0.0.1:3000`. Untested on a real Docker host here (no daemon in the build
+container): compose config, promtool (config, rules, dashboard queries) and real-psql runs
+of the deployer SQL were checked. Watch the first app deploy's Log. Note: `server.sh` /
+deployer now start `cloudflared` only when `TUNNEL_TOKEN` is set. Server user rule: app
+commands as `tradearena` (`sudo -iu tradearena`), system files as root; `.env` owned by
+tradearena.
 
 **Built and pushed today (see CHANGELOG top):** one exchange-style Trade screen (market
 strip, chart, order book + recent trades, ticket under the chart in 4 columns, positions /

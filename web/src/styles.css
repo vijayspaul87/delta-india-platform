@@ -2000,3 +2000,11 @@ fieldset.sltp input[name="default_stop_pct"] {
   text-align: center;
   padding: 6px 12px;
 }
+
+/* Settings → Deployments: deploy log */
+pre.log {
+  max-height: 60vh;
+  overflow: auto;
+  font-size: 12px;
+  white-space: pre-wrap;
+}

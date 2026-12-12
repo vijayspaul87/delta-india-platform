@@ -446,3 +446,41 @@ export interface Strategy {
 }
 
 export type AgentHealth = Record<string, Json | null>;
+
+export interface DeployCommit {
+  sha: string;
+  subject: string;
+  author: string;
+  date: string;
+  ci?: "success" | "failure" | "pending" | "unknown";
+}
+
+export interface DeployRequest {
+  id: number;
+  kind: "deploy" | "rollback";
+  target: string;
+  when_flat: boolean;
+  status: "pending" | "waiting_flat" | "running" | "done" | "failed" | "rolled_back" | "cancelled";
+  requested_by: string;
+  requested_at: string;
+  previous: string | null;
+  started_at: string | null;
+  finished_at: string | null;
+  message: string | null;
+  log: string;
+}
+
+export interface DeployStatus {
+  state: {
+    head: string;
+    origin_main: string;
+    pending: DeployCommit[];
+    recent: DeployCommit[];
+    require_ci: boolean;
+    fetch_error: string | null;
+    checked_at: string;
+    deployer_alive: boolean;
+  } | null;
+  requests: DeployRequest[];
+  open_positions: number;
+}

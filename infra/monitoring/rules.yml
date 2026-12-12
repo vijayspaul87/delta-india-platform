@@ -1,0 +1,64 @@
+# Alert rules. Firing / resolved alerts go to the ALERTS stream through the metrics service's
+# bridge (engine/agents/metrics), then out via the Alert agent (ntfy, Mattermost, web push).
+# Label severity: info | important | critical.
+groups:
+  - name: tradearena
+    rules:
+      - alert: AgentDown
+        expr: tradearena_agent_up == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations: {summary: "Agent {{ $labels.agent }} has not reported for 2 minutes"}
+      - alert: MarketFeedStale
+        expr: tradearena_feed_age_seconds{table="mark_prices"} > 120
+        for: 2m
+        labels: {severity: critical}
+        annotations: {summary: "No mark prices for {{ $value | humanizeDuration }}"}
+      - alert: ExporterFailing
+        expr: tradearena_exporter_ok == 0 or up{job="tradearena"} == 0
+        for: 5m
+        labels: {severity: important}
+        annotations: {summary: "The metrics exporter cannot collect (database or Redis?)"}
+      - alert: ScrapeTargetDown
+        expr: up{job!="tradearena"} == 0
+        for: 5m
+        labels: {severity: important}
+        annotations: {summary: "Prometheus cannot scrape {{ $labels.job }}"}
+      - alert: AgentErrors
+        expr: increase(tradearena_agent_stat{key=~".*errors"}[15m]) > 5
+        labels: {severity: important}
+        annotations: {summary: "{{ $labels.agent }}: {{ $labels.key }} rose by {{ $value }} in 15 min"}
+      - alert: DeployerSilent
+        expr: tradearena_deployer_age_seconds > 600
+        for: 5m
+        labels: {severity: important}
+        annotations: {summary: "The deployer has not reported for 10 minutes (Deploy button offline)"}
+  - name: host
+    rules:
+      - alert: DiskAlmostFull
+        expr: >-
+          (1 - node_filesystem_avail_bytes{mountpoint="/",fstype!~"tmpfs|overlay"}
+               / node_filesystem_size_bytes{mountpoint="/",fstype!~"tmpfs|overlay"}) > 0.80
+        for: 10m
+        labels: {severity: critical}
+        annotations: {summary: "Disk {{ $value | humanizePercentage }} full"}
+      - alert: MemoryLow
+        expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.10
+        for: 10m
+        labels: {severity: important}
+        annotations: {summary: "Only {{ $value | humanizePercentage }} of memory available"}
+      - alert: CpuBusy
+        expr: 1 - avg(rate(node_cpu_seconds_total{mode="idle"}[5m])) > 0.90
+        for: 15m
+        labels: {severity: important}
+        annotations: {summary: "CPU {{ $value | humanizePercentage }} busy for 15 minutes"}
+      - alert: PostgresDown
+        expr: pg_up == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations: {summary: "Postgres is not answering"}
+      - alert: RedisDown
+        expr: redis_up == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations: {summary: "Redis is not answering"}
