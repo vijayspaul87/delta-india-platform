@@ -1,7 +1,53 @@
 # Handoff: where the build stands (2026-12-12)
 
-Read this first in a new session, then docs/ROADMAP.md (what is left, in order), PLAN.md
-(the spec) and CHANGELOG.md (what changed).
+Read this first in a new session, then docs/GO_LIVE_PLAN.md (agreed live plan and the
+owner's decisions), docs/ROADMAP.md (what is left), PLAN.md (the spec) and CHANGELOG.md.
+
+## Start here (end of the 2026-12-12 session)
+
+**Built and pushed today (see CHANGELOG top):** one exchange-style Trade screen (market
+strip, chart, order book + recent trades, ticket under the chart in 4 columns, positions /
+orders / fills / history tabs); leverage-driven ticket (lots, margin $ / risk $ sizing,
+bracket on by default with the Risk page's default stop % and risk:reward, R:R after
+fees, frozen review snapshot); Journal page + trades on the chart; chart drawings
+(trend / horizontal / box, per symbol in localStorage) and Indicators / Draw dropdowns;
+clearer RSI; mindset strip; themes (Black default, Dark, Aurora, Ocean, Sunset, Light);
+app renamed **TradeArena** with logo/icons; dead-man badge; keycheck script; Pine script
+in `docs/tradingview/delta-btc.pine` (exit alerts once per trade); live safety rules
+(`require_stop_loss`, live defaults when `DELTA_ENV=production`), TradingView entries get
+automatic SL/TP; Positions show Side, SL and TP.
+
+**Leftover tasks, in order (ask the owner where marked):**
+1. Owner answers still open (docs/GO_LIVE_PLAN.md §5): VPS provider + India city, fixed
+   IPv4, KVM, Ubuntu 24.04/root, snapshots; daily/weekly loss limits (proposed 3% / 8% of
+   ₹3 lakh ≈ USD 100 / 270); start lot 100-200 vs 500; domain `tradearena.co.in` moved
+   to Cloudflare nameservers.
+2. When answered: set LIVE_DEFAULTS in `engine/common/trading/limits.py` to the owner's
+   numbers (100x, lot 500, order 1,000, position ~USD 50k, daily/weekly loss); add a
+   **weekly loss** limit and a Risk check **stop must sit before the liquidation price**
+   (both proposed, not built).
+3. Go-live build step 3: production mode (refuse to start unless explicitly configured,
+   red LIVE bar in the app, secrets from a root-only file on the VPS since there is no AWS
+   Secrets Manager).
+4. Steps 4-6 for a **VPS (not AWS)**: provisioning script (Ubuntu hardening, Docker,
+   firewall with zero inbound ports, Cloudflare Tunnel for `tradearena.co.in`), encrypted
+   off-site backups (restic to B2/S3) with a restore test, data retention (ticks ~30 d,
+   order-book ~7 d, Timescale compression), failure drills and runbooks. Update PLAN.md §9
+   (hosting changed from AWS to an Indian VPS) when it is confirmed.
+5. Smaller follow-ups: position SL/TP is read from open orders only (Delta's bracket legs);
+   verify on demo that bracket legs appear in `orders` with `stop_order_type`; chart keeps
+   the previous timeframe's candles behind "No candles stored" when a timeframe is empty.
+
+**Owner's last instructions to remember:** keep TradingView alerts on `alertcondition`;
+manual + TradingView trade live; 100x leverage is the owner's choice (warn, don't block);
+Black theme default; minimal-token sessions.
+
+**Cloud-session gotchas:** the local Postgres/Redis stop now and then. Restart with
+`su postgres -c "/usr/lib/postgresql/16/bin/pg_ctl -D /var/tmp/pgdata/data -o '-p 55432 -h
+127.0.0.1 -k /tmp' -l /var/tmp/pgdata/log start"` and `redis-server --port 56379
+--daemonize yes` (run it from the scratchpad so `dump.rdb` does not land in the repo).
+When checking Playwright output, look for ` passed (` and the absence of `✘`: grepping
+for "failed" also matches "Connect call failed" and has let broken runs look green.
 
 ## Phase status
 
@@ -13,7 +59,8 @@ Read this first in a new session, then docs/ROADMAP.md (what is left, in order),
 | 4 Control API + Alerts | built, tests green, CI green; **not yet run on the Mac** | run docs/phase4-acceptance.md |
 | 5 Web + phone UI | **built**: pytest, vitest and Playwright e2e green; not yet run on the Mac or phones | run docs/phase5-acceptance.md (after Phase 4) |
 | 6 Strategies | strategy runner, backtests in the app, two strategies (`mtf_trend`, `ob_bands`) built and tested; **paper trading on testnet not started** | backfill history, then Start one strategy (docs/ROADMAP.md A4–A6) |
-| 7 Production, 8 Later | not started | see docs/ROADMAP.md |
+| 7 Production | plan agreed (docs/GO_LIVE_PLAN.md); build steps 1-2 done (stop-loss rule, live defaults, automatic SL/TP); steps 3-6 next | answer the open decisions in GO_LIVE_PLAN §5 |
+| 8 Later | not started | see docs/ROADMAP.md |
 
 The owner explicitly allowed overlapping phases (PLAN.md §0 says one at a time). Phase 4 bugs
 found on the Mac may surface during Phase 5 testing; fix them in place and note them in the
@@ -22,8 +69,9 @@ CHANGELOG.
 ## Owner environment and rules
 
 - Owner tests on a Mac against **demo.delta.exchange** (testnet). Testnet only until Phase 6
-  sign-off. Hosting later: AWS EC2 Mumbai (ap-south-1), Ubuntu 24.04, static IP (Delta India
-  whitelists Indian IPs only).
+  sign-off. Live hosting: an Indian VPS (4 vCPU / 8 GB / 250 GB, ₹1,999/month; provider to
+  confirm) instead of AWS; live web address `tradearena.co.in` (live only). Owner's repo on
+  the Mac: `/Users/vijaypaul/trading/deltaexchange/delta-india-platform`.
 - Keys and secrets live only in the owner's local `.env`. Never ask for them in chat.
 - While the Phase 2 run is going: **never** tell the owner to run `local.sh up` or `down` (it
   would restart market_data). `trading-up/down`, `control-up/down`, `tunnel-up/down` are safe
