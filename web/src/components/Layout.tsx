@@ -1,9 +1,11 @@
-import type { ReactNode } from "react";
-import { Link, usePath } from "../router";
+import { useState, type ReactNode } from "react";
 import { deadmanStatus } from "../deadman";
 import { useNow } from "../hooks";
+import { Link, usePath } from "../router";
 import { useLive } from "../stream";
+import { ICONS } from "./icons";
 import { KillSwitch } from "./KillSwitch";
+import { LogoMark, Wordmark } from "./Logo";
 
 export const NAV: [string, string][] = [
   ["/", "Dashboard"],
@@ -16,6 +18,18 @@ export const NAV: [string, string][] = [
   ["/audit", "Audit"],
   ["/settings", "Settings"],
 ];
+
+const COLLAPSE_KEY = "ta.nav.collapsed";
+
+function initialCollapsed(): boolean {
+  try {
+    const v = localStorage.getItem(COLLAPSE_KEY);
+    if (v !== null) return v === "1";
+  } catch {
+    /* storage blocked: fall back to the window width */
+  }
+  return typeof window !== "undefined" && window.innerWidth < 1400;
+}
 
 export function Layout({
   env,
@@ -32,15 +46,32 @@ export function Layout({
   const health = useLive((s) => s.health);
   const now = useNow(5000);
   const dm = deadmanStatus(health, now / 1000);
+  const [collapsed, setCollapsed] = useState(initialCollapsed);
+  const toggle = () =>
+    setCollapsed((c) => {
+      try {
+        localStorage.setItem(COLLAPSE_KEY, c ? "0" : "1");
+      } catch {
+        /* ignore */
+      }
+      return !c;
+    });
   const section = "/" + (path.split("/")[1] ?? "");
   return (
-    <div className="app">
+    <div className={`app ${collapsed ? "nav-collapsed" : ""}`}>
       <header className="top">
-        <Link to="/" className="brand">
-          Delta India
+        <Link to="/" className="brand" aria-label="TradeArena">
+          <LogoMark size={30} />
+          <Wordmark />
         </Link>
         <span className={`badge ${env === "testnet" ? "testnet" : "prod"}`}>
-          {env === "testnet" ? "DEMO / TESTNET" : env.toUpperCase()}
+          {env === "testnet" ? (
+            <>
+              <span className="hide-phone">DEMO / </span>TESTNET
+            </>
+          ) : (
+            env.toUpperCase()
+          )}
         </span>
         <span
           className={`dot ${connected ? "on" : "off"}`}
@@ -72,14 +103,31 @@ export function Layout({
           allowed.
         </div>
       )}
-      <nav className="nav">
-        {NAV.map(([to, label]) => (
-          <Link key={to} to={to} className={section === to ? "on" : ""}>
-            {label}
-          </Link>
-        ))}
-      </nav>
-      <main>{children}</main>
+      <div className="shell">
+        <nav className="nav" aria-label="Main">
+          {NAV.map(([to, label]) => (
+            <Link
+              key={to}
+              to={to}
+              className={section === to ? "on" : ""}
+              title={label}
+            >
+              {ICONS[to]}
+              <span className="label">{label}</span>
+            </Link>
+          ))}
+          <button
+            type="button"
+            className="nav-toggle"
+            onClick={toggle}
+            aria-label={collapsed ? "Expand menu" : "Collapse menu"}
+            title={collapsed ? "Expand menu" : "Collapse menu"}
+          >
+            {collapsed ? ICONS.expand : ICONS.collapse}
+          </button>
+        </nav>
+        <main>{children}</main>
+      </div>
     </div>
   );
 }

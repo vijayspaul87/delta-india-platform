@@ -412,7 +412,7 @@ test("passkeys: add with step-up, sign in with it, devices and alerts settings",
     page.getByRole("button", { name: "Sign in with passkey" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Sign in with passkey" }).click();
-  await expect(page.getByRole("link", { name: "Delta India" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "TradeArena" })).toBeVisible();
 
   // step-up with the passkey instead of a code
   await expireStepUp(page.request);
@@ -471,10 +471,10 @@ test("idle lock: hides the app and unlocks with a code", async ({ page }) => {
   await login(page);
   await page.clock.fastForward("16:00");
   await expect(page.getByRole("heading", { name: "Locked" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Delta India" })).toBeHidden();
+  await expect(page.getByRole("link", { name: "TradeArena" })).toBeHidden();
   await page.getByLabel(/authenticator code/i).fill(await totp(page.request));
   await page.getByRole("button", { name: "Unlock with code" }).click();
-  await expect(page.getByRole("link", { name: "Delta India" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "TradeArena" })).toBeVisible();
 });
 
 test("TradingView webhook: create with step-up, alerts trade through risk, log shows them", async ({

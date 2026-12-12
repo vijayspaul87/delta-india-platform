@@ -1,1 +1,27 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="96" fill="#0f1419"/><path d="M256 92 L420 404 H92 Z" fill="none" stroke="#3fb68b" stroke-width="44" stroke-linejoin="round"/><path d="M256 236 L316 352 H196 Z" fill="#3fb68b"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="g" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#2ec4a0"/>
+      <stop offset="1" stop-color="#5b8cff"/>
+    </linearGradient>
+    <radialGradient id="bg" cx="0.5" cy="0.35" r="0.75">
+      <stop offset="0" stop-color="#1b2633"/>
+      <stop offset="1" stop-color="#0b1016"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <!-- arena: two tiers of a stadium seen from the side -->
+  <path d="M84 398 Q256 452 428 398" fill="none" stroke="#3a5068" stroke-width="18" stroke-linecap="round"/>
+  <path d="M120 432 Q256 474 392 432" fill="none" stroke="#2a3b4e" stroke-width="14" stroke-linecap="round"/>
+  <!-- the A: two legs rising to a peak -->
+  <path d="M132 372 L256 104 L380 372" fill="none" stroke="url(#g)" stroke-width="50" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- crossbar as three rising candles -->
+  <g>
+    <line x1="208" y1="262" x2="208" y2="330" stroke="#ff5f6d" stroke-width="8" stroke-linecap="round"/>
+    <rect x="194" y="278" width="28" height="40" rx="5" fill="#ff5f6d"/>
+    <line x1="256" y1="236" x2="256" y2="318" stroke="#2ec4a0" stroke-width="8" stroke-linecap="round"/>
+    <rect x="242" y="250" width="28" height="52" rx="5" fill="#2ec4a0"/>
+    <line x1="304" y1="214" x2="304" y2="300" stroke="#2ec4a0" stroke-width="8" stroke-linecap="round"/>
+    <rect x="290" y="226" width="28" height="58" rx="5" fill="#2ec4a0"/>
+  </g>
+</svg>

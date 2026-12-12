@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Changed (TradeArena look)
+- The app is now called **TradeArena**, with a new logo (an "A" drawn as a rising chart,
+  candles for its crossbar, over arena tiers): header, login, browser tab, installed-app
+  icons (`web/public/icon*.png`, `icon.svg`), manifest and push-notification fallback title.
+- Navigation moved to a vertical sidebar with icons; collapses to icons only (remembered per
+  browser; starts collapsed on windows narrower than 1400 px). Phones keep a scrolling strip
+  under the header. Refreshed palette (teal/blue brand gradient), softer cards.
+- Strategy runner health now carries `ts`, so the Dashboard shows it as running instead of
+  "stale".
+
 ### Changed (one trading screen)
 - Trade and Charts merged into one exchange-style screen; the Charts tab is gone (old
   `/charts` links open Trade; backtests were already on Strategies). Layout: a market strip

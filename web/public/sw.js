@@ -17,7 +17,7 @@ self.addEventListener("push", (event) => {
     d = {};
   }
   const severity = typeof d.severity === "string" ? d.severity : "info";
-  const title = String(d.title || "Delta India alert").slice(0, 80);
+  const title = String(d.title || "TradeArena alert").slice(0, 80);
   event.waitUntil(
     self.registration.showNotification(title, {
       body: `${LABEL[severity] || "Alert"}: open the app for details`,

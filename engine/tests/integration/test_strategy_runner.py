@@ -248,3 +248,10 @@ async def test_no_entries_without_enough_history(world, monkeypatch):
     assert await intents(pool) == []
     ev = await pool.fetchval("SELECT detail FROM strategy_events WHERE kind = 'skip'")
     assert "backfill" in orjson.loads(ev)["why"]
+
+
+async def test_health_carries_a_timestamp(world):
+    """The dashboard marks an agent stale without `ts`."""
+    r, *_ = world
+    h = r.health()
+    assert h["agent"] == "strategy_runner" and abs(h["ts"] - __import__("time").time()) < 5

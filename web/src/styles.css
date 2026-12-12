@@ -1,15 +1,18 @@
 :root {
-  --bg: #0f1419;
-  --panel: #161c23;
-  --panel2: #1c232b;
-  --line: #2a323c;
-  --text: #d7dde4;
-  --muted: #8b96a3;
-  --pos: #3fb68b;
-  --neg: #ff5353;
-  --warn: #e3b341;
-  --accent: #58a6ff;
-  --radius: 10px;
+  --bg: #0b1016;
+  --panel: #121922;
+  --panel2: #1a2330;
+  --line: #232e3c;
+  --text: #dbe2ea;
+  --muted: #8794a3;
+  --pos: #2ec4a0;
+  --neg: #ff5f6d;
+  --warn: #e8b84a;
+  --accent: #5b8cff;
+  --brand: linear-gradient(90deg, #2ec4a0, #5b8cff);
+  --radius: 12px;
+  --header-h: 56px;
+  --nav-w: 208px;
   color-scheme: dark;
 }
 
@@ -61,13 +64,43 @@ header.top {
   display: flex;
   align-items: center;
   gap: 10px;
+  min-height: var(--header-h);
   padding: calc(8px + env(safe-area-inset-top)) 14px 8px;
-  background: var(--panel);
+  background: rgba(14, 20, 27, 0.92);
+  backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--line);
 }
 .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
   font-weight: 700;
   color: var(--text);
+}
+.wordmark {
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: 0.2px;
+  color: var(--text);
+}
+.wordmark-accent {
+  background: var(--brand);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.login-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+.login-brand h1 {
+  margin: 0;
+}
+.login-brand .wordmark {
+  font-size: 26px;
 }
 .spacer {
   flex: 1;
@@ -88,30 +121,141 @@ header.top {
   background: var(--warn);
 }
 
-nav.nav {
+/* Side navigation: icons + labels; collapses to icons only; a top strip on phones. */
+.shell {
   display: flex;
-  gap: 2px;
-  overflow-x: auto;
-  padding: 6px 10px;
-  border-bottom: 1px solid var(--line);
+  align-items: flex-start;
+}
+nav.nav {
+  position: sticky;
+  top: var(--header-h);
+  flex: none;
+  width: var(--nav-w);
+  height: calc(100vh - var(--header-h));
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 12px 10px;
+  border-right: 1px solid var(--line);
   background: var(--panel);
+  overflow-y: auto;
   scrollbar-width: none;
+  transition: width 0.15s ease;
 }
 nav.nav a {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
   white-space: nowrap;
-  padding: 6px 10px;
-  border-radius: 8px;
+  padding: 9px 12px;
+  border-radius: 10px;
   color: var(--muted);
+  font-weight: 500;
+}
+nav.nav a .ico {
+  flex: none;
+}
+nav.nav a:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.04);
 }
 nav.nav a.on {
   color: var(--text);
-  background: var(--panel2);
+  background: linear-gradient(90deg, rgba(46, 196, 160, 0.16), rgba(91, 140, 255, 0.07));
+}
+nav.nav a.on .ico {
+  color: #2ec4a0;
+}
+nav.nav a.on::before {
+  content: "";
+  position: absolute;
+  left: -10px;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--brand);
+}
+.nav-toggle {
+  margin-top: auto;
+  align-self: flex-end;
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--muted);
+  padding: 4px 6px;
+  display: inline-flex;
+}
+.nav-toggle:hover {
+  color: var(--text);
+}
+.nav-collapsed nav.nav {
+  width: 64px;
+  padding: 12px 8px;
+}
+.nav-collapsed nav.nav a {
+  justify-content: center;
+  padding: 10px 0;
+}
+.nav-collapsed nav.nav a.on::before {
+  left: -8px;
+}
+/* collapsed: labels stay readable to screen readers and tests, just not on screen */
+.nav-collapsed nav.nav .label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.nav-collapsed .nav-toggle {
+  align-self: center;
 }
 
 main {
-  padding: 14px;
-  max-width: 1400px;
+  flex: 1;
+  min-width: 0;
+  padding: 16px;
+  max-width: 1440px;
   margin: 0 auto;
+}
+@media (max-width: 800px) {
+  .shell {
+    display: block;
+  }
+  nav.nav,
+  .nav-collapsed nav.nav {
+    position: static;
+    width: auto;
+    height: auto;
+    flex-direction: row;
+    overflow-x: auto;
+    padding: 6px 8px;
+    border-right: none;
+    border-bottom: 1px solid var(--line);
+  }
+  nav.nav a,
+  .nav-collapsed nav.nav a {
+    padding: 6px 10px;
+    gap: 6px;
+  }
+  .nav-collapsed nav.nav .label {
+    position: static;
+    width: auto;
+    height: auto;
+    clip: auto;
+  }
+  nav.nav a.on::before {
+    display: none;
+  }
+  .nav-toggle {
+    display: none;
+  }
+  .wordmark {
+    font-size: 16px;
+  }
 }
 /* the trading screen uses the whole window, like an exchange terminal */
 main:has(> .trade-screen) {
@@ -129,11 +273,14 @@ main:has(> .trade-screen) {
 }
 
 .card {
-  background: var(--panel);
+  background: linear-gradient(180deg, var(--panel), #0f151d);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   padding: 14px;
   min-width: 0;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.03),
+    0 10px 30px rgba(0, 0, 0, 0.22);
 }
 .card + .card {
   margin-top: 0;
@@ -622,8 +769,13 @@ code {
   .grid.trade {
     grid-template-columns: 1fr;
   }
-  header.top .user {
+  header.top .user,
+  header.top .brand .wordmark,
+  .hide-phone {
     display: none;
+  }
+  header.top .badge {
+    white-space: nowrap;
   }
   header.top button.kill {
     padding: 6px 8px;

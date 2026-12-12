@@ -31,7 +31,7 @@ export async function login(page: Page): Promise<void> {
   await page.getByLabel("Username").fill("e2e");
   await page.getByLabel("Authenticator code").fill(await totp(page.request));
   await page.getByRole("button", { name: "Sign in with code" }).click();
-  await expect(page.getByRole("link", { name: "Delta India" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "TradeArena" })).toBeVisible();
 }
 
 /** Answer the step-up prompt with a fresh code. */

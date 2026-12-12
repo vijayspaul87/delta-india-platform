@@ -121,7 +121,7 @@ class StrategyRunner:
         self._stop.set()
 
     def health(self) -> dict[str, Any]:
-        return {"ok": True, **self.stats}
+        return {"agent": AGENT, "ts": time.time(), "ok": True, **self.stats}
 
     async def run(self) -> None:
         tasks = [

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { LogoMark, Wordmark } from "../components/Logo";
 import { post } from "../api";
 import { ErrorText } from "../components/ui";
 import { useAction } from "../hooks";
@@ -11,7 +12,10 @@ export function Login({ onDone }: { onDone: () => void }) {
 
   const withCode = () =>
     a.run(async () => {
-      await post("/auth/login/totp", { username: username.trim(), code: code.trim() });
+      await post("/auth/login/totp", {
+        username: username.trim(),
+        code: code.trim(),
+      });
       onDone();
     });
   const withPasskey = () =>
@@ -29,7 +33,12 @@ export function Login({ onDone }: { onDone: () => void }) {
           void withCode();
         }}
       >
-        <h1>Delta India</h1>
+        <div className="login-brand">
+          <LogoMark size={64} />
+          <h1>
+            <Wordmark />
+          </h1>
+        </div>
         <p className="muted">Sign in to the control panel.</p>
         <label>
           Username
@@ -52,11 +61,19 @@ export function Login({ onDone }: { onDone: () => void }) {
             onChange={(e) => setCode(e.target.value)}
           />
         </label>
-        <button type="submit" className="primary" disabled={a.busy || !username || code.trim().length < 6}>
+        <button
+          type="submit"
+          className="primary"
+          disabled={a.busy || !username || code.trim().length < 6}
+        >
           Sign in with code
         </button>
         {passkeysSupported() && (
-          <button type="button" onClick={() => void withPasskey()} disabled={a.busy}>
+          <button
+            type="button"
+            onClick={() => void withPasskey()}
+            disabled={a.busy}
+          >
             Sign in with passkey
           </button>
         )}
