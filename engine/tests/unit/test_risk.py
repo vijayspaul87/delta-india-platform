@@ -172,3 +172,32 @@ def test_unknown_or_halted_product():
     assert failed(evaluate(buy(symbol="NOPE"), ctx())) == {"product_known"}
     halted = Product.model_validate({**BTC.model_dump(), "state": "halted"})
     assert "product_live" in failed(evaluate(buy(), ctx(products={"BTCUSD": halted})))
+
+
+# ------------------------------------------------------------------ live: stop-loss required
+
+
+def test_stop_loss_required_when_enabled():
+    live = ctx(limits=RiskLimits(require_stop_loss=True))
+    d = evaluate(buy(), live)
+    assert "stop_loss_required" in failed(d)
+    assert "add a bracket stop-loss" in d.reason
+    assert evaluate(buy(bracket_stop_loss_price="49500"), live).approved
+    wrong = evaluate(buy(bracket_stop_loss_price="50500"), live)
+    assert "stop_loss_required" in failed(wrong) and "below 50000" in wrong.reason
+    short = OrderIntent.create("manual", Action.PLACE, "BTCUSD", side="sell", size=1,
+                               limit_price="50000", bracket_stop_loss_price="50500")  # fmt: skip
+    assert evaluate(short, live).approved
+    # off by default (testnet)
+    assert evaluate(buy(), ctx()).approved
+
+
+def test_stop_rule_exempts_closes_and_strategy_runner():
+    live = ctx(
+        limits=RiskLimits(require_stop_loss=True),
+        positions={"BTCUSD": PositionView("BTCUSD", 2)},
+    )
+    assert evaluate(sell(size=2, kind="market", reduce_only=True), live).approved
+    runner = OrderIntent.create("strategy:ob_bands", Action.PLACE, "BTCUSD", side="buy",
+                                size=1, limit_price="50000")  # fmt: skip
+    assert evaluate(runner, live).approved

@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Added (go-live plan, step 1: live safety rules)
+- `docs/GO_LIVE_PLAN.md`: servers (Mac = testnet, one Mumbai EC2 = live only), size and
+  cost estimate, build steps, go-live order and what the owner decides and does.
+- Risk rule **stop-loss required** (`require_stop_loss`): an order that adds risk is
+  rejected without a bracket stop-loss on the protective side of its price. Closes,
+  modifies and strategy-runner entries (which place their own exchange stop) are exempt.
+  Off on testnet; turning it off needs a code. A checkbox on the Risk page.
+- **Live defaults** when `DELTA_ENV=production`: order size 50, 2,500 USD per order and
+  position, 5,000 USD exposure, 10x leverage, 50 USD daily loss, price band 2%, 10
+  orders/min, stop-loss required; owner overrides (with a code) still win. Testnet is
+  unchanged.
+
 ### Added (chart drawings)
 - Drawing tools on the chart: trend line (two clicks), horizontal line (one click, with its
   price label) and box (two corners), five colours. Click a drawing to select it (handles

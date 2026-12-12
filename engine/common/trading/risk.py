@@ -117,6 +117,8 @@ def evaluate(intent: OrderIntent, ctx: RiskContext) -> RiskDecision:
         return _evaluate_order(
             ctx, intent.symbol or "", p.side, p.size, p.kind, p.limit_price, p.stop_price,
             p.reduce_only, exclude_order_id=None, is_new_order=True,
+            stop_loss=p.bracket_stop_loss_price, trail=p.bracket_trail_amount,
+            stop_exempt=intent.origin.startswith("strategy:"),
         )  # fmt: skip
 
     if intent.action is Action.MODIFY:
@@ -135,6 +137,7 @@ def evaluate(intent: OrderIntent, ctx: RiskContext) -> RiskDecision:
             m.limit_price if m.limit_price is not None else current.limit_price,
             m.stop_price if m.stop_price is not None else current.stop_price,
             current.reduce_only, exclude_order_id=current.id, is_new_order=False,
+            stop_exempt=True,  # changing an order already placed
         )  # fmt: skip
 
     return _decide([Check("known_action", False, str(intent.action))])
@@ -152,6 +155,9 @@ def _evaluate_order(
     *,
     exclude_order_id: int | None,
     is_new_order: bool,
+    stop_loss: Decimal | None = None,
+    trail: Decimal | None = None,
+    stop_exempt: bool = False,
 ) -> RiskDecision:
     lim = ctx.limits_for(symbol)
     checks: list[Check] = []
@@ -198,6 +204,17 @@ def _evaluate_order(
         return _decide(checks)
 
     assert mark is not None
+    if lim.require_stop_loss and not stop_exempt:
+        ref = limit_price or stop_price or mark.price
+        if stop_loss is None and trail is None:
+            add(Check("stop_loss_required", False, "add a bracket stop-loss to this order"))
+        elif stop_loss is not None:
+            long = side is Side.BUY
+            ok = stop_loss < ref if long else stop_loss > ref
+            side_word = "below" if long else "above"
+            add(Check("stop_loss_required", ok, "" if ok else f"stop must be {side_word} {ref}"))
+        else:
+            add(Check("stop_loss_required", True, "trailing stop"))
     ok = size <= lim.max_order_size
     add(Check("max_order_size", ok, "" if ok else f"{size} > {lim.max_order_size}"))
 

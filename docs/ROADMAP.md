@@ -28,6 +28,9 @@ item says who does it. Testnet only until the gates in section C are passed.
 
 ## C. Before any real money (gates)
 
+The agreed plan (servers, costs, build steps, owner decisions) is in
+[`GO_LIVE_PLAN.md`](GO_LIVE_PLAN.md).
+
 1. Phase 6 acceptance: a strategy paper-traded on testnet for 2–4 weeks, live results within
    the backtest's range (B1).
 2. Phase 7: production hosting (below) and the security checklist (PLAN §8) all ticked.

@@ -142,3 +142,13 @@ describe("journal summary", () => {
     expect(s.avgR).toBeCloseTo(0.25);
   });
 });
+
+describe("risk limits form", () => {
+  it("sends booleans as changes", () => {
+    const { changes } = diffLimits(
+      { require_stop_loss: false, max_order_size: 5 },
+      { require_stop_loss: "true", max_order_size: "5" },
+    );
+    expect(changes).toEqual({ require_stop_loss: "true" });
+  });
+});

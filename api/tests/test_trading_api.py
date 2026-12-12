@@ -131,6 +131,14 @@ async def test_risk_limits_tighten_free_loosen_needs_stepup(ready):
     assert (await api.req("PUT", "/risk-limits", json={"bogus": 1})).status_code == 422
     await api.step_up()
     assert (await api.req("PUT", "/risk-limits", json=looser)).status_code == 200
+    # the stop-loss rule: switching it on is free, switching it off needs step-up
+    await api.expire_stepup()
+    on = await api.req("PUT", "/risk-limits", json={"require_stop_loss": True})
+    assert on.status_code == 200 and on.json()["require_stop_loss"] is True
+    off = {"require_stop_loss": False}
+    assert (await api.req("PUT", "/risk-limits", json=off)).status_code == 403
+    await api.step_up()
+    assert (await api.req("PUT", "/risk-limits", json=off)).json()["require_stop_loss"] is False
 
 
 async def test_strategy_state_needs_stepup_and_backtests_501(ready):

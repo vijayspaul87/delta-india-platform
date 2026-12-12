@@ -5,6 +5,7 @@ Every change is written to the audit log. Defaults are deliberately small for te
 
 from __future__ import annotations
 
+import os
 from decimal import Decimal
 from typing import Any
 
@@ -32,6 +33,10 @@ class RiskLimits(BaseModel):
     price_band_pct: Decimal = Decimal(5)  # limit/stop price must be within this % of mark
     max_mark_age_s: int = 30
     max_orders_per_minute: int = 30
+    # every order that adds risk needs a bracket stop-loss on the protective side (strategy
+    # runner entries are exempt: the runner places its exchange stop on the fill and closes
+    # the position if that stop is refused)
+    require_stop_loss: bool = False
     # name -> {"symbols": [...], "max_notional": n}: correlated products share a budget
     correlation_groups: dict[str, dict[str, Any]] = Field(
         default_factory=lambda: {
@@ -42,10 +47,39 @@ class RiskLimits(BaseModel):
 
 FIELDS = set(RiskLimits.model_fields)
 
+# Code defaults on the LIVE exchange (DELTA_ENV=production): small and strict, for trading at
+# minimum size first (docs/GO_LIVE_PLAN.md). The owner raises them on the Risk page (step-up),
+# which stores rows that override these. Testnet keeps the defaults in RiskLimits.
+LIVE_DEFAULTS: dict[str, Any] = {
+    "max_order_size": 50,
+    "max_order_notional": Decimal(2_500),
+    "max_position_notional": Decimal(2_500),
+    "max_total_exposure": Decimal(5_000),
+    "max_leverage": Decimal(10),
+    "max_daily_loss": Decimal(50),
+    "max_open_orders": 10,
+    "price_band_pct": Decimal(2),
+    "max_mark_age_s": 10,
+    "max_orders_per_minute": 10,
+    "require_stop_loss": True,
+    "correlation_groups": {
+        "crypto_majors": {"symbols": ["BTCUSD", "ETHUSD"], "max_notional": 5_000}
+    },
+}
+
+
+def live_environment() -> bool:
+    """True when this process trades the live exchange (DELTA_ENV=production)."""
+    return os.environ.get("DELTA_ENV", "testnet").strip().lower() == "production"
+
 
 class LimitStore:
-    def __init__(self, pool: asyncpg.Pool) -> None:
+    def __init__(self, pool: asyncpg.Pool, *, live: bool | None = None) -> None:
         self.pool = pool
+        self.live = live_environment() if live is None else live
+
+    def defaults(self) -> dict[str, Any]:
+        return dict(LIVE_DEFAULTS) if self.live else {}
 
     async def load(self, symbol: str | None = None) -> RiskLimits:
         rows = await self.pool.fetch(
@@ -53,7 +87,7 @@ class LimitStore:
             GLOBAL,
             symbol or GLOBAL,
         )
-        merged: dict[str, Any] = {}
+        merged: dict[str, Any] = self.defaults()
         # global first, then symbol overrides
         for r in sorted(rows, key=lambda r: r["scope"] != GLOBAL):
             if r["name"] in FIELDS:

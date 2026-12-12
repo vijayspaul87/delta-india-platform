@@ -17,6 +17,7 @@ const LABELS: Record<string, string> = {
   max_mark_age_s: "Max mark price age (s)",
   max_orders_per_minute: "Max orders per minute",
   correlation_groups: "Correlated groups (JSON)",
+  require_stop_loss: "Every new order needs a stop-loss (bracket)",
 };
 
 /** Only the fields that changed, typed like the original values. */
@@ -158,7 +159,16 @@ export function Risk() {
         {Object.keys(form).map((k) => (
           <label key={k}>
             {LABELS[k] ?? k}
-            {k === "correlation_groups" ? (
+            {typeof q.data?.[k] === "boolean" ? (
+              <input
+                type="checkbox"
+                name={k}
+                checked={form[k] === "true"}
+                onChange={(e) =>
+                  setForm({ ...form, [k]: String(e.target.checked) })
+                }
+              />
+            ) : k === "correlation_groups" ? (
               <textarea
                 name={k}
                 rows={6}

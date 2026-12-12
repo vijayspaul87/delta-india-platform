@@ -1,0 +1,76 @@
+# Go-live plan (live trading on Delta Exchange India)
+
+Agreed with the owner on 2026-12-12. Nothing trades real money until every gate below is
+passed (PLAN.md §0: testnet only until Phase 6 is signed off; §8 security checklist).
+
+Short demo balance: Delta's demo site has **Reload Wallet** (top right). Use it to practise
+full-size lots on testnet; going live is not needed for that.
+
+## 1. Servers
+
+| Where | Runs | Why |
+|---|---|---|
+| Owner's Mac (as today) | **Testnet**: development, rehearsals, trying ideas | free; mistakes cost nothing |
+| One AWS EC2 in **ap-south-1 (Mumbai)** | **Live only** | Delta India accepts only Indian IPs on API keys; live needs 24/7 and a fixed IP |
+
+- Live and testnet never share a server (one config/key/webhook mix-up would send test
+  traffic to the real account).
+- Optional later: a small separate testnet server (~USD 12-15/month) if testnet strategies
+  must run while the Mac sleeps.
+
+**Size:** 2 vCPU / 8 GB (t4g.large), 100 GB gp3, Elastic IP. Load is light (Postgres +
+Timescale, Redis, ~8 small services, the web app); heavy backtests stay on the Mac.
+
+**Cost (estimate, confirm in the AWS pricing calculator for Mumbai):** about USD 60-80/month:
+instance ~40-55, disk ~9, public IPv4 ~4, backups + Secrets Manager + KMS + GuardDuty ~5-10.
+
+## 2. Running both
+
+- One codebase on `main`. Changes go to testnet on the Mac first, soak there, then deploy to
+  live through a manually approved deploy.
+- Fully separate: database, Delta keys, web address (e.g. `trade.<domain>` behind
+  Cloudflare Access), TradingView webhooks (a test alert can never reach the real account).
+- The live app shows a permanent red **LIVE - REAL MONEY** bar.
+
+## 3. Build before any real money (Claude)
+
+| # | What | Status |
+|---|---|---|
+| 1 | **Live safety rules in Risk**: every new-risk order needs a stop-loss (bracket) on live; strict live default limits (leverage <= 10x, small size, small daily loss); turning those off needs step-up | done (see CHANGELOG) |
+| 2 | TradingView entries get an automatic stop-loss and 1:2 take-profit | |
+| 3 | Production mode: refuses to start unless explicitly configured; secrets from AWS Secrets Manager; LIVE banner in the app | |
+| 4 | Infrastructure as code (Terraform): VPC, EC2 Mumbai, no inbound ports (SSM + Cloudflare Tunnel), encrypted disk, nightly S3 backups with a tested restore, CloudTrail, GuardDuty, unattended upgrades; CI deploy with manual approval | |
+| 5 | Data housekeeping: raw trades ~30 days, order-book snapshots ~7 days, candles kept (compressed) | |
+| 6 | Failure drills on the server (restart mid-order, network drop, exchange errors, reboot) and runbooks (kill switch -> revoke keys -> rotate secrets) | |
+
+## 4. Order of go-live
+
+1. **Now:** reload the demo wallet; finish the open checks (ROADMAP §A: 24 h data report,
+   TradingView alerts for a week, a strategy paper-trading for 2-4 weeks).
+2. **Build** items 1-5 above, tested on the Mac's testnet.
+3. **Server dress rehearsal:** the Mumbai server runs against **testnet** for a few days.
+4. **Live at minimum size** (e.g. 1-50 contracts) for 1-2 weeks, with a daily loss limit the
+   owner is genuinely fine losing.
+5. **Scale up in steps**, e.g. double size only after 30+ trades positive after fees.
+   500-contract lots are the destination, not the start.
+
+## 5. From the owner
+
+**Decisions (open):**
+1. AWS at about USD 60-80/month?
+2. Capital for the live account; maximum acceptable loss per day and per week.
+3. Starting leverage cap (recommended <= 10x: at 100x a ~0.5% move liquidates and fees are
+   ~10% of margin per round trip).
+4. What trades live first: manual, TradingView alerts, a strategy (suggested: manual +
+   TradingView with automatic stops; strategies after paper results).
+5. Domain for the live web address (on Cloudflare).
+
+**Only the owner can do (exact steps given when we get there):**
+- AWS account with MFA on root; run the Terraform commands from the Mac.
+- Delta India production account: KYC, 2FA, anti-phishing code.
+- Production API keys created **after** the server IP is known: one read key and one trade
+  key, **withdrawals never enabled**, both whitelisted to that IP; entered straight into AWS
+  Secrets Manager, never in chat.
+- Cloudflare tunnel for the server and an Access policy for the live address.
+- Taxes: GST on fees (18%) and Indian VDA income/TDS rules may apply; check with an
+  accountant.

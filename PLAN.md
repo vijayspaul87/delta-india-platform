@@ -133,6 +133,8 @@ class Strategy:
 - Rejects with a reason (stored + shown in UI).
 - **Kill switch**: cancel all orders, close all positions, pause all strategies. Triggerable from UI, chat command (authenticated, not built yet), or automatically (loss limit, reconciliation mismatch, stale data).
 - Limits stored in DB; raising a limit requires re-auth in UI.
+- **Stop-loss rule** (`require_stop_loss`): every order that adds risk must carry a bracket stop-loss on the protective side of its price (or a bracket trail). Reduce-only closes and modifies are exempt, and so are strategy-runner entries (the runner places its exchange stop on the fill and closes the position if that stop is refused). Off on testnet by default; switching it off needs re-auth.
+- **Live defaults** (`DELTA_ENV=production`): stricter code defaults apply under any owner overrides: order size 50 contracts, 2,500 USD per order and per position, 5,000 USD total and correlated exposure, leverage 10x, daily loss 50 USD, 10 open orders, price band 2%, mark age 10 s, 10 orders/min, stop-loss required. Raised on the Risk page with re-auth. Go-live plan: `docs/GO_LIVE_PLAN.md`.
 
 ### 4.5 Execution agent (only trade key)
 - Places / modifies / cancels orders; supports market, limit, stop-market, stop-limit, bracket (TP/SL), post-only, reduce-only, time-in-force.

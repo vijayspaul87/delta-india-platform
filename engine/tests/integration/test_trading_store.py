@@ -97,3 +97,19 @@ async def test_limits_defaults_overrides_and_audit(pg_pool):
         await ls.set("max_order_size", -1, actor="tester")
     n = await pg_pool.fetchval("SELECT count(*) FROM audit_log WHERE action = 'risk_limit.set'")
     assert n == 2
+
+
+async def test_live_defaults_apply_only_on_production(pg_pool, monkeypatch):
+    test = await LimitStore(pg_pool, live=False).load(None)
+    assert test.require_stop_loss is False and test.max_leverage == 10
+    live = await LimitStore(pg_pool, live=True).load("BTCUSD")
+    assert live.require_stop_loss is True and live.max_order_size == 50
+    assert live.max_daily_loss == 50 and live.correlation_groups["crypto_majors"]["max_notional"]
+    # an owner override still wins over the live default
+    await LimitStore(pg_pool, live=True).set("max_order_size", 120, actor="t")
+    assert (await LimitStore(pg_pool, live=True).load(None)).max_order_size == 120
+    # chosen from DELTA_ENV when not given
+    monkeypatch.setenv("DELTA_ENV", "production")
+    assert LimitStore(pg_pool).live is True
+    monkeypatch.setenv("DELTA_ENV", "testnet")
+    assert LimitStore(pg_pool).live is False
