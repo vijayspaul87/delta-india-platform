@@ -103,8 +103,51 @@ RandomizedDelaySec=10m
 [Install]
 WantedBy=timers.target
 UNIT
+
+echo "== deployer for the app's Deploy button (Settings -> Deployments)"
+# Runs as tradearena in the checkout every 30 s: git fetch with the read-only deploy key,
+# reports to the database, runs deploy requests (engine/scripts/deployer.py). Optional
+# read-only GitHub token for CI state: /etc/tradearena/deployer.env (runbook step 8).
+if [[ ! -f /etc/tradearena/deployer.env ]]; then
+  cat > /etc/tradearena/deployer.env <<'CONF'
+# Optional: a fine-grained GitHub token, this repository only, read-only
+# (Actions: read, Commit statuses: read, Contents: read). With it, the Deploy button shows CI
+# state and only deploys commits whose CI passed.
+GITHUB_TOKEN=
+# DEPLOY_REQUIRE_CI=true
+CONF
+  chmod 600 /etc/tradearena/deployer.env
+fi
+cat > /etc/systemd/system/tradearena-deployer.service <<'UNIT'
+[Unit]
+Description=TradeArena deployer (Deploy button)
+After=docker.service network-online.target
+Wants=network-online.target
+ConditionPathExists=/opt/tradearena/delta-india-platform/.env
+[Service]
+Type=oneshot
+User=tradearena
+Group=tradearena
+WorkingDirectory=/opt/tradearena/delta-india-platform
+EnvironmentFile=-/etc/tradearena/deployer.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/python3 -m engine.scripts.deployer tick
+TimeoutStartSec=30min
+UNIT
+cat > /etc/systemd/system/tradearena-deployer.timer <<'UNIT'
+[Unit]
+Description=TradeArena deployer every 30 s
+[Timer]
+OnActiveSec=10s
+OnBootSec=2min
+OnUnitInactiveSec=30s
+AccuracySec=5s
+[Install]
+WantedBy=timers.target
+UNIT
 systemctl daemon-reload
 systemctl enable --now tradearena-backup.timer
+systemctl enable --now tradearena-deployer.timer
 
 echo
 echo "Done. Next: docs/SERVER_RUNBOOK.md step 3 (clone the repo as the tradearena user)."

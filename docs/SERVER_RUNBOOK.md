@@ -111,8 +111,43 @@ positions must keep their stops and the app must recover by itself.
 
 ## 9. Everyday
 
-- Update: `bash scripts/server.sh update` (shows the new commits, asks, then restarts).
+- Update from the app: **Settings → Deployments** (below). Or on the server:
+  `bash scripts/server.sh update` (shows the new commits, asks, then restarts).
 - Status: `bash scripts/server.sh status`; logs: `bash scripts/server.sh logs execution`.
+
+### Deploying from the app (Deploy button)
+
+Pull-based: nothing connects in. A systemd timer on the server (`tradearena-deployer.timer`,
+installed by `provision.sh`; re-run it once on an existing server) runs
+`engine/scripts/deployer.py` as `tradearena` every 30 s. It fetches `origin/main` with the
+read-only deploy key and shows the waiting commits in Settings → Deployments. Deploy asks
+for a fresh passkey/TOTP check and typing DEPLOY; "Deploy only when flat" waits until no
+position is open. The deployer fast-forwards, runs `docker compose up -d --build`, waits for
+the API and all six agents to report healthy, and otherwise resets to the previous commit
+and rebuilds it. Every step's output is in the deploy's **Log**; the result is an alert.
+Roll back goes to an earlier commit the same way (database migrations are not undone).
+
+- Optional CI state: put a fine-grained GitHub token (this repository only; Actions,
+  Commit statuses and Contents: read) in `/etc/tradearena/deployer.env` as root
+  (`GITHUB_TOKEN=...`). With it, only commits whose CI passed can be deployed.
+- What it did: `bash scripts/server.sh deployer` (as root: `journalctl -u tradearena-deployer`).
+- Pause it: `systemctl stop tradearena-deployer.timer` (as root).
+
+### Monitoring (Prometheus + Grafana)
+
+1. As `tradearena`, add `GRAFANA_ADMIN_PASSWORD=<a long random password>` to `.env`
+   (`openssl rand -base64 24`), then `bash scripts/server.sh up`. That starts the profile
+   `monitoring`: Prometheus (30 days, max 4 GB), Grafana, node / Postgres / Redis exporters
+   and `metrics` (agent heartbeats and trading state; it also forwards Prometheus alerts to
+   your phone through the Alert agent).
+2. From the Mac: `ssh -N -L 3000:127.0.0.1:3000 root@<VPS-IP>`, then http://localhost:3000
+   (user `admin`). The **TradeArena** dashboard is the home page.
+3. Alerts (`infra/monitoring/rules.yml`): agent down, mark prices stale, agent errors,
+   disk > 80 %, memory / CPU, Postgres / Redis down, deployer silent. They arrive like other
+   alerts (ntfy / Mattermost / push) and are in Settings → Alerts.
+4. Later, with Cloudflare: add a public hostname (e.g. `grafana.tradearena.co.in`) on the
+   tunnel pointing at `http://grafana:3000`, behind the same Access policy; set
+   `GRAFANA_ROOT_URL=https://grafana.tradearena.co.in` and `GRAFANA_COOKIE_SECURE=true`.
 
 ## 10. Incident
 

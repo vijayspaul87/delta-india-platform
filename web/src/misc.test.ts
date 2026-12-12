@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { shouldLock } from "./lock";
+import { includedCommits } from "./pages/Deployments";
 import { bounds } from "./pages/History";
 import { diffLimits } from "./pages/Risk";
 import { match } from "./router";
@@ -161,5 +162,15 @@ describe("risk:reward boxes", () => {
     expect(parseRatio("0", "2")).toBeNull();
     expect(sltpExample("0.25", "2")).toContain("take-profit 50,250 (+0.5%)");
     expect(sltpExample("0.6", "2")).toContain("too wide for 100x");
+  });
+});
+
+describe("includedCommits", () => {
+  const c = (sha: string) => ({ sha, subject: sha, author: "", date: "" });
+  it("returns the target and everything older (pending is newest first)", () => {
+    const pending = [c("c3"), c("c2"), c("c1")];
+    expect(includedCommits(pending, "c2").map((x) => x.sha)).toEqual(["c2", "c1"]);
+    expect(includedCommits(pending, "c3")).toHaveLength(3);
+    expect(includedCommits(pending, "zz")).toEqual([]);
   });
 });

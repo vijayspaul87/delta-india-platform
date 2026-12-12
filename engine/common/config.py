@@ -51,6 +51,7 @@ class AgentRole(StrEnum):
     EXECUTION = "execution"
     RECONCILIATION = "reconciliation"
     ALERTS = "alerts"
+    METRICS = "metrics"
     API = "api"
     SCRIPT = "script"
 

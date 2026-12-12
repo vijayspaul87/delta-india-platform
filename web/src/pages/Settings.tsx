@@ -7,6 +7,7 @@ import { currentSubscription, disablePush, enablePush, isStandalone, pushSupport
 import { navigate } from "../router";
 import { live } from "../stream";
 import { passkeyRegister, passkeysSupported } from "../webauthn";
+import { Deployments } from "./Deployments";
 import { Webhooks } from "./Webhooks";
 
 const TABS = [
@@ -14,6 +15,7 @@ const TABS = [
   ["devices", "Devices & sessions"],
   ["alerts", "Alerts"],
   ["webhooks", "TradingView webhooks"],
+  ["deploy", "Deployments"],
 ] as const;
 
 export function Settings({ tab, cfg, onSignedOut }: { tab?: string; cfg: AppConfig; onSignedOut: () => void }) {
@@ -25,6 +27,7 @@ export function Settings({ tab, cfg, onSignedOut }: { tab?: string; cfg: AppConf
       {current === "devices" && <Devices onSignedOut={onSignedOut} />}
       {current === "alerts" && <Alerts cfg={cfg} />}
       {current === "webhooks" && <Webhooks />}
+      {current === "deploy" && <Deployments />}
     </>
   );
 }

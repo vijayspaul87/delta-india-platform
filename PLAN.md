@@ -249,12 +249,12 @@ class Strategy:
 
 | Component | Where |
 |---|---|
-| Engine (all agents, Redis, Postgres) | EC2 in **ap-south-1 (Mumbai)**, 2–4 vCPU / 8 GB to start, Elastic IP (Indian IP, whitelisted on Delta keys) |
-| Secrets | AWS Secrets Manager + KMS |
-| Backups | S3 (versioned, Object Lock) |
-| Control API exposure | Cloudflare Tunnel + Cloudflare Access |
+| Engine (all agents, Redis, Postgres) | **Indian VPS** (Ubuntu 24.04, KVM, static Indian IP whitelisted on the Delta keys), Docker Compose, provisioned by `infra/vps/provision.sh` (changed from AWS EC2 Mumbai; live since 2026-12-12) |
+| Secrets | `.env` on the server, `chmod 600`, owned by the `tradearena` user (no AWS Secrets Manager) |
+| Backups | restic, encrypted, off-site (B2/S3), nightly timer (`infra/vps/backup.sh`) |
+| Control API exposure | Cloudflare Tunnel + Cloudflare Access (until then an SSH tunnel) |
 | Web/PWA | Served by the Control API on the same origin, behind the same Cloudflare Tunnel + Access (Phase 5) |
-| Metrics/dashboards | Grafana Cloud (free tier) or self-hosted Grafana via tunnel |
+| Metrics/dashboards | Self-hosted Prometheus + Grafana (compose profile `monitoring`): `engine/agents/metrics` exports agent heartbeats and trading state, plus node / Postgres / Redis exporters; Prometheus rules alert through the ALERTS stream; Grafana on 127.0.0.1:3000 (SSH tunnel, later Cloudflare Access) |
 | Uptime heartbeat | Healthchecks.io |
 
 **Why Mumbai, not Tokyo:** Delta India API key IP whitelists only accept Indian IP addresses, so a Tokyo Elastic IP cannot be whitelisted. Mumbai adds roughly 70–120 ms per round trip to the Tokyo matching engine (estimate; measure in Phase 7). Acceptable for candle-based strategies on minute+ timeframes; not suitable for latency-sensitive market making. Revisit only if Delta changes the whitelist rule.
@@ -279,7 +279,13 @@ Tools: vectorbt, own simulator, Optuna (with walk-forward only), QuantStats.
 ## 11. CI/CD
 
 - `ci.yml`: ruff + mypy, pytest (unit + testnet integration behind a flag), eslint + tsc + vitest, gitleaks, pip-audit, npm audit, Trivy, Semgrep.
-- `deploy.yml`: build images → push to ECR → deploy to EC2 via SSM (manual approval for prod).
+- Deploys are pull-based, no inbound ports: the app's **Settings → Deployments** (step-up +
+  typing DEPLOY; optional "deploy when flat"; roll back) inserts a row into `deploy_requests`;
+  a systemd timer on the VPS (`engine/scripts/deployer.py`, as `tradearena`, read-only deploy
+  key, optional read-only GitHub token for CI state) fetches `origin/main`, reports to
+  `deploy_state`, fast-forwards, rebuilds with Docker Compose, waits for the API and every
+  agent to be healthy, and resets + rebuilds the previous commit on failure. The API never
+  gets Docker or git. `bash scripts/server.sh update` remains the manual path.
 - Environments: `local` (docker compose, testnet), `staging` (testnet), `prod`.
 
 ---

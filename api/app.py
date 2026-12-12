@@ -102,6 +102,7 @@ def create_app(
         auth,
         backtests,
         data,
+        deploy,
         journal,
         market,
         push,
@@ -123,4 +124,5 @@ def create_app(
     app.include_router(webhooks.router)
     app.include_router(backtests.router)
     app.include_router(journal.router)
+    app.include_router(deploy.router)
     return app

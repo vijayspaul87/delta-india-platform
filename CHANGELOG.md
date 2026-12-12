@@ -2,6 +2,34 @@
 
 ## [Unreleased]
 
+### Added (Deploy button)
+- **Settings → Deployments**: the commits waiting on `origin/main` (with CI state when a
+  read-only GitHub token is configured), Deploy latest / up to a commit, "deploy only when
+  flat", roll back to an earlier commit, cancel a waiting deploy, history with each deploy's
+  log. Deploy needs step-up and typing DEPLOY.
+- `POST /deploy`, `GET /deploy`, `POST /deploy/{id}/cancel`; migration 0011
+  (`deploy_state`, `deploy_requests`, at most one open request). The API never runs git or
+  Docker.
+- `engine/scripts/deployer.py` (standard library only) + `tradearena-deployer.timer` in
+  `infra/vps/provision.sh`: as `tradearena`, every 30 s, fetches, reports, fast-forwards,
+  rebuilds, waits for API + agent health, resets and rebuilds the previous commit on failure,
+  alerts the result. `server.sh deployer` shows what it did.
+
+### Added (go-live step 4b: Prometheus + Grafana)
+- Compose profile `monitoring` (started when `.env` sets `GRAFANA_ADMIN_PASSWORD`):
+  Prometheus 3.17 (30 d / 4 GB), Grafana 13 on 127.0.0.1:3000 with a provisioned
+  TradeArena dashboard, node / Postgres / Redis exporters.
+- `engine/agents/metrics`: read-only exporter (no keys) of every number in the agents'
+  heartbeats, positions, wallet, kill switch, intents, fills, feed age, alerts, deploys; and
+  a bridge that sends Prometheus alerts (`infra/monitoring/rules.yml`: agent down, stale
+  feed, errors, disk > 80 %, memory, CPU, Postgres / Redis down, deployer silent) through
+  the Alert agent.
+
+### Changed
+- `scripts/server.sh` (and the deployer) start the Cloudflare tunnel only when `.env` has
+  `TUNNEL_TOKEN` (before, `cloudflared` restarted forever without one).
+- PLAN.md §9 / §11: hosting is the Indian VPS; deploys are pull-based from the app.
+
 ### Fixed (server setup)
 - A candle resolution Delta does not offer in `MD_CANDLE_RESOLUTIONS` (e.g. `10m`, or a
   typo) is now dropped with an error log instead of stopping the Market Data agent; the

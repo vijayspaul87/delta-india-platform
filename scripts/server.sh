@@ -8,7 +8,9 @@
 #   bash scripts/server.sh logs [svc]    follow a service's logs (default market_data)
 #   bash scripts/server.sh report [h]    market data check (default 24 h)
 #   bash scripts/server.sh kill          KILL SWITCH: cancel all orders, close all positions
-#   bash scripts/server.sh update        git pull, rebuild, restart (asks first)
+#   bash scripts/server.sh update        git pull, rebuild, restart (asks first; the app's
+#                                        Settings -> Deployments does the same, see the runbook)
+#   bash scripts/server.sh deployer      what the Deploy button's deployer last did
 #   bash scripts/server.sh backup        run the nightly backup now
 #   bash scripts/server.sh down          stop the trading agents and the API (data keeps running)
 #   bash scripts/server.sh add-user NAME create a login (prints the TOTP secret once)
@@ -25,8 +27,12 @@ perm=$(stat -c %a .env)
 [[ "$perm" == "600" ]] || { echo "Refusing: .env must be readable by its owner only (chmod 600 .env), it is $perm."; exit 1; }
 export DOCKER_CLI_HINTS=false
 COMPOSE=(docker compose -f infra/docker-compose.yml --env-file .env)
-ALL=(--profile trading --profile control --profile tunnel)
 envval() { grep -E "^$1=" .env | head -1 | cut -d= -f2- | tr -d '"'"'"; }
+ALL=(--profile trading --profile control)
+# The Cloudflare tunnel only once .env has TUNNEL_TOKEN; Prometheus + Grafana only once it
+# has GRAFANA_ADMIN_PASSWORD (runbook step 7). engine/scripts/deployer.py uses the same rule.
+[[ -n "$(envval TUNNEL_TOKEN)" ]] && ALL+=(--profile tunnel)
+[[ -n "$(envval GRAFANA_ADMIN_PASSWORD)" ]] && ALL+=(--profile monitoring)
 is_live() { [[ "$(envval DELTA_ENV)" == "production" ]]; }
 
 confirm_live() {
@@ -76,6 +82,11 @@ case "${1:-}" in
     confirm_live
     "${COMPOSE[@]}" "${ALL[@]}" up -d --build
     ;;
+  deployer)
+    systemctl list-timers tradearena-deployer.timer --no-pager || true
+    journalctl -u tradearena-deployer --no-pager -n 30 2>/dev/null \
+      || echo "(journal needs: sudo journalctl -u tradearena-deployer -n 30)"
+    ;;
   backup)
     sudo /usr/local/sbin/tradearena-backup
     ;;
@@ -88,7 +99,7 @@ case "${1:-}" in
     "${COMPOSE[@]}" --profile control run --rm --no-deps api python -m api.admin add-user "$2"
     ;;
   *)
-    sed -n '2,18p' "$0"
+    sed -n '2,19p' "$0"
     exit 1
     ;;
 esac
