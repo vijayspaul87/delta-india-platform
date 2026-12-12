@@ -20,6 +20,19 @@ a resolution Delta does not offer (e.g. `10m`) with a warning instead of failing
 (today it only continues after the newest, so `--no-resume` was needed).
 
 
+**Next to build (owner asked, agreed design): Deploy button.** Pull-based, no inbound
+ports: a host-side deployer (systemd timer or service as `tradearena`, uses the read-only
+GitHub deploy key) runs `git fetch`, records current HEAD / origin/main / pending commits in
+a DB table the API reads (`deploy_state`), and executes requests from `deploy_requests`
+(inserted by `POST /deploy`, step-up + typing DEPLOY; only commits on origin/main, ideally
+CI-green via a read-only GitHub token). It runs `git merge --ff-only`, `docker compose up
+-d --build` (all profiles), waits for API + agent health, rolls back (`git reset --hard
+<previous>` + rebuild) on failure, writes the log, and alerts via the ALERTS stream. UI:
+Settings → Deployments (available commits, CI state, open positions warning, "deploy when
+flat", history, roll back). The API container must never get Docker or git access.
+Then: Grafana + Prometheus (GO_LIVE_PLAN 4b). Server user rule: app commands as
+`tradearena` (`sudo -iu tradearena`), system files as root; `.env` owned by tradearena.
+
 **Built and pushed today (see CHANGELOG top):** one exchange-style Trade screen (market
 strip, chart, order book + recent trades, ticket under the chart in 4 columns, positions /
 orders / fills / history tabs); leverage-driven ticket (lots, margin $ / risk $ sizing,
