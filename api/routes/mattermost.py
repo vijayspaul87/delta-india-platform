@@ -6,6 +6,8 @@ internal Docker network; Mattermost needs ALLOWEDUNTRUSTEDINTERNALCONNECTIONS=ap
   /entry [btc|eth]            short-term entry setup with Place order / Skip buttons
   /entry confirm <id> <code>  fallback when the code dialog cannot open
   /close [btc|eth]            close that whole position (reduce-only market; no code)
+  /deploy                     server version + new commits; Deploy latest asks for the code
+  /deploy confirm <code>      fallback when the code dialog cannot open
 Commands are authenticated by their token(s) (MATTERMOST_COMMAND_TOKEN, comma-separated).
 
 Buttons (action URL .../action) carry an HMAC-signed context (engine/common/mmactions.py).
@@ -29,7 +31,8 @@ import httpx
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 
-from api.deps import AppState, state
+from api.deps import AppState, jload, state
+from api.routes.deploy import STALE, DeployRefused, queue_deploy
 from engine.agents.setups import setup_buttons
 from engine.analysis.entry import load_setup
 from engine.analysis.trend import load_report
@@ -46,9 +49,10 @@ router = APIRouter(tags=["mattermost"])
 SYMBOLS = {"btc": "BTCUSD", "btcusd": "BTCUSD", "eth": "ETHUSD", "ethusd": "ETHUSD"}
 HELP = (
     "**/trend** [btc|eth] chart read · **/entry** [btc|eth] entry setup with buttons ·"
-    " **/close** [btc|eth] close that position · **/entry confirm** <id> <code> place a setup"
-    " when the code dialog does not open.\nRule-based, not advice. Orders always go through"
-    " Risk; placing one needs your authenticator code."
+    " **/close** [btc|eth] close that position · **/deploy** update the server ·"
+    " **/entry confirm** <id> <code> place a setup when the code dialog does not open.\n"
+    "Rule-based, not advice. Orders always go through Risk; placing one needs your"
+    " authenticator code."
 )
 PER_MIN = 20
 TOTP_FAILS = 5
@@ -228,7 +232,7 @@ async def command(request: Request, st: AppState = Depends(state)) -> JSONRespon
         return JSONResponse(_private("Too many requests, try again in a minute."))
     args = form.get("text", "").strip().lower().split()
     cmd = form.get("command", "/trend").strip().lower().lstrip("/") or "trend"
-    if cmd == "trend" and args and args[0] in ("entry", "close"):
+    if cmd == "trend" and args and args[0] in ("entry", "close", "deploy"):
         cmd, args = args[0], args[1:]
     who = form.get("user_name") or form.get("user_id") or "unknown"
     if args and args[0] in ("help", "?"):
@@ -243,6 +247,8 @@ async def command(request: Request, st: AppState = Depends(state)) -> JSONRespon
         if not data:
             return JSONResponse(_private("That setup has expired or was never offered."))
         return JSONResponse(_private(await _confirm_and_place(st, data["setup"], args[2], who)))
+    if cmd == "deploy":
+        return JSONResponse(await _deploy_command(st, args, who))
     symbol = SYMBOLS.get(args[0] if args else "btc")
     if symbol is None:
         return JSONResponse(_private(f"Unknown symbol. {HELP}"))
@@ -294,6 +300,8 @@ async def action(request: Request, st: AppState = Depends(state)) -> JSONRespons
     if data["a"] == "close":
         r = await close_symbol(st, str(data["symbol"]), f"mattermost:{who}")
         return JSONResponse({"ephemeral_text": _result_text(r, f"Close {data['symbol']}")})
+    if data["a"] == "deploy":
+        return JSONResponse(await _open_deploy_dialog(st, data, p.get("trigger_id")))
     if data["a"] != "place":
         return JSONResponse({"ephemeral_text": "Unknown action."})
     s = data["setup"]
@@ -353,6 +361,15 @@ async def dialog(request: Request, st: AppState = Depends(state)) -> JSONRespons
     if p.get("cancelled"):
         return JSONResponse({})
     data = verify(await action_key(st.bus), str(p.get("state", "")))
+    if data is not None and data.get("a") == "confirm_deploy":
+        code = str((p.get("submission") or {}).get("code", ""))
+        who = str(p.get("user_name") or p.get("user_id") or "unknown")
+        why = await _check_code(st, code)
+        if why:
+            return JSONResponse({"errors": {"code": why}})
+        await st.bus.redis.delete(f"{st.bus.prefix}mm:pending:deploy")
+        await _queue(st, data, who)
+        return JSONResponse({})
     if data is None or data.get("a") != "confirm":
         return JSONResponse({"error": "This setup has expired: ask /entry again."})
     code = str((p.get("submission") or {}).get("code", ""))
@@ -390,4 +407,152 @@ async def _announce(st: AppState, setup: dict[str, Any], r: dict[str, Any]) -> N
                 )
             ],
         },
+    )
+
+
+# ------------------------------------------------------------------ /deploy
+
+
+async def _deploy_command(st: AppState, args: list[str], who: str) -> dict[str, Any]:
+    if args[:1] == ["confirm"]:
+        if len(args) != 2:
+            return _private("Use: /deploy confirm <code>")
+        tok = await st.bus.redis.get(f"{st.bus.prefix}mm:pending:deploy")
+        data = verify(
+            await action_key(st.bus), tok.decode() if isinstance(tok, bytes) else str(tok or "")
+        )
+        if not data:
+            return _private("Nothing to confirm: press Deploy latest again.")
+        why = await _check_code(st, args[1])
+        if why:
+            return _private(f":no_entry: Not deployed: {why}.")
+        await st.bus.redis.delete(f"{st.bus.prefix}mm:pending:deploy")
+        return _private(await _queue(st, data, who))
+    row = await st.pool.fetchrow("SELECT * FROM deploy_state WHERE id = 1")
+    if row is None:
+        return _private(
+            "The server's deployer has never reported: it is not installed yet"
+            " (SERVER_RUNBOOK §9, one-time: re-run infra/vps/provision.sh as root)."
+        )
+    from datetime import UTC, datetime
+
+    alive = datetime.now(UTC) - row["checked_at"] < STALE
+    pending = jload(row["pending"]) or []
+    recent = jload(row["recent"]) or []
+    last = await st.pool.fetchrow(
+        "SELECT kind, target, status, message, requested_at FROM deploy_requests"
+        " ORDER BY id DESC LIMIT 1"
+    )
+    lines = [
+        f"**Running:** `{row['head'][:7]}` {(recent[0]['subject'] if recent else '')}",
+        f"**Deployer:** {'online' if alive else ':red_circle: offline'}",
+    ]
+    if last:
+        lines.append(
+            f"**Last:** {last['kind']} `{last['target'][:7]}` · {last['status']}"
+            f"{' · ' + last['message'] if last['message'] else ''}"
+        )
+    if pending:
+        lines.append(f"**New commits ({len(pending)}):**")
+        lines += [
+            f"- `{c['sha'][:7]}` {c['subject']}"
+            + (f" · CI {c.get('ci')}" if c.get("ci") not in (None, "unknown") else "")
+            for c in pending[:6]
+        ]
+    else:
+        lines.append("The server runs the latest commit.")
+    att: dict[str, Any] = {
+        "color": "#3B82F6" if pending else "#2EA043",
+        "title": ":package: Server version",
+        "text": "\n".join(lines),
+        "footer": "Deploy asks for your authenticator code. A failed deploy rolls back by itself.",
+    }
+    if pending and alive:
+        key = await action_key(st.bus)
+        url = _action_url(st)
+        tgt = pending[0]["sha"]
+        att["actions"] = [
+            button(
+                "Deploy latest",
+                url,
+                sign(key, {"a": "deploy", "target": tgt, "flat": False}, 900),
+                "primary",
+            ),
+            button(
+                "Deploy when flat",
+                url,
+                sign(key, {"a": "deploy", "target": tgt, "flat": True}, 900),
+            ),
+        ]
+    return {"response_type": "ephemeral", "attachments": [att]}
+
+
+async def _open_deploy_dialog(
+    st: AppState, data: dict[str, Any], trigger_id: Any
+) -> dict[str, Any]:
+    key = await action_key(st.bus)
+    state_tok = sign(
+        key, {"a": "confirm_deploy", "target": data["target"], "flat": bool(data.get("flat"))}, 600
+    )
+    await st.bus.redis.set(f"{st.bus.prefix}mm:pending:deploy", state_tok, ex=600)
+    dialog = {
+        "callback_id": "deploy",
+        "title": "Deploy to the server",
+        "introduction_text": (
+            f"Deploy `{data['target'][:7]}`"
+            f"{' when you are flat' if data.get('flat') else ''}. The server"
+            " rebuilds (1-3 min) and rolls back by itself if unhealthy."
+        ),
+        "elements": [
+            {
+                "display_name": "Authenticator code",
+                "name": "code",
+                "type": "text",
+                "subtype": "number",
+                "min_length": 6,
+                "max_length": 6,
+            }
+        ],
+        "submit_label": "Deploy",
+        "state": state_tok,
+    }
+    try:
+        async with httpx.AsyncClient(timeout=3) as http:
+            resp = await http.post(
+                f"{st.settings.mattermost_internal_url}/api/v4/actions/dialogs/open",
+                json={
+                    "trigger_id": trigger_id,
+                    "dialog": dialog,
+                    "url": f"{st.settings.api_internal_url}/integrations/mattermost/dialog",
+                },
+            )
+            resp.raise_for_status()
+        return {}
+    except Exception as e:
+        log.warning("dialog open failed", extra={"error": type(e).__name__})
+        return {"ephemeral_text": "Type `/deploy confirm <code>` with your authenticator code."}
+
+
+async def _queue(st: AppState, data: dict[str, Any], who: str) -> str:
+    try:
+        rid = await queue_deploy(
+            st.pool,
+            st.bus,
+            "deploy",
+            str(data["target"]),
+            bool(data.get("flat")),
+            f"mattermost:{who}",
+        )
+    except DeployRefused as e:
+        return f":no_entry: Not deployed: {e.detail}."
+    await audit(
+        st.pool,
+        f"mattermost:{who}",
+        "deploy.deploy",
+        str(data["target"]),
+        details={"request": rid, "when_flat": bool(data.get("flat"))},
+    )
+    return (
+        f":rocket: Deploy of `{str(data['target'])[:7]}` queued"
+        f"{' (waits until you are flat)' if data.get('flat') else ''}: the result comes here."
     )

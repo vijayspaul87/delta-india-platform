@@ -199,6 +199,10 @@ Access application**: Mattermost's own login protects it (turn on MFA, no open s
      If the dialog cannot open: `/entry confirm <id> <code>`.
    - The confirmation has a **Close** button; `/close btc` closes the BTC position
      (reduce-only market order, no code).
+9. `/deploy`: add one more slash command with the same Request URL, trigger word `deploy`, and
+   its token to `MATTERMOST_COMMAND_TOKEN`. It shows the server version and new commits;
+   **Deploy latest** asks for your authenticator code and queues the deploy (needs the
+   deployer timer from "Deploying from the app").
 
 ### Market news
 

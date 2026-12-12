@@ -126,3 +126,39 @@ async def test_setups_agent_posts_once(world):
     posts = [d for _, k, d in await bus.read(ALERTS) if k == "setup"]
     assert len(posts) == 1 and posts[0]["size"] == 7
     assert [a["name"] for a in posts[0]["mm_actions"]] == ["Place order", "Skip"]
+
+
+async def test_deploy_from_mattermost(world):
+    api = world
+    r = await api.c.post(f"{URL}/command", **slash("", command="/deploy"))
+    assert "never reported" in r.json()["text"]
+    sha_new, sha_head = "c" * 40, "b" * 40
+    await api.pool.execute(
+        "INSERT INTO deploy_state (id, head, origin_main, pending, recent)"
+        " VALUES (1, $1, $2, $3::jsonb, $4::jsonb)",
+        sha_head,
+        sha_new,
+        orjson.dumps([{"sha": sha_new, "subject": "new things", "ci": "success"}]).decode(),
+        orjson.dumps([{"sha": sha_head, "subject": "running"}]).decode(),
+    )
+    r = await api.c.post(f"{URL}/command", **slash("", command="/deploy"))
+    att = r.json()["attachments"][0]
+    assert "new things" in att["text"] and "online" in att["text"]
+    deploy = att["actions"][0]["integration"]["context"]
+    r = await api.c.post(f"{URL}/action", json={"context": deploy, "trigger_id": "t"})
+    assert "/deploy confirm" in r.json()["ephemeral_text"]  # dialog cannot open in tests
+    r = await api.c.post(f"{URL}/command", **slash("confirm 000000", command="/deploy"))
+    assert "Not deployed: wrong" in r.json()["text"]
+    assert await api.pool.fetchval("SELECT count(*) FROM deploy_requests") == 0
+    r = await api.c.post(
+        f"{URL}/command", **slash(f"confirm {await api.code()}", command="/deploy")
+    )
+    assert "queued" in r.json()["text"]
+    row = await api.pool.fetchrow("SELECT kind, target, requested_by FROM deploy_requests")
+    assert row["target"] == sha_new and row["requested_by"] == "mattermost:vijay"
+    # a second deploy while one waits is refused, through the same rule as the app
+    await api.c.post(f"{URL}/action", json={"context": deploy, "trigger_id": "t"})
+    r = await api.c.post(
+        f"{URL}/command", **slash(f"confirm {await api.code()}", command="/deploy")
+    )
+    assert "already waiting" in r.json()["text"]

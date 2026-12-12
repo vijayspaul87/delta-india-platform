@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Added (deploy from Mattermost)
+- `/deploy` in Mattermost: running commit, deployer state, last deploy, new commits (with
+  CI), **Deploy latest** / **Deploy when flat** buttons; the button asks for the
+  authenticator code (dialog, or `/deploy confirm <code>`), then queues the same deploy
+  request as the app's Deploy button (same rules: deployer online, commit on main, CI green
+  when required, one at a time). The result is posted back as before.
+
 ### Fixed (order refused by Risk: say why, offer the fix)
 - Quick sheet and Advanced ticket (and its review) show each failed Risk check in plain
   words with the fix: Set leverage, "Risk limits →", smaller size, closer price, and so

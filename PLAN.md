@@ -260,7 +260,8 @@ Alerts are read in a self-hosted Mattermost (compose profile `chat`) on the phon
   of `MATTERMOST_TRADER` (single-use, 5 wrong codes lock for 10 min). The order is an intent
   (origin `mattermost`, one per setup id) that goes Risk -> Execution with the setup's bracket
   SL / TP; size is the Risk page's Default order size (0 = off; raising it needs step-up).
-  Closing a position from Mattermost needs no code (it only reduces risk). Everything is
+  Closing a position from Mattermost needs no code (it only reduces risk). `/deploy` queues
+  a deploy with the same authenticator code and the same rules as the app. Everything is
   audited. Mattermost has its own login + MFA; the integration URLs are internal-only (and
   behind Cloudflare Access from outside).
 

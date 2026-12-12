@@ -51,64 +51,74 @@ async def deploy_status(c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
     return {"state": state, "requests": [dict(r) for r in reqs], "open_positions": open_positions}
 
 
+class DeployRefused(Exception):
+    def __init__(self, code: str, detail: str) -> None:
+        super().__init__(detail)
+        self.code, self.detail = code, detail
+
+
+async def queue_deploy(
+    pool: Any,
+    bus: Any,
+    kind: str,
+    target: str,
+    when_flat: bool,
+    actor: str,
+    ip: str | None = None,
+) -> int:
+    """Queue a deploy / roll back for the host-side deployer (app and Mattermost /deploy).
+    The caller has already confirmed it is the owner (step-up or authenticator code)."""
+    st = await pool.fetchrow("SELECT * FROM deploy_state WHERE id = 1")
+    if st is None or datetime.now(UTC) - st["checked_at"] >= STALE:
+        raise DeployRefused("deployer_offline", "the server's deployer has not reported recently")
+    if kind == "deploy":
+        found = next((x for x in jload(st["pending"]) or [] if x["sha"] == target), None)
+        if found is None:
+            raise DeployRefused("unknown_commit", "not a commit waiting on origin/main")
+        if st["require_ci"] and found.get("ci") != "success":
+            raise DeployRefused("ci_not_green", f"CI: {found.get('ci')}")
+    else:
+        recent = [x["sha"] for x in jload(st["recent"]) or []]
+        if target not in recent[1:]:
+            raise DeployRefused("unknown_commit", "roll back only to an earlier deployed commit")
+    try:
+        rid: int = await pool.fetchval(
+            "INSERT INTO deploy_requests (kind, target, when_flat, requested_by)"
+            " VALUES ($1,$2,$3,$4) RETURNING id",
+            kind,
+            target,
+            when_flat,
+            actor,
+        )
+    except asyncpg.UniqueViolationError:
+        raise DeployRefused("busy", "another deploy is already waiting or running") from None
+    await bus.publish_json(
+        ALERTS,
+        "deploy.requested",
+        {
+            "severity": "important",
+            "title": f"{kind.capitalize()} requested",
+            "commit": target[:7],
+            "by": actor,
+            "ip": ip,
+            "when_flat": when_flat,
+        },
+    )
+    return rid
+
+
 @router.post("/deploy")
 async def request_deploy(body: DeployBody, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
     if body.confirm != "DEPLOY":
         raise HTTPException(400, {"error": "confirm", "detail": "type DEPLOY to confirm"})
     c.require_stepup("deploying a new version")
-    st = await c.st.pool.fetchrow("SELECT * FROM deploy_state WHERE id = 1")
-    if st is None or datetime.now(UTC) - st["checked_at"] >= STALE:
-        raise HTTPException(
-            409,
-            {
-                "error": "deployer_offline",
-                "detail": "the server's deployer has not reported recently",
-            },
-        )
-    if body.kind == "deploy":
-        found = next((x for x in jload(st["pending"]) or [] if x["sha"] == body.target), None)
-        if found is None:
-            raise HTTPException(
-                409, {"error": "unknown_commit", "detail": "not a commit waiting on origin/main"}
-            )
-        if st["require_ci"] and found.get("ci") != "success":
-            raise HTTPException(409, {"error": "ci_not_green", "detail": f"CI: {found.get('ci')}"})
-    else:
-        recent = [x["sha"] for x in jload(st["recent"]) or []]
-        if body.target not in recent[1:]:
-            raise HTTPException(
-                409,
-                {
-                    "error": "unknown_commit",
-                    "detail": "roll back only to an earlier deployed commit",
-                },
-            )
     try:
-        rid = await c.st.pool.fetchval(
-            "INSERT INTO deploy_requests (kind, target, when_flat, requested_by)"
-            " VALUES ($1,$2,$3,$4) RETURNING id",
-            body.kind,
-            body.target,
-            body.when_flat,
-            c.actor,
+        rid = await queue_deploy(
+            c.st.pool, c.st.bus, body.kind, body.target, body.when_flat, c.actor, ip=c.ip
         )
-    except asyncpg.UniqueViolationError:
-        raise HTTPException(
-            409, {"error": "busy", "detail": "another deploy is already waiting or running"}
-        ) from None
+    except DeployRefused as e:
+        raise HTTPException(409, {"error": e.code, "detail": e.detail}) from None
     await c.audit(f"deploy.{body.kind}", body.target, when_flat=body.when_flat, request=rid)
-    await c.st.bus.publish_json(
-        ALERTS,
-        "deploy.requested",
-        {
-            "severity": "important",
-            "title": f"{body.kind.capitalize()} requested",
-            "commit": body.target[:7],
-            "by": c.actor,
-            "ip": c.ip,
-            "when_flat": body.when_flat,
-        },
-    )
     return {"id": rid, "status": "pending"}
 
 
