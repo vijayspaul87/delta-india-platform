@@ -195,8 +195,9 @@ async def test_mattermost_ntfy_healthchecks_requests():
         assert await Healthchecks(s, http).ping(False, "down: risk") == "sent"
     tg, po, hc = seen
     assert str(tg.url) == "https://chat.example/hooks/abc"
-    body = orjson.loads(tg.content)["text"]
-    assert body.startswith(":rotating_light: **CRITICAL** **KILL**") and body.endswith("body")
+    (att,) = orjson.loads(tg.content)["attachments"]
+    assert att["color"] == "#D93F3F" and att["title"] == ":octagonal_sign: **CRITICAL** · KILL"
+    assert att["text"] == "body" and "KILL" in att["fallback"]
     assert str(po.url) == "https://ntfy.sh" and po.headers["authorization"] == "Bearer tk_x"
     msg = orjson.loads(po.content)
     assert msg["topic"] == "delta-topic" and msg["priority"] == 5 and msg["title"] == "KILL"

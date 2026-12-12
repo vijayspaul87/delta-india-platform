@@ -179,6 +179,13 @@ Access application**: Mattermost's own login protects it (turn on MFA, no open s
    Notifications go through Mattermost's free test push service (no delivery guarantee);
    `MATTERMOST_PUSH_CONTENTS=generic` hides the text in the notification itself.
 6. Test: Settings → Alerts → send a test alert. Backups include the `mattermost` database.
+7. `/trend` bot (BTC / ETH chart read in the channel): Mattermost → Integrations → Slash
+   Commands → Add: trigger word `trend`, Request URL
+   `http://api:8000/integrations/mattermost/command`, method POST, autocomplete on (hint
+   `[btc|eth|help]`). Copy the **token** it shows into `.env` as `MATTERMOST_COMMAND_TOKEN=`,
+   then `bash scripts/server.sh up`. In any channel: `/trend`, `/trend eth`. It reads the stored
+   candles (15m, 1h, 4h, 1d: EMA 20/50, RSI, ATR, 24 h range, funding, major crypto news) and
+   says long / short / wait by fixed rules. Read-only: it never places orders.
 
 ### Market news
 

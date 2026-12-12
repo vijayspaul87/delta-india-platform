@@ -14,6 +14,7 @@ import httpx
 import orjson
 
 from engine.common.config import Settings
+from engine.common.mmformat import alert_message
 
 log = logging.getLogger(__name__)
 
@@ -37,7 +38,8 @@ def _err(e: Exception) -> str:
 
 class Mattermost:
     """Mattermost incoming webhook (Integrations -> Incoming Webhooks). The URL itself is the
-    secret. The body is Slack-compatible ({"text": ...}), so a Slack webhook URL works too."""
+    secret. Colour-coded Slack-compatible attachments (engine/common/mmformat.py), so a Slack
+    webhook URL works too."""
 
     def __init__(self, s: Settings, http: httpx.AsyncClient) -> None:
         self.url, self.http = s.mattermost_webhook_url, http
@@ -45,12 +47,9 @@ class Mattermost:
     async def send(self, a: Alert) -> str:
         if not self.url:
             return NOT_CONFIGURED
-        tag = {"critical": ":rotating_light: **CRITICAL**", "important": ":warning:"}.get(
-            a.severity, ":information_source:"
-        )
-        text = f"{tag} **{a.title}**" + (f"\n{a.body}" if a.body else "")
+        msg = alert_message(a.severity, a.kind, a.title, a.body, a.payload)
         try:
-            r = await self.http.post(self.url, json={"text": text[:16000]})
+            r = await self.http.post(self.url, json=msg)
             r.raise_for_status()
         except Exception as e:
             return _err(e)

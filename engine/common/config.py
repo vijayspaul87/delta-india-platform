@@ -120,6 +120,7 @@ class Settings(BaseSettings):
 
     # Phase 4: alerts (all optional; a channel without credentials is skipped and logged)
     mattermost_webhook_url: str = ""  # incoming webhook; Slack-compatible URLs also work
+    mattermost_command_token: str = ""  # the /trend slash command's token (API only)
     ntfy_url: str = "https://ntfy.sh"  # or your self-hosted ntfy server
     ntfy_topic: str = ""  # long random name: python -m api.admin ntfy-topic
     ntfy_token: str = ""  # optional access token (reserved or self-hosted topics)

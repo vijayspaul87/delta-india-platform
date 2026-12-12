@@ -1,0 +1,56 @@
+"""Mattermost layout: colours by type, tidy fields, summary and news cards, /trend reply."""
+
+from engine.analysis.trend import analyze
+from engine.common.mmformat import GREEN, RED, TOPIC_COLOR, alert_message, trend_message
+from engine.strategies.ta import Bar
+
+
+def att(*a):
+    return alert_message(*a)["attachments"][0]
+
+
+def test_summary_card_profit_and_loss() -> None:
+    body = "Equity 3,529.41 USD, +12.00 (+0.34%) in 24h\nFills: 2\nOpen positions: BTCUSD +5"
+    p = {"equity": "3529.41", "change_24h": "12", "fills": {"manual": 2},
+         "positions": {"BTCUSD": 5}, "kill": False}  # fmt: skip
+    a = att("important", "summary.daily", "Daily summary: +12.00 USD", body, p)
+    assert a["color"] == GREEN and "+12.00 USD" in a["title"]
+    vals = {f["title"]: f["value"] for f in a["fields"]}
+    assert vals["Equity"] == "3,529.41 USD" and "BTCUSD +5" in vals["Open positions"]
+    assert vals["Fills"] == "manual 2" and "Equity" not in a["text"]
+    loss = att("important", "summary.daily", "x", "", {**p, "change_24h": "-3", "kill": True})
+    assert loss["color"] == RED and "KILL SWITCH" in loss["text"]
+
+
+def test_generic_fields_and_colours() -> None:
+    a = att("info", "fill", "Fill: buy 2 BTCUSD @ 50000", "role: taker\nposition after: 2",
+            {"side": "buy"})  # fmt: skip
+    assert a["color"] == GREEN and a["title"].startswith(":white_check_mark: Fill")
+    assert [f["title"] for f in a["fields"]] == ["Role", "Position after"]
+    assert att("info", "fill", "t", "", {"side": "sell"})["color"] == RED
+    closed = att("important", "position.closed", "Closed", "", {"realized_pnl": "-4.5"})
+    assert closed["color"] == RED and closed["fields"][-1]["value"].endswith("-4.50 USD")
+
+
+def test_news_card() -> None:
+    p = {
+        "topic": "crypto",
+        "source": "CoinDesk",
+        "link": "https://c.test/1",
+        "why": "bitcoin, etfs",
+    }
+    a = att("important", "news.major", "Crypto: Bitcoin ETF outflows", "", p)
+    assert a["color"] == TOPIC_COLOR["crypto"] and a["title_link"] == "https://c.test/1"
+    assert a["title"].endswith("Bitcoin ETF outflows") and "bitcoin, etfs" in a["text"]
+    bad = att("important", "news.major", "x", "", {**p, "link": "javascript:alert(1)"})
+    assert "title_link" not in bad
+
+
+def test_trend_message_renders() -> None:
+    bars = [Bar(i * 3600, 100 + i, 101 + i, 99 + i, 100 + i) for i in range(120)]
+    r = analyze("BTCUSD", {"1h": bars, "4h": bars}, 0.05)
+    assert r is not None
+    m = trend_message(r)
+    a = m["attachments"][0]
+    assert m["response_type"] == "in_channel" and a["color"] == GREEN
+    assert "BTCUSD trend" in a["title"] and "What to do" in a["text"] and "| 1h |" in a["text"]

@@ -105,6 +105,7 @@ def create_app(
         deploy,
         journal,
         market,
+        mattermost,
         news,
         push,
         stream,
@@ -127,4 +128,5 @@ def create_app(
     app.include_router(journal.router)
     app.include_router(deploy.router)
     app.include_router(news.router)
+    app.include_router(mattermost.router)
     return app

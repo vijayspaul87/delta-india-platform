@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### Added (Mattermost: clearer alerts and a /trend bot)
+- Alerts in Mattermost are cards with a coloured bar by type: profit green / loss red (daily
+  summary, closed positions), buy green / sell red, critical red, important orange, info
+  blue, news by topic (crypto orange, forex purple, world grey), deploys and recoveries
+  green; an icon per kind; "key: value" lines become tidy fields; the daily summary shows
+  equity, 24 h change, fills and positions with green / red dots; news cards link the
+  article and say why it matters for BTC / ETH (`engine/common/mmformat.py`).
+- `/trend [btc|eth]` slash command: a rule-based multi-timeframe read of the stored candles
+  (15m / 1h / 4h / 1d trend vs EMA 20/50, RSI, ATR, 20-bar change), weighted bias, 24 h
+  support / resistance, 1.5x ATR stop distance, funding and major crypto news, with a
+  "what to do" line (long / short bias, wait if stretched, range when mixed). Read-only;
+  token-checked; 20 per minute (`engine/analysis/trend.py`, `api/routes/mattermost.py`).
+
 ### Added (market news + self-hosted Mattermost)
 - **Market news** box on the Dashboard: headlines that may move BTC / ETH from public RSS /
   Atom feeds (CoinDesk, Cointelegraph, Decrypt, FXStreet, ForexLive, BBC World by default;

@@ -33,6 +33,7 @@ x-engine-env: &engine-env
   HEALTHCHECKS_URL: ""
   GRAFANA_ADMIN_PASSWORD: ""
   MATTERMOST_DB_PASSWORD: ""
+  MATTERMOST_COMMAND_TOKEN: ""
 
 services:
   postgres:
@@ -153,6 +154,7 @@ services:
       DELTA_READ_API_SECRET: ""
       DELTA_TRADE_API_KEY: ""
       DELTA_TRADE_API_SECRET: ""
+      MATTERMOST_COMMAND_TOKEN: ${MATTERMOST_COMMAND_TOKEN:-}   # /trend slash command
     healthcheck:
       test: ["CMD", "python", "-c",
              "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
@@ -327,6 +329,9 @@ services:
       MM_SQLSETTINGS_DATASOURCE: postgres://mmuser:${MATTERMOST_DB_PASSWORD:-}@postgres:5432/mattermost?sslmode=disable&connect_timeout=10
       MM_SERVICESETTINGS_SITEURL: ${MATTERMOST_SITE_URL:-}
       MM_SERVICESETTINGS_ENABLEINCOMINGWEBHOOKS: "true"
+      MM_SERVICESETTINGS_ENABLECOMMANDS: "true"
+      # lets the /trend slash command call the API over the internal network
+      MM_SERVICESETTINGS_ALLOWEDUNTRUSTEDINTERNALCONNECTIONS: api
       MM_SERVICESETTINGS_ENABLEMULTIFACTORAUTHENTICATION: "true"
       MM_TEAMSETTINGS_ENABLEOPENSERVER: "false"     # after the first (admin) account: invite only
       MM_EMAILSETTINGS_SENDPUSHNOTIFICATIONS: "true"
