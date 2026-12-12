@@ -8,6 +8,10 @@
   setups and TradingView auto-brackets. **Auto-fill from the data**: SL = 1.5 x ATR(14) of
   15m candles, TP = SL x R:R, with the price and stop %. Changes need step-up and are
   audited (migration 0013 `bracket_presets`; `GET/PUT/DELETE /bracket-presets`).
+- **What a point is worth**, per instrument from Delta's product data: 1 lot, $ per point
+  per lot (BTCUSD 0.001, ETHUSD 0.01), lots for $1 per point (1000 / 100), the value at
+  your default order size, maker / taker fees; the points table shows $ at SL / TP at that
+  size. $ = lots x $ per point per lot x points.
 
 ### Added (entry setups and orders from Mattermost)
 - `/entry [btc|eth]` and an auto-posting `setups` agent (max 4 / hour): short-term long or

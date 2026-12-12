@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ratioText } from "./components/BracketPresets";
+import { pct, ratioText, usdFor } from "./components/BracketPresets";
 import { newsPath, safeLink } from "./components/MarketNews";
 import { shouldLock } from "./lock";
 import { includedCommits } from "./pages/Deployments";
@@ -192,5 +192,14 @@ describe("bracket presets", () => {
     expect(ratioText("100", "500")).toBe("1 : 5");
     expect(ratioText("8", "20")).toBe("1 : 2.5");
     expect(ratioText("", "300")).toBe("");
+  });
+});
+
+describe("point value", () => {
+  it("BTC: 1000 lots x 100 points = $100; ETH: 100 lots x 100 points = $100", () => {
+    expect(usdFor(100, 1000, 0.001)).toBeCloseTo(100);
+    expect(usdFor(100, 100, 0.01)).toBeCloseTo(100);
+    expect(pct("0.0005")).toBe("0.05 %");
+    expect(pct(null)).toBe("—");
   });
 });

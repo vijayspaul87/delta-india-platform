@@ -13,7 +13,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from api.deps import Ctx, ctx
+from api.deps import Ctx, ctx, jload
 from engine.common.trading.brackets import suggest_preset
 from engine.common.trading.limits import LimitStore
 
@@ -41,13 +41,50 @@ async def presets(c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
         for r in rows
     ]
     symbols = list(dict.fromkeys([*c.st.settings.md_symbol_list, *(r["symbol"] for r in rows)]))
-    suggestions = []
+    suggestions, instruments = [], []
     for sym in symbols:
         lim = await LimitStore(c.st.pool).load(sym)
         sug = await suggest_preset(c.st.pool, sym, lim.reward_risk, await _tick(c, sym))
         if sug:
             suggestions.append(sug | {"reward_risk": lim.reward_risk})
-    return {"presets": out, "suggestions": suggestions}
+        inst = await instrument(c, sym, lim.default_order_size)
+        if inst:
+            instruments.append(inst)
+    for p in out:  # what the preset means in USD at the default order size
+        inst = next((i for i in instruments if i["symbol"] == p["symbol"]), None)
+        if inst and inst["usd_per_point_per_lot"] is not None:
+            lots = inst["default_order_size"]
+            p["usd_at_sl"] = p["stop_points"] * inst["usd_per_point_per_lot"] * lots
+            p["usd_at_tp"] = p["target_points"] * inst["usd_per_point_per_lot"] * lots
+            p["default_order_size"] = lots
+    return {"presets": out, "suggestions": suggestions, "instruments": instruments}
+
+
+async def instrument(c: Ctx, symbol: str, default_size: int) -> dict[str, Any] | None:
+    """Point value per lot from Delta's product data. Linear (vanilla) contracts:
+    PnL = lots x contract_value x points; inverse ones are not priced in points here."""
+    r = await c.st.pool.fetchrow(
+        "SELECT contract_value, tick_size, raw FROM products WHERE symbol = $1", symbol
+    )
+    if r is None or not r["contract_value"]:
+        return None
+    raw = jload(r["raw"]) or {}
+    cv = Decimal(r["contract_value"])
+    inverse = raw.get("notional_type") == "inverse"
+    per_lot = None if inverse else cv
+    return {
+        "symbol": symbol,
+        "contract_value": cv,
+        "unit": raw.get("contract_unit_currency") or "",
+        "tick_size": r["tick_size"],
+        "inverse": inverse,
+        "usd_per_point_per_lot": per_lot,
+        "lots_for_usd_per_point": (1 / per_lot).quantize(Decimal(1)) if per_lot else None,
+        "default_order_size": default_size,
+        "usd_per_point_at_default": per_lot * default_size if per_lot else None,
+        "maker": raw.get("maker_commission_rate"),
+        "taker": raw.get("taker_commission_rate"),
+    }
 
 
 @router.put("/bracket-presets/{symbol}")

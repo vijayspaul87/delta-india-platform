@@ -7,6 +7,7 @@ from decimal import Decimal
 from api.tests.test_phase5_api import BTC, add_products
 from engine.analysis.entry import load_setup
 from engine.common.trading.brackets import bracket_prices, load_preset
+from engine.common.trading.limits import LimitStore
 
 
 def test_bracket_prices_preset() -> None:
@@ -52,8 +53,16 @@ async def test_presets_api(api):
     await api.step_up()
     assert (await api.req("PUT", "/bracket-presets/NOPE", json=body)).status_code == 422
     assert (await api.req("PUT", "/bracket-presets/BTCUSD", json=body)).status_code == 200
-    (p,) = (await api.req("GET", "/bracket-presets")).json()["presets"]
+    await LimitStore(api.pool).set("default_order_size", 1000, actor="t", scope="BTCUSD")
+    got = (await api.req("GET", "/bracket-presets")).json()
+    (p,) = got["presets"]
     assert p["symbol"] == "BTCUSD" and float(p["reward_risk"]) == 3.0
+    # BTCUSD: 1 lot = 0.001 BTC -> $0.001 per point; 1000 lots = $1 per point
+    (inst,) = [i for i in got["instruments"] if i["symbol"] == "BTCUSD"]
+    assert float(inst["usd_per_point_per_lot"]) == 0.001
+    assert int(inst["lots_for_usd_per_point"]) == 1000
+    assert float(inst["usd_per_point_at_default"]) == 1.0
+    assert float(p["usd_at_sl"]) == 100 and float(p["usd_at_tp"]) == 300
     assert await load_preset(api.pool, "BTCUSD") == (Decimal(100), Decimal(300))
     s, _ = await load_setup(api.pool, "BTCUSD")  # no 1m candles: no setup, but no error
     assert s.status == "no_trade"

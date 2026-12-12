@@ -11,6 +11,21 @@ export interface Preset {
   reward_risk: Dec;
   updated_by: string;
   updated_at: string;
+  usd_at_sl?: Dec;
+  usd_at_tp?: Dec;
+  default_order_size?: number;
+}
+export interface Instrument {
+  symbol: string;
+  contract_value: Dec;
+  unit: string;
+  inverse: boolean;
+  usd_per_point_per_lot: Dec;
+  lots_for_usd_per_point: Dec;
+  default_order_size: number;
+  usd_per_point_at_default: Dec;
+  maker: Dec;
+  taker: Dec;
 }
 export interface PresetSuggestion {
   symbol: string;
@@ -25,6 +40,18 @@ export interface PresetSuggestion {
 interface PresetsResp {
   presets: Preset[];
   suggestions: PresetSuggestion[];
+  instruments?: Instrument[];
+}
+
+/** USD for `points` at `lots` (linear contracts: lots x contract value x points). */
+export function usdFor(points: number, lots: number, perPointPerLot: number): number {
+  return points * lots * perPointPerLot;
+}
+
+/** A commission rate (0.0005) as a percent ("0.05 %"). */
+export function pct(v: Dec): string {
+  if (v === null || v === "") return "—";
+  return `${String(Number((Number(v) * 100).toFixed(4)))} %`;
 }
 
 /** "1 : 3" from stop / target points, or "" when either is missing. */
@@ -73,6 +100,7 @@ export function BracketPresets() {
               <th className="num">SL points</th>
               <th className="num">TP points</th>
               <th className="num">R:R</th>
+              <th className="num">$ at SL / TP</th>
               <th>Changed</th>
               <th />
             </tr>
@@ -84,6 +112,16 @@ export function BracketPresets() {
                 <td className="num">{fmt(p.stop_points)}</td>
                 <td className="num">{fmt(p.target_points)}</td>
                 <td className="num">1 : {fmt(p.reward_risk)}</td>
+                <td className="num">
+                  {p.usd_at_sl != null && p.default_order_size ? (
+                    <>
+                      <span className="neg">-${fmt(p.usd_at_sl, 2)}</span> / <span className="pos">+${fmt(p.usd_at_tp, 2)}</span>
+                      <div className="muted small">at {p.default_order_size} lots</div>
+                    </>
+                  ) : (
+                    <span className="muted small">set a default size</span>
+                  )}
+                </td>
                 <td className="small">{time(p.updated_at)}</td>
                 <td>
                   <button
@@ -103,6 +141,42 @@ export function BracketPresets() {
       ) : (
         <Empty>No presets: every symbol uses the stop % and R:R above.</Empty>
       )}
+      {q.data?.instruments?.length ? (
+        <div data-testid="instruments">
+          <h4>What a point is worth</h4>
+          <table>
+            <thead>
+              <tr>
+                <th>Symbol</th>
+                <th className="num">1 lot</th>
+                <th className="num">$ per point per lot</th>
+                <th className="num">Lots for $1 / point</th>
+                <th className="num">At your default size</th>
+                <th className="num">Fees maker / taker</th>
+              </tr>
+            </thead>
+            <tbody>
+              {q.data.instruments.map((i) => (
+                <tr key={i.symbol}>
+                  <td>{i.symbol}</td>
+                  <td className="num">
+                    {fmt(i.contract_value)} {i.unit}
+                  </td>
+                  <td className="num">{i.inverse ? "inverse" : `$${String(i.usd_per_point_per_lot)}`}</td>
+                  <td className="num">{i.lots_for_usd_per_point ? fmt(i.lots_for_usd_per_point, 0) : "—"}</td>
+                  <td className="num">
+                    {i.default_order_size ? `${i.default_order_size} lots = $${fmt(i.usd_per_point_at_default, 3)} / point` : "—"}
+                  </td>
+                  <td className="num small">
+                    {pct(i.maker)} / {pct(i.taker)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="muted small">$ result = lots × $ per point per lot × points moved.</p>
+        </div>
+      ) : null}
       {q.data?.suggestions.length ? (
         <div data-testid="suggestions">
           <h4>From the data (auto-fill)</h4>
