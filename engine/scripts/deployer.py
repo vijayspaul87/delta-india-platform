@@ -33,7 +33,16 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
 
-AGENTS = ["market_data", "risk", "execution", "reconciliation", "strategy_runner", "alerts", "news"]
+AGENTS = [
+    "market_data",
+    "risk",
+    "execution",
+    "reconciliation",
+    "strategy_runner",
+    "alerts",
+    "news",
+    "setups",
+]
 OPEN = ("pending", "waiting_flat", "running")
 FINAL_CI = ("success", "failure")
 LOG_MAX = 100_000

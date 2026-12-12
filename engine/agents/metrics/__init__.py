@@ -21,7 +21,16 @@ from engine.common.bus import RedisBus
 from engine.common.trading.streams import ALERTS
 
 log = logging.getLogger("metrics")
-AGENTS = ["market_data", "risk", "execution", "reconciliation", "strategy_runner", "alerts", "news"]
+AGENTS = [
+    "market_data",
+    "risk",
+    "execution",
+    "reconciliation",
+    "strategy_runner",
+    "alerts",
+    "news",
+    "setups",
+]
 
 
 def _esc(v: str) -> str:

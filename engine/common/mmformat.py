@@ -34,10 +34,22 @@ ICON = {
     "monitor.firing": ":fire:",
     "monitor.resolved": ":ok:",
     "auth.new_device": ":key:",
+    "setup.order": ":clipboard:",
     "recon.mismatch": ":warning:",
     "test": ":bell:",
 }
-HIDE = {"severity", "agent", "title", "link", "fills", "positions", "kill", "equity", "by"}
+HIDE = {
+    "severity",
+    "agent",
+    "title",
+    "link",
+    "fills",
+    "positions",
+    "kill",
+    "equity",
+    "by",
+    "mm_actions",
+}
 FIELD = re.compile(r"^([A-Za-z][\w /.-]{0,30}):\s+(.+)$")
 
 
@@ -104,6 +116,8 @@ def _fields(body: str) -> tuple[list[dict[str, Any]], str]:
 def alert_message(
     severity: str, kind: str, title: str, body: str, payload: dict[str, Any]
 ) -> dict[str, Any]:
+    if kind == "setup" and isinstance(payload.get("setup"), dict):
+        return setup_message(payload["setup"], payload.get("mm_actions"), payload.get("size"))
     icon = ICON.get(kind.split(":")[0], ":information_source:")
     color = color_for(kind, severity, payload)
     att: dict[str, Any] = {"fallback": f"{title}\n{body}"[:1000], "color": color}
@@ -155,6 +169,8 @@ def alert_message(
             att["fields"].append(
                 {"short": True, "title": "PnL", "value": f"{dot(pnl)}{money(pnl)}"}
             )
+    if isinstance(payload.get("mm_actions"), list):
+        att["actions"] = payload["mm_actions"]
     att["footer"] = f"TradeArena · {kind}"
     return {"attachments": [att]}
 
@@ -226,3 +242,55 @@ def trend_message(r: Any) -> dict[str, Any]:
             }
         ],
     }
+
+
+def setup_message(
+    s: dict[str, Any], actions: list[dict[str, Any]] | None = None, size: int | None = None
+) -> dict[str, Any]:
+    """An entry setup card (engine.analysis.entry.Setup.to_dict()) with optional buttons."""
+    long = s.get("side") == "buy"
+    head = {"ready": "READY", "wait": "SETUP", "skip": "SKIP", "no_trade": "NO TRADE"}.get(
+        s.get("status", ""), "SETUP"
+    )
+    if s.get("status") in ("ready", "wait"):
+        color, icon = (GREEN, ":green_circle:") if long else (RED, ":red_circle:")
+        title = f"{icon} {head} · {'LONG' if long else 'SHORT'} {s['symbol']}"
+    else:
+        color, icon = GREY, ":pause_button:"
+        title = f"{icon} {head} · {s.get('symbol', '')}"
+    att: dict[str, Any] = {
+        "fallback": f"{title}: {s.get('reason') or s.get('trigger')}",
+        "color": color,
+        "title": title,
+    }
+    if s.get("status") in ("ready", "wait", "skip") and s.get("entry"):
+        rr, rrf = s.get("rr", 0), s.get("rr_after_fees", 0)
+        att["fields"] = [
+            {"short": True, "title": "Entry (limit)", "value": f"**{s['entry']:,.1f}**"},
+            {"short": True, "title": "Now", "value": f"{s.get('price', 0):,.1f}"},
+            {"short": True, "title": ":red_circle: Stop-loss", "value": f"{s['stop_loss']:,.1f}"},
+            {
+                "short": True,
+                "title": ":green_circle: Take-profit",
+                "value": f"{s['take_profit']:,.1f}",
+            },
+            {"short": True, "title": "R:R (after fees)", "value": f"1:{rr:.1f} (1:{rrf:.2f})"},
+            {
+                "short": True,
+                "title": "Size",
+                "value": f"{size} contracts" if size else "Risk page default",
+            },
+        ]
+    lines = []
+    if s.get("trigger"):
+        lines.append(f"**Trigger:** {s['trigger']}")
+    if s.get("reason"):
+        lines.append(f"**Why not:** {s['reason']}")
+    lines += [f"- {n}" for n in s.get("notes", [])]
+    if s.get("valid_until"):
+        lines.append(f"_Valid until <t:{s['valid_until']}:t> UTC · id `{s.get('id', '')}`_")
+    att["text"] = "\n".join(lines)
+    att["footer"] = "Rule-based setup, not advice. Place order asks for your authenticator code."
+    if actions:
+        att["actions"] = actions
+    return {"attachments": [att]}

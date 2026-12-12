@@ -5,6 +5,13 @@ owner's decisions), docs/ROADMAP.md (what is left), PLAN.md (the spec) and CHANG
 
 ## Start here (end of the 2026-12-12 session)
 
+**Built after that: Mattermost /trend, /entry, /close, auto setups, orders with TOTP**
+(CHANGELOG top; runbook §9 Mattermost steps 7-8; PLAN §8 "Orders from Mattermost"). The
+owner chose: TOTP per order, size = Risk page Default order size (ticket starts at it),
+auto-posted setups, Close position only. Untested against a real Mattermost: the dialog open
+call (`/api/v4/actions/dialogs/open`) and button posts; the slash fallback exists. Server
+has ~30 days of 1d candles, so `/trend` skips 1d (needs 55).
+
 **Built next (not yet on the VPS): market news + self-hosted Mattermost** (CHANGELOG top,
 runbook §9 "Mattermost" / "Market news"). The owner wants alerts in the Mattermost phone
 app instead of ntfy, and news focused on what moves BTC / ETH (crypto, forex / macro, big

@@ -186,6 +186,19 @@ Access application**: Mattermost's own login protects it (turn on MFA, no open s
    then `bash scripts/server.sh up`. In any channel: `/trend`, `/trend eth`. It reads the stored
    candles (15m, 1h, 4h, 1d: EMA 20/50, RSI, ATR, 24 h range, funding, major crypto news) and
    says long / short / wait by fixed rules. Read-only: it never places orders.
+8. Orders from Mattermost (`/entry`, setups, Close): add two more slash commands with the
+   same Request URL, trigger words `entry` (hint `[btc|eth]`) and `close` (hint `[btc|eth]`),
+   and put all tokens in `.env` comma-separated: `MATTERMOST_COMMAND_TOKEN=tok1,tok2,tok3`.
+   Set `MATTERMOST_TRADER=<your TradeArena username>` (its authenticator confirms orders)
+   and, on the app's **Risk** page, **Default order size** per symbol (0 = Mattermost orders
+   off; the app's ticket starts at it too). `bash scripts/server.sh up`.
+   - The `setups` agent posts up to `SETUPS_PER_HOUR` (default 4) setups, long and short,
+     only when the 1h and 4h trends agree, with **Place order** / **Skip** buttons.
+   - Place order opens a dialog for your authenticator code; then a limit order at the
+     setup's entry, with the Risk page's stop % and R:R as SL / TP, goes Risk -> Execution.
+     If the dialog cannot open: `/entry confirm <id> <code>`.
+   - The confirmation has a **Close** button; `/close btc` closes the BTC position
+     (reduce-only market order, no code).
 
 ### Market news
 

@@ -44,6 +44,11 @@ class RiskLimits(BaseModel):
     reward_risk: Decimal = Field(default=Decimal(2), gt=0, le=50)
     default_stop_pct: Decimal = Field(default=Decimal("0.5"), gt=0, le=50)
     auto_bracket_alerts: bool = True
+    # Default order size (contracts), per symbol: the app's order ticket starts at it (you can
+    # change it per order); Mattermost orders (/entry setups, after a TOTP code) always use
+    # it, with SL / TP from default_stop_pct and reward_risk. 0 = no default (Mattermost
+    # orders off).
+    default_order_size: int = Field(default=0, ge=0)
     # name -> {"symbols": [...], "max_notional": n}: correlated products share a budget
     correlation_groups: dict[str, dict[str, Any]] = Field(
         default_factory=lambda: {

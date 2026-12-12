@@ -75,6 +75,9 @@ export function Trade({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
     sym ? `/risk-limits?symbol=${encodeURIComponent(sym)}` : null,
   );
   const [rrOverride, setRrOverride] = useState<number | null>(null);
+  // the size starts at the Risk page's default order size until you change it
+  const [sizeTouched, setSizeTouched] = useState(false);
+  const defaultSize = Math.max(0, Math.floor(Number(limits.data?.default_order_size) || 0));
   const rr = rrOverride ?? (num(limits.data?.reward_risk as Dec) || 2);
   const defaultStopPct = num(limits.data?.default_stop_pct as Dec);
   // The bracket starts on. Its stop-loss sits at the Risk page's default distance from the
@@ -109,11 +112,12 @@ export function Trade({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
   const t = useMemo(
     () => ({
       ...t0,
+      size: !sizeTouched && defaultSize > 0 ? String(defaultSize) : t0.size,
       bracket: bracketOn,
       stopLoss,
       takeProfit: autoTp ?? t0.takeProfit,
     }),
-    [t0, bracketOn, stopLoss, autoTp],
+    [t0, bracketOn, stopLoss, autoTp, sizeTouched, defaultSize],
   );
   const built = useMemo(() => buildOrder(t, mark), [t, mark]);
   const bodyKey = built.body ? JSON.stringify(built.body) : null;
@@ -341,7 +345,10 @@ export function Trade({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
               <Sizing
                 c={calc}
                 size={t.size}
-                onSize={(v) => set("size", v)}
+                onSize={(v) => {
+                  setSizeTouched(true);
+                  set("size", v);
+                }}
                 lot={lot}
                 onLot={(n) =>
                   setPrefs({ ...prefs, lot: { ...prefs.lot, [sym]: n } })

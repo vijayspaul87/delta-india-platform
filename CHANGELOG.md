@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### Added (entry setups and orders from Mattermost)
+- `/entry [btc|eth]` and an auto-posting `setups` agent (max 4 / hour): short-term long or
+  short setups only with the 1h + 4h trend; pullback entry at the 3m EMA 20 (zone half a 5m
+  ATR), ready / wait trigger, SL / TP from the Risk page (stop %, R:R), R:R after fees,
+  noise warnings; setups that fees make worse than 1:1 are skipped
+  (`engine/analysis/entry.py`).
+- **Place order** button -> authenticator-code dialog -> limit order with bracket SL / TP,
+  as a `mattermost` intent through Risk -> Execution (one per setup); fallback
+  `/entry confirm <id> <code>`; **Close** button and `/close [btc|eth]` (reduce-only, no
+  code). Buttons are HMAC-signed and expire; wrong codes lock after 5.
+- Risk page: **Default order size (contracts)** per symbol. The app's order ticket starts at
+  it (change per order); Mattermost orders always use it (0 = off).
+
 ### Added (Mattermost: clearer alerts and a /trend bot)
 - Alerts in Mattermost are cards with a coloured bar by type: profit green / loss red (daily
   summary, closed positions), buy green / sell red, critical red, important orange, info

@@ -1,0 +1,103 @@
+"""Setups agent: posts short-term entry setups (engine/analysis/entry.py) to Mattermost.
+
+Read-only: it never places orders. Each tradable setup (long or short, only with the 1h / 4h
+trend) goes to the ALERTS stream with signed Place order / Skip buttons; pressing Place order
+asks for the authenticator code in Mattermost and only then does the API submit the order
+(Risk -> Execution). At most SETUPS_PER_HOUR posts, one per symbol and side per 20 minutes.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+from dataclasses import dataclass, field
+from typing import Any
+
+from engine.analysis.entry import VALID_S, Setup, load_setup
+from engine.common.bus import RedisBus
+from engine.common.mmactions import action_key, button, sign
+from engine.common.trading.streams import ALERTS
+
+log = logging.getLogger("setups")
+AGENT = "setups"
+SAME_SIDE_S = 20 * 60
+
+
+async def setup_buttons(bus: RedisBus, s: Setup, action_url: str) -> list[dict[str, Any]]:
+    key = await action_key(bus)
+    d = s.to_dict()
+    return [
+        button("Place order", action_url, sign(key, {"a": "place", "setup": d}, VALID_S), "good"),
+        button("Skip", action_url, sign(key, {"a": "skip", "id": d["id"]}, VALID_S)),
+    ]
+
+
+@dataclass
+class SetupsAgent:
+    pool: Any
+    bus: RedisBus
+    symbols: list[str]
+    action_url: str
+    per_hour: int = 4
+    every_s: float = 60
+    stats: dict[str, Any] = field(
+        default_factory=lambda: {
+            "cycles": 0,
+            "posted": 0,
+            "ready": 0,
+            "wait": 0,
+            "no_trade": 0,
+            "skip": 0,
+            "errors": 0,
+        }
+    )
+    _posted: list[float] = field(default_factory=list)
+    _last: dict[str, float] = field(default_factory=dict)
+    _stop: bool = False
+
+    async def check(self, symbol: str) -> Setup | None:
+        s, size = await load_setup(self.pool, symbol)
+        self.stats[s.status] = self.stats.get(s.status, 0) + 1
+        if not s.tradable:
+            return None
+        now = time.time()
+        self._posted = [t for t in self._posted if now - t < 3600]
+        side_key = f"{symbol}:{s.side}"
+        if len(self._posted) >= self.per_hour or now - self._last.get(side_key, 0) < SAME_SIDE_S:
+            return None
+        self._posted.append(now)
+        self._last[side_key] = now
+        self.stats["posted"] += 1
+        await self.bus.publish_json(
+            ALERTS,
+            "setup",
+            {
+                "severity": "info",
+                "agent": f"setup:{s.id}",
+                "title": f"{s.status.upper()} {'long' if s.side == 'buy' else 'short'} {symbol}",
+                "setup": s.to_dict(),
+                "size": size,
+                "mm_actions": await setup_buttons(self.bus, s, self.action_url),
+            },
+        )
+        return s
+
+    async def run(self) -> None:
+        while not self._stop:
+            self.stats["cycles"] += 1
+            for sym in self.symbols:
+                try:
+                    await self.check(sym)
+                except Exception:
+                    self.stats["errors"] += 1
+                    log.exception("setup check failed", extra={"symbol": sym})
+            await self.bus.heartbeat(
+                AGENT,
+                {"agent": AGENT, "ts": time.time(), **self.stats},
+                ttl_s=int(self.every_s * 3),
+            )
+            await asyncio.sleep(self.every_s)
+
+    def stop(self) -> None:
+        self._stop = True

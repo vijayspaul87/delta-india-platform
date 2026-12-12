@@ -1,40 +1,67 @@
-"""Mattermost slash command `/trend [btc|eth]`: a rule-based chart read, posted in the channel.
+"""Mattermost integration: slash commands, setup buttons and the order confirmation dialog.
 
-Mattermost calls http://api:8000/integrations/mattermost/command over the internal Docker
-network (set it as the command's Request URL; Mattermost needs
-ALLOWEDUNTRUSTEDINTERNALCONNECTIONS=api). Authenticated by the command's token
-(MATTERMOST_COMMAND_TOKEN, compared in constant time); read-only: it never places orders.
+Slash commands (Request URL http://api:8000/integrations/mattermost/command, over the
+internal Docker network; Mattermost needs ALLOWEDUNTRUSTEDINTERNALCONNECTIONS=api):
+  /trend [btc|eth]            multi-timeframe chart read (read-only)
+  /entry [btc|eth]            short-term entry setup with Place order / Skip buttons
+  /entry confirm <id> <code>  fallback when the code dialog cannot open
+  /close [btc|eth]            close that whole position (reduce-only market; no code)
+Commands are authenticated by their token(s) (MATTERMOST_COMMAND_TOKEN, comma-separated).
+
+Buttons (action URL .../action) carry an HMAC-signed context (engine/common/mmactions.py).
+Place order opens a dialog asking for the authenticator code of MATTERMOST_TRADER; only a
+valid code submits the order, as an intent that goes Risk -> Execution like any other
+(origin "mattermost", size = the Risk page's default order size, SL / TP from the setup).
 """
 
 from __future__ import annotations
 
+import asyncio
 import hmac
 import json
 import logging
+import time
+from decimal import Decimal
 from typing import Any
 from urllib.parse import parse_qs
 
+import httpx
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 
 from api.deps import AppState, state
+from engine.agents.setups import setup_buttons
+from engine.analysis.entry import load_setup
 from engine.analysis.trend import load_report
-from engine.common.mmformat import trend_message
+from engine.common.mmactions import action_key, button, sign, verify
+from engine.common.mmformat import setup_message, trend_message
+from engine.common.trading.audit import audit
+from engine.common.trading.intents import IntentStore
+from engine.common.trading.limits import LimitStore
+from engine.common.trading.models import Action, OrderIntent, OrderKind
+from engine.common.trading.streams import ALERTS, submit_intent
 
 log = logging.getLogger("api.mattermost")
 router = APIRouter(tags=["mattermost"])
 SYMBOLS = {"btc": "BTCUSD", "btcusd": "BTCUSD", "eth": "ETHUSD", "ethusd": "ETHUSD"}
 HELP = (
-    "**/trend** BTC trend (all timeframes) · **/trend eth** ETH · **/trend help** this text.\n"
-    "A rule-based read of the charts (EMA 20/50, RSI, ATR, support / resistance, funding,"
-    " major news). Not advice; orders only in the app."
+    "**/trend** [btc|eth] chart read · **/entry** [btc|eth] entry setup with buttons ·"
+    " **/close** [btc|eth] close that position · **/entry confirm** <id> <code> place a setup"
+    " when the code dialog does not open.\nRule-based, not advice. Orders always go through"
+    " Risk; placing one needs your authenticator code."
 )
 PER_MIN = 20
+TOTP_FAILS = 5
+CLOSE_TTL_S = 7 * 24 * 3600
+
+
+def _private(text: str) -> dict[str, Any]:
+    return {"response_type": "ephemeral", "text": text}
 
 
 def _params(request: Request, body: bytes) -> dict[str, str]:
     """Slash command fields from the query string (GET), a form body or a JSON body."""
-    out = {k: v for k, v in request.query_params.items()}
+    out = dict(request.query_params.items())
     if "json" in request.headers.get("content-type", ""):
         try:
             data = json.loads(body or b"{}")
@@ -47,24 +74,12 @@ def _params(request: Request, body: bytes) -> dict[str, str]:
     return out
 
 
-def _private(text: str) -> dict[str, Any]:
-    return {"response_type": "ephemeral", "text": text}
-
-
-@router.api_route(
-    "/integrations/mattermost/command", methods=["GET", "POST"], include_in_schema=False
-)
-async def command(request: Request, st: AppState = Depends(state)) -> JSONResponse:  # noqa: B008
-    expected = st.settings.mattermost_command_token
-    if not expected:
-        return JSONResponse({"error": "not_found"}, status_code=404)
-    body = await request.body()
-    if len(body) > 8192:
-        return JSONResponse(_private("Request too large."), status_code=413)
-    form = _params(request, body)
+def _token_ok(st: AppState, request: Request, form: dict[str, str]) -> bool:
+    tokens = [t.strip() for t in st.settings.mattermost_command_token.split(",") if t.strip()]
     auth = request.headers.get("authorization", "")
     sent = auth[6:].strip() if auth.lower().startswith("token ") else form.get("token", "")
-    if not hmac.compare_digest(sent.encode(), expected.encode()):
+    ok = any(hmac.compare_digest(sent.encode(), t.encode()) for t in tokens)
+    if not ok:
         log.warning(
             "slash command refused",
             extra={
@@ -73,20 +88,306 @@ async def command(request: Request, st: AppState = Depends(state)) -> JSONRespon
                 "method": request.method,
             },
         )
-        return JSONResponse(_private("Not allowed."), status_code=401)
-    key = st.bus.prefix + "mm:trend:rate"
+    return ok
+
+
+async def _rate_ok(st: AppState, name: str, per_min: int = PER_MIN) -> bool:
+    key = f"{st.bus.prefix}mm:rate:{name}"
     n = await st.bus.redis.incr(key)
     if n == 1:
         await st.bus.redis.expire(key, 60)
-    if n > PER_MIN:
+    return int(n) <= per_min
+
+
+def _action_url(st: AppState) -> str:
+    return f"{st.settings.api_internal_url}/integrations/mattermost/action"
+
+
+# ------------------------------------------------------------------ orders
+
+
+async def _wait_final(st: AppState, intent_id: Any, wait_s: float = 6) -> dict[str, Any]:
+    store = IntentStore(st.pool)
+    deadline = time.monotonic() + wait_s
+    rec = await store.get(intent_id)
+    while rec is not None and not rec.status.final and time.monotonic() < deadline:
+        await asyncio.sleep(0.25)
+        rec = await store.get(intent_id)
+    return rec.summary() if rec else {"status": "unknown"}
+
+
+async def place_setup(st: AppState, setup: dict[str, Any], actor: str) -> dict[str, Any]:
+    """Submit a setup as a limit order with its bracket; Risk decides."""
+    symbol = str(setup["symbol"])
+    size = (await LimitStore(st.pool).load(symbol)).default_order_size
+    if size <= 0:
+        return {"status": "refused", "reject_reason": "set a Default order size on the Risk page"}
+    intent = OrderIntent.create(
+        "mattermost",
+        Action.PLACE,
+        symbol,
+        idempotency_key=f"mm:setup:{setup['id']}",
+        side=setup["side"],
+        size=size,
+        kind=OrderKind.LIMIT,
+        limit_price=Decimal(str(setup["entry"])),
+        bracket_stop_loss_price=Decimal(str(setup["stop_loss"])),
+        bracket_take_profit_price=Decimal(str(setup["take_profit"])),
+    )
+    rec, created = await submit_intent(st.pool, st.bus, intent, actor=actor)
+    if created:
+        await audit(
+            st.pool,
+            actor,
+            "mattermost.place",
+            str(intent.id),
+            details={"symbol": symbol, "setup": setup, "size": size},
+        )
+    return await _wait_final(st, rec.intent.id) | {"size": size, "replayed": not created}
+
+
+async def close_symbol(st: AppState, symbol: str, actor: str) -> dict[str, Any]:
+    intent = OrderIntent.create(
+        "mattermost",
+        Action.CLOSE_POSITION,
+        symbol,
+        idempotency_key=f"mm:close:{symbol}:{int(time.time()) // 30}",
+        percent=Decimal(100),
+    )
+    rec, created = await submit_intent(st.pool, st.bus, intent, actor=actor)
+    if created:
+        await audit(st.pool, actor, "mattermost.close", str(intent.id), details={"symbol": symbol})
+    return await _wait_final(st, rec.intent.id)
+
+
+def _result_text(r: dict[str, Any], what: str) -> str:
+    st = r.get("status")
+    if st == "done":
+        return f":white_check_mark: {what}: done."
+    if st in ("rejected", "refused"):
+        return f":no_entry: {what} refused: {r.get('reject_reason') or r.get('error')}"
+    if st == "failed":
+        return f":x: {what} failed at the exchange: {r.get('error')}"
+    return f":hourglass: {what}: {st} (follow it in the app or the next alerts)."
+
+
+async def _check_code(st: AppState, code: str) -> str | None:
+    """None when the authenticator code is valid, else the reason."""
+    name = st.settings.mattermost_trader
+    if not name:
+        return "MATTERMOST_TRADER is not set on the server"
+    fails_key = f"{st.bus.prefix}mm:totp:fails"
+    if int(await st.bus.redis.get(fails_key) or 0) >= TOTP_FAILS:
+        return "too many wrong codes: wait 10 minutes"
+    user = await st.auth.get_user(name)
+    if user is None or not code.strip().isdigit():
+        ok = False
+    else:
+        ok = await st.auth.verify_totp(user, code.strip())
+    if ok:
+        return None
+    n = await st.bus.redis.incr(fails_key)
+    if n == 1:
+        await st.bus.redis.expire(fails_key, 600)
+    return "wrong or already used code"
+
+
+async def _confirm_and_place(st: AppState, setup: dict[str, Any], code: str, who: str) -> str:
+    why = await _check_code(st, code)
+    if why:
+        await audit(
+            st.pool,
+            f"mattermost:{who}",
+            "mattermost.code_refused",
+            setup.get("id"),
+            details={"reason": why},
+        )
+        return f":no_entry: Not placed: {why}."
+    r = await place_setup(st, setup, f"mattermost:{who}")
+    await _announce(st, setup, r)
+    side = "LONG" if setup["side"] == "buy" else "SHORT"
+    return _result_text(r, f"{side} {r.get('size', '')} {setup['symbol']} @ {setup['entry']:,.1f}")
+
+
+# ------------------------------------------------------------------ slash commands
+
+
+@router.api_route(
+    "/integrations/mattermost/command", methods=["GET", "POST"], include_in_schema=False
+)
+async def command(request: Request, st: AppState = Depends(state)) -> JSONResponse:  # noqa: B008
+    if not st.settings.mattermost_command_token:
+        return JSONResponse({"error": "not_found"}, status_code=404)
+    body = await request.body()
+    if len(body) > 8192:
+        return JSONResponse(_private("Request too large."), status_code=413)
+    form = _params(request, body)
+    if not _token_ok(st, request, form):
+        return JSONResponse(_private("Not allowed."), status_code=401)
+    if not await _rate_ok(st, "command"):
         return JSONResponse(_private("Too many requests, try again in a minute."))
     args = form.get("text", "").strip().lower().split()
+    cmd = form.get("command", "/trend").strip().lower().lstrip("/") or "trend"
+    if cmd == "trend" and args and args[0] in ("entry", "close"):
+        cmd, args = args[0], args[1:]
+    who = form.get("user_name") or form.get("user_id") or "unknown"
     if args and args[0] in ("help", "?"):
         return JSONResponse(_private(HELP))
+    if cmd == "entry" and args[:1] == ["confirm"]:
+        if len(args) != 3:
+            return JSONResponse(_private("Use: /entry confirm <setup id> <code>"))
+        tok = await st.bus.redis.get(f"{st.bus.prefix}mm:pending:{args[1]}")
+        data = verify(
+            await action_key(st.bus), tok.decode() if isinstance(tok, bytes) else str(tok or "")
+        )
+        if not data:
+            return JSONResponse(_private("That setup has expired or was never offered."))
+        return JSONResponse(_private(await _confirm_and_place(st, data["setup"], args[2], who)))
     symbol = SYMBOLS.get(args[0] if args else "btc")
     if symbol is None:
         return JSONResponse(_private(f"Unknown symbol. {HELP}"))
+    if cmd == "close":
+        r = await close_symbol(st, symbol, f"mattermost:{who}")
+        return JSONResponse(
+            {"response_type": "in_channel", "text": _result_text(r, f"Close {symbol} position")}
+        )
+    if cmd == "entry":
+        s, size = await load_setup(st.pool, symbol)
+        actions = await setup_buttons(st.bus, s, _action_url(st)) if s.tradable else None
+        return JSONResponse(
+            {"response_type": "in_channel", **setup_message(s.to_dict(), actions, size)}
+        )
     report = await load_report(st.pool, symbol)
     if report is None:
         return JSONResponse(_private(f"Not enough {symbol} candles stored yet."))
     return JSONResponse(trend_message(report))
+
+
+# ------------------------------------------------------------------ buttons and dialog
+
+
+async def _json(request: Request) -> dict[str, Any]:
+    body = await request.body()
+    if len(body) > 65536:
+        return {}
+    try:
+        data = json.loads(body or b"{}")
+    except ValueError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+@router.post("/integrations/mattermost/action", include_in_schema=False)
+async def action(request: Request, st: AppState = Depends(state)) -> JSONResponse:  # noqa: B008
+    p = await _json(request)
+    ctx = p.get("context") or {}
+    data = verify(await action_key(st.bus), str(ctx.get("t", "")))
+    if data is None:
+        return JSONResponse({"ephemeral_text": "This button has expired or is not valid."})
+    if not await _rate_ok(st, "action"):
+        return JSONResponse({"ephemeral_text": "Too many requests, try again in a minute."})
+    who = str(p.get("user_name") or p.get("user_id") or "unknown")
+    if data["a"] == "skip":
+        return JSONResponse(
+            {"update": {"message": f"Setup `{data.get('id')}` skipped.", "props": {}}}
+        )
+    if data["a"] == "close":
+        r = await close_symbol(st, str(data["symbol"]), f"mattermost:{who}")
+        return JSONResponse({"ephemeral_text": _result_text(r, f"Close {data['symbol']}")})
+    if data["a"] != "place":
+        return JSONResponse({"ephemeral_text": "Unknown action."})
+    s = data["setup"]
+    key = await action_key(st.bus)
+    ttl = max(60, int(s.get("valid_until", 0) - time.time()))
+    state_tok = sign(key, {"a": "confirm", "setup": s}, ttl)
+    await st.bus.redis.set(f"{st.bus.prefix}mm:pending:{s['id']}", state_tok, ex=ttl)
+    side = "LONG" if s["side"] == "buy" else "SHORT"
+    size = (await LimitStore(st.pool).load(s["symbol"])).default_order_size
+    dialog = {
+        "callback_id": "place",
+        "title": f"Confirm {side} {s['symbol']}"[:24],
+        "introduction_text": (
+            f"{side} **{size}** contracts {s['symbol']}, limit "
+            f"**{s['entry']:,.1f}**, SL {s['stop_loss']:,.1f}, TP "
+            f"{s['take_profit']:,.1f}. Real money: goes to Risk, then the "
+            "exchange."
+        ),
+        "elements": [
+            {
+                "display_name": "Authenticator code",
+                "name": "code",
+                "type": "text",
+                "subtype": "number",
+                "min_length": 6,
+                "max_length": 6,
+            }
+        ],
+        "submit_label": "Place order",
+        "state": state_tok,
+    }
+    try:
+        async with httpx.AsyncClient(timeout=3) as http:
+            resp = await http.post(
+                f"{st.settings.mattermost_internal_url}/api/v4/actions/dialogs/open",
+                json={
+                    "trigger_id": p.get("trigger_id"),
+                    "dialog": dialog,
+                    "url": f"{st.settings.api_internal_url}/integrations/mattermost/dialog",
+                },
+            )
+            resp.raise_for_status()
+        return JSONResponse({})
+    except Exception as e:  # fall back to the slash command
+        log.warning("dialog open failed", extra={"error": type(e).__name__})
+        return JSONResponse(
+            {
+                "ephemeral_text": f"Type `/entry confirm {s['id']} <code>` with "
+                "your authenticator code to place it."
+            }
+        )
+
+
+@router.post("/integrations/mattermost/dialog", include_in_schema=False)
+async def dialog(request: Request, st: AppState = Depends(state)) -> JSONResponse:  # noqa: B008
+    p = await _json(request)
+    if p.get("cancelled"):
+        return JSONResponse({})
+    data = verify(await action_key(st.bus), str(p.get("state", "")))
+    if data is None or data.get("a") != "confirm":
+        return JSONResponse({"error": "This setup has expired: ask /entry again."})
+    code = str((p.get("submission") or {}).get("code", ""))
+    who = str(p.get("user_name") or p.get("user_id") or "unknown")
+    why = await _check_code(st, code)
+    if why:
+        return JSONResponse({"errors": {"code": why}})
+    await st.bus.redis.delete(f"{st.bus.prefix}mm:pending:{data['setup']['id']}")
+    # the code was checked above; place without checking it twice (codes are single-use)
+    r = await place_setup(st, data["setup"], f"mattermost:{who}")
+    await _announce(st, data["setup"], r)
+    return JSONResponse({})
+
+
+async def _announce(st: AppState, setup: dict[str, Any], r: dict[str, Any]) -> None:
+    side = "LONG" if setup["side"] == "buy" else "SHORT"
+    text = _result_text(r, f"{side} {r.get('size', '')} {setup['symbol']} @ {setup['entry']:,.1f}")
+    key = await action_key(st.bus)
+    await st.bus.publish_json(
+        ALERTS,
+        "setup.order",
+        {
+            "severity": "important",
+            "agent": f"setup.order:{setup['id']}",
+            "title": f"Mattermost order: {side} {setup['symbol']}",
+            "result": text,
+            "stop_loss": setup["stop_loss"],
+            "take_profit": setup["take_profit"],
+            "mm_actions": [
+                button(
+                    f"Close {setup['symbol']} position",
+                    _action_url(st),
+                    sign(key, {"a": "close", "symbol": setup["symbol"]}, CLOSE_TTL_S),
+                    "danger",
+                )
+            ],
+        },
+    )
