@@ -63,6 +63,12 @@ DEFAULT_SEVERITY: dict[str, str] = {
 }
 
 
+def _feed_name(feed: Any) -> str:
+    return {"ws_private": "account (fills, orders)", "ws_public": "prices"}.get(
+        str(feed), str(feed)
+    )
+
+
 # Conditions that are retried in a loop and stay true until someone fixes them: alert once,
 # then at most once per window, so a push channel (ntfy) does not rate-limit us (HTTP 429).
 KIND_DEDUPE_S: dict[str, float] = {
@@ -239,6 +245,8 @@ class AlertAgent:
             "recon.mismatch": "Reconciliation mismatch with exchange",
             "auth.new_device": f"New device login: {data.get('user', '?')}",
             "deadman.register_failed": "Dead-man switch registration failed",
+            "feed.down": f"Market data feed down: {_feed_name(data.get('feed'))}",
+            "feed.recovered": f"Market data feed back: {_feed_name(data.get('feed'))}",
             "execution.unknown_outcome": "Order outcome unknown",
             "test": f"Test alert ({data.get('severity', 'info')})",
         }

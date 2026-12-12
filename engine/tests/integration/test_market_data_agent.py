@@ -3,6 +3,7 @@
 import asyncio
 import json
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
@@ -13,6 +14,7 @@ from websockets.asyncio.server import serve
 from engine.agents.market_data.agent import MarketDataAgent, MarketDataConfig
 from engine.common.delta.client import DeltaClient
 from engine.common.marketdata.store import MarketDataStore
+from engine.common.trading.streams import ALERTS
 
 REST = "https://rest.test"
 BOOK = json.loads(
@@ -275,3 +277,66 @@ async def test_book_seq_gap_triggers_resubscribe_and_recovers(pg_pool, bus, rest
             agent.stop()
             await asyncio.wait_for(task, 5)
             await rest.aclose()
+
+
+class SteppedClock:
+    """Wall and monotonic time moved by hand: a sleep moves only the wall clock."""
+
+    def __init__(self) -> None:
+        self.wall = time.time()
+        self.mono = 1000.0
+
+    def time(self) -> float:
+        return self.wall
+
+    def monotonic(self) -> float:
+        return self.mono
+
+    async def sleep(self, seconds: float) -> None:
+        self.wall += seconds
+        self.mono += seconds
+
+
+def make_agent(pg_pool, bus, clock=None):
+    cfg = MarketDataConfig(
+        public_ws_url="ws://127.0.0.1:9", private_ws_url="ws://127.0.0.1:9", symbols=["BTCUSD"],
+        resolutions=["1m"], mark_candles=False, repair_lookback_hours=1,
+    )  # fmt: skip
+    rest = DeltaClient(REST)
+    kw = {"clock": clock} if clock else {}
+    return MarketDataAgent(cfg, rest=rest, store=MarketDataStore(pg_pool), bus=bus, **kw), rest
+
+
+async def test_repair_fills_every_missing_candle_from_rest(pg_pool, bus, rest_mock):
+    agent, rest = make_agent(pg_pool, bus)
+    try:
+        added = await agent.repair_gaps()  # empty table: the whole last hour is missing
+        assert added >= 55
+        assert await agent.repair_gaps() == 0  # nothing left to repair
+        assert agent.stats["candles_repaired"] == added
+    finally:
+        await rest.aclose()
+
+
+async def test_watchdog_detects_sleep_and_alerts_on_feed_down_and_back(pg_pool, bus, rest_mock):
+    clock = SteppedClock()
+    agent, rest = make_agent(pg_pool, bus, clock)
+    try:
+        await agent._watchdog()
+        clock.wall += 600  # the machine slept 10 minutes: monotonic time did not move
+        await agent._watchdog()
+        assert agent.stats["clock_jumps"] == 1
+        # the account feed has been down for 3 minutes
+        agent._feed_gaps["ws_private"] = (-1, datetime.fromtimestamp(clock.wall - 180, UTC))
+        agent._gap_reason["ws_private"] = "auth failed: ip_not_whitelisted_for_api_key"
+        await agent._watchdog()
+        await agent._watchdog()  # alerts once per outage
+        del agent._feed_gaps["ws_private"]
+        await agent._watchdog()
+        alerts = [(k, d) for _, k, d in await bus.read(ALERTS)]
+        assert [k for k, _ in alerts] == ["feed.down", "feed.recovered"]
+        down = alerts[0][1]
+        assert down["feed"] == "ws_private" and down["severity"] == "critical"
+        assert "ip_not_whitelisted" in down["reason"] and down["agent"] == "market_data:ws_private"
+    finally:
+        await rest.aclose()

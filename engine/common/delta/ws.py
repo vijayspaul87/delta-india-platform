@@ -178,6 +178,14 @@ class DeltaWebSocket:
                 attempt = 0 if was_connected else attempt + 1
             await self._sleep_unless_stopped(wait)
 
+    async def force_reconnect(self) -> None:
+        """Drop the current connection (if any): the run loop records the outage, reconnects
+        and resyncs as after any disconnect. Used after the machine slept."""
+        ws = self._ws
+        if ws is not None:
+            with contextlib.suppress(Exception):
+                await ws.close()
+
     async def stop(self) -> None:
         self._stopping.set()
         ws = self._ws

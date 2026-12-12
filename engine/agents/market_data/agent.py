@@ -28,6 +28,7 @@ from engine.common.delta.ws import DeltaWebSocket
 from engine.common.marketdata.backfill import backfill_candles, verify_and_repair
 from engine.common.marketdata.candles import CandleTracker
 from engine.common.marketdata.events import (
+    RES_SECONDS,
     AccountSnapshot,
     BookSnapshot,
     Candle,
@@ -42,9 +43,11 @@ from engine.common.marketdata.events import (
 )
 from engine.common.marketdata.normalize import normalize
 from engine.common.marketdata.orderbook import BookResult, OrderBook
+from engine.common.marketdata.report import collapse, missing_starts
 from engine.common.marketdata.store import MarketDataStore
 from engine.common.products import ProductCache
 from engine.common.secrets import DeltaCredentials
+from engine.common.trading.streams import ALERTS
 
 log = logging.getLogger(__name__)
 
@@ -67,6 +70,14 @@ class MarketDataConfig:
     stale_after_s: float = 60.0
     book_resync_delay_s: float = 3.0
     ws_kwargs: dict[str, Any] = field(default_factory=dict)
+    # self-healing: missing candles in the last `repair_lookback_hours` are fetched from REST
+    # every `repair_interval_s`; a wall-clock jump (the machine slept) forces a reconnect and
+    # an immediate repair; a feed down longer than `feed_alert_after_s` raises an alert.
+    repair_interval_s: float = 300.0
+    repair_lookback_hours: int = 24
+    watchdog_interval_s: float = 5.0
+    clock_jump_s: float = 30.0
+    feed_alert_after_s: float = 120.0
 
     def public_channels(self) -> list[dict[str, Any]]:
         marks = [f"MARK:{s}" for s in self.symbols]
@@ -123,9 +134,14 @@ class MarketDataAgent:
         self._feed_gaps: dict[str, tuple[int, datetime]] = {}  # feed -> (gap id, start)
         self._fill_seq: dict[str, int] = {}
         self._last_seen: dict[str, float] = {}  # symbol -> monotonic time of last ticker/trade
+        self._gap_reason: dict[str, str] = {}
+        self._feed_alerted: set[str] = set()
+        self._repair_tried: dict[tuple[str, str, bool, int], int] = {}
+        self._wd_last: tuple[float, float] | None = None  # (monotonic, wall) at last watchdog
         self.stats: dict[str, int] = {
             "book_resyncs": 0, "candle_mismatches": 0, "candles_missing": 0,
             "fill_seq_gaps": 0, "publish_errors": 0, "private_rest_errors": 0,
+            "candles_repaired": 0, "clock_jumps": 0,
         }  # fmt: skip
         self.system_status = "unknown"
 
@@ -170,6 +186,8 @@ class MarketDataAgent:
             (cfg.candle_verify_interval_s, self._verify_candles),
             (cfg.product_refresh_interval_s, self._refresh_products),
             (cfg.health_interval_s, self._publish_health),
+            (cfg.repair_interval_s, self.repair_gaps),
+            (cfg.watchdog_interval_s, self._watchdog),
         ]
         tasks = [
             asyncio.create_task(self.public_ws.run(), name="ws_public"),
@@ -297,6 +315,7 @@ class MarketDataAgent:
                 log.exception("could not close public feed gap", extra={"gap_id": gap_id})
 
     async def _public_disconnected(self, reason: str) -> None:
+        self._gap_reason["ws_public"] = reason
         # Each step is independent: a DB hiccup here must not stop the reconnect.
         with contextlib.suppress(Exception):
             await self.store.flush()
@@ -341,6 +360,7 @@ class MarketDataAgent:
                 log.exception("could not close private feed gap", extra={"gap_id": gap[0]})
 
     async def _private_disconnected(self, reason: str) -> None:
+        self._gap_reason["ws_private"] = reason
         if "ws_private" not in self._feed_gaps:
             start = _now_dt(self.clock)
             try:
@@ -417,6 +437,73 @@ class MarketDataAgent:
                 ok = False
                 log.error("gap backfill failed", extra={"symbol": sym, "res": res, "error": str(e)})
         return ok
+
+    async def repair_gaps(self) -> int:
+        """Fetch from REST every candle missing in the last repair_lookback_hours, whatever
+        caused the gap (a sleep, a stalled socket, a restart). A range REST had nothing for
+        is not asked again for an hour."""
+        now_s = int(self.clock.time())
+        start = now_s - self.cfg.repair_lookback_hours * 3600
+        added = 0
+        for sym, res, is_mark in self._candle_series():
+            rs = RES_SECONDS[res]
+            end = (now_s // rs) * rs  # the current, still-forming candle is not expected
+            rows = await self.store.candles_between(sym, res, start, end, is_mark=is_mark)
+            missing = missing_starts({int(r["start_s"]) for r in rows}, start, end, rs)
+            for a, b in collapse(missing, rs):
+                key = (sym, res, is_mark, a)
+                if now_s - self._repair_tried.get(key, -(10**9)) < 3600:
+                    continue
+                try:
+                    n = await backfill_candles(
+                        self.rest, self.store, sym, res, a, b + rs, is_mark=is_mark, now_s=now_s
+                    )
+                except DeltaError as e:
+                    log.error(
+                        "candle repair failed", extra={"symbol": sym, "res": res, "error": str(e)}
+                    )
+                    continue
+                if n == 0:
+                    self._repair_tried[key] = now_s
+                added += n
+        if added:
+            self.stats["candles_repaired"] += added
+            log.warning("missing candles repaired from REST", extra={"n": added})
+        return added
+
+    async def _watchdog(self) -> None:
+        """Sleep/stall detection and feed-down alerts."""
+        mono, wall = self.clock.monotonic(), self.clock.time()
+        last = self._wd_last
+        self._wd_last = (mono, wall)
+        if last is not None and (wall - last[1]) - (mono - last[0]) > self.cfg.clock_jump_s:
+            jumped = (wall - last[1]) - (mono - last[0])
+            self.stats["clock_jumps"] += 1
+            log.warning("clock jumped (machine slept?): reconnecting and repairing",
+                        extra={"seconds": round(jumped)})  # fmt: skip
+            await self.public_ws.force_reconnect()
+            if self.private_ws is not None:
+                await self.private_ws.force_reconnect()
+            await self.repair_gaps()
+        now = _now_dt(self.clock)
+        for feed, (_gid, start) in list(self._feed_gaps.items()):
+            down = (now - start).total_seconds()
+            if down >= self.cfg.feed_alert_after_s and feed not in self._feed_alerted:
+                self._feed_alerted.add(feed)
+                await self._alert("feed.down", feed, {
+                    "feed": feed, "down_s": round(down), "reason": self._gap_reason.get(feed, ""),
+                    "severity": "critical" if feed == "ws_private" else "important",
+                })  # fmt: skip
+        for feed in list(self._feed_alerted):
+            if feed not in self._feed_gaps:
+                self._feed_alerted.discard(feed)
+                await self._alert("feed.recovered", feed, {"feed": feed, "severity": "important"})
+
+    async def _alert(self, kind: str, feed: str, data: dict[str, Any]) -> None:
+        try:
+            await self.bus.publish_json(ALERTS, kind, {"agent": f"market_data:{feed}", **data})
+        except Exception:
+            log.warning("could not publish feed alert", extra={"kind": kind, "feed": feed})
 
     async def _verify_candles(self) -> None:
         now_s = int(self.clock.time())

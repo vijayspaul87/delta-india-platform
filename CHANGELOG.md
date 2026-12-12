@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### Added (self-healing market data)
+- **Candle repair**: every 5 minutes the Market Data agent looks back 24 hours and fetches
+  every missing candle (all symbols, resolutions, mark and trade) from REST, whatever made
+  the gap (sleep, a stalled socket, a restart). A range REST has nothing for is not asked
+  again for an hour. (The old check only looked at the last 3 candles.)
+- **Sleep / stall detection**: a watchdog compares wall-clock and monotonic time every 5 s;
+  a jump (the machine slept) forces both WebSockets to reconnect and repairs at once.
+- **Feed-down alerts**: a feed down for 2 minutes raises an alert, critical for the account
+  feed (fills, orders), with the reason (e.g. "auth failed: ip_not_whitelisted..."), and
+  "feed back" when it recovers. Previously the account feed could stay down for hours
+  silently (as on 2026-12-12 after a key change).
+- `DeltaWebSocket.force_reconnect()`.
+
 ### Fixed (missing fills: dashboard round trips, journal, closed positions)
 - Fills were only recorded from the private WebSocket (`v2/user_trades`); any made while
   it was down (key / IP changes, restarts) were never stored, so the Dashboard showed 0
