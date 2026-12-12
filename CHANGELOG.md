@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed
+- Phones: the order ticket kept its four desktop columns (a wide-screen column rule
+  overrode the phone layout), so the page scrolled sideways. The rule now applies to wide
+  screens only; on phones the theme picker wraps to a second header row if needed.
+
 ### Changed (less clutter on the Trade screen)
 - The order ticket sits **under the chart**, laid out across four columns (side / leverage
   / type / prices · size · reduce-only, bracket, TP / SL · costs, Review). The order book
