@@ -207,6 +207,24 @@ async def test_exchange_deadman_cancels_when_acks_stop(pg_pool, bus, exch):
     assert not fake.open_orders() and fake.deadman_cancels == 1
 
 
+async def test_deadman_error_reported_in_health_and_cleared(pg_pool, bus, exch):
+    _, client = exch
+    agent = make_agent(pg_pool, bus, client)
+    real = agent.rest.create_heartbeat
+
+    async def boom(body):  # type: ignore[no-untyped-def]
+        raise RuntimeError("Delta API error 401 on /v2/heartbeat/create: Signature Mismatch")
+
+    agent.rest.create_heartbeat = boom  # type: ignore[method-assign]
+    await agent.register_deadman()
+    h = agent.health()
+    assert h["deadman_registered"] is False and "Signature Mismatch" in h["deadman_error"]
+    agent.rest.create_heartbeat = real  # type: ignore[method-assign]
+    await agent.register_deadman()
+    h = agent.health()
+    assert h["deadman_registered"] is True and h["deadman_error"] is None
+
+
 async def test_local_deadman_cancels_when_bus_lost(pg_pool, bus, exch):
     fake, client = exch
     agent = make_agent(pg_pool, bus, client, local_deadman_s=0.1)

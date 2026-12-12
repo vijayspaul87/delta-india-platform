@@ -1,26 +1,49 @@
 import { expect, test, type Page } from "@playwright/test";
-import { answerStepUp, expireStepUp, login, markPrice, nav, totp, watchErrors } from "./helpers";
+import {
+  answerStepUp,
+  expireStepUp,
+  login,
+  markPrice,
+  nav,
+  totp,
+  watchErrors,
+} from "./helpers";
 
 // One server, run in order: the tests build on each other's trading state.
 test.describe.configure({ mode: "serial" });
 
-async function fillTicket(page: Page, opts: { kind?: string; size: string; limit?: string }) {
-  if (opts.kind) await page.locator('select[name="kind"]').selectOption(opts.kind);
+async function fillTicket(
+  page: Page,
+  opts: { kind?: string; size: string; limit?: string },
+) {
+  if (opts.kind)
+    await page.locator('select[name="kind"]').selectOption(opts.kind);
   await page.locator('input[name="size"]').fill(opts.size);
-  if (opts.limit !== undefined) await page.locator('input[name="limit_price"]').fill(opts.limit);
+  if (opts.limit !== undefined)
+    await page.locator('input[name="limit_price"]').fill(opts.limit);
 }
 
-test("login, dashboard, agents, strict CSP, service worker", async ({ page }) => {
+test("login, dashboard, agents, strict CSP, service worker", async ({
+  page,
+}) => {
   const errs = watchErrors(page);
   await login(page);
   for (const a of ["risk", "execution", "reconciliation"])
     await expect(page.getByTestId(`agent-${a}`)).toContainText("running");
-  await expect(page.getByTestId("agent-market_data")).toContainText("not running");
-  await expect(page.getByRole("button", { name: "KILL SWITCH" }).first()).toBeVisible();
+  await expect(page.getByTestId("agent-market_data")).toContainText(
+    "not running",
+  );
+  await expect(page.getByTestId("deadman")).toHaveText("Dead-man on");
+  await expect(page.getByTestId("deadman-detail")).toContainText("Dead-man on");
+  await expect(
+    page.getByRole("button", { name: "KILL SWITCH" }).first(),
+  ).toBeVisible();
   await expect(page.getByText("DEMO / TESTNET")).toBeVisible();
   await expect(page.getByText("E2E seeded alert")).toBeVisible();
   const resp = await page.request.get("/app/");
-  expect(resp.headers()["content-security-policy"]).toContain("script-src 'self'");
+  expect(resp.headers()["content-security-policy"]).toContain(
+    "script-src 'self'",
+  );
   const sw = await page.evaluate(async () => {
     const reg = await navigator.serviceWorker.getRegistration("/app/");
     return reg?.scope ?? null;
@@ -29,22 +52,30 @@ test("login, dashboard, agents, strict CSP, service worker", async ({ page }) =>
   errs.check();
 });
 
-test("trade ticket: preview, place a limit order, modify it, cancel it", async ({ page }) => {
+test("trade ticket: preview, place a limit order, modify it, cancel it", async ({
+  page,
+}) => {
   const errs = watchErrors(page);
   await login(page);
   await nav(page, "Trade");
   // one trading screen: chart, order book, ticket, positions/orders tabs
-  await expect(page.getByTestId("chart").locator("canvas").first()).toBeVisible();
+  await expect(
+    page.getByTestId("chart").locator("canvas").first(),
+  ).toBeVisible();
   await expect(page.getByTestId("order-book")).toContainText("spread");
   await expect(page.getByRole("tab", { name: "Open orders" })).toBeVisible();
   const mark = await markPrice(page);
   const limit = Math.round(mark * 0.99);
   await fillTicket(page, { kind: "limit", size: "2", limit: String(limit) });
-  await expect(page.getByTestId("notional")).toContainText(((2 * 0.001 * limit).toFixed(2)));
+  await expect(page.getByTestId("notional")).toContainText(
+    (2 * 0.001 * limit).toFixed(2),
+  );
   await expect(page.getByText("would pass")).toBeVisible();
   await expect(page.getByTestId("liq")).not.toHaveText("—");
   await page.getByRole("button", { name: "Review buy order" }).click();
-  await expect(page.getByTestId("position-effect")).toContainText(/Opens long|You already hold|Reduces|Closes/);
+  await expect(page.getByTestId("position-effect")).toContainText(
+    /Opens long|You already hold|Reduces|Closes/,
+  );
   await page.getByRole("button", { name: "Place buy order" }).click();
   await expect(page.getByTestId("order-status")).toContainText("done");
   await page.getByRole("button", { name: "Close" }).click();
@@ -55,15 +86,27 @@ test("trade ticket: preview, place a limit order, modify it, cancel it", async (
   await expect(row).toContainText(limit.toLocaleString("en-US"));
   await row.getByRole("button", { name: "Modify" }).click();
   const newLimit = limit - 50;
-  await page.getByRole("dialog").getByLabel("Limit price").fill(String(newLimit));
-  await page.getByRole("dialog").getByRole("button", { name: "Modify" }).click();
-  await expect(row).toContainText(newLimit.toLocaleString("en-US"), { timeout: 15_000 });
+  await page
+    .getByRole("dialog")
+    .getByLabel("Limit price")
+    .fill(String(newLimit));
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Modify" })
+    .click();
+  await expect(row).toContainText(newLimit.toLocaleString("en-US"), {
+    timeout: 15_000,
+  });
   await row.getByRole("button", { name: "Cancel" }).click();
-  await expect(page.getByText("No open orders.")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("No open orders.")).toBeVisible({
+    timeout: 15_000,
+  });
   errs.check();
 });
 
-test("large order: two-step confirm, step-up prompt, retried with the same key", async ({ page }) => {
+test("large order: two-step confirm, step-up prompt, retried with the same key", async ({
+  page,
+}) => {
   const errs = watchErrors(page);
   await login(page);
   await expireStepUp(page.request);
@@ -78,15 +121,21 @@ test("large order: two-step confirm, step-up prompt, retried with the same key",
   await answerStepUp(page);
   await expect(page.getByTestId("order-status")).toContainText("done");
   // exactly one intent for this order: the retry reused the Idempotency-Key
-  const intents = (await (await page.request.get("/intents?limit=50")).json()) as {
+  const intents = (await (
+    await page.request.get("/intents?limit=50")
+  ).json()) as {
     action: string;
     params: { size?: number };
   }[];
-  expect(intents.filter((i) => i.action === "place" && i.params.size === 60)).toHaveLength(1);
+  expect(
+    intents.filter((i) => i.action === "place" && i.params.size === 60),
+  ).toHaveLength(1);
   errs.check();
 });
 
-test("positions update live and close 100%; history shows fills, round trip and CSV", async ({ page }) => {
+test("positions update live and close 100%; history shows fills, round trip and CSV", async ({
+  page,
+}) => {
   const errs = watchErrors(page);
   await login(page);
   await nav(page, "Positions");
@@ -94,7 +143,9 @@ test("positions update live and close 100%; history shows fills, round trip and 
   await expect(row).toContainText("+60", { timeout: 15_000 });
   await row.getByRole("button", { name: "100%" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
-  await expect(page.getByText("No open positions.")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("No open positions.")).toBeVisible({
+    timeout: 20_000,
+  });
 
   await nav(page, "History");
   await page.getByRole("tab", { name: "Fills" }).click();
@@ -115,18 +166,28 @@ test("positions update live and close 100%; history shows fills, round trip and 
   errs.check();
 });
 
-test("kill switch: no step-up to activate, orders rejected, release needs step-up", async ({ page }) => {
+test("kill switch: no step-up to activate, orders rejected, release needs step-up", async ({
+  page,
+}) => {
   const errs = watchErrors(page);
   await login(page);
   await expireStepUp(page.request);
   await page.getByRole("button", { name: "KILL SWITCH" }).first().click();
   await page.getByRole("button", { name: "Yes, kill everything" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "Kill switch is active" })).toBeVisible();
-  await expect(page.getByRole("dialog", { name: "Confirm it's you" })).toBeHidden();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Kill switch is active" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("dialog", { name: "Confirm it's you" }),
+  ).toBeHidden();
 
   await page.goto("/app/trade/BTCUSD");
   const mark = await markPrice(page);
-  await fillTicket(page, { kind: "limit", size: "1", limit: String(Math.round(mark * 0.99)) });
+  await fillTicket(page, {
+    kind: "limit",
+    size: "1",
+    limit: String(Math.round(mark * 0.99)),
+  });
   await expect(page.getByText("would be rejected")).toBeVisible();
   await page.getByRole("button", { name: "Review buy order" }).click();
   await page.getByRole("button", { name: "Place buy order" }).click();
@@ -137,16 +198,24 @@ test("kill switch: no step-up to activate, orders rejected, release needs step-u
   await page.getByRole("button", { name: /Kill switch is ON/ }).click();
   await page.getByRole("button", { name: "Release", exact: true }).click();
   await answerStepUp(page);
-  await expect(page.getByRole("alert").filter({ hasText: "Kill switch is active" })).toBeHidden();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Kill switch is active" }),
+  ).toBeHidden();
   errs.check();
 });
 
-test("chart renders candles with attribution and no CSP errors", async ({ page }) => {
+test("chart renders candles with attribution and no CSP errors", async ({
+  page,
+}) => {
   const errs = watchErrors(page);
   await login(page);
   await nav(page, "Charts");
-  await expect(page.getByTestId("chart").locator("canvas").first()).toBeVisible();
-  await expect(page.getByRole("link", { name: "Charts by TradingView" })).toBeVisible();
+  await expect(
+    page.getByTestId("chart").locator("canvas").first(),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Charts by TradingView" }),
+  ).toBeVisible();
   await page.getByLabel("Symbol").selectOption("ETHUSD");
   await expect(page).toHaveURL(/\/app\/charts\/ETHUSD$/);
   await expect(page.getByText(/No candles stored/)).toBeHidden();
@@ -157,17 +226,32 @@ test("strategies board lists the registered strategies", async ({ page }) => {
   const errs = watchErrors(page);
   await login(page);
   await nav(page, "Strategies");
-  for (const name of ["mtf_trend", "ob_bands", "vj_bayes_ob"]) await expect(page.getByTestId(`strategy-${name}`)).toBeVisible();
-  await expect(page.getByTestId("strategy-vj_bayes_ob")).toContainText("chart only");
-  await expect(page.getByTestId("strategy-vj_bayes_ob").getByRole("button", { name: "Start" })).toHaveCount(0);
+  for (const name of ["mtf_trend", "ob_bands", "vj_bayes_ob"])
+    await expect(page.getByTestId(`strategy-${name}`)).toBeVisible();
+  await expect(page.getByTestId("strategy-vj_bayes_ob")).toContainText(
+    "chart only",
+  );
+  await expect(
+    page
+      .getByTestId("strategy-vj_bayes_ob")
+      .getByRole("button", { name: "Start" }),
+  ).toHaveCount(0);
   // start mtf_trend (asks for a code), then pause it (never asks)
   await expireStepUp(page.request);
-  await page.getByTestId("strategy-mtf_trend").getByRole("button", { name: "Start" }).click();
+  await page
+    .getByTestId("strategy-mtf_trend")
+    .getByRole("button", { name: "Start" })
+    .click();
   await answerStepUp(page);
   await expect(page.getByTestId("strategy-mtf_trend")).toContainText("trading");
-  await expect(page.getByTestId("strategy-mtf_trend")).toContainText("flat (no position)");
+  await expect(page.getByTestId("strategy-mtf_trend")).toContainText(
+    "flat (no position)",
+  );
   await expireStepUp(page.request);
-  await page.getByTestId("strategy-mtf_trend").getByRole("button", { name: "Pause" }).click();
+  await page
+    .getByTestId("strategy-mtf_trend")
+    .getByRole("button", { name: "Pause" })
+    .click();
   await expect(page.getByTestId("strategy-mtf_trend")).toContainText("stopped");
 
   // settings box for mtf_trend: change two values, save, still there after a reload
@@ -181,32 +265,63 @@ test("strategies board lists the registered strategies", async ({ page }) => {
   await answerStepUp(page); // a paper (trading) strategy: changes ask for a code
   await expect(page.getByText("mtf_trend: 2 settings saved")).toBeVisible();
   await page.reload();
-  await page.getByTestId("strategy-mtf_trend").getByRole("button", { name: "Settings" }).click();
-  await expect(page.getByTestId("strategy-form-mtf_trend").getByLabel("Symbol")).toHaveValue("BTCUSD");
-  await expect(page.getByTestId("strategy-form-mtf_trend").getByLabel("Risk per trade (% of equity)")).toHaveValue("0.25");
+  await page
+    .getByTestId("strategy-mtf_trend")
+    .getByRole("button", { name: "Settings" })
+    .click();
+  await expect(
+    page.getByTestId("strategy-form-mtf_trend").getByLabel("Symbol"),
+  ).toHaveValue("BTCUSD");
+  await expect(
+    page
+      .getByTestId("strategy-form-mtf_trend")
+      .getByLabel("Risk per trade (% of equity)"),
+  ).toHaveValue("0.25");
   // the chart indicator's box opens here too
-  await page.getByTestId("strategy-vj_bayes_ob").getByRole("button", { name: "Settings" }).click();
+  await page
+    .getByTestId("strategy-vj_bayes_ob")
+    .getByRole("button", { name: "Settings" })
+    .click();
   await expect(page.getByLabel("Posterior threshold")).toBeVisible();
 
   // backtests: the seed has only 4 h of candles, so the run explains what is missing
   await page.getByLabel("Backtest strategy").selectOption("mtf_trend");
   await expect(page.getByLabel("Backtest symbol")).toHaveValue("BTCUSD"); // saved above
   await page.getByRole("button", { name: "Run backtest" }).click();
-  await expect(page.getByText(/Backtest failed: only \d+ stored 1m mark candles/)).toBeVisible({ timeout: 15000 });
+  await expect(
+    page.getByText(/Backtest failed: only \d+ stored 1m mark candles/),
+  ).toBeVisible({ timeout: 15000 });
   await expect(page.getByRole("cell", { name: "failed" })).toBeVisible();
   errs.check();
 });
 
-test("chart indicator: built timeframes, probability table, settings saved on the server", async ({ page }) => {
+test("chart indicator: built timeframes, probability table, settings saved on the server", async ({
+  page,
+}) => {
   const errs = watchErrors(page);
   await login(page);
   await nav(page, "Charts");
   const res = page.getByLabel("Resolution");
   await expect(res).toHaveValue("7m"); // built from 1m candles
   const options = await res.locator("option").allTextContents();
-  expect(options).toEqual(["1m", "3m", "5m", "7m", "10m", "15m", "30m", "1h", "2h", "4h", "1d"]);
-  await expect(page.getByTestId("indicator-table")).toContainText("Probability of up trend");
-  for (const label of ["EMA 13", "EMA 20", "EMA 50", "EMA 150", "RSI 14"]) await expect(page.getByLabel(label)).toBeChecked();
+  expect(options).toEqual([
+    "1m",
+    "3m",
+    "5m",
+    "7m",
+    "10m",
+    "15m",
+    "30m",
+    "1h",
+    "2h",
+    "4h",
+    "1d",
+  ]);
+  await expect(page.getByTestId("indicator-table")).toContainText(
+    "Probability of up trend",
+  );
+  for (const label of ["EMA 13", "EMA 20", "EMA 50", "EMA 150", "RSI 14"])
+    await expect(page.getByLabel(label)).toBeChecked();
   await expect(page.getByTestId("indicator-warmup")).toBeVisible(); // the seed has only 4 h of 1m candles
   await res.selectOption("3m");
   await expect(page.getByTestId("indicator-table")).toBeVisible();
@@ -226,7 +341,9 @@ test("chart indicator: built timeframes, probability table, settings saved on th
   errs.check();
 });
 
-test("risk limits: tightening is free, loosening asks for step-up", async ({ page }) => {
+test("risk limits: tightening is free, loosening asks for step-up", async ({
+  page,
+}) => {
   const errs = watchErrors(page);
   await login(page);
   await expireStepUp(page.request);
@@ -236,7 +353,9 @@ test("risk limits: tightening is free, loosening asks for step-up", async ({ pag
   await size.fill("400");
   await page.getByRole("button", { name: "Save 1 change" }).click();
   await expect(page.getByText(/Risk limits saved/)).toBeVisible();
-  await expect(page.getByRole("dialog", { name: "Confirm it's you" })).toBeHidden();
+  await expect(
+    page.getByRole("dialog", { name: "Confirm it's you" }),
+  ).toBeHidden();
   await size.fill("500");
   await page.getByRole("button", { name: "Save 1 change" }).click();
   await answerStepUp(page);
@@ -246,7 +365,9 @@ test("risk limits: tightening is free, loosening asks for step-up", async ({ pag
   errs.check();
 });
 
-test("passkeys: add with step-up, sign in with it, devices and alerts settings", async ({ page }) => {
+test("passkeys: add with step-up, sign in with it, devices and alerts settings", async ({
+  page,
+}) => {
   const errs = watchErrors(page);
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("WebAuthn.enable");
@@ -264,12 +385,16 @@ test("passkeys: add with step-up, sign in with it, devices and alerts settings",
   await expireStepUp(page.request);
   await page.goto("/app/settings/account");
   await page.getByLabel("Passkey name").fill("e2e key");
-  await page.getByRole("button", { name: "Add a passkey on this device" }).click();
+  await page
+    .getByRole("button", { name: "Add a passkey on this device" })
+    .click();
   await answerStepUp(page);
   await expect(page.getByText("e2e key")).toBeVisible();
 
   await page.getByRole("button", { name: "Sign out" }).click();
-  await expect(page.getByRole("button", { name: "Sign in with passkey" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Sign in with passkey" }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Sign in with passkey" }).click();
   await expect(page.getByRole("link", { name: "Delta India" })).toBeVisible();
 
@@ -278,7 +403,10 @@ test("passkeys: add with step-up, sign in with it, devices and alerts settings",
   await page.goto("/app/strategies");
   await page.goto("/app/settings/account");
   await page.getByRole("button", { name: "Remove" }).click();
-  await page.getByRole("dialog", { name: "Remove passkey?" }).getByRole("button", { name: "Remove" }).click();
+  await page
+    .getByRole("dialog", { name: "Remove passkey?" })
+    .getByRole("button", { name: "Remove" })
+    .click();
   const stepup = page.getByRole("dialog", { name: "Confirm it's you" });
   await stepup.getByRole("button", { name: "Use passkey" }).click();
   await expect(page.getByText("No passkeys yet.")).toBeVisible();
@@ -303,7 +431,10 @@ test("revoking another device signs it out", async ({ browser }) => {
   await login(pb);
   await pa.goto("/app/settings/devices");
   await expect(pa.getByText("this device")).toBeVisible();
-  const other = pa.locator('tr[data-testid^="device-"]').filter({ hasNotText: "this device" }).filter({ hasNotText: "revoked" });
+  const other = pa
+    .locator('tr[data-testid^="device-"]')
+    .filter({ hasNotText: "this device" })
+    .filter({ hasNotText: "revoked" });
   const n = await other.count();
   expect(n).toBeGreaterThan(0);
   // revoke every other device (earlier tests' contexts included), then b is signed out
@@ -312,7 +443,9 @@ test("revoking another device signs it out", async ({ browser }) => {
     await expect(other).toHaveCount(n - i - 1);
   }
   await pb.goto("/app/positions");
-  await expect(pb.getByRole("button", { name: "Sign in with code" })).toBeVisible();
+  await expect(
+    pb.getByRole("button", { name: "Sign in with code" }),
+  ).toBeVisible();
   await a.close();
   await b.close();
 });
@@ -328,7 +461,10 @@ test("idle lock: hides the app and unlocks with a code", async ({ page }) => {
   await expect(page.getByRole("link", { name: "Delta India" })).toBeVisible();
 });
 
-test("TradingView webhook: create with step-up, alerts trade through risk, log shows them", async ({ page, request }) => {
+test("TradingView webhook: create with step-up, alerts trade through risk, log shows them", async ({
+  page,
+  request,
+}) => {
   const errs = watchErrors(page);
   await login(page);
   await expireStepUp(page.request);
@@ -341,17 +477,22 @@ test("TradingView webhook: create with step-up, alerts trade through risk, log s
   await page.getByRole("button", { name: "Create webhook" }).click();
   await answerStepUp(page);
   const url = await page.getByTestId("webhook-url").inputValue();
-  const example = JSON.parse((await page.getByTestId("webhook-message").textContent()) ?? "{}") as Record<string, unknown>;
+  const example = JSON.parse(
+    (await page.getByTestId("webhook-message").textContent()) ?? "{}",
+  ) as Record<string, unknown>;
   expect(url).toMatch(/\/inbound\/tradingview\/[\w-]+$/);
   expect(example.action).toBe("{{strategy.order.action}}");
   await page.getByRole("button", { name: "Done" }).click();
 
   // What TradingView would send once the placeholders are filled in: a separate client with
   // no cookies, no Origin and no Idempotency-Key.
-  const send = (msg: Record<string, unknown>) => request.post(url, { data: { ...example, ...msg } });
+  const send = (msg: Record<string, unknown>) =>
+    request.post(url, { data: { ...example, ...msg } });
   const buy = await send({ action: "buy", size: 2, id: "e2e-1" });
   expect(buy.status()).toBe(202);
-  expect(await (await send({ action: "buy", size: 2, id: "e2e-1" })).json()).toMatchObject({ replayed: true });
+  expect(
+    await (await send({ action: "buy", size: 2, id: "e2e-1" })).json(),
+  ).toMatchObject({ replayed: true });
   const tooBig = await send({ action: "buy", size: 4, id: "e2e-2" });
   expect(tooBig.status()).toBe(422);
   expect((await tooBig.json()).error).toBe("size_above_max");
@@ -362,15 +503,23 @@ test("TradingView webhook: create with step-up, alerts trade through risk, log s
   await expect(page.getByText("No open positions.")).toBeVisible();
 
   await page.goto("/app/settings/webhooks");
-  await page.getByTestId("webhook-tv-e2e").getByRole("button", { name: "Log" }).click();
+  await page
+    .getByTestId("webhook-tv-e2e")
+    .getByRole("button", { name: "Log" })
+    .click();
   const log = page.getByTestId("deliveries-tv-e2e");
   await expect(log).toContainText("close BTCUSD");
   await expect(log).toContainText("size_above_max");
   await expect(log).toContainText("done");
   // turning it off needs no code; alerts are then refused
   await expireStepUp(page.request);
-  await page.getByTestId("webhook-tv-e2e").getByRole("button", { name: "Turn off" }).click();
+  await page
+    .getByTestId("webhook-tv-e2e")
+    .getByRole("button", { name: "Turn off" })
+    .click();
   await expect(page.getByTestId("webhook-tv-e2e")).toContainText("off");
-  expect((await send({ action: "buy", size: 1, id: "e2e-4" })).status()).toBe(403);
+  expect((await send({ action: "buy", size: 1, id: "e2e-4" })).status()).toBe(
+    403,
+  );
   errs.check();
 });

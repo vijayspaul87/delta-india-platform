@@ -116,6 +116,7 @@ class ExecutionAgent:
         self._bus_ok_at = time.monotonic()
         self._local_deadman_fired = False
         self.deadman_registered = False
+        self.deadman_error: str | None = None  # last registration failure, for the UI
         self.last_heartbeat_ack: float | None = None
         self.stats = {"done": 0, "failed": 0, "unknown": 0, "errors": 0, "kills": 0,
                       "local_deadman_fired": 0, "heartbeat_errors": 0}  # fmt: skip
@@ -491,10 +492,12 @@ class ExecutionAgent:
         try:
             await self.rest.create_heartbeat(body)
             self.deadman_registered = True
+            self.deadman_error = None
             await self._ack_heartbeat()
             log.info("exchange dead-man registered", extra={"ttl_ms": self.heartbeat_ttl_ms})
         except Exception as e:
             self.deadman_registered = False
+            self.deadman_error = str(e)[:300]
             log.exception("exchange dead-man registration FAILED")
             await self._alert("deadman.register_failed", {"error": str(e)})
 
@@ -560,6 +563,7 @@ class ExecutionAgent:
             "agent": AGENT,
             "ts": time.time(),
             "deadman_registered": self.deadman_registered,
+            "deadman_error": self.deadman_error,
             "last_heartbeat_ack": self.last_heartbeat_ack,
             "bus_age_s": round(time.monotonic() - self._bus_ok_at, 1),
             **self.stats,

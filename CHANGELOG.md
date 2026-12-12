@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Added (dead-man status in the app)
+- Header badge: "Dead-man on" (green), "Dead-man failing: <reason>" (red, e.g. "IP not
+  whitelisted on the trade key" / "wrong trade API secret"), "Execution not responding" or
+  "Trading off". It links to the Dashboard, where the Execution agent card shows the full
+  Delta error (for phones, which have no hover text).
+- Execution's health report now carries `deadman_error` (last registration failure, cleared
+  on success). The live stream now also reports the strategy runner's health, which the
+  Dashboard already listed.
+
 ### Added (key diagnostics)
 - `bash scripts/local.sh keycheck` (`engine/scripts/keycheck.py`): for "Signature Mismatch",
   shows each key/secret's length and any whitespace, quotes, `$` or other stray characters,

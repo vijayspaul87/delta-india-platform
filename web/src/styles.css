@@ -809,3 +809,20 @@ legend {
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
 }
+
+.badge.deadman {
+  text-decoration: none;
+  max-width: 46vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.badge.deadman.ok {
+  color: var(--pos);
+  border-color: var(--pos);
+}
+.badge.deadman.failing,
+.badge.deadman.stale {
+  color: var(--neg);
+  border-color: var(--neg);
+}
