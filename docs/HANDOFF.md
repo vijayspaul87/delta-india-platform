@@ -5,6 +5,12 @@ owner's decisions), docs/ROADMAP.md (what is left), PLAN.md (the spec) and CHANG
 
 ## Start here (end of the 2026-12-12 session)
 
+**Then: position guard** (CHANGELOG top; PLAN §8): positions without SL / TP (also opened on
+Delta by hand) get a position bracket via Risk -> Execution. Not yet verified against live
+Delta: watch the first `guard.protect` alert and that the bracket shows on Delta. If Delta
+refuses (e.g. a position bracket with only a TP already exists), the intent fails with an
+alert and the guard retries every 5 min: then set the SL by hand.
+
 **Then: per-symbol SL / TP in points** (Risk page table with data auto-fill from the 15m
 ATR; used by ticket, Mattermost setups, TradingView auto-brackets; CHANGELOG top).
 

@@ -139,6 +139,8 @@ class FakeDelta(httpx.AsyncBaseTransport):
             return (200, o) if o else (404, "not_found")
         if method == "POST" and path == "/v2/orders":
             return self._place(body)
+        if method == "POST" and path == "/v2/orders/bracket":
+            return self._position_bracket(body)
         if method == "PUT" and path == "/v2/orders":
             return self._edit(body)
         if method == "DELETE" and path == "/v2/orders":
@@ -213,6 +215,29 @@ class FakeDelta(httpx.AsyncBaseTransport):
         if body.get("order_type") == "market_order" and not body.get("stop_order_type"):
             self._fill(o, self.marks[sym])
         return 200, dict(o)
+
+    def _position_bracket(self, body: dict[str, Any]) -> tuple[int, Any]:
+        prod = self._product(body)
+        if prod is None:
+            return 400, "invalid_product"
+        pos = self.positions.get(prod["symbol"], 0)
+        if pos == 0:
+            return 400, "no_position"
+        if any(o.get("bracket_order") and o["product_id"] == prod["id"]
+               for o in self.open_orders()):  # fmt: skip
+            return 400, "bracket_order_already_exists"
+        side = "sell" if pos > 0 else "buy"
+        for key, stype in (("stop_loss_order", "stop_loss_order"),
+                           ("take_profit_order", "take_profit_order")):  # fmt: skip
+            leg = body.get(key)
+            if leg:
+                o = self._new_order({"product_id": prod["id"], "side": side, "size": abs(pos),
+                                     "order_type": leg.get("order_type", "market_order"),
+                                     "stop_order_type": stype, "stop_price": leg["stop_price"],
+                                     "reduce_only": True})  # fmt: skip
+                o["state"] = "pending"
+                o["bracket_order"] = True
+        return 200, {}
 
     def _fill(self, o: dict[str, Any], price: Decimal) -> None:
         sign = 1 if o["side"] == "buy" else -1

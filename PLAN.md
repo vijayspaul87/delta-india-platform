@@ -251,6 +251,10 @@ Alerts are read in a self-hosted Mattermost (compose profile `chat`) on the phon
 
 ---
 
+- **Position guard** (2026-12-12): every open position, however it was opened (also by hand
+  on Delta), must have a stop-loss and take-profit. The reconciliation agent adds a Delta
+  position bracket after a 30 s grace period through Risk -> Execution (origin `guard`) and
+  alerts; switching the guard off on the Risk page needs step-up.
 - **Orders from Mattermost** (owner's choice, 2026-12-12): only via an `/entry` setup's
   HMAC-signed Place order button (key random, in Redis) followed by the authenticator code
   of `MATTERMOST_TRADER` (single-use, 5 wrong codes lock for 10 min). The order is an intent

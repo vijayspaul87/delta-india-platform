@@ -38,6 +38,7 @@ from engine.common.trading.models import (
     ModifyParams,
     OrderIntent,
     PlaceParams,
+    PositionBracketParams,
     SetLeverageParams,
     Status,
 )
@@ -246,7 +247,7 @@ class ExecutionAgent:
 
     async def _blocked_by_kill(self, intent: OrderIntent) -> bool:
         """The kill switch may have been hit after Risk approved this intent."""
-        if intent.action in RISK_REDUCING:
+        if intent.action in RISK_REDUCING or intent.action is Action.SET_POSITION_BRACKET:
             return False
         if intent.action is Action.PLACE and intent.params.get("reduce_only"):
             return False
@@ -310,6 +311,26 @@ class ExecutionAgent:
         if a is Action.CLOSE_ALL:
             left = await self.cancel_everything()
             return {"closed": await self._flatten(intent.id, intent.origin), "orders_left": left}
+
+        if a is Action.SET_POSITION_BRACKET:
+            assert product is not None
+            b = PositionBracketParams.model_validate(intent.params)
+            pb: dict[str, Any] = {
+                "product_id": product.id,
+                "bracket_stop_trigger_method": b.trigger_method,
+            }
+            if b.stop_loss_price is not None:
+                pb["stop_loss_order"] = {
+                    "order_type": "market_order",
+                    "stop_price": format(b.stop_loss_price, "f"),
+                }
+            if b.take_profit_price is not None:
+                pb["take_profit_order"] = {
+                    "order_type": "market_order",
+                    "stop_price": format(b.take_profit_price, "f"),
+                }
+            r = await rest.place_position_bracket(pb)
+            return {"position_bracket": pb, "response": r}
 
         if a is Action.SET_LEVERAGE:
             assert product is not None

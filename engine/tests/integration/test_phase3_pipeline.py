@@ -158,3 +158,44 @@ async def test_external_order_shows_up(platform, pg_pool):
     assert await pg_pool.fetchval("SELECT origin FROM orders WHERE id = $1", ext["id"]) == (
         "external"
     )
+
+
+async def test_guard_protects_position_opened_outside(platform, pg_pool, bus):
+    """A position opened by hand on Delta, with no SL / TP, gets a position bracket through
+    Risk -> Execution (Risk-page defaults: 0.5% stop, 1:2); once there, nothing more."""
+    from engine.common.trading.guard import PositionGuard
+    from engine.common.trading.limits import LimitStore
+
+    fake = platform
+    await LimitStore(pg_pool).set("default_stop_pct", "0.5", actor="t")
+    fake.positions["BTCUSD"] = 5  # long 5 @ 50000, opened outside the app
+    for _ in range(40):
+        if await pg_pool.fetchval("SELECT size FROM positions WHERE symbol = 'BTCUSD'"):
+            break
+        await asyncio.sleep(0.1)
+    guard = PositionGuard(pg_pool, bus, grace_s=30)
+    assert await guard.check(now=1000) == []  # inside the grace period
+    (done,) = await guard.check(now=1031)
+    assert done["stop_loss_price"] == "49750.00" and done["take_profit_price"] == "50500.00"
+    for _ in range(50):
+        if any(p == "/v2/orders/bracket" for _, p, _ in fake.calls):
+            break
+        await asyncio.sleep(0.1)
+    (body,) = [b for _, p, b in fake.calls if p == "/v2/orders/bracket"]
+    assert body["product_id"] == 84 and body["stop_loss_order"]["stop_price"] == "49750.00"
+    assert body["take_profit_order"]["stop_price"] == "50500.00"
+    row = await pg_pool.fetchrow(
+        "SELECT origin, status FROM order_intents WHERE action = 'set_position_bracket'"
+    )
+    assert row["origin"] == "guard" and row["status"] == "done"
+    for _ in range(40):  # reconciliation syncs the bracket orders
+        n = await pg_pool.fetchval(
+            "SELECT count(*) FROM orders WHERE symbol = 'BTCUSD'"
+            " AND stop_order_type IS NOT NULL AND state = 'pending'"
+        )
+        if n == 2:
+            break
+        await asyncio.sleep(0.1)
+    assert await guard.check(now=1031 + 301) == []  # protected now
+    alerts = [d for _, k, d in await bus.read("alerts") if k == "guard.protect"]
+    assert alerts and alerts[0]["severity"] == "critical"

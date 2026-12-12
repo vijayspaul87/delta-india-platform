@@ -359,7 +359,7 @@ def _is_loosening(name: str, old: Any, new: Any) -> bool:
         return False
     if name == "auto_bracket_alerts":  # only switching it off loosens
         return bool(old) and str(new).strip().lower() in ("false", "0", "no", "off", "")
-    if name == "require_stop_loss":  # only switching the rule off loosens
+    if name in ("require_stop_loss", "auto_protect_positions"):  # switching off loosens
         return bool(old) and str(new).strip().lower() in ("false", "0", "no", "off", "")
     if isinstance(old, int | float | Decimal) or (isinstance(old, str) and _num(old)):
         return Decimal(str(new)) > Decimal(str(old))

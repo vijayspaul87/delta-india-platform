@@ -19,6 +19,7 @@ from engine.common.trading.models import (
     OrderIntent,
     OrderKind,
     PlaceParams,
+    PositionBracketParams,
     SetLeverageParams,
     Side,
 )
@@ -111,6 +112,9 @@ def evaluate(intent: OrderIntent, ctx: RiskContext) -> RiskDecision:
                 else Check("max_leverage", True),
             ]
         )
+
+    if intent.action is Action.SET_POSITION_BRACKET:
+        return _evaluate_position_bracket(intent, ctx)
 
     if intent.action is Action.PLACE:
         p = PlaceParams.model_validate(intent.params)
@@ -280,4 +284,54 @@ def _evaluate_order(
         ok = dist >= lim.min_liq_distance_pct
         add(Check("liquidation_distance", ok, "" if ok else f"{dist:.2f}% from liquidation"))
 
+    return _decide(checks)
+
+
+def _evaluate_position_bracket(intent: OrderIntent, ctx: RiskContext) -> RiskDecision:
+    """A stop-loss / take-profit on an open position only reduces risk, so the kill switch
+    and size limits do not apply; the prices must be on the right side of the mark (a stop
+    above the mark of a long would close it at once)."""
+    b = PositionBracketParams.model_validate(intent.params)
+    sym = intent.symbol or ""
+    pos = ctx.positions.get(sym)
+    mark = ctx.marks.get(sym)
+    checks = [Check("position_open", bool(pos and pos.size), "" if pos and pos.size else "flat")]
+    if not (pos and pos.size) or mark is None:
+        if mark is None:
+            checks.append(Check("mark_price", False, "no mark price"))
+        return _decide(checks)
+    long = pos.size > 0
+    if b.stop_loss_price is not None:
+        ok = b.stop_loss_price < mark.price if long else b.stop_loss_price > mark.price
+        checks.append(
+            Check(
+                "stop_loss_side",
+                ok,
+                "" if ok else f"stop {b.stop_loss_price} is not on the loss side of {mark.price}",
+            )
+        )
+        if ok and pos.liquidation_price:
+            safe = (
+                b.stop_loss_price > pos.liquidation_price
+                if long
+                else b.stop_loss_price < pos.liquidation_price
+            )
+            checks.append(
+                Check(
+                    "stop_before_liquidation",
+                    safe,
+                    "" if safe else f"stop beyond liquidation {pos.liquidation_price}",
+                )
+            )
+    if b.take_profit_price is not None:
+        ok = b.take_profit_price > mark.price if long else b.take_profit_price < mark.price
+        checks.append(
+            Check(
+                "take_profit_side",
+                ok,
+                ""
+                if ok
+                else f"target {b.take_profit_price} is not on the profit side of {mark.price}",
+            )
+        )
     return _decide(checks)

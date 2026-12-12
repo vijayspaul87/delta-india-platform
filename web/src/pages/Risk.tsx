@@ -6,6 +6,7 @@ import { useAction, useQuery } from "../hooks";
 
 const LABELS: Record<string, string> = {
   max_order_size: "Max order size (contracts)",
+  auto_protect_positions: "Add a stop-loss / take-profit to any position without one (also positions opened on Delta)",
   default_order_size: "Default order size (contracts; ticket start, Mattermost orders; 0 = off)",
   max_order_notional: "Max order notional (USD)",
   max_position_notional: "Max position notional per symbol (USD)",

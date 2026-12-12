@@ -21,6 +21,9 @@ class Action(StrEnum):
     CLOSE_POSITION = "close_position"
     CLOSE_ALL = "close_all"
     SET_LEVERAGE = "set_leverage"
+    # stop-loss / take-profit for an OPEN POSITION (Delta POST /v2/orders/bracket): the
+    # position guard adds them to positions that have none
+    SET_POSITION_BRACKET = "set_position_bracket"
 
 
 class Status(StrEnum):
@@ -160,6 +163,20 @@ class SetLeverageParams(_Params):
     leverage: Decimal = Field(gt=0)
 
 
+class PositionBracketParams(_Params):
+    stop_loss_price: Decimal | None = Field(default=None, gt=0)
+    take_profit_price: Decimal | None = Field(default=None, gt=0)
+    trigger_method: str = "mark_price"  # mark_price | last_traded_price | spot_price
+
+    @model_validator(mode="after")
+    def _check(self) -> PositionBracketParams:
+        if self.stop_loss_price is None and self.take_profit_price is None:
+            raise ValueError("a position bracket needs a stop-loss or a take-profit price")
+        if self.trigger_method not in ("mark_price", "last_traded_price", "spot_price"):
+            raise ValueError("trigger_method: mark_price, last_traded_price or spot_price")
+        return self
+
+
 PARAMS: dict[Action, type[_Params]] = {
     Action.PLACE: PlaceParams,
     Action.MODIFY: ModifyParams,
@@ -168,6 +185,7 @@ PARAMS: dict[Action, type[_Params]] = {
     Action.CLOSE_POSITION: ClosePositionParams,
     Action.CLOSE_ALL: CloseAllParams,
     Action.SET_LEVERAGE: SetLeverageParams,
+    Action.SET_POSITION_BRACKET: PositionBracketParams,
 }
 NEEDS_SYMBOL = {
     Action.PLACE,

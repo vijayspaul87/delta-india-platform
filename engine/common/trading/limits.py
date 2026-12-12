@@ -49,6 +49,9 @@ class RiskLimits(BaseModel):
     # it, with SL / TP from default_stop_pct and reward_risk. 0 = no default (Mattermost
     # orders off).
     default_order_size: int = Field(default=0, ge=0)
+    # Position guard: any open position (also ones opened by hand on Delta) without a
+    # stop-loss / take-profit gets them added (engine/common/trading/guard.py).
+    auto_protect_positions: bool = True
     # name -> {"symbols": [...], "max_notional": n}: correlated products share a budget
     correlation_groups: dict[str, dict[str, Any]] = Field(
         default_factory=lambda: {

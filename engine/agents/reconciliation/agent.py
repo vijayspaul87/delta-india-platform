@@ -31,6 +31,7 @@ from engine.common.bus import RedisBus
 from engine.common.delta.client import DeltaClient
 from engine.common.marketdata.store import us_to_dt
 from engine.common.trading.audit import audit
+from engine.common.trading.guard import PositionGuard
 from engine.common.trading.intents import IntentStore
 from engine.common.trading.killswitch import get_kill_state, set_kill_state
 from engine.common.trading.models import Status
@@ -81,6 +82,7 @@ class ReconciliationAgent:
         self.unknown_grace_s = unknown_grace_s
         self.health_interval_s = health_interval_s
         self.intents = IntentStore(pool)
+        self.guard = PositionGuard(pool, bus)
         self._stop = asyncio.Event()
         self.mismatch_streak = 0
         self.last_mismatch: dict[str, Any] | None = None
@@ -171,6 +173,11 @@ class ReconciliationAgent:
         balances = await self.rest.get_wallet_balances()
         await add_wallet_snapshot(self.pool, balances, upnl_by_settling_asset(exch_positions))
         report["unknown_settled"] = await self._settle_unknown_intents()
+        try:
+            report["guard"] = await self.guard.check()
+        except Exception:
+            self.stats["errors"] += 1
+            log.exception("position guard failed")
         if self.stats["cycles"] % self.fill_every == 0:
             try:
                 report["fills_backfilled"] = await self.backfill_fills()
@@ -331,7 +338,7 @@ class ReconciliationAgent:
     def health(self) -> dict[str, Any]:
         return {"agent": AGENT, "ts": time.time(), "last_cycle": self.last_cycle,
                 "mismatch_streak": self.mismatch_streak, "last_mismatch": self.last_mismatch,
-                **self.stats}  # fmt: skip
+                **self.stats, **{f"guard_{k}": v for k, v in self.guard.stats.items()}}  # fmt: skip
 
     async def _health(self) -> None:
         await self.bus.heartbeat(

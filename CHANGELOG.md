@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### Added (position guard: every position gets SL / TP)
+- Every reconciliation cycle, any open position without a stop-loss and / or take-profit
+  order, including positions opened by hand on Delta's website / app, gets them after a
+  30 s grace period: a Delta **position bracket** (`POST /v2/orders/bracket`, verified in
+  docs.delta.exchange; closes the whole position; stop triggered on the mark price) through
+  Risk -> Execution (new action `set_position_bracket`, origin `guard`). Distances from the
+  Risk page (points table, else stop % and R:R) measured from the entry, or from the mark
+  if the price is already past that level; never beyond liquidation. Critical alert (pop-up,
+  Mattermost) when a stop-loss was missing. Retried every 5 min while still unprotected.
+- Risk checks for it: open position, stop on the loss side of the mark and before
+  liquidation, target on the profit side. Allowed with the kill switch on (protective).
+- Risk page toggle `auto_protect_positions` (on by default; switching it off needs step-up).
+
 ### Changed (less noise: critical only)
 - News has its own **News** page in the left menu (all headlines, filters). The Dashboard
   box shows only **critical** headlines (score >= `NEWS_CRITICAL_SCORE`, default 8), and only

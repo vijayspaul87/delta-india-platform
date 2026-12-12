@@ -35,6 +35,7 @@ ICON = {
     "monitor.resolved": ":ok:",
     "auth.new_device": ":key:",
     "setup.order": ":clipboard:",
+    "guard.protect": ":shield:",
     "recon.mismatch": ":warning:",
     "test": ":bell:",
 }

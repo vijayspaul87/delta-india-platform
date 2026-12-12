@@ -307,6 +307,11 @@ class DeltaClient:
         body: dict[str, Any] = {} if product_id is None else {"product_id": product_id}
         await self.request_envelope("DELETE", "/v2/orders/all", body=body, auth=True)
 
+    async def place_position_bracket(self, body: dict[str, Any]) -> dict[str, Any]:
+        """Stop-loss / take-profit for the whole open position of one product (POST
+        /v2/orders/bracket; one bracket per position; size not sent: it closes all)."""
+        return await self.request_envelope("POST", "/v2/orders/bracket", body=body, auth=True)
+
     async def set_leverage(self, product_id: int, leverage: str) -> dict[str, Any]:
         result: dict[str, Any] = await self.request(
             "POST", f"/v2/products/{product_id}/orders/leverage",
