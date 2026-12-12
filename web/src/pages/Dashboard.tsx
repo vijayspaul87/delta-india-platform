@@ -2,6 +2,7 @@ import { useState } from "react";
 import { deadmanStatus } from "../deadman";
 import type { AlertRow, Intent, Pnl, Position, Product } from "../api";
 import { unrealizedPnl } from "../calc";
+import { MarketNews } from "../components/MarketNews";
 import { Badge, Card, Empty, ErrorText, Tabs } from "../components/ui";
 import { ago, fmt, pnlClass, price, signed, time } from "../format";
 import { useNow, useQuery } from "../hooks";
@@ -76,6 +77,7 @@ export function Dashboard() {
         <p className="muted small">{p?.note}</p>
       </Card>
 
+      <MarketNews />
       <Card
         title="Open positions"
         actions={<Link to="/positions">All positions →</Link>}

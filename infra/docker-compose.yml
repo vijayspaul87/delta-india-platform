@@ -32,6 +32,7 @@ x-engine-env: &engine-env
   VAPID_PRIVATE_KEY: ""
   HEALTHCHECKS_URL: ""
   GRAFANA_ADMIN_PASSWORD: ""
+  MATTERMOST_DB_PASSWORD: ""
 
 services:
   postgres:
@@ -176,6 +177,18 @@ services:
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
       HEALTHCHECKS_URL: ${HEALTHCHECKS_URL:-}
 
+  news:
+    <<: *engine
+    profiles: [control]
+    command: ["python", "-m", "engine.agents.news"]
+    environment:
+      <<: *engine-env
+      AGENT_ROLE: news            # public RSS feeds only, no keys; writes news_items + ALERTS
+      DELTA_READ_API_KEY: ""
+      DELTA_READ_API_SECRET: ""
+      DELTA_TRADE_API_KEY: ""
+      DELTA_TRADE_API_SECRET: ""
+
   # Cloudflare Tunnel: outbound-only connection, zero inbound ports (PLAN.md §8). In the
   # Cloudflare dashboard, point the tunnel's public hostname at http://api:8000 and put a
   # Cloudflare Access policy in front of it. Profile "tunnel" (bash scripts/local.sh tunnel-up).
@@ -296,8 +309,51 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
 
+  # ---- Mattermost (self-hosted chat for alerts): profile "chat" (SERVER_RUNBOOK §9) ----
+  # Started when .env sets MATTERMOST_DB_PASSWORD. Database `mattermost` in the same Postgres
+  # (bash scripts/server.sh up creates it). No port: reached as chat.<domain> through the
+  # tunnel, WITHOUT Cloudflare Access (the phone app can't pass it): Mattermost's own login
+  # with MFA, no open sign-up. The Alert agent posts to http://mattermost:8065/hooks/<id>.
+  mattermost:
+    image: mattermost/mattermost-team-edition:12.2.0
+    profiles: [chat]
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      TZ: UTC
+      MM_SQLSETTINGS_DRIVERNAME: postgres
+      MM_SQLSETTINGS_DATASOURCE: postgres://mmuser:${MATTERMOST_DB_PASSWORD:-}@postgres:5432/mattermost?sslmode=disable&connect_timeout=10
+      MM_SERVICESETTINGS_SITEURL: ${MATTERMOST_SITE_URL:-}
+      MM_SERVICESETTINGS_ENABLEINCOMINGWEBHOOKS: "true"
+      MM_SERVICESETTINGS_ENABLEMULTIFACTORAUTHENTICATION: "true"
+      MM_TEAMSETTINGS_ENABLEOPENSERVER: "false"     # after the first (admin) account: invite only
+      MM_EMAILSETTINGS_SENDPUSHNOTIFICATIONS: "true"
+      MM_EMAILSETTINGS_PUSHNOTIFICATIONSERVER: https://push-test.mattermost.com
+      # full = message text in the phone notification; generic = "new message" only
+      MM_EMAILSETTINGS_PUSHNOTIFICATIONCONTENTS: ${MATTERMOST_PUSH_CONTENTS:-full}
+      MM_LOGSETTINGS_ENABLEFILE: "false"
+      MM_LOGSETTINGS_ENABLEDIAGNOSTICS: "false"
+      MM_PLUGINSETTINGS_ENABLEUPLOADS: "false"
+    volumes:
+      - mmconfig:/mattermost/config
+      - mmdata:/mattermost/data
+      - mmlogs:/mattermost/logs
+      - mmplugins:/mattermost/plugins
+      - mmclientplugins:/mattermost/client/plugins
+      - mmbleve:/mattermost/bleve-indexes
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
 volumes:
   pgdata:
   redisdata:
   promdata:
   grafanadata:
+  mmconfig:
+  mmdata:
+  mmlogs:
+  mmplugins:
+  mmclientplugins:
+  mmbleve:

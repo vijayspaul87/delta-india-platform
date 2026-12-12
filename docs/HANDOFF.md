@@ -5,6 +5,13 @@ owner's decisions), docs/ROADMAP.md (what is left), PLAN.md (the spec) and CHANG
 
 ## Start here (end of the 2026-12-12 session)
 
+**Built next (not yet on the VPS): market news + self-hosted Mattermost** (CHANGELOG top,
+runbook §9 "Mattermost" / "Market news"). The owner wants alerts in the Mattermost phone
+app instead of ntfy, and news focused on what moves BTC / ETH (crypto, forex / macro, big
+world events). Feed URLs are defaults that could not be fetched from the build container:
+check the `news` agent's health (`feeds_failed`) after the first deploy. Mattermost on
+`chat.tradearena.co.in` must NOT be behind Cloudflare Access (phone app).
+
 **Cloudflare tunnel LIVE (2026-12-12 night):** https://tradearena.co.in/app/ behind Cloudflare
 Access (email one-time PIN); tunnel `tradingview-live` (44c52d0c…) runs in Docker on the VPS;
 `.env` now has `API_ORIGIN=https://tradearena.co.in`, `API_RP_ID=tradearena.co.in`,

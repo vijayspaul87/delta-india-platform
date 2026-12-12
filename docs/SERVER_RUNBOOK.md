@@ -157,6 +157,37 @@ Roll back goes to an earlier commit the same way (database migrations are not un
    tunnel pointing at `http://grafana:3000`, behind the same Access policy; set
    `GRAFANA_ROOT_URL=https://grafana.tradearena.co.in` and `GRAFANA_COOKIE_SECURE=true`.
 
+### Mattermost (alerts in the phone app)
+
+Self-hosted Team Edition in the shared Postgres (own database and user), reached only
+through the tunnel. The phone app cannot pass Cloudflare Access, so `chat.<domain>` has **no
+Access application**: Mattermost's own login protects it (turn on MFA, no open sign-up).
+
+1. As `tradearena`, in `.env`: `MATTERMOST_DB_PASSWORD=` + the output of
+   `openssl rand -hex 24`, and `MATTERMOST_SITE_URL=https://chat.tradearena.co.in`.
+   `bash scripts/server.sh up` creates the database and starts Mattermost.
+2. Cloudflare: tunnel → add a public hostname `chat` . `tradearena.co.in` → HTTP
+   `mattermost:8065`. Do NOT add an Access application for it.
+3. Right away (the first account becomes the admin) open https://chat.tradearena.co.in, create
+   your account and a team (e.g. `tradearena`). Profile → Security → **Multi-factor
+   authentication** → set it up. System Console → Authentication → MFA → enforce if offered.
+4. Create a channel `alerts` → Integrations → Incoming Webhooks → Add → channel `alerts`.
+   Copy the id at the end of the URL, then in `.env`:
+   `MATTERMOST_WEBHOOK_URL=http://mattermost:8065/hooks/<id>` (internal address: alerts never
+   leave the server) and blank `NTFY_TOPIC=` to stop ntfy. `bash scripts/server.sh up`.
+5. Phone: Mattermost app → server `https://chat.tradearena.co.in` → sign in (+ MFA code).
+   Notifications go through Mattermost's free test push service (no delivery guarantee);
+   `MATTERMOST_PUSH_CONTENTS=generic` hides the text in the notification itself.
+6. Test: Settings → Alerts → send a test alert. Backups include the `mattermost` database.
+
+### Market news
+
+The `news` agent (starts with the API) reads public RSS feeds every 5 minutes and keeps the
+headlines that may move BTC / ETH: crypto first, then forex / macro (Fed, dollar, rates) and
+major world events. The Dashboard's **Market news** box shows the last 24 h (MAJOR ones
+marked); major ones also go to the alerts (at most `NEWS_ALERTS_PER_HOUR`). Feeds: `.env`
+`NEWS_FEEDS`. Scoring is a keyword list in `engine/agents/news/__init__.py`.
+
 ## 10. Incident
 
 1. **Kill switch** (header button, or `bash scripts/server.sh kill`).

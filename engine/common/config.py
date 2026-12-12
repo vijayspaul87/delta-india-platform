@@ -52,6 +52,7 @@ class AgentRole(StrEnum):
     RECONCILIATION = "reconciliation"
     ALERTS = "alerts"
     METRICS = "metrics"
+    NEWS = "news"
     API = "api"
     SCRIPT = "script"
 
@@ -129,6 +130,11 @@ class Settings(BaseSettings):
     alert_agent_down_s: int = Field(default=60, ge=15)
     # Daily summary to the phone at this UTC time (HH:MM; "" = off). 15:30 UTC = 21:00 IST.
     alert_daily_summary_utc: str = "15:30"
+
+    # World-events feed (engine/agents/news): "Name|https://url,..."; empty = the defaults.
+    news_feeds: str = ""
+    news_poll_s: int = Field(default=300, ge=60)
+    news_alerts_per_hour: int = Field(default=6, ge=0)  # 0 = Dashboard only, no alerts
 
     redis_url: str = "redis://localhost:6379/0"
     postgres_dsn: str = "postgresql://delta@localhost:5432/delta"

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { newsPath, safeLink } from "./components/MarketNews";
 import { shouldLock } from "./lock";
 import { includedCommits } from "./pages/Deployments";
 import { bounds } from "./pages/History";
@@ -172,5 +173,14 @@ describe("includedCommits", () => {
     expect(includedCommits(pending, "c2").map((x) => x.sha)).toEqual(["c2", "c1"]);
     expect(includedCommits(pending, "c3")).toHaveLength(3);
     expect(includedCommits(pending, "zz")).toEqual([]);
+  });
+});
+
+describe("market news", () => {
+  it("builds the query and renders only http(s) links", () => {
+    expect(newsPath("all", false)).toBe("/news?hours=24&limit=25");
+    expect(newsPath("crypto", true)).toBe("/news?hours=24&limit=25&topic=crypto&major_only=true");
+    expect(safeLink("https://x.test/a")).toBe("https://x.test/a");
+    expect(safeLink("javascript:alert(1)")).toBeUndefined();
   });
 });

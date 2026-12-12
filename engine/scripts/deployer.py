@@ -33,7 +33,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
 
-AGENTS = ["market_data", "risk", "execution", "reconciliation", "strategy_runner", "alerts"]
+AGENTS = ["market_data", "risk", "execution", "reconciliation", "strategy_runner", "alerts", "news"]
 OPEN = ("pending", "waiting_flat", "running")
 FINAL_CI = ("success", "failure")
 LOG_MAX = 100_000
@@ -124,6 +124,8 @@ def compose_cmd(repo: Path) -> tuple[list[str], list[str]]:
         profiles.append("tunnel")
     if env.get("GRAFANA_ADMIN_PASSWORD"):
         profiles.append("monitoring")
+    if env.get("MATTERMOST_DB_PASSWORD"):
+        profiles.append("chat")
     return base, [a for p in profiles for a in ("--profile", p)]
 
 

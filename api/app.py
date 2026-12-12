@@ -105,6 +105,7 @@ def create_app(
         deploy,
         journal,
         market,
+        news,
         push,
         stream,
         trading,
@@ -125,4 +126,5 @@ def create_app(
     app.include_router(backtests.router)
     app.include_router(journal.router)
     app.include_router(deploy.router)
+    app.include_router(news.router)
     return app

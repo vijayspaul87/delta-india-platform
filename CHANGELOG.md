@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### Added (market news + self-hosted Mattermost)
+- **Market news** box on the Dashboard: headlines that may move BTC / ETH from public RSS /
+  Atom feeds (CoinDesk, Cointelegraph, Decrypt, FXStreet, ForexLive, BBC World by default;
+  `NEWS_FEEDS`), scored by an explainable keyword list into crypto / forex / world topics,
+  notable vs MAJOR; filter by topic or major only; matched terms shown. `GET /news`.
+- `engine/agents/news` (no keys; XML parsed with defusedxml; 30-day retention; migration
+  0012 `news_items`); new major headlines go to the ALERTS stream (max
+  `NEWS_ALERTS_PER_HOUR`, default 6). Exported in Prometheus and checked by the deployer.
+- Mattermost Team Edition on the server (compose profile `chat`, started when `.env` sets
+  `MATTERMOST_DB_PASSWORD`): own database in the shared Postgres (`server.sh up` creates it),
+  reached as `chat.<domain>` through the tunnel, phone push via Mattermost's test push
+  service; the Alert agent posts to it over the internal network. Backups include it.
+
 ### Added (Deploy button)
 - **Settings → Deployments**: the commits waiting on `origin/main` (with CI state when a
   read-only GitHub token is configured), Deploy latest / up to a commit, "deploy only when

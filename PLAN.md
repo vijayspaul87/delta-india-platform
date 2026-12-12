@@ -158,6 +158,12 @@ class Strategy:
 - External heartbeat to Healthchecks.io every minute (alerts even if server is dead).
 - *Implementation notes (Phase 4):* each severity also goes to the lower-severity channels (critical = Mattermost + Web Push + ntfy), so one missing channel never silences an alert. ntfy gets important alerts at priority 4 and critical at 5 (urgent), so the phone gets them without the tunnel or Web Push; unlike Pushover's emergency mode, ntfy does not repeat until acknowledged. Duplicates (same kind and subject) within 60 s are suppressed. Agents that have reported health and then stay silent for `ALERT_AGENT_DOWN_S` raise *agent down*; while any is down Healthchecks gets `/fail` pings. Every alert is stored in `alert_log` with the per-channel result. Chat alerts go to a Mattermost incoming webhook instead of a Telegram bot (owner's choice, 2026-12-10); the message format is Slack-compatible, so a Slack webhook URL also works. Pushover was replaced by ntfy the same day, so every channel is free.
 
+### 4.7b News agent (read-only)
+Public RSS / Atom feeds → headlines that may move BTC / ETH (crypto, forex / macro, major
+world events), scored by a keyword list into notable / major; stored in `news_items` for the
+Dashboard; new major ones to the ALERTS stream (rate-limited). No keys; never trades.
+Alerts are read in a self-hosted Mattermost (compose profile `chat`) on the phone app.
+
 ### 4.8 (Optional, later) LLM analyst agent
 - Summarizes news/sentiment into a score feature. Read-only. Never places orders.
 

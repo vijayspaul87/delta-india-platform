@@ -33,6 +33,24 @@ ALL=(--profile trading --profile control)
 # has GRAFANA_ADMIN_PASSWORD (runbook step 7). engine/scripts/deployer.py uses the same rule.
 [[ -n "$(envval TUNNEL_TOKEN)" ]] && ALL+=(--profile tunnel)
 [[ -n "$(envval GRAFANA_ADMIN_PASSWORD)" ]] && ALL+=(--profile monitoring)
+# Mattermost only once .env has MATTERMOST_DB_PASSWORD (runbook §9, "Mattermost").
+[[ -n "$(envval MATTERMOST_DB_PASSWORD)" ]] && ALL+=(--profile chat)
+
+# Mattermost's own database and user in the shared Postgres (idempotent).
+mattermost_db() {
+  [[ -n "$(envval MATTERMOST_DB_PASSWORD)" ]] || return 0
+  [[ "$(envval MATTERMOST_DB_PASSWORD)" =~ ^[A-Za-z0-9]{24,}$ ]] || {
+    echo "MATTERMOST_DB_PASSWORD must be 24+ letters/digits (openssl rand -hex 24)."; exit 1; }
+  "${COMPOSE[@]}" up -d --wait postgres
+  "${COMPOSE[@]}" exec -T postgres psql -q -U delta -d delta -v ON_ERROR_STOP=1 \
+    -v pw="$(envval MATTERMOST_DB_PASSWORD)" >/dev/null <<'SQL'
+SELECT format('CREATE ROLE mmuser LOGIN PASSWORD %L', :'pw')
+  WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'mmuser') \gexec
+SELECT format('ALTER ROLE mmuser PASSWORD %L', :'pw') \gexec
+SELECT 'CREATE DATABASE mattermost OWNER mmuser'
+  WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'mattermost') \gexec
+SQL
+}
 is_live() { [[ "$(envval DELTA_ENV)" == "production" ]]; }
 
 confirm_live() {
@@ -50,13 +68,14 @@ confirm_live() {
 case "${1:-}" in
   up)
     confirm_live
+    mattermost_db
     "${COMPOSE[@]}" "${ALL[@]}" up -d --build
     echo "Started. Check: bash scripts/server.sh status"
     ;;
   status)
     if is_live; then echo "Exchange: LIVE (real money)"; else echo "Exchange: TESTNET"; fi
     "${COMPOSE[@]}" "${ALL[@]}" ps
-    for agent in market_data risk execution reconciliation strategy_runner alerts; do
+    for agent in market_data risk execution reconciliation strategy_runner alerts news; do
       echo "== ${agent}"
       "${COMPOSE[@]}" exec -T redis sh -c \
         "redis-cli -a \"\$REDIS_PASSWORD\" --no-auth-warning get health:${agent}" \
@@ -80,6 +99,7 @@ case "${1:-}" in
     [[ "$answer" == "yes" ]] || { echo "Not deployed."; exit 1; }
     git merge --ff-only origin/main
     confirm_live
+    mattermost_db
     "${COMPOSE[@]}" "${ALL[@]}" up -d --build
     ;;
   deployer)
@@ -92,7 +112,7 @@ case "${1:-}" in
     ;;
   down)
     "${COMPOSE[@]}" --profile trading --profile control stop risk execution reconciliation \
-      strategy_runner api alerts
+      strategy_runner api alerts news
     ;;
   add-user)
     [[ -n "${2:-}" ]] || { echo "usage: server.sh add-user NAME"; exit 1; }

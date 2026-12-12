@@ -484,3 +484,18 @@ export interface DeployStatus {
   requests: DeployRequest[];
   open_positions: number;
 }
+
+export type NewsTopic = "crypto" | "forex" | "world";
+
+export interface NewsItem {
+  id: string;
+  source: string;
+  topic: NewsTopic;
+  title: string;
+  link: string;
+  summary: string;
+  published_at: string;
+  score: number;
+  level: "notable" | "major";
+  terms: string[];
+}
