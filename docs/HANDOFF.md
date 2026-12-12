@@ -13,6 +13,11 @@ http://localhost:8000/app/; `.env` has `API_ORIGIN=http://localhost:8000`,
 `API_RP_ID=localhost`). Not done yet on the server: Risk limits set by the owner, a
 1-contract test order, backups (runbook step 6), Cloudflare tunnel + Access for
 `tradearena.co.in` (then switch API_ORIGIN / API_RP_ID), Grafana (4b), the Deploy button.
+Server `.env`: `MD_CANDLE_RESOLUTIONS=1m,5m,15m,30m,1h,2h,4h,1d`; 30 days of candles (trade +
+mark) backfilled with `--no-resume`. Small fixes owed: (a) the market data agent must skip
+a resolution Delta does not offer (e.g. `10m`) with a warning instead of failing at start;
+(b) `backfill_candles` resume should also fill history *before* the oldest stored candle
+(today it only continues after the newest, so `--no-resume` was needed).
 
 
 **Built and pushed today (see CHANGELOG top):** one exchange-style Trade screen (market
