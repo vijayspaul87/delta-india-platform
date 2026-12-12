@@ -152,3 +152,14 @@ describe("risk limits form", () => {
     expect(changes).toEqual({ require_stop_loss: "true" });
   });
 });
+
+describe("risk:reward boxes", () => {
+  it("turns risk:reward into reward per 1 risk", async () => {
+    const { parseRatio, sltpExample } = await import("./pages/Risk");
+    expect(parseRatio("1", "2")).toBe("2");
+    expect(parseRatio("2", "10")).toBe("5");
+    expect(parseRatio("0", "2")).toBeNull();
+    expect(sltpExample("0.25", "2")).toContain("take-profit 50,250 (+0.5%)");
+    expect(sltpExample("0.6", "2")).toContain("too wide for 100x");
+  });
+});

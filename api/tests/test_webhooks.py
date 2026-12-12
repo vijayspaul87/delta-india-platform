@@ -356,3 +356,35 @@ async def test_target_actions_send_only_what_is_missing(ready):
     assert r.status_code == 409 and r.json()["error"] == "position_limit"
     r = await send(api, hook, {"action": "long", "size": None, "id": "9"})
     assert r.status_code == 422 and "size is required" in r.json()["detail"]
+
+
+async def test_entries_get_stop_loss_and_take_profit_from_risk_defaults(ready):
+    """Entries without their own SL/TP get them from the Risk page defaults (default stop %
+    and risk:reward), priced from the latest mark; an alert's own stop sets the distance."""
+    api = ready
+    api.settings.api_trust_cf_ip_header = True
+    hook = await make_hook(api, name="tv-brk", max_size=5, max_position=5, cooldown_s=0)
+    await api.pool.execute(
+        "INSERT INTO mark_prices (ts, symbol, price) VALUES (now(), 'BTCUSD', 50000)"
+    )
+    await api.step_up()
+    r = await api.req("PUT", "/risk-limits", json={"default_stop_pct": "0.25", "reward_risk": "5"})
+    assert r.status_code == 200, r.text
+
+    r = await send(api, hook, {"action": "long", "size": 1, "id": "b1"})
+    assert r.json()["plan"] == "buy 1 (SL 49875.0, TP 50625.0)"  # 0.25% stop, 1:5
+    await set_position(api, 0)
+    r = await send(api, hook, {"action": "sell", "size": 1, "stop_loss": "50100", "id": "b2"})
+    assert r.status_code == 202, r.text
+    p = orjson.loads(
+        await api.pool.fetchval(
+            "SELECT params FROM order_intents WHERE params->>'side' = 'sell' ORDER BY created_at"
+            " DESC LIMIT 1"
+        )
+    )
+    assert (p["bracket_stop_loss_price"], p["bracket_take_profit_price"]) == ("50100", "49500.0")
+    # switched off: entries go as sent
+    await api.req("PUT", "/risk-limits", json={"auto_bracket_alerts": False})
+    await set_position(api, 0)
+    r = await send(api, hook, {"action": "short", "size": 1, "id": "b3"})
+    assert r.json()["plan"] == "sell 1"

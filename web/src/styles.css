@@ -1547,3 +1547,23 @@ dl.calc dd.full {
 .chart-wrap.drawing .chart {
   cursor: crosshair;
 }
+
+.small-btn {
+  align-self: flex-start;
+  font-size: 12px;
+  padding: 3px 10px;
+  margin-bottom: 4px;
+}
+fieldset.sltp {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 14px;
+}
+.rr-boxes input,
+fieldset.sltp input[name="default_stop_pct"] {
+  width: 70px;
+  margin: 0 6px;
+}

@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### Added (go-live step 2: stop-loss and take-profit defaults)
+- Risk page, **Stop-loss and take-profit**: "Risk : Reward" boxes (1 : 2, 2 : 10 = 1 : 5...),
+  **default stop-loss distance** (% from the entry), and "add these to TradingView entries"
+  (on by default), with a worked example and a warning when the stop is wider than the
+  liquidation distance at 100x.
+- TradingView entries without their own stop-loss / take-profit now get them from those
+  defaults, priced from the latest mark (a stop sent in the alert is kept; the take-profit
+  follows the ratio). The webhook Log shows the prices.
+- Order ticket: the automatic take-profit uses the Risk page ratio (changeable per ticket),
+  and a "Stop-loss at the default x%" button.
+- Live defaults: 1:2 and a 0.25% stop (inside the ~0.5% liquidation distance at 100x).
+- `engine/common/trading/brackets.py` (tested).
+
 ### Added (go-live plan, step 1: live safety rules)
 - `docs/GO_LIVE_PLAN.md`: servers (Mac = testnet, one Mumbai EC2 = live only), size and
   cost estimate, build steps, go-live order and what the owner decides and does.

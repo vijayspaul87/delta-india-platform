@@ -150,6 +150,12 @@ The script itself is in the repo: [`docs/tradingview/delta-btc.pine`](tradingvie
 TP marks still show every stall). Older versions re-sent `exit_long` every bar while price
 sat in the zone; the app ignored those ("nothing to do: not long") but they filled the log.
 
+**Automatic stop-loss and take-profit:** entries (`buy`/`sell`/`long`/`short`) that arrive
+without `stop_loss`/`take_profit` get them from the Risk page (Stop-loss and take-profit:
+risk : reward and default stop %), priced from the latest mark. Send `stop_loss` in the
+message to set your own stop; the take-profit then follows the ratio. The webhook Log shows
+the prices, e.g. `buy 1 (SL 49875.0, TP 50625.0)`.
+
 Trigger **Once Per Bar Close**, Webhook URL ticked. `long`/`short` mean "hold this position":
 already there → nothing; on the other side → close, then enter; repeats never stack.
 `exit_long`/`exit_short` close only a position on that side. `{{time}}` is the bar time, so

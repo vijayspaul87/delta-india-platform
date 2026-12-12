@@ -37,7 +37,7 @@ instance ~40-55, disk ~9, public IPv4 ~4, backups + Secrets Manager + KMS + Guar
 | # | What | Status |
 |---|---|---|
 | 1 | **Live safety rules in Risk**: every new-risk order needs a stop-loss (bracket) on live; strict live default limits (leverage <= 10x, small size, small daily loss); turning those off needs step-up | done (see CHANGELOG) |
-| 2 | TradingView entries get an automatic stop-loss and 1:2 take-profit | |
+| 2 | TradingView entries get an automatic stop-loss and take-profit (Risk page: risk:reward and default stop %) | done (see CHANGELOG) |
 | 3 | Production mode: refuses to start unless explicitly configured; secrets from AWS Secrets Manager; LIVE banner in the app | |
 | 4 | Infrastructure as code (Terraform): VPC, EC2 Mumbai, no inbound ports (SSM + Cloudflare Tunnel), encrypted disk, nightly S3 backups with a tested restore, CloudTrail, GuardDuty, unattended upgrades; CI deploy with manual approval | |
 | 5 | Data housekeeping: raw trades ~30 days, order-book snapshots ~7 days, candles kept (compressed) | |

@@ -345,12 +345,16 @@ export function RewardRiskRow({
   rr,
   autoTp,
   onPrefs,
+  defaultStopPct,
+  onDefaultStop,
 }: {
   c: CalcInputs;
   takeProfit: number | null;
   rr: number;
   autoTp: boolean;
   onPrefs: (p: { rr: number; autoTp: boolean }) => void;
+  defaultStopPct?: number | null;
+  onDefaultStop?: () => void;
 }) {
   const fee = feeRate(c.product, c.postOnly);
   const v =
@@ -361,6 +365,16 @@ export function RewardRiskRow({
   const weak = v !== null && v.net < v.gross * 0.75;
   return (
     <div className="rr-row">
+      {defaultStopPct ? (
+        <button
+          type="button"
+          className="small-btn"
+          onClick={onDefaultStop}
+          disabled={!c.entry}
+        >
+          Stop-loss at the default {defaultStopPct}% (Risk page)
+        </button>
+      ) : null}
       <label className="check">
         <input
           type="checkbox"

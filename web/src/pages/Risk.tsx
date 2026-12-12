@@ -83,6 +83,69 @@ export const PRESETS: {
   },
 ];
 
+const SLTP_KEYS = ["reward_risk", "default_stop_pct", "auto_bracket_alerts"];
+
+/** "Risk : Reward" as two boxes (1 : 2, 2 : 10 ...) stored as one number, reward per 1 risk. */
+export function parseRatio(risk: string, reward: string): string | null {
+  const a = Number(risk);
+  const b = Number(reward);
+  if (!(a > 0) || !(b > 0)) return null;
+  return String(Math.round((b / a) * 10000) / 10000);
+}
+
+function RiskReward({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  const [parts, setParts] = useState<{ risk: string; reward: string } | null>(
+    null,
+  );
+  const shown = parts ?? { risk: "1", reward: value };
+  const set = (p: { risk: string; reward: string }) => {
+    setParts(p);
+    const r = parseRatio(p.risk, p.reward);
+    if (r !== null) onChange(r);
+  };
+  return (
+    <label className="inline rr-boxes">
+      Risk : Reward
+      <input
+        aria-label="Risk part"
+        inputMode="decimal"
+        value={shown.risk}
+        onChange={(e) => set({ ...shown, risk: e.target.value })}
+      />
+      <span>:</span>
+      <input
+        aria-label="Reward part"
+        inputMode="decimal"
+        value={shown.reward}
+        onChange={(e) => set({ ...shown, reward: e.target.value })}
+      />
+      <span className="muted small">= 1 : {value}</span>
+    </label>
+  );
+}
+
+export function sltpExample(
+  stopPct: string | undefined,
+  rr: string | undefined,
+): string {
+  const s = Number(stopPct);
+  const r = Number(rr);
+  if (!(s > 0) || !(r > 0)) return "";
+  const tp = s * r;
+  const liq = (lev: number) => 100 / lev - 0.5;
+  const warn =
+    s >= liq(100)
+      ? ` At 100x liquidation is about ${liq(100).toFixed(2)}% away: this stop is too wide for 100x.`
+      : "";
+  return `Long at 50,000: stop-loss ${(50000 * (1 - s / 100)).toLocaleString("en-US")} (−${s}%), take-profit ${(50000 * (1 + tp / 100)).toLocaleString("en-US")} (+${+tp.toFixed(4)}%).${warn}`;
+}
+
 const show = (v: unknown) =>
   typeof v === "object" && v !== null
     ? JSON.stringify(v, null, 2)
@@ -156,34 +219,76 @@ export function Risk() {
           void save();
         }}
       >
-        {Object.keys(form).map((k) => (
-          <label key={k}>
-            {LABELS[k] ?? k}
-            {typeof q.data?.[k] === "boolean" ? (
+        {"reward_risk" in form && (
+          <fieldset className="sltp" data-testid="sltp">
+            <legend>Stop-loss and take-profit</legend>
+            <RiskReward
+              value={form.reward_risk ?? "2"}
+              onChange={(v) => setForm({ ...form, reward_risk: v })}
+            />
+            <label className="inline">
+              Default stop-loss distance
               <input
-                type="checkbox"
-                name={k}
-                checked={form[k] === "true"}
+                name="default_stop_pct"
+                aria-label="Default stop-loss distance (%)"
+                inputMode="decimal"
+                value={form.default_stop_pct ?? ""}
                 onChange={(e) =>
-                  setForm({ ...form, [k]: String(e.target.checked) })
+                  setForm({ ...form, default_stop_pct: e.target.value })
                 }
               />
-            ) : k === "correlation_groups" ? (
-              <textarea
-                name={k}
-                rows={6}
-                value={form[k]}
-                onChange={(e) => setForm({ ...form, [k]: e.target.value })}
-              />
-            ) : (
+              % from the entry
+            </label>
+            <label className="check">
               <input
-                name={k}
-                value={form[k]}
-                onChange={(e) => setForm({ ...form, [k]: e.target.value })}
-              />
-            )}
-          </label>
-        ))}
+                type="checkbox"
+                name="auto_bracket_alerts"
+                checked={form.auto_bracket_alerts === "true"}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    auto_bracket_alerts: String(e.target.checked),
+                  })
+                }
+              />{" "}
+              Add this stop-loss and take-profit to TradingView entries that
+              arrive without them
+            </label>
+            <p className="muted small" data-testid="sltp-example">
+              {sltpExample(form.default_stop_pct, form.reward_risk)}
+            </p>
+          </fieldset>
+        )}
+        {Object.keys(form)
+          .filter((k) => !SLTP_KEYS.includes(k))
+          .map((k) => (
+            <label key={k}>
+              {LABELS[k] ?? k}
+              {typeof q.data?.[k] === "boolean" ? (
+                <input
+                  type="checkbox"
+                  name={k}
+                  checked={form[k] === "true"}
+                  onChange={(e) =>
+                    setForm({ ...form, [k]: String(e.target.checked) })
+                  }
+                />
+              ) : k === "correlation_groups" ? (
+                <textarea
+                  name={k}
+                  rows={6}
+                  value={form[k]}
+                  onChange={(e) => setForm({ ...form, [k]: e.target.value })}
+                />
+              ) : (
+                <input
+                  name={k}
+                  value={form[k]}
+                  onChange={(e) => setForm({ ...form, [k]: e.target.value })}
+                />
+              )}
+            </label>
+          ))}
         {errors.map((x) => (
           <p key={x} className="error">
             {x}

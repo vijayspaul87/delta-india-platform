@@ -710,3 +710,29 @@ test("chart drawings: trend line, horizontal line and box; kept after reload; se
   await expect(page.getByTestId("draw-hint")).toContainText("2 drawings");
   errs.check();
 });
+
+test("Risk page: risk:reward and default stop; ticket places the stop at the default", async ({
+  page,
+}) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await nav(page, "Risk");
+  const box = page.getByTestId("sltp");
+  await box.getByLabel("Risk part").fill("2");
+  await box.getByLabel("Reward part").fill("10");
+  await expect(box).toContainText("= 1 : 5");
+  await expect(page.getByTestId("sltp-example")).toContainText("take-profit");
+  await page.getByRole("button", { name: "Reset" }).click();
+
+  await page.goto("/app/trade/BTCUSD");
+  const mark = await markPrice(page);
+  await page.locator('select[name="kind"]').selectOption("market");
+  await page.getByLabel("Bracket (TP / SL)").check();
+  await page
+    .getByRole("button", { name: /Stop-loss at the default 0\.5%/ })
+    .click();
+  const sl = Number(await page.locator('input[name="sl"]').inputValue());
+  expect(Math.abs(sl / mark - 0.995)).toBeLessThan(0.0005);
+  await expect(page.getByTestId("rr")).toContainText("R:R 1:2.00");
+  errs.check();
+});

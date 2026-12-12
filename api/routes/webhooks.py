@@ -25,6 +25,7 @@ import re
 import secrets
 import time
 import uuid
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any, Literal
 
@@ -36,7 +37,10 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from api.deps import AppState, Ctx, client_ip, ctx, jload, state
 from api.routes.market import get_product
 from engine.common.trading.audit import audit
+from engine.common.trading.brackets import bracket_prices
+from engine.common.trading.limits import LimitStore
 from engine.common.trading.models import Action, OrderIntent
+from engine.common.trading.state import latest_mark
 from engine.common.trading.streams import ALERTS, submit_intent
 
 router = APIRouter(tags=["webhooks"])
@@ -143,6 +147,52 @@ class TVMessage(BaseModel):
         if self.action == "close":
             return Action.CLOSE_POSITION, {"percent": self.percent or Decimal(100)}
         return Action.CANCEL_ALL, {}
+
+
+# ------------------------------------------------------------------ auto bracket
+
+
+async def _auto_bracket(st: AppState, symbol: str, params: dict[str, Any]) -> dict[str, Any]:
+    """An entry without its own stop-loss / take-profit gets them from the owner's defaults
+    (Risk page: default stop %, risk:reward), priced from the limit price or the latest mark.
+    A stop given in the alert is kept and sets the distance for the take-profit."""
+    if params.get("reduce_only"):
+        return params
+    sl = params.get("bracket_stop_loss_price")
+    tp = params.get("bracket_take_profit_price")
+    if sl and tp:
+        return params
+    lim = await LimitStore(st.pool).load(symbol)
+    if not lim.auto_bracket_alerts:
+        return params
+    entry = params.get("limit_price")
+    if entry is None:
+        mark = await latest_mark(st.pool, symbol, datetime.now(UTC))
+        if mark is None:
+            return params  # no price to work from; Risk refuses it if a stop is required
+        entry = mark.price
+    try:
+        tick = st.products.by_symbol(symbol).tick_size
+    except Exception:
+        tick = None
+    new_sl, new_tp = bracket_prices(
+        str(params["side"]),
+        Decimal(str(entry)),
+        stop_pct=lim.default_stop_pct,
+        reward_risk=lim.reward_risk,
+        tick=tick,
+        stop=Decimal(str(sl)) if sl else None,
+    )
+    return {
+        **params,
+        "bracket_stop_loss_price": sl or new_sl,
+        "bracket_take_profit_price": tp or new_tp,
+    }
+
+
+def _bracket_note(params: dict[str, Any]) -> str:
+    sl, tp = params.get("bracket_stop_loss_price"), params.get("bracket_take_profit_price")
+    return f" (SL {sl}, TP {tp})" if sl or tp else ""
 
 
 # ------------------------------------------------------------------ receiver
@@ -327,10 +377,15 @@ async def _target(
                         alert="cooldown",
                     )  # fmt: skip
             side = "buy" if want_side == 1 else "sell"
-            plan.append((Action.PLACE, {"side": side, "size": missing, "kind": "market"}, keys[0]))
+            entry = await _auto_bracket(
+                st, msg.symbol, {"side": side, "size": missing, "kind": "market"}
+            )
+            plan.append((Action.PLACE, entry, keys[0]))
         note = (
             " then ".join(
-                "close" if a == Action.CLOSE_POSITION else f"{p['side']} {p['size']}"
+                "close"
+                if a == Action.CLOSE_POSITION
+                else f"{p['side']} {p['size']}{_bracket_note(p)}"
                 for a, p, _ in plan
             )
             or f"nothing to do: already {msg.action} {abs(now)}"
@@ -487,6 +542,8 @@ async def tradingview(
                 detail=detail,
                 alert="cooldown" if error == "cooldown" else "position limit reached",
             )
+    if not replay and action == Action.PLACE:
+        params = await _auto_bracket(st, msg.symbol, params)
     try:
         intent = OrderIntent.create(origin, action, msg.symbol, idempotency_key=key, **params)
     except ValueError as e:

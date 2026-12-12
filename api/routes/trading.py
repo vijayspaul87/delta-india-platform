@@ -355,6 +355,10 @@ def _is_loosening(name: str, old: Any, new: Any) -> bool:
     minimum, where lowering is looser); any other change counts as loosening."""
     if name == "min_liq_distance_pct":
         return Decimal(str(new)) < Decimal(str(old))
+    if name == "reward_risk":  # where the take-profit goes adds no risk
+        return False
+    if name == "auto_bracket_alerts":  # only switching it off loosens
+        return bool(old) and str(new).strip().lower() in ("false", "0", "no", "off", "")
     if name == "require_stop_loss":  # only switching the rule off loosens
         return bool(old) and str(new).strip().lower() in ("false", "0", "no", "off", "")
     if isinstance(old, int | float | Decimal) or (isinstance(old, str) and _num(old)):

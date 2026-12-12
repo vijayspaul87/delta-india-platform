@@ -37,6 +37,13 @@ class RiskLimits(BaseModel):
     # runner entries are exempt: the runner places its exchange stop on the fill and closes
     # the position if that stop is refused)
     require_stop_loss: bool = False
+    # Stop-loss / take-profit defaults: the stop sits default_stop_pct % from the entry and
+    # the take-profit reward_risk times that distance on the other side (1:2 -> 2). Used by
+    # the order ticket and, when auto_bracket_alerts is on, added to TradingView entries
+    # that arrive without their own stop-loss / take-profit.
+    reward_risk: Decimal = Field(default=Decimal(2), gt=0, le=50)
+    default_stop_pct: Decimal = Field(default=Decimal("0.5"), gt=0, le=50)
+    auto_bracket_alerts: bool = True
     # name -> {"symbols": [...], "max_notional": n}: correlated products share a budget
     correlation_groups: dict[str, dict[str, Any]] = Field(
         default_factory=lambda: {
@@ -62,6 +69,9 @@ LIVE_DEFAULTS: dict[str, Any] = {
     "max_mark_age_s": 10,
     "max_orders_per_minute": 10,
     "require_stop_loss": True,
+    "reward_risk": Decimal(2),
+    "default_stop_pct": Decimal("0.25"),  # inside the ~0.5% liquidation distance at 100x
+    "auto_bracket_alerts": True,
     "correlation_groups": {
         "crypto_majors": {"symbols": ["BTCUSD", "ETHUSD"], "max_notional": 5_000}
     },

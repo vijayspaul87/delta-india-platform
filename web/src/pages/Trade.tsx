@@ -3,6 +3,7 @@ import {
   newKey,
   post,
   type AppConfig,
+  type Dec,
   type IntentResult,
   type Position,
   type Preview,
@@ -63,6 +64,14 @@ export function Trade({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
     savePrefs(p);
   };
   const lot = prefs.lot[sym] ?? 1;
+  // stop-loss / take-profit defaults from the Risk page; the ratio can be changed for this
+  // ticket only (the default stays on the Risk page)
+  const limits = useQuery<Record<string, unknown>>(
+    sym ? `/risk-limits?symbol=${encodeURIComponent(sym)}` : null,
+  );
+  const [rrOverride, setRrOverride] = useState<number | null>(null);
+  const rr = rrOverride ?? (num(limits.data?.reward_risk as Dec) || 2);
+  const defaultStopPct = num(limits.data?.default_stop_pct as Dec);
   // The automatic take-profit follows the stop, the ratio and the entry (a market order's
   // entry is the live mark) until a take-profit is typed by hand.
   const [tpManual, setTpManual] = useState(false);
@@ -74,7 +83,7 @@ export function Trade({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
     Number(t0.stopLoss) > 0 &&
     Number(t0.stopLoss) !== calcEntry
       ? roundToTick(
-          takeProfitForRatio(calcEntry, Number(t0.stopLoss), prefs.rr),
+          takeProfitForRatio(calcEntry, Number(t0.stopLoss), rr),
           product?.tick_size,
         )
       : null;
@@ -331,11 +340,23 @@ export function Trade({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
                 <RewardRiskRow
                   c={calc}
                   takeProfit={num(t.takeProfit)}
-                  rr={prefs.rr}
+                  rr={rr}
                   autoTp={prefs.autoTp}
                   onPrefs={(p) => {
                     setTpManual(false);
-                    setPrefs({ ...prefs, ...p });
+                    if (p.rr !== rr) setRrOverride(p.rr);
+                    setPrefs({ ...prefs, autoTp: p.autoTp });
+                  }}
+                  defaultStopPct={defaultStopPct}
+                  onDefaultStop={() => {
+                    if (!calcEntry || !defaultStopPct) return;
+                    const d = (calcEntry * defaultStopPct) / 100;
+                    setStopLoss(
+                      roundToTick(
+                        t.side === "buy" ? calcEntry - d : calcEntry + d,
+                        tick,
+                      ),
+                    );
                   }}
                 />
               </div>
