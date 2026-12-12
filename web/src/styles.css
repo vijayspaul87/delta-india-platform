@@ -1509,3 +1509,41 @@ dl.calc dd.full {
     display: none;
   }
 }
+
+/* Chart drawing tools */
+.draw-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 6px 0;
+}
+.draw-bar > button {
+  min-width: 34px;
+  padding: 4px 8px;
+  font-size: 14px;
+}
+.draw-bar > button.on {
+  border-color: var(--accent);
+  background: rgba(91, 140, 255, 0.18);
+  color: var(--text);
+}
+.draw-colors {
+  display: inline-flex;
+  gap: 4px;
+  margin: 0 6px;
+}
+.swatch {
+  width: 18px;
+  height: 18px;
+  min-width: 0;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid transparent;
+}
+.swatch.on {
+  border-color: var(--text);
+}
+.chart-wrap.drawing .chart {
+  cursor: crosshair;
+}

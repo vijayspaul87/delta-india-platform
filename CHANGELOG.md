@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Added (chart drawings)
+- Drawing tools on the chart: trend line (two clicks), horizontal line (one click, with its
+  price label) and box (two corners), five colours. Click a drawing to select it (handles
+  show); pick a colour to recolour it; Delete key or button removes it; Esc cancels; "Clear
+  all" asks first. Drawings are anchored to time and price, so they stay put across
+  timeframes, and are saved per symbol in this browser. Uses the chart element's own
+  pointer events so lines can start or end in the empty space beyond the candles.
+  `web/src/indicator/drawings.ts` (tested).
+
 ### Changed (clearer RSI, lighter theme)
 - RSI pane: fixed 0-100 scale, faint 30-70 band, red fill above 70 (overbought) and green
   fill below 30 (oversold), the line coloured by zone, labelled 70/30 levels and a 50

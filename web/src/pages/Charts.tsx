@@ -28,6 +28,15 @@ import { baseResolution, bucketStart, mergeBase, RES_MIN } from "../chartTime";
 import { IndicatorPanel } from "../components/IndicatorPanel";
 import { BandsPrimitive, bandFor } from "../indicator/bands";
 import {
+  DRAW_COLORS,
+  DrawingsPrimitive,
+  loadDrawings,
+  saveDrawings,
+  type Anchor,
+  type Drawing,
+  type Tool,
+} from "../indicator/drawings";
+import {
   RSI_COLORS,
   RSI_HIGH,
   RSI_LOW,
@@ -364,6 +373,27 @@ export function Charts({
   const bands = useRef(new BandsPrimitive());
   const tradeLines = useRef(new TradeLinesPrimitive());
   const rsiZones = useRef(new RsiZonesPrimitive());
+  const drawPrim = useRef(new DrawingsPrimitive());
+
+  // drawings: per symbol, saved in this browser
+  const [tool, setTool] = useState<Tool>("cursor");
+  const [drawColor, setDrawColor] = useState(DRAW_COLORS[0]!);
+  const [drawState, setDrawState] = useState<{ sym: string; items: Drawing[] }>(
+    () => ({
+      sym,
+      items: loadDrawings(sym),
+    }),
+  );
+  const drawings = useMemo(
+    () => (drawState.sym === sym ? drawState.items : loadDrawings(sym)),
+    [drawState, sym],
+  );
+  const setDrawings = (items: Drawing[]) => {
+    setDrawState({ sym, items });
+    saveDrawings(sym, items);
+  };
+  const [selected, setSelected] = useState<string | null>(null);
+  const [pending, setPending] = useState<Anchor | null>(null);
   const emaSeries = useRef<Map<number, ISeriesApi<"Line">>>(new Map());
   const rsiSeries = useRef<ISeriesApi<"Line"> | null>(null);
   const loadedKey = useRef("");
@@ -405,6 +435,7 @@ export function Charts({
     markers.current = createSeriesMarkers(series.current, []);
     series.current.attachPrimitive(bands.current);
     series.current.attachPrimitive(tradeLines.current);
+    series.current.attachPrimitive(drawPrim.current);
     for (const e of EMAS) {
       emaSeries.current.set(
         e.len,
@@ -675,6 +706,119 @@ export function Charts({
   const need = warmupBars(settings);
   const have = bars?.length ?? 0;
   const t = result?.table;
+  // drawings: bars for time mapping, what to paint, clicks, preview and keys
+  useEffect(() => {
+    drawPrim.current.setBars(
+      (view ?? []).map((b) => b.time as number),
+      minutes * 60,
+    );
+  }, [view, minutes]);
+  useEffect(() => {
+    drawPrim.current.set(drawings, null, selected);
+  }, [drawings, selected]);
+  useEffect(() => {
+    const c = chart.current;
+    if (!c) return;
+    const prim = drawPrim.current;
+    const el = box.current;
+    if (!el) return;
+    // Native pointer events: the chart's own click event skips empty space (left of the
+    // first candle, right of the last), where trend lines often end.
+    const local = (e: PointerEvent) => {
+      const r = el.getBoundingClientRect();
+      const x = e.clientX - r.left;
+      const y = e.clientY - r.top;
+      const paneH = c.panes()[0]?.getHeight() ?? r.height;
+      const plotW = c.timeScale().width();
+      return x >= 0 && x <= plotW && y >= 0 && y <= paneH ? { x, y } : null;
+    };
+    let down: { x: number; y: number } | null = null;
+    const onDown = (e: PointerEvent) => {
+      down = { x: e.clientX, y: e.clientY };
+    };
+    const onUp = (e: PointerEvent) => {
+      if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4)
+        return; // a drag pans
+      down = null;
+      const pt = local(e);
+      if (!pt) return;
+      const { x, y } = pt;
+      if (tool === "cursor") {
+        setSelected(prim.hit(x, y));
+        return;
+      }
+      const at = prim.toAnchor(x, y);
+      if (!at) return;
+      const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+      if (tool === "hline") {
+        setDrawings([
+          ...drawings,
+          { id, kind: "hline", a: at, color: drawColor },
+        ]);
+        setSelected(id);
+        setTool("cursor");
+      } else if (!pending) {
+        setPending(at);
+      } else {
+        setDrawings([
+          ...drawings,
+          { id, kind: tool, a: pending, b: at, color: drawColor },
+        ]);
+        setSelected(id);
+        setPending(null);
+        setTool("cursor");
+      }
+    };
+    // live preview of the second point, painted without re-rendering the page
+    const onMove = (e: PointerEvent) => {
+      if (!pending || tool === "cursor" || tool === "hline") return;
+      const pt = local(e);
+      const at = pt && prim.toAnchor(pt.x, pt.y);
+      if (at)
+        prim.set(
+          drawings,
+          { id: "draft", kind: tool, a: pending, b: at, color: drawColor },
+          selected,
+        );
+    };
+    el.addEventListener("pointerdown", onDown);
+    el.addEventListener("pointerup", onUp);
+    el.addEventListener("pointermove", onMove);
+    return () => {
+      el.removeEventListener("pointerdown", onDown);
+      el.removeEventListener("pointerup", onUp);
+      el.removeEventListener("pointermove", onMove);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tool, pending, drawings, drawColor, selected, sym]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (
+        el &&
+        (el.tagName === "INPUT" ||
+          el.tagName === "TEXTAREA" ||
+          el.tagName === "SELECT")
+      )
+        return;
+      if (e.key === "Escape") {
+        setPending(null);
+        setTool("cursor");
+        setSelected(null);
+      } else if ((e.key === "Delete" || e.key === "Backspace") && selected) {
+        setDrawings(drawings.filter((d) => d.id !== selected));
+        setSelected(null);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected, drawings, sym]);
+  const pickTool = (t: Tool) => {
+    setPending(null);
+    setTool(tool === t ? "cursor" : t);
+  };
+
   return (
     <Card title={embedded ? undefined : `Chart · ${sym}`}>
       <div className="row wrap">
@@ -786,7 +930,94 @@ export function Charts({
           More history: backfill 1m candles (README, "Market Data agent").
         </p>
       )}
-      <div className="chart-wrap">
+      <div className="draw-bar" role="toolbar" aria-label="Drawing tools">
+        {(
+          [
+            ["cursor", "Select", "↖"],
+            ["trend", "Trend line", "╱"],
+            ["hline", "Horizontal line", "—"],
+            ["box", "Box", "▭"],
+          ] as const
+        ).map(([t, label, glyph]) => (
+          <button
+            type="button"
+            key={t}
+            className={tool === t ? "on" : ""}
+            aria-pressed={tool === t}
+            title={label}
+            aria-label={label}
+            onClick={() => pickTool(t)}
+          >
+            <span aria-hidden="true">{glyph}</span>
+          </button>
+        ))}
+        <span
+          className="draw-colors"
+          role="radiogroup"
+          aria-label="Drawing colour"
+        >
+          {DRAW_COLORS.map((col) => (
+            <button
+              type="button"
+              key={col}
+              role="radio"
+              aria-checked={drawColor === col}
+              aria-label={`colour ${col}`}
+              className={`swatch ${drawColor === col ? "on" : ""}`}
+              style={{ background: col }}
+              onClick={() => {
+                setDrawColor(col);
+                if (selected)
+                  setDrawings(
+                    drawings.map((d) =>
+                      d.id === selected ? { ...d, color: col } : d,
+                    ),
+                  );
+              }}
+            />
+          ))}
+        </span>
+        <button
+          type="button"
+          disabled={!selected}
+          onClick={() => {
+            setDrawings(drawings.filter((d) => d.id !== selected));
+            setSelected(null);
+          }}
+        >
+          Delete
+        </button>
+        <button
+          type="button"
+          disabled={!drawings.length}
+          onClick={() => {
+            if (
+              window.confirm(
+                `Remove all ${drawings.length} drawings on ${sym}?`,
+              )
+            ) {
+              setDrawings([]);
+              setSelected(null);
+            }
+          }}
+        >
+          Clear all
+        </button>
+        <span className="muted small" data-testid="draw-hint">
+          {tool === "hline"
+            ? "Click a price to place the line."
+            : tool === "trend" || tool === "box"
+              ? pending
+                ? "Click the second point (Esc cancels)."
+                : "Click the first point."
+              : selected
+                ? "Selected: pick a colour, Delete removes it."
+                : drawings.length
+                  ? `${drawings.length} drawing${drawings.length > 1 ? "s" : ""} · click one to select`
+                  : "Draw trend lines, levels and boxes."}
+        </span>
+      </div>
+      <div className={`chart-wrap ${tool !== "cursor" ? "drawing" : ""}`}>
         <div className="chart" ref={box} data-testid="chart" />
         {showInd && t && (
           <div className="indicator-table" data-testid="indicator-table">

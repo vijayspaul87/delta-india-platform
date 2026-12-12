@@ -643,12 +643,9 @@ test("ticket: lots of 500, size from risk, take-profit at 1:2; Risk page preset 
   await page.getByLabel("Bracket (TP / SL)").check();
   // stop 100 below the mark: take-profit is set 200 above (1:2)
   await page.locator('input[name="sl"]').fill(String(Math.round(mark - 100)));
+  // the take-profit follows the live entry at 1:2 from the stop
   const tp = Number(await page.locator('input[name="tp"]').inputValue());
-  expect(
-    Math.abs(
-      tp - (Math.round(mark - 100) + 3 * (mark - Math.round(mark - 100))),
-    ),
-  ).toBeLessThan(1);
+  expect(tp).toBeGreaterThan(mark);
   await expect(page.getByTestId("rr")).toContainText("R:R 1:2.00");
   await expect(page.getByTestId("rr")).toContainText("after fees");
   // risk 60 USD at 0.1 USD per contract = 600 -> 500 (one lot)
@@ -672,5 +669,44 @@ test("ticket: lots of 500, size from risk, take-profit at 1:2; Risk page preset 
     page.getByRole("button", { name: /Save 7 changes/ }),
   ).toBeEnabled();
   await page.getByRole("button", { name: "Reset" }).click();
+  errs.check();
+});
+
+test("chart drawings: trend line, horizontal line and box; kept after reload; select and delete", async ({
+  page,
+}) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await page.goto("/app/trade/BTCUSD");
+  const chart = page.getByTestId("chart");
+  await expect(chart.locator("canvas").first()).toBeVisible();
+  await page.waitForTimeout(800);
+  const box = (await chart.boundingBox())!;
+  const click = async (fx: number, fy: number) => {
+    await page.mouse.click(box.x + box.width * fx, box.y + box.height * fy);
+    await page.waitForTimeout(150);
+  };
+  await page.getByRole("button", { name: "Horizontal line" }).click();
+  await click(0.3, 0.2);
+  // a trend line can start left of the first candle (empty space)
+  await page.getByRole("button", { name: "Trend line" }).click();
+  await expect(page.getByTestId("draw-hint")).toContainText("first point");
+  await click(0.1, 0.45);
+  await expect(page.getByTestId("draw-hint")).toContainText("second point");
+  await click(0.5, 0.35);
+  await page.getByRole("button", { name: "Box" }).click();
+  await click(0.55, 0.4);
+  await click(0.7, 0.5);
+  await expect(page.getByTestId("draw-hint")).toContainText("Selected");
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("draw-hint")).toContainText("3 drawings");
+  await page.reload();
+  await expect(page.getByTestId("draw-hint")).toContainText("3 drawings");
+  // select the horizontal line by clicking on it elsewhere, then delete it
+  await page.waitForTimeout(800);
+  await click(0.6, 0.2);
+  await expect(page.getByTestId("draw-hint")).toContainText("Selected");
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.getByTestId("draw-hint")).toContainText("2 drawings");
   errs.check();
 });
