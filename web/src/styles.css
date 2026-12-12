@@ -1,8 +1,8 @@
 :root {
-  --bg: #0b1016;
-  --panel: #121922;
-  --panel2: #1a2330;
-  --line: #232e3c;
+  --bg: #151c26;
+  --panel: #1b2430;
+  --panel2: #243041;
+  --line: #2e3b4d;
   --text: #dbe2ea;
   --muted: #8794a3;
   --pos: #2ec4a0;
@@ -66,7 +66,7 @@ header.top {
   gap: 10px;
   min-height: var(--header-h);
   padding: calc(8px + env(safe-area-inset-top)) 14px 8px;
-  background: rgba(14, 20, 27, 0.92);
+  background: rgba(27, 36, 48, 0.94);
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--line);
 }
@@ -214,6 +214,10 @@ nav.nav a.on::before {
   align-self: center;
 }
 
+.content {
+  flex: 1;
+  min-width: 0;
+}
 main {
   flex: 1;
   min-width: 0;
@@ -273,7 +277,7 @@ main:has(> .trade-screen) {
 }
 
 .card {
-  background: linear-gradient(180deg, var(--panel), #0f151d);
+  background: linear-gradient(180deg, var(--panel), #18202b);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   padding: 14px;
@@ -1371,4 +1375,137 @@ dl.calc dd.full {
   gap: 8px;
   align-items: center;
   margin: 8px 0 12px;
+}
+
+/* Mindset strip */
+.mindset {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  padding: 0 8px 0 0;
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(90deg, rgba(91, 140, 255, 0.07), rgba(46, 196, 160, 0.05));
+  font-size: 13px;
+  overflow: hidden;
+}
+.mindset.stop {
+  background: linear-gradient(90deg, rgba(255, 95, 109, 0.14), rgba(255, 95, 109, 0.04));
+}
+.mindset.careful {
+  background: linear-gradient(90deg, rgba(232, 184, 74, 0.13), rgba(232, 184, 74, 0.03));
+}
+.mindset.good {
+  background: linear-gradient(90deg, rgba(46, 196, 160, 0.14), rgba(46, 196, 160, 0.04));
+}
+.mindset-tag {
+  flex: none;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  font-weight: 700;
+  font-size: 11px;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: var(--accent);
+  border-right: 1px solid var(--line);
+}
+.mindset.stop .mindset-tag {
+  color: var(--neg);
+}
+.mindset.careful .mindset-tag {
+  color: var(--warn);
+}
+.mindset.good .mindset-tag {
+  color: var(--pos);
+}
+.mindset-viewport {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent);
+}
+.mindset-track {
+  display: inline-flex;
+  white-space: nowrap;
+  animation: mindset-scroll 90s linear infinite;
+}
+.mindset:hover .mindset-track {
+  animation-play-state: paused;
+}
+.mindset-run {
+  display: inline-flex;
+}
+.mindset-item {
+  color: var(--muted);
+  padding-right: 48px;
+}
+.mindset-item::before {
+  content: "◆";
+  color: var(--line);
+  margin-right: 12px;
+  font-size: 9px;
+  vertical-align: 2px;
+}
+.mindset-item.now {
+  color: var(--text);
+  font-weight: 600;
+}
+.mindset-item.now.stop::before {
+  color: var(--neg);
+}
+.mindset-item.now.careful::before {
+  color: var(--warn);
+}
+.mindset-item.now.good::before,
+.mindset-item.now.steady::before {
+  color: var(--pos);
+}
+@keyframes mindset-scroll {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+.mindset-close {
+  flex: none;
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-size: 18px;
+  padding: 0 6px;
+}
+.mindset-pill {
+  position: fixed;
+  right: 14px;
+  bottom: 14px;
+  z-index: 20;
+  font-size: 12px;
+  border-radius: 999px;
+  padding: 5px 12px;
+  background: var(--panel2);
+  opacity: 0.85;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mindset {
+    height: auto;
+    padding: 6px 8px 6px 0;
+  }
+  .mindset-track {
+    animation: none;
+    white-space: normal;
+    display: block;
+  }
+  .mindset-run[aria-hidden] {
+    display: none;
+  }
+  .mindset-run {
+    display: block;
+  }
+  .mindset-item:not(.now):nth-child(n + 3) {
+    display: none;
+  }
 }

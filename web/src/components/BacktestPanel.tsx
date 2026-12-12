@@ -72,7 +72,7 @@ function EquityChart({ points, start }: { points: [number, number][]; start: num
     if (!box.current) return;
     const c = createChart(box.current, {
       autoSize: true,
-      layout: { background: { type: ColorType.Solid, color: "#0f1419" }, textColor: "#c9d1d9", attributionLogo: false },
+      layout: { background: { type: ColorType.Solid, color: "#18202b" }, textColor: "#c9d1d9", attributionLogo: false },
       grid: { vertLines: { color: "#1c232b" }, horzLines: { color: "#1c232b" } },
       timeScale: { timeVisible: true, borderColor: "#2a323c" },
       rightPriceScale: { borderColor: "#2a323c" },

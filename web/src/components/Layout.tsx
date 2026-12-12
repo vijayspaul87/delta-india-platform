@@ -6,6 +6,7 @@ import { useLive } from "../stream";
 import { ICONS } from "./icons";
 import { KillSwitch } from "./KillSwitch";
 import { LogoMark, Wordmark } from "./Logo";
+import { MindsetTicker } from "./Mindset";
 
 export const NAV: [string, string][] = [
   ["/", "Dashboard"],
@@ -127,7 +128,10 @@ export function Layout({
             {collapsed ? ICONS.expand : ICONS.collapse}
           </button>
         </nav>
-        <main>{children}</main>
+        <div className="content">
+          <MindsetTicker />
+          <main>{children}</main>
+        </div>
       </div>
     </div>
   );

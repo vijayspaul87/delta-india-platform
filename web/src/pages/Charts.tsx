@@ -28,6 +28,14 @@ import { baseResolution, bucketStart, mergeBase, RES_MIN } from "../chartTime";
 import { IndicatorPanel } from "../components/IndicatorPanel";
 import { BandsPrimitive, bandFor } from "../indicator/bands";
 import {
+  RSI_COLORS,
+  RSI_HIGH,
+  RSI_LOW,
+  RsiZonesPrimitive,
+  rsiState,
+  rsiZone,
+} from "../indicator/rsiZones";
+import {
   TradeLinesPrimitive,
   tradeOverlay,
   type ChartTrade,
@@ -341,6 +349,12 @@ export function Charts({
   const ind = useIndicator(bars, settings, showInd);
   const view = ind ? ind.bars : bars; // what is drawn, aligned with the indicator's arrays
   const result = ind?.result ?? null;
+  const lastRsi = useMemo(() => {
+    if (!view?.length) return null;
+    const v = rsi(view.map((b) => Number(b.close)));
+    const x = v[v.length - 1];
+    return x !== undefined && Number.isFinite(x) ? x : null;
+  }, [view]);
 
   const box = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
@@ -349,6 +363,7 @@ export function Charts({
   const lines = useRef<IPriceLine[]>([]);
   const bands = useRef(new BandsPrimitive());
   const tradeLines = useRef(new TradeLinesPrimitive());
+  const rsiZones = useRef(new RsiZonesPrimitive());
   const emaSeries = useRef<Map<number, ISeriesApi<"Line">>>(new Map());
   const rsiSeries = useRef<ISeriesApi<"Line"> | null>(null);
   const loadedKey = useRef("");
@@ -369,8 +384,8 @@ export function Charts({
         attributionLogo: false,
       },
       grid: {
-        vertLines: { color: "#1c232b" },
-        horzLines: { color: "#1c232b" },
+        vertLines: { color: "#243041" },
+        horzLines: { color: "#243041" },
       },
       timeScale: {
         timeVisible: true,
@@ -403,33 +418,46 @@ export function Charts({
         }),
       );
     }
-    // RSI in its own pane under the price
+    // RSI in its own pane under the price: fixed 0-100 scale, shaded zones, coloured line
     const r = c.addSeries(
       LineSeries,
       {
-        color: "#58a6ff",
-        lineWidth: 1,
+        color: RSI_COLORS.mid,
+        lineWidth: 2,
         priceLineVisible: false,
         title: `RSI ${RSI_LEN}`,
+        autoscaleInfoProvider: () => ({
+          priceRange: { minValue: 0, maxValue: 100 },
+        }),
       },
       1,
     );
     r.createPriceLine({
-      price: 70,
-      color: "#8b96a3",
+      price: RSI_HIGH,
+      color: RSI_COLORS.ob,
       lineWidth: 1,
       lineStyle: LineStyle.Dashed,
+      axisLabelVisible: true,
+      title: "overbought",
+    });
+    r.createPriceLine({
+      price: 50,
+      color: "#5c6776",
+      lineWidth: 1,
+      lineStyle: LineStyle.Dotted,
       axisLabelVisible: false,
       title: "",
     });
     r.createPriceLine({
-      price: 30,
-      color: "#8b96a3",
+      price: RSI_LOW,
+      color: RSI_COLORS.os,
       lineWidth: 1,
       lineStyle: LineStyle.Dashed,
-      axisLabelVisible: false,
-      title: "",
+      axisLabelVisible: true,
+      title: "oversold",
     });
+    r.attachPrimitive(rsiZones.current);
+    r.priceScale().applyOptions({ scaleMargins: { top: 0.06, bottom: 0.06 } });
     rsiSeries.current = r;
     const panes = c.panes();
     panes[0]?.setStretchFactor(3);
@@ -567,7 +595,13 @@ export function Charts({
     }
     const r = rsiSeries.current;
     if (r) {
-      r.setData(studies.rsi ? pts(rsi(close)) : []);
+      const data = studies.rsi ? pts(rsi(close)) : [];
+      r.setData(
+        data.map((p) => ({ ...p, color: RSI_COLORS[rsiZone(p.value)] })),
+      );
+      rsiZones.current.setPoints(
+        data.map((p) => ({ time: p.time as number, value: p.value })),
+      );
       c.panes()[1]?.setVisible(studies.rsi);
     }
   }, [view, studies]);
@@ -721,6 +755,15 @@ export function Charts({
           />{" "}
           RSI {RSI_LEN}
         </label>
+        {studies.rsi && lastRsi !== null && (
+          <span
+            className="small rsi-now"
+            data-testid="rsi-now"
+            style={{ color: RSI_COLORS[rsiZone(lastRsi)] }}
+          >
+            {lastRsi.toFixed(1)} · {rsiState(lastRsi)}
+          </span>
+        )}
       </div>
       {showInd && (
         <IndicatorPanel

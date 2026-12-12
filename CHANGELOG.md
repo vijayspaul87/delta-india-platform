@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+### Changed (clearer RSI, lighter theme)
+- RSI pane: fixed 0-100 scale, faint 30-70 band, red fill above 70 (overbought) and green
+  fill below 30 (oversold), the line coloured by zone, labelled 70/30 levels and a 50
+  midline, plus a live readout next to the switch ("72.4 · overbought").
+- Lighter dark theme (background, panels, lines, chart background and grid): less
+  black, still dark.
+
+### Added (mindset strip)
+- A slow scrolling strip under the header with trading-psychology reminders. It leads with
+  what fits the moment: a break after 3 losses in a row or a day down 3%+, half size after
+  2 losses, "same lot" after a winning streak, protect a green day, let the stop and target
+  work on an open position. Then general discipline lines (rotated through the day). Tinted
+  by mood, pauses on hover, still for "reduce motion", hideable ("Show mindset tips"
+  brings it back). `web/src/mindset.ts` (tested).
+
 ### Added (lots, risk sizing, 1:2 targets)
 - Order ticket: a **lot** per symbol (e.g. 500 contracts; remembered in this browser).
   Sizes from margin, % of margin and risk round down to whole lots; −/+ buttons step one

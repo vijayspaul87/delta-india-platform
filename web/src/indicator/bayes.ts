@@ -186,7 +186,7 @@ export interface BayesResult {
 
 const COLOR_UP = hex("#0fac16");
 const COLOR_DN = hex("#c51212");
-export const CHART_BG = "#0f1419";
+export const CHART_BG = "#18202b";
 
 /** Pine's sig(): a 0..1 ladder of how far `source` sits above `src` g..g-9 bars ago, EMA(4). */
 function sig(source: Series, src: Series, g: number): Series {
