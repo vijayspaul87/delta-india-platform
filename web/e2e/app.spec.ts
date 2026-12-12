@@ -120,6 +120,55 @@ test("trade ticket: preview, place a limit order, modify it, cancel it", async (
   errs.check();
 });
 
+test("ticket works from leverage: size by margin %, costs, TP/SL by ROE, leverage presets", async ({
+  page,
+}) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await page.goto("/app/trade/BTCUSD");
+  const mark = await markPrice(page);
+  await page.locator('select[name="kind"]').selectOption("market");
+  await expect(page.getByTestId("leverage")).toHaveText("10x");
+  // 25% of the available margin, sized at 10x
+  await page.getByRole("button", { name: "25%" }).click();
+  await expect(page.getByTestId("size-note")).toContainText("contracts");
+  const size = Number(await page.locator('input[name="margin"]').inputValue());
+  expect(size).toBeGreaterThan(0);
+  await expect(page.getByTestId("margin-req")).not.toHaveText("—");
+  // back to contracts; liquidation estimate ~9.5% below for a 10x long
+  await page.getByRole("radio", { name: "Contracts" }).click();
+  await page.locator('input[name="size"]').fill("10");
+  await expect(page.getByTestId("margin-req")).toContainText("USD");
+  const req = Number(
+    (await page.getByTestId("margin-req").textContent())!.replace(
+      /[^0-9.]/g,
+      "",
+    ),
+  );
+  expect(Math.abs(req - (10 * 0.001 * mark) / 10)).toBeLessThan(1); // 10 contracts at 10x
+  await expect(page.getByTestId("liq-est")).toContainText("% away");
+  // TP at +20% ROE = +2% price move at 10x
+  await page.getByLabel("Bracket (TP / SL)").check();
+  await page.locator('input[name="tp_roe"]').fill("20");
+  const tp = Number(await page.locator('input[name="tp"]').inputValue());
+  expect(tp / mark).toBeGreaterThan(1.015);
+  expect(tp / mark).toBeLessThan(1.025);
+  await expect(page.getByTestId("tp-outcome")).toContainText("+");
+  await page.locator('input[name="sl_roe"]').fill("10");
+  await expect(page.getByTestId("sl-outcome")).toContainText("-");
+  // leverage presets: above the Risk limit (10x) are disabled
+  await page.getByRole("button", { name: "Change leverage" }).click();
+  await expect(
+    page.getByRole("button", { name: "5x", exact: true }),
+  ).toBeEnabled();
+  await expect(
+    page.getByRole("button", { name: "20x", exact: true }),
+  ).toBeDisabled();
+  await page.getByRole("button", { name: "5x", exact: true }).click();
+  await expect(page.getByTestId("lev-impact")).toContainText("20.00%");
+  errs.check();
+});
+
 test("large order: two-step confirm, step-up prompt, retried with the same key", async ({
   page,
 }) => {

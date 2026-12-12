@@ -25,9 +25,15 @@ export function liqDistancePct(mark: Dec, liq: Dec): number | null {
   return (Math.abs(m - l) / m) * 100;
 }
 
-export function notional(size: number, priceValue: number, product?: Pick<Product, "contract_value" | "notional_type">): number {
+export function notional(
+  size: number,
+  priceValue: number,
+  product?: Pick<Product, "contract_value" | "notional_type">,
+): number {
   const cv = num(product?.contract_value ?? null) ?? 1;
-  return product?.notional_type === "inverse" ? Math.abs(size) * cv : Math.abs(size) * cv * priceValue;
+  return product?.notional_type === "inverse"
+    ? Math.abs(size) * cv
+    : Math.abs(size) * cv * priceValue;
 }
 
 export const KINDS = [
@@ -40,7 +46,8 @@ export const KINDS = [
 ] as const;
 export type Kind = (typeof KINDS)[number][0];
 
-export const hasLimit = (k: Kind) => k === "limit" || k === "stop_limit" || k === "take_profit_limit";
+export const hasLimit = (k: Kind) =>
+  k === "limit" || k === "stop_limit" || k === "take_profit_limit";
 export const isStop = (k: Kind) => k !== "market" && k !== "limit";
 
 export interface Ticket {
@@ -94,8 +101,14 @@ export function buildOrder(t: Ticket, ref?: number | null): Built {
   const warnings: string[] = [];
   if (!t.symbol) errors.push("choose a symbol");
   const size = t.size.trim();
-  if (!/^\d+$/.test(size) || Number(size) <= 0) errors.push("size must be a whole number of contracts > 0");
-  const body: Record<string, unknown> = { symbol: t.symbol, side: t.side, size: Number(size), kind: t.kind };
+  if (!/^\d+$/.test(size) || Number(size) <= 0)
+    errors.push("size must be a whole number of contracts > 0");
+  const body: Record<string, unknown> = {
+    symbol: t.symbol,
+    side: t.side,
+    size: Number(size),
+    kind: t.kind,
+  };
   if (hasLimit(t.kind)) {
     const p = posNum(t.limitPrice);
     if (!p) errors.push("limit price required");
@@ -118,28 +131,44 @@ export function buildOrder(t: Ticket, ref?: number | null): Built {
   if (t.bracket) {
     const sl = t.stopLoss.trim() ? posNum(t.stopLoss) : null;
     const tp = t.takeProfit.trim() ? posNum(t.takeProfit) : null;
-    if (t.stopLoss.trim() && !sl) errors.push("stop-loss must be a positive number");
-    if (t.takeProfit.trim() && !tp) errors.push("take-profit must be a positive number");
+    if (t.stopLoss.trim() && !sl)
+      errors.push("stop-loss must be a positive number");
+    if (t.takeProfit.trim() && !tp)
+      errors.push("take-profit must be a positive number");
     if (!sl && !tp) errors.push("bracket needs a stop-loss and/or take-profit");
     if (sl) body.bracket_stop_loss_price = sl;
     if (tp) body.bracket_take_profit_price = tp;
-    const entry = num((body.limit_price as string) ?? (body.stop_price as string) ?? null) ?? ref ?? null;
+    const entry =
+      num(
+        (body.limit_price as string) ?? (body.stop_price as string) ?? null,
+      ) ??
+      ref ??
+      null;
     if (entry) {
       const long = t.side === "buy";
       if (sl && (long ? Number(sl) >= entry : Number(sl) <= entry))
-        warnings.push(`stop-loss is on the wrong side of ${entry} for a ${long ? "long" : "short"}`);
+        warnings.push(
+          `stop-loss is on the wrong side of ${entry} for a ${long ? "long" : "short"}`,
+        );
       if (tp && (long ? Number(tp) <= entry : Number(tp) >= entry))
-        warnings.push(`take-profit is on the wrong side of ${entry} for a ${long ? "long" : "short"}`);
+        warnings.push(
+          `take-profit is on the wrong side of ${entry} for a ${long ? "long" : "short"}`,
+        );
     }
   }
   const lp = num((body.limit_price as string) ?? null);
   if (lp && ref && Math.abs(lp - ref) / ref > 0.03)
-    warnings.push(`limit price is ${((Math.abs(lp - ref) / ref) * 100).toFixed(1)}% from the mark`);
+    warnings.push(
+      `limit price is ${((Math.abs(lp - ref) / ref) * 100).toFixed(1)}% from the mark`,
+    );
   return { body: errors.length ? null : body, errors, warnings };
 }
 
 /** Large orders get a second confirmation step (PLAN.md section 7). */
-export function needsSecondConfirm(notionalValue: number | null, threshold: number): boolean {
+export function needsSecondConfirm(
+  notionalValue: number | null,
+  threshold: number,
+): boolean {
   return notionalValue !== null && notionalValue > threshold;
 }
 
@@ -155,8 +184,10 @@ export function positionEffect(
   let after = current + delta;
   if (reduceOnly && Math.sign(after) !== Math.sign(current)) after = 0; // reduce-only never flips
   const adds = current !== 0 && Math.sign(delta) === Math.sign(current);
-  const flips = current !== 0 && after !== 0 && Math.sign(after) !== Math.sign(current);
-  const word = (n: number) => (n > 0 ? `long ${n}` : n < 0 ? `short ${-n}` : "flat");
+  const flips =
+    current !== 0 && after !== 0 && Math.sign(after) !== Math.sign(current);
+  const word = (n: number) =>
+    n > 0 ? `long ${n}` : n < 0 ? `short ${-n}` : "flat";
   const text =
     current === 0
       ? `Opens ${word(after)}.`
@@ -168,4 +199,91 @@ export function positionEffect(
             ? `Closes your ${word(current)}.`
             : `Reduces your ${word(current)} to ${word(after)}.`;
   return { after, adds, flips, text };
+}
+
+// ---------------------------------------------------------------- leverage maths (ticket)
+// Vanilla (USD-margined) contracts, as Delta India lists: notional = size x contract value x
+// price, margin = notional / leverage. Estimates only: the server's preview and Delta decide.
+
+type Contract = Pick<Product, "contract_value" | "notional_type">;
+
+/** USD notional of one contract at `price`. */
+export function contractNotional(price: number, product?: Contract): number {
+  const cv = num(product?.contract_value ?? null) ?? 1;
+  return product?.notional_type === "inverse" ? cv : cv * price;
+}
+
+/** Whole contracts that `margin` buys at `leverage`, keeping room for the entry fee. */
+export function contractsForMargin(
+  margin: number,
+  leverage: number,
+  price: number,
+  product?: Contract,
+  feeRate = 0,
+): number {
+  const per = contractNotional(price, product);
+  if (!(margin > 0 && leverage > 0 && per > 0)) return 0;
+  return Math.max(
+    0,
+    Math.floor(margin / (per * (1 / leverage + feeRate)) + 1e-9),
+  );
+}
+
+/** Initial margin for `size` contracts. */
+export function marginFor(
+  size: number,
+  leverage: number,
+  price: number,
+  product?: Contract,
+): number | null {
+  if (!(leverage > 0)) return null;
+  return notional(size, price, product) / leverage;
+}
+
+/** Isolated-margin liquidation estimate (same formula as the server's preview). */
+export function liquidationPrice(
+  entry: number,
+  leverage: number,
+  mmPct: number,
+  long: boolean,
+): number | null {
+  if (!(entry > 0 && leverage > 0)) return null;
+  const im = 1 / leverage;
+  const mm = mmPct / 100;
+  const liq = long ? entry * (1 - im + mm) : entry * (1 + im - mm);
+  return liq > 0 ? liq : null;
+}
+
+/** Price at which the position shows `roePct` % return on its margin (negative = loss). */
+export function priceForRoe(
+  entry: number,
+  leverage: number,
+  roePct: number,
+  long: boolean,
+): number {
+  const move = roePct / 100 / leverage;
+  return entry * (1 + (long ? move : -move));
+}
+
+/** Return on margin (%) and PnL (USD) if the position is closed at `exit`. */
+export function outcomeAt(
+  entry: number,
+  exit: number,
+  size: number,
+  leverage: number,
+  long: boolean,
+  product?: Contract,
+): { roePct: number; pnl: number } {
+  const per = num(product?.contract_value ?? null) ?? 1;
+  const pnl = size * per * (exit - entry) * (long ? 1 : -1);
+  const margin = (size * per * entry) / leverage;
+  return { pnl, roePct: margin > 0 ? (pnl / margin) * 100 : 0 };
+}
+
+/** Rounds a price to the nearest multiple of the product tick. */
+export function roundToTick(price: number, tick?: Dec): string {
+  const t = num(tick ?? null);
+  if (!t) return String(Number(price.toFixed(8)));
+  const decimals = Math.max(0, (String(t).split(".")[1] ?? "").length);
+  return (Math.round(price / t) * t).toFixed(decimals);
 }

@@ -224,6 +224,10 @@ export interface Quote {
   volume_24h?: Dec;
   leverage: Dec;
   leverage_source: string;
+  risk_max_leverage?: Dec;
+  settling_asset?: string | null;
+  available_margin?: Dec;
+  equity?: Dec;
 }
 
 export interface Candle {

@@ -25,6 +25,12 @@ import { fmt, num, pct, price, rate } from "../format";
 import { useAction, useDebounced, useMark, useQuery } from "../hooks";
 import { Link, navigate } from "../router";
 import { Charts } from "./Charts";
+import {
+  BracketLeg,
+  CostSummary,
+  Sizing,
+  type CalcInputs,
+} from "../components/TicketCalc";
 import { FillsTable, OrdersTable, type Filters } from "./History";
 import { Orders } from "./Orders";
 import { Positions } from "./Positions";
@@ -77,6 +83,19 @@ export function Trade({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
   const fillPrice = (k: "limitPrice" | "stopPrice") =>
     mark && set(k, String(mark));
 
+  const entryRef =
+    (hasLimit(t.kind) ? num(t.limitPrice) : null) ??
+    (isStop(t.kind) ? num(t.stopPrice) : null) ??
+    mark;
+  const calc: CalcInputs = {
+    product,
+    leverage: num(quote.data?.leverage),
+    entry: entryRef && entryRef > 0 ? entryRef : null,
+    available: num(quote.data?.available_margin),
+    long: t.side === "buy",
+    postOnly: t.postOnly,
+  };
+  const sizeN = /^\d+$/.test(t.size.trim()) ? Number(t.size) : 0;
   const pick = (p: string) => {
     if (!hasLimit(t.kind)) set("kind", "limit");
     set("limitPrice", p);
@@ -91,12 +110,6 @@ export function Trade({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
           q={quote.data}
           mark={mark}
           tick={tick}
-        />
-        <LeverageControl
-          symbol={sym}
-          quote={quote.data}
-          product={product}
-          onChanged={quote.reload}
         />
       </div>
       {product && !product.streamed && (
@@ -140,6 +153,12 @@ export function Trade({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
                 </button>
               ))}
             </div>
+            <LeverageControl
+              symbol={sym}
+              quote={quote.data}
+              product={product}
+              onChanged={quote.reload}
+            />
             <label>
               Order type
               <select
@@ -153,19 +172,6 @@ export function Trade({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
                   </option>
                 ))}
               </select>
-            </label>
-            <label>
-              Size (contracts
-              {product?.contract_value
-                ? ` × ${product.contract_value} ${product.contract_unit_currency ?? ""}`
-                : ""}
-              )
-              <input
-                name="size"
-                inputMode="numeric"
-                value={t.size}
-                onChange={(e) => set("size", e.target.value)}
-              />
             </label>
             {isStop(t.kind) && (
               <label>
@@ -241,6 +247,7 @@ export function Trade({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
                 </label>
               </div>
             )}
+            <Sizing c={calc} size={t.size} onSize={(v) => set("size", v)} />
             <div className="row">
               <label className="check">
                 <input
@@ -260,27 +267,24 @@ export function Trade({ cfg, symbol }: { cfg: AppConfig; symbol?: string }) {
               </label>
             </div>
             {t.bracket && (
-              <div className="row">
-                <label className="inline">
-                  Stop-loss
-                  <input
-                    name="sl"
-                    inputMode="decimal"
-                    value={t.stopLoss}
-                    onChange={(e) => set("stopLoss", e.target.value)}
-                  />
-                </label>
-                <label className="inline">
-                  Take-profit
-                  <input
-                    name="tp"
-                    inputMode="decimal"
-                    value={t.takeProfit}
-                    onChange={(e) => set("takeProfit", e.target.value)}
-                  />
-                </label>
+              <div className="bracket">
+                <BracketLeg
+                  kind="tp"
+                  c={calc}
+                  size={sizeN}
+                  value={t.takeProfit}
+                  onPrice={(v) => set("takeProfit", v)}
+                />
+                <BracketLeg
+                  kind="sl"
+                  c={calc}
+                  size={sizeN}
+                  value={t.stopLoss}
+                  onPrice={(v) => set("stopLoss", v)}
+                />
               </div>
             )}
+            <CostSummary c={calc} size={sizeN} />
             {built.errors.length > 0 && t.size !== "" && (
               <ul className="errors">
                 {built.errors.map((e) => (
@@ -461,6 +465,8 @@ function RecentTrades({
   );
 }
 
+const LEV_PRESETS = [1, 2, 3, 5, 10, 15, 20, 25, 50, 100];
+
 function LeverageControl({
   symbol,
   quote,
@@ -474,6 +480,7 @@ function LeverageControl({
 }) {
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState("");
+  const riskMax = num(quote?.risk_max_leverage ?? null);
   const a = useAction();
   const submit = () =>
     a.run(async () => {
@@ -490,25 +497,54 @@ function LeverageControl({
       onChanged();
     });
   return (
-    <div className="row lev">
-      <span>
-        Leverage: <b>{quote?.leverage ? `${fmt(quote.leverage, 0)}x` : "—"}</b>{" "}
-        <span className="muted small">({quote?.leverage_source ?? "…"})</span>
-      </span>
+    <div className="lev">
       <button
         type="button"
+        className="lev-btn"
+        aria-label="Change leverage"
         onClick={() => (
           setValue(String(num(quote?.leverage) ?? "")),
           setOpen(true)
         )}
       >
-        Change…
+        <span className="muted">Leverage</span>
+        <span>
+          <b data-testid="leverage">
+            {quote?.leverage ? `${fmt(quote.leverage, 0)}x` : "—"}
+          </b>{" "}
+          <span className="muted small">({quote?.leverage_source ?? "…"})</span>{" "}
+          ▾
+        </span>
       </button>
       {open && (
         <Modal title={`Leverage for ${symbol}`} onClose={() => setOpen(false)}>
+          <div
+            className="lev-presets"
+            role="group"
+            aria-label="Leverage presets"
+          >
+            {LEV_PRESETS.filter(
+              (x) => x <= (num(product?.max_leverage) ?? 100),
+            ).map((x) => {
+              const over = riskMax !== null && x > riskMax;
+              return (
+                <button
+                  type="button"
+                  key={x}
+                  className={Number(value) === x ? "on" : ""}
+                  disabled={over}
+                  title={
+                    over ? `Above your Risk limit (${riskMax}x)` : undefined
+                  }
+                  onClick={() => setValue(String(x))}
+                >
+                  {x}x
+                </button>
+              );
+            })}
+          </div>
           <label>
-            New leverage (max {fmt(product?.max_leverage, 0)}x on Delta; Risk
-            limit applies)
+            Leverage
             <input
               autoFocus
               inputMode="decimal"
@@ -516,6 +552,40 @@ function LeverageControl({
               onChange={(e) => setValue(e.target.value)}
             />
           </label>
+          <p className="small" data-testid="lev-impact">
+            {Number(value) > 0 ? (
+              <>
+                At {value}x a <b>{fmt(100 / Number(value), 2)}%</b> move uses up
+                the margin; liquidation ≈{" "}
+                <b>
+                  {fmt(
+                    Math.max(
+                      0,
+                      100 / Number(value) -
+                        (num(product?.maintenance_margin_pct) ?? 0),
+                    ),
+                    2,
+                  )}
+                  %
+                </b>{" "}
+                from entry.
+              </>
+            ) : (
+              "Pick a leverage."
+            )}
+            <br />
+            <span className="muted">
+              Delta allows up to {fmt(product?.max_leverage, 0)}x; your Risk
+              limit is {riskMax !== null ? `${riskMax}x` : "—"} (change it on
+              the Risk page).
+            </span>
+          </p>
+          {riskMax !== null && Number(value) > riskMax && (
+            <p className="error">
+              {value}x is above your Risk limit of {riskMax}x: Risk will refuse
+              it.
+            </p>
+          )}
           <p className="muted small">
             Changing leverage asks you to confirm it's you.
           </p>

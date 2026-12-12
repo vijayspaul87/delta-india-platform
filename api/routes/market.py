@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from api.deps import Ctx, ctx, jload
 from engine.common.products import Product, UnknownProductError
+from engine.common.trading.limits import LimitStore
 
 router = APIRouter(tags=["market"])
 
@@ -178,6 +179,19 @@ async def quote(symbol: str, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: 
         symbol,
     )
     lev, lev_source = await current_leverage(c, product)
+    extra = product.model_extra or {}
+    settling = extra.get("settling_asset") or {}
+    asset = settling.get("symbol") if isinstance(settling, dict) else None
+    wallet = (
+        await pool.fetchrow(
+            "SELECT available, equity, ts FROM wallet_snapshots WHERE asset = $1"
+            " ORDER BY ts DESC LIMIT 1",
+            asset,
+        )
+        if asset
+        else None
+    )
+    risk_max_lev = (await LimitStore(pool).load(symbol)).max_leverage
 
     def top(levels: Any) -> Decimal | None:
         try:
@@ -206,6 +220,11 @@ async def quote(symbol: str, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: 
         "volume_24h": volume_24h,  # contracts traded publicly (recorded ticks)
         "leverage": lev,
         "leverage_source": lev_source,
+        "risk_max_leverage": risk_max_lev,  # this platform's Risk limit (may be below Delta's)
+        "settling_asset": asset,
+        "available_margin": wallet["available"] if wallet else None,
+        "equity": wallet["equity"] if wallet else None,
+        "wallet_ts": wallet["ts"] if wallet else None,
     }
 
 

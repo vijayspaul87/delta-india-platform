@@ -130,6 +130,15 @@ async def test_quote(ready):
     )
     q = (await api.c.get("/market/quote/BTCUSD")).json()
     assert n(q["leverage"]) == 5 and q["leverage_source"] == "set here"
+    # margin numbers for the ticket's auto-sizing
+    assert q["settling_asset"] == "USD" and q["available_margin"] is None
+    assert n(q["risk_max_leverage"]) == 10
+    await api.pool.execute(
+        "INSERT INTO wallet_snapshots (ts, asset, balance, available, equity, raw)"
+        " VALUES (now(), 'USD', 120, 87.25, 120.5, '{}')"
+    )
+    q = (await api.c.get("/market/quote/BTCUSD")).json()
+    assert n(q["available_margin"]) == 87.25 and n(q["equity"]) == 120.5
     assert (await api.c.get("/market/quote/NOPE")).status_code == 422
 
 

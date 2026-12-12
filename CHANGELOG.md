@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### Added (leverage-driven ticket)
+- The order ticket works from the leverage: size in contracts or in USD of margin (turned
+  into contracts at the current leverage, leaving room for the fee), 10/25/50/75/100 % of
+  available margin, and a live summary (leverage, notional, margin required, available
+  margin, fee, liquidation estimate and its distance), flagged red when margin is short.
+- Bracket TP / SL by return on margin: type "+ROE %" / "-ROE %" and the price is set (at
+  10x, +20% ROE = +2% move), or type a price and see the PnL and ROE; warns when a stop is
+  past the liquidation price.
+- Leverage button in the ticket opens presets (1x-100x up to Delta's max; above your Risk
+  limit disabled) with the move that uses up the margin and the liquidation distance.
+- `GET /market/quote/{symbol}` adds `available_margin`, `equity`, `settling_asset` (latest
+  wallet snapshot) and `risk_max_leverage`. Maths in `web/src/calc.ts` (tested).
+
 ### Changed (TradeArena look)
 - The app is now called **TradeArena**, with a new logo (an "A" drawn as a rising chart,
   candles for its crossbar, over arena tiers): header, login, browser tab, installed-app
