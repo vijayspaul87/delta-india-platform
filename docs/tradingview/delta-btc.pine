@@ -1,0 +1,488 @@
+// This Pine Script™ code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
+// © ChartPrime
+// Portions of Order Block logic adapted from code the user provided (LuxAlgo CC BY-NC-SA 4.0).
+
+//@version=5
+indicator('delta-btc', shorttitle="delta-btc", overlay=true,
+     max_lines_count=500, max_labels_count=500, max_boxes_count=500)
+
+// ──────────────────────────────────────────────────────────────────────────────
+// INPUTS — Bayesian
+// ──────────────────────────────────────────────────────────────────────────────
+groupSet = "Settings"
+float source    = input(hlc3, title='Source', group=groupSet)
+int   length    = input.int(400, title="MA Length (Core)", group=groupSet, minval=10)
+
+int gap_length  = input.int(400, "Gap Between Fast & Slow MA",
+                             tooltip="Faster MA length = length - this value (clamped ≥1).", group=groupSet)
+int gap         = input.int(300, "Gap (bars) for gradient signal", minval=10,
+                             tooltip="Bars to look back for the smoothed gradient function.", group=groupSet)
+
+bayes_thr       = input.float(0.5, "Posterior Threshold", minval=0.0, maxval=1.0, step=0.01, group=groupSet)
+
+color colorUp = #0fac16
+color colorDn = #c51212
+
+groupFilt = "Anti-Fake Filters"
+use_hysteresis     = input.bool(true,  "Use hysteresis + debounce", group=groupFilt)
+hyst_margin        = input.float(0.03, "Margin around 0.5 (0-0.2)", minval=0.0, maxval=0.2, step=0.005, group=groupFilt)
+confirm_bars       = input.int(2,      "Bars to confirm hold", minval=1, maxval=10, group=groupFilt)
+
+use_trend_stack    = input.bool(true,  "Require EMA trend stack (20>74>150)", group=groupFilt)
+use_slope_gate     = input.bool(true,  "Require EMA74 slope with signal", group=groupFilt)
+slope_len          = input.int(5,      "Slope lookback (bars)", minval=1, maxval=50, group=groupFilt)
+
+use_adx_gate       = input.bool(true,  "Require ADX ≥ threshold", group=groupFilt)
+adx_len            = input.int(14,     "ADX length", minval=5, maxval=50, group=groupFilt)
+adx_min            = input.float(18.0, "ADX min", minval=5, maxval=50, step=0.5, group=groupFilt)
+
+use_atr_gate       = input.bool(true,  "Require ATR% of price ≥ min", group=groupFilt)
+atr_len            = input.int(14,     "ATR length", minval=5, maxval=100, group=groupFilt)
+atr_pct_min        = input.float(0.15, "ATR% min (e.g., 0.15%)", minval=0.0, maxval=5.0, step=0.05, group=groupFilt)
+
+cooldown_bars      = input.int(5,      "Cooldown bars after entry", minval=0, maxval=500, group=groupFilt)
+
+realtime_only = input.bool(true,  "Alerts only on realtime bars", group=groupFilt)
+one_way_lock  = input.bool(false, "Lock direction until opposite cross", group=groupFilt)
+
+groupVis = "Visibility"
+showLabelsEveryBar = input.bool(false, "Show posterior label every bar", group=groupVis)
+showRawSignals     = input.bool(true,  "Show raw 0.5 crosses (◆)", group=groupVis)
+showFilteredMarks  = input.bool(true,  "Show filtered entries (▲/▼)", group=groupVis)
+
+// ──────────────────────────────────────────────────────────────────────────────
+// INPUTS — Order Blocks take-profit
+// ──────────────────────────────────────────────────────────────────────────────
+groupOB = "Order Blocks (TP)"
+ob_len        = input.int(14,  "OB Swing Lookback", minval=3, group=groupOB)
+ob_lookback   = input.int(2,   "Consider last N OBs (per side)", minval=0, group=groupOB)
+ob_use_body   = input.bool(false, "Use Candle Body for OB bounds", group=groupOB)
+stall_bars    = input.int(3,   "Bars to stall inside OB to TP", minval=1, maxval=20, group=groupOB)
+show_ob       = input.bool(true, "Draw OB zones", group=groupOB)
+min_stall_gap = input.int(12,  "Min bars between stall marks", minval=0, group=groupOB)
+
+marker_mode   = input.string("Important only", "OB Marker Mode",
+                 options=["Off", "Important only", "Debug – inside any OB"], group=groupOB)
+show_stall_counter = input.bool(false, "Show live stall counter (e.g., 2/3)", group=groupOB)
+marker_size   = input.string("Small", "Marker size", options=["Tiny","Small","Normal"], group=groupOB)
+sz = marker_size=="Tiny" ? size.tiny : marker_size=="Small" ? size.small : size.normal
+
+bullCss      = input(color.new(#2157f3, 80), "Bullish OB", group=groupOB)
+bullBreakCss = input(color.new(#ff1100, 80), "Bullish Break", group=groupOB)
+bearCss      = input(color.new(#ff5d00, 80), "Bearish OB", group=groupOB)
+bearBreakCss = input(color.new(#0cb51a, 80), "Bearish Break", group=groupOB)
+
+// ──────────────────────────────────────────────────────────────────────────────
+// INPUTS — Logging (Pine Editor → ⋯ → Pine Logs)
+// ──────────────────────────────────────────────────────────────────────────────
+groupLog = "Logging"
+log_mode = input.string("Signals", "Log", options=["Off", "Signals", "Every bar"], group=groupLog)
+
+// ──────────────────────────────────────────────────────────────────────────────
+// CORE — Bayesian
+// ──────────────────────────────────────────────────────────────────────────────
+ema_  = ta.ema(source, length)
+sma_  = ta.sma(source, length)
+dema_ = ta.ema(2 * ta.ema(source, length) - ta.ema(ta.ema(source, length), length), length)
+vwma_ = ta.vwma(source, length)
+
+len_fast = math.max(1, length - gap_length)
+ema_fast  = ta.ema(source, len_fast)
+sma_fast  = ta.sma(source, len_fast)
+dema_fast = ta.ema(2 * ema_fast - ta.ema(ema_fast, len_fast), len_fast)
+vwma_fast = ta.vwma(source, len_fast)
+
+sig(float src, int g)=>
+    ta.ema(
+      source >= src[g]   ? 1 :
+      source >= src[g-1] ? 0.9 :
+      source >= src[g-2] ? 0.8 :
+      source >= src[g-3] ? 0.7 :
+      source >= src[g-4] ? 0.6 :
+      source >= src[g-5] ? 0.5 :
+      source >= src[g-6] ? 0.4 :
+      source >= src[g-7] ? 0.3 :
+      source >= src[g-8] ? 0.2 :
+      source >= src[g-9] ? 0.1 : 0, 4)
+
+ema_trend_fast  = sig(ema_fast, gap)
+sma_trend_fast  = sig(sma_fast, gap)
+dema_trend_fast = sig(dema_fast, gap)
+vwma_trend_fast = sig(vwma_fast, gap)
+
+ema_trend       = sig(ema_, gap)
+sma_trend       = sig(sma_, gap)
+dema_trend      = sig(dema_, gap)
+vwma_trend      = sig(vwma_, gap)
+
+prior_up        = (ema_trend + sma_trend + dema_trend + vwma_trend) / 4
+prior_down      = 1 - prior_up
+likelihood_up   = (ema_trend_fast + sma_trend_fast + dema_trend_fast + vwma_trend_fast) / 4
+likelihood_down = 1 - likelihood_up
+posterior_up    = prior_up * likelihood_up / (prior_up * likelihood_up + prior_down * likelihood_down)
+posterior_up    := na(posterior_up) ? 0 : posterior_up
+
+// Gates
+ema20  = ta.ema(close, 20)
+ema74  = ta.ema(close, 74)
+ema150 = ta.ema(close, 150)
+trend_stack_long  = ema20 > ema74 and ema74 > ema150 and close > ema20
+trend_stack_short = ema20 < ema74 and ema74 < ema150 and close < ema20
+slope74 = ema74 - ema74[slope_len]
+slope_ok_long  = slope74 > 0
+slope_ok_short = slope74 < 0
+
+adx_custom(len)=>
+    tr  = ta.rma(ta.tr, len)
+    up  = ta.change(high)
+    dn  = -ta.change(low)
+    plusDM  = na(up) or up <= 0 or up <= dn ? 0 : up
+    minusDM = na(dn) or dn <= 0 or dn <= up ? 0 : dn
+    plusDI  = 100 * ta.rma(plusDM, len)  / tr
+    minusDI = 100 * ta.rma(minusDM, len) / tr
+    dx      = 100 * math.abs(plusDI - minusDI) / math.max(plusDI + minusDI, 1e-10)
+    ta.rma(dx, len)
+
+adxv   = adx_custom(adx_len)
+adx_ok = adxv >= adx_min
+atrv    = ta.atr(atr_len)
+atr_pct = (atrv / close) * 100
+atr_ok  = atr_pct >= atr_pct_min
+
+// Hysteresis / debounce
+upper = bayes_thr + (use_hysteresis ? hyst_margin : 0.0)
+lower = bayes_thr - (use_hysteresis ? hyst_margin : 0.0)
+held_above(n)=> ta.barssince(posterior_up <= upper) > n - 1
+held_below(n)=> ta.barssince(posterior_up >= lower) > n - 1
+long_hold_ok  = use_hysteresis ? held_above(confirm_bars) : posterior_up > bayes_thr
+short_hold_ok = use_hysteresis ? held_below(confirm_bars)  : posterior_up < bayes_thr
+
+rawLong  = ta.crossover(posterior_up, bayes_thr)
+rawShort = ta.crossunder(posterior_up, bayes_thr)
+
+trend_ok_long   = not use_trend_stack or trend_stack_long
+trend_ok_short  = not use_trend_stack or trend_stack_short
+slope_ok_long2  = not use_slope_gate  or slope_ok_long
+slope_ok_short2 = not use_slope_gate  or slope_ok_short
+adx_ok_all      = not use_adx_gate    or adx_ok
+atr_ok_all      = not use_atr_gate    or atr_ok
+
+var int lastSignalBar = na
+cooldown_ok = na(lastSignalBar) or (bar_index - lastSignalBar > cooldown_bars)
+
+startLongTrade_base  = rawLong  and long_hold_ok  and trend_ok_long  and slope_ok_long2  and adx_ok_all and atr_ok_all and cooldown_ok
+startShortTrade_base = rawShort and short_hold_ok and trend_ok_short and slope_ok_short2 and adx_ok_all and atr_ok_all and cooldown_ok
+if startLongTrade_base or startShortTrade_base
+    lastSignalBar := bar_index
+
+// Pulse + guards
+pulse(b)=> b and not b[1]
+var int dir_lock = 0
+neutral_reset = ta.cross(posterior_up, 0.5)
+if neutral_reset
+    dir_lock := 0
+can_long  = not one_way_lock or dir_lock <= 0
+can_short = not one_way_lock or dir_lock >= 0
+startLongTrade_p  = pulse(startLongTrade_base  and can_long)
+startShortTrade_p = pulse(startShortTrade_base and can_short)
+if startLongTrade_p
+    dir_lock := 1
+if startShortTrade_p
+    dir_lock := -1
+realtime_ok = not realtime_only or barstate.isrealtime
+close_ok    = barstate.isconfirmed
+fireLong  = showRawSignals and rawLong
+fireShort = showRawSignals and rawShort
+
+// Track position state for OB TP logic
+var int pos_state = 0
+if startLongTrade_p
+    pos_state := 1
+if startShortTrade_p
+    pos_state := -1
+if neutral_reset
+    pos_state := 0
+
+// What the alerts have told the app to hold: set by the go LONG / go SHORT alerts, cleared
+// by an exit alert. The exit alerts fire only while this says long / short, and only once.
+// (Unlike pos_state, a neutral reset does not clear it: no alert was sent for that.)
+var int alert_pos = 0
+if startLongTrade_p
+    alert_pos := 1
+if startShortTrade_p
+    alert_pos := -1
+
+infer_dir() =>
+    pos_state != 0 ? pos_state :
+     posterior_up > (bayes_thr + hyst_margin) ? 1 :
+     posterior_up < (bayes_thr - hyst_margin) ? -1 : 0
+
+// ──────────────────────────────────────────────────────────────────────────────
+// ORDER BLOCKS (arrays)
+// ──────────────────────────────────────────────────────────────────────────────
+type ob
+    float top = na
+    float btm = na
+    int   loc = bar_index
+    bool  breaker = false
+    int   break_loc = na
+
+var bullish_ob = array.new<ob>(0)
+var bearish_ob = array.new<ob>(0)
+
+n = bar_index
+maxOB = ob_use_body ? math.max(close, open) : high
+minOB = ob_use_body ? math.min(close, open) : low
+
+swings(len)=>
+    var os = 0
+    var float topy = na
+    var int   topx = na
+    var float btmy = na
+    var int   btmx = na
+    upper = ta.highest(len)
+    lower = ta.lowest(len)
+    os := high[len] > upper ? 0 : low[len] < lower ? 1 : os
+    if os == 0 and os[1] != 0
+        topy := high[ob_len]
+        topx := bar_index[ob_len]
+    if os == 1 and os[1] != 1
+        btmy := low[ob_len]
+        btmx := bar_index[ob_len]
+    [topy, topx, btmy, btmx]
+
+[topy, topx, btmy, btmx] = swings(ob_len)
+
+if close > nz(topy) and not na(topy)
+    minima = maxOB[1]
+    maxima = minOB[1]
+    loc    = time[1]
+    for i = 1 to (n - nz(topx, n))-1
+        minima := math.min(minOB[i], minima)
+        maxima := minima == minOB[i] ? maxOB[i] : maxima
+        loc := minima == minOB[i] ? time[i] : loc
+    array.unshift(bullish_ob, ob.new(maxima, minima, loc))
+
+if close < nz(btmy) and not na(btmy)
+    minima = minOB[1]
+    maxima = maxOB[1]
+    loc    = time[1]
+    for i = 1 to (n - nz(btmx, n))-1
+        maxima := math.max(maxOB[i], maxima)
+        minima := maxima == maxOB[i] ? minOB[i] : minima
+        loc := maxima == maxOB[i] ? time[i] : loc
+    array.unshift(bearish_ob, ob.new(maxima, minima, loc))
+
+if array.size(bullish_ob) > 0
+    for i = array.size(bullish_ob)-1 to 0
+        element = array.get(bullish_ob, i)
+        if not element.breaker
+            if math.min(close, open) < element.btm
+                element.breaker := true
+                element.break_loc := time
+        else
+            if close > element.top
+                array.remove(bullish_ob, i)
+
+if array.size(bearish_ob) > 0
+    for i = array.size(bearish_ob)-1 to 0
+        element = array.get(bearish_ob, i)
+        if not element.breaker
+            if math.max(close, open) > element.top
+                element.breaker := true
+                element.break_loc := time
+        else
+            if close < element.btm
+                array.remove(bearish_ob, i)
+
+if show_ob
+    for bx in box.all
+        bx.delete()
+    for l in line.all
+        l.delete()
+    if barstate.islast and ob_lookback > 0
+        for i = 0 to math.min(ob_lookback-1, array.size(bullish_ob)-1)
+            get_ob = array.get(bullish_ob, i)
+            css  = get_ob.breaker ? bullBreakCss : bullCss
+            box.new(get_ob.loc, get_ob.top, time, get_ob.btm, na, bgcolor=css, extend=extend.right, xloc=xloc.bar_time)
+            line.new(get_ob.loc, get_ob.top, time, get_ob.top, xloc.bar_time, extend.right, css)
+            line.new(get_ob.loc, get_ob.btm, time, get_ob.btm, xloc.bar_time, extend.right, css)
+        for i = 0 to math.min(ob_lookback-1, array.size(bearish_ob)-1)
+            get_ob = array.get(bearish_ob, i)
+            css = get_ob.breaker ? bearBreakCss : bearCss
+            box.new(get_ob.loc, get_ob.top, time, get_ob.btm, na, bgcolor=css, extend=extend.right, xloc=xloc.bar_time)
+            line.new(get_ob.loc, get_ob.top, time, get_ob.top, xloc.bar_time, extend.right, css)
+            line.new(get_ob.loc, get_ob.btm, time, get_ob.btm, xloc.bar_time, extend.right, css)
+
+// ──────────────────────────────────────────────────────────────────────────────
+// OB TP logic
+// ──────────────────────────────────────────────────────────────────────────────
+inside_zone(price, top, btm) => not na(top) and not na(btm) and price <= top and price >= btm
+
+bear_top = array.size(bearish_ob) > 0 ? array.get(bearish_ob, 0).top : na
+bear_btm = array.size(bearish_ob) > 0 ? array.get(bearish_ob, 0).btm : na
+bull_top = array.size(bullish_ob) > 0 ? array.get(bullish_ob, 0).top : na
+bull_btm = array.size(bullish_ob) > 0 ? array.get(bullish_ob, 0).btm : na
+
+var int last_stall_mark_bar = na
+var int  stall_cnt_long  = 0
+var int  stall_cnt_short = 0
+var bool tp_long  = false
+var bool tp_short = false
+tp_long  := false
+tp_short := false
+
+dir_for_mode = infer_dir()
+
+bool allow_long_eval  = marker_mode == "Debug – inside any OB" or (marker_mode == "Important only" and dir_for_mode == 1)
+bool allow_short_eval = marker_mode == "Debug – inside any OB" or (marker_mode == "Important only" and dir_for_mode == -1)
+
+long_in_bear_zone = allow_long_eval and inside_zone(close, bear_top, bear_btm) and close <= bear_top
+if long_in_bear_zone
+    stall_cnt_long += 1
+    if stall_cnt_long >= stall_bars
+        tp_long := true
+else
+    stall_cnt_long := 0
+
+short_in_bull_zone = allow_short_eval and inside_zone(close, bull_top, bull_btm) and close >= bull_btm
+if short_in_bull_zone
+    stall_cnt_short += 1
+    if stall_cnt_short >= stall_bars
+        tp_short := true
+else
+    stall_cnt_short := 0
+
+pre_tp_long  = allow_long_eval  and stall_cnt_long  == math.max(1, stall_bars - 1) and (na(last_stall_mark_bar) or bar_index - last_stall_mark_bar > min_stall_gap)
+pre_tp_short = allow_short_eval and stall_cnt_short == math.max(1, stall_bars - 1) and (na(last_stall_mark_bar) or bar_index - last_stall_mark_bar > min_stall_gap)
+if pre_tp_long or pre_tp_short or tp_long or tp_short
+    last_stall_mark_bar := bar_index
+
+// Exit alerts: once per trade. tp_long stays true on every bar while price stalls in the
+// zone (the chart marks that); the alert needs only the first of those bars, and only after
+// a go LONG (go SHORT) alert.
+exitLongSig  = tp_long  and alert_pos == 1
+exitShortSig = tp_short and alert_pos == -1
+if exitLongSig or exitShortSig
+    alert_pos := 0
+
+fireLong  := showRawSignals and rawLong
+fireShort := showRawSignals and rawShort
+
+// ──────────────────────────────────────────────────────────────────────────────
+// VISUALS
+// ──────────────────────────────────────────────────────────────────────────────
+trend_col = posterior_up < (bayes_thr - 0.02)
+ ? color.from_gradient(posterior_up, 0, bayes_thr - 0.02, colorDn, color.new(chart.bg_color, 20))
+ : posterior_up > (bayes_thr + 0.02)
+   ? color.from_gradient(posterior_up, bayes_thr + 0.02, 1, color.new(chart.bg_color, 20), colorUp)
+   : chart.bg_color
+
+plotcandle(open, high, low, close, color=trend_col, bordercolor=trend_col, wickcolor=trend_col)
+barcolor(trend_col)
+
+var table tbl = table.new(position.bottom_left, 10, 10)
+
+add_val(col, row, col1, row1, txt, val, val1)=>
+    table.cell(tbl, col, row, txt, text_color = chart.fg_color)
+
+    table.cell(tbl, col1, row1, str.tostring(math.round(val, 2)), 
+              text_color = color.from_gradient(val, 0, 1, colorDn, colorUp))
+    table.cell(tbl, col1+1, row1, str.tostring(math.round(val1, 2)), 
+              text_color = color.from_gradient(val1, 0, 1, colorDn, colorUp))
+
+if barstate.islast
+    table.cell(tbl, 0, 0, "乃𝙖𝙮𝙚𝙨𝙞𝙖𝙣  𝙏𝙧𝙚𝙣𝙙  𝙄𝙣𝙙𝙞𝙘𝙖𝙩𝙤𝗿", text_color = chart.fg_color, text_size = size.large)
+    table.merge_cells(tbl, 0, 0, 3, 0)
+    table.cell(tbl, 0, 1, "𝗣𝗿𝗼𝗯𝗮𝗯𝗶𝗹𝗶𝘁𝘆 𝗼𝗳 𝗨𝗽 𝗧𝗿𝗲𝗻𝗱:", text_color = chart.fg_color, text_size = size.normal)
+    table.cell(tbl, 1, 1, str.tostring(posterior_up*100, format = format.percent), 
+                 text_color = color.from_gradient(posterior_up, 0, 1, colorDn, colorUp), 
+                 text_size  = posterior_up>0.5? size.large : size.normal)
+
+    table.merge_cells(tbl, 1, 1, 3, 1)
+    table.cell(tbl, 0, 2)
+
+    table.cell(tbl, 0, 3, "Moving Average", text_color = #4a4f5e)
+    table.cell(tbl, 1, 3, "Slow",           text_color = #4a4f5e)
+    table.cell(tbl, 2, 3, "Fast",           text_color = #4a4f5e)
+
+    add_val(0, 4, 1, 4, "SMA", sma_trend, sma_trend_fast)
+    add_val(0, 5, 1, 5, "EMA", ema_trend, ema_trend_fast)
+    add_val(0, 6, 1, 6, "DEMA", dema_trend, dema_trend_fast)
+    add_val(0, 7, 1, 7, "VWMA", vwma_trend, vwma_trend_fast)
+
+plotchar(showRawSignals and rawLong,  char="◆", location=location.belowbar, size=size.tiny,  color=color.new(colorUp, 5), title="Raw Long Cross")
+plotchar(showRawSignals and rawShort, char="◆", location=location.abovebar, size=size.tiny,  color=color.new(colorDn, 5), title="Raw Short Cross")
+
+var label stallLblLong  = na
+var label stallLblShort = na
+if show_stall_counter
+    if not na(stallLblLong)
+        label.delete(stallLblLong)
+    if not na(stallLblShort)
+        label.delete(stallLblShort)
+    if long_in_bear_zone and stall_cnt_long > 0
+        stallLblLong := label.new(bar_index, high, str.tostring(stall_cnt_long) + "/" + str.tostring(stall_bars), style=label.style_label_down, color=color.new(bearCss, 0), textcolor=color.white, size=size.tiny)
+    if short_in_bull_zone and stall_cnt_short > 0
+        stallLblShort := label.new(bar_index, low, str.tostring(stall_cnt_short) + "/" + str.tostring(stall_bars), style=label.style_label_up, color=color.new(bullCss, 0), textcolor=color.white, size=size.tiny)
+
+plotshape(showFilteredMarks and startLongTrade_p,  title="LONG (filtered)",  style=shape.triangleup,
+          location=location.belowbar, color=colorUp, size=size.small, text="▲")
+plotshape(showFilteredMarks and startShortTrade_p, title="SHORT (filtered)", style=shape.triangledown,
+          location=location.abovebar, color=colorDn, size=size.small, text="▼")
+
+if showLabelsEveryBar
+    label.new(x=bar_index,y=posterior_up > 0.5 ? high : low,text=str.tostring(math.round(posterior_up, 2)),style=posterior_up > 0.5 ? label.style_label_down : label.style_label_up,textcolor=color.from_gradient(posterior_up, 0, 1, colorDn, colorUp),color=color.new(color.white, 100),size=size.tiny)
+
+// ──────────────────────────────────────────────────────────────────────────────
+// ALERTS → Delta India platform
+// One TradingView alert per condition below: Trigger "Once Per Bar Close",
+// Notifications → Webhook URL. The message is pre-filled: replace SECRET with
+// your webhook secret (and 1 with your size) in the alert dialog. The secret
+// lives only in the alerts, never in this script.
+//   long / short : "hold this position" — the app sends only what is missing,
+//                  closes the other side first, and ignores repeats
+//   exit_long / exit_short : close only a position on that side
+// ──────────────────────────────────────────────────────────────────────────────
+alertcondition(startLongTrade_p,  title='Delta: go LONG ▲',
+     message='{"secret":"SECRET","symbol":"BTCUSD","action":"long","size":1,"id":"{{ticker}}-{{time}}-long"}')
+alertcondition(startShortTrade_p, title='Delta: go SHORT ▼',
+     message='{"secret":"SECRET","symbol":"BTCUSD","action":"short","size":1,"id":"{{ticker}}-{{time}}-short"}')
+alertcondition(exitLongSig,  title='Delta: exit LONG (TP at bearish OB)',
+     message='{"secret":"SECRET","symbol":"BTCUSD","action":"exit_long","id":"{{ticker}}-{{time}}-xl"}')
+alertcondition(exitShortSig, title='Delta: exit SHORT (TP at bullish OB)',
+     message='{"secret":"SECRET","symbol":"BTCUSD","action":"exit_short","id":"{{ticker}}-{{time}}-xs"}')
+
+// ──────────────────────────────────────────────────────────────────────────────
+// LOGGING (Pine Editor → ⋯ → Pine Logs). Shows what the alerts above will see on
+// closed live candles. Keep the chart on the same timeframe as the alerts.
+// ──────────────────────────────────────────────────────────────────────────────
+yn(b) => b ? "✓" : "✗"
+log_on   = log_mode != "Off"
+bar_done = barstate.isrealtime and barstate.isconfirmed
+
+if log_on and barstate.islastconfirmedhistory
+    log.info("Loaded on {0} {1}m: following live candles. Alerts fire on candle close; signals on past candles are never sent.", syminfo.ticker, timeframe.period)
+
+if log_on and bar_done
+    if startLongTrade_p
+        log.info("LONG ▲ → alert 'Delta: go LONG' sends action long (app: be long; closes a short first; nothing if already long)")
+    if startShortTrade_p
+        log.info("SHORT ▼ → alert 'Delta: go SHORT' sends action short (app: be short; closes a long first; nothing if already short)")
+    if exitLongSig
+        log.info("TP long at bearish OB → alert 'Delta: exit LONG' sends exit_long (app closes only a long)")
+    else if tp_long and log_mode == "Every bar"
+        log.info("Still stalling in the bearish OB: no new exit alert (already sent, or no long open)")
+    if exitShortSig
+        log.info("TP short at bullish OB → alert 'Delta: exit SHORT' sends exit_short (app closes only a short)")
+    else if tp_short and log_mode == "Every bar"
+        log.info("Still stalling in the bullish OB: no new exit alert (already sent, or no short open)")
+    if rawLong and not startLongTrade_p
+        log.warning("Raw LONG cross filtered out: hold {0} | EMA stack {1} | slope {2} | ADX {3} ({4,number,#.#}) | ATR% {5} ({6,number,#.###}) | cooldown {7} | direction lock {8}",
+             yn(long_hold_ok), yn(trend_ok_long), yn(slope_ok_long2), yn(adx_ok_all), adxv, yn(atr_ok_all), atr_pct, yn(cooldown_ok), yn(can_long))
+    if rawShort and not startShortTrade_p
+        log.warning("Raw SHORT cross filtered out: hold {0} | EMA stack {1} | slope {2} | ADX {3} ({4,number,#.#}) | ATR% {5} ({6,number,#.###}) | cooldown {7} | direction lock {8}",
+             yn(short_hold_ok), yn(trend_ok_short), yn(slope_ok_short2), yn(adx_ok_all), adxv, yn(atr_ok_all), atr_pct, yn(cooldown_ok), yn(can_short))
+    if log_mode == "Every bar"
+        log.info("Bar close {0} | P(up) {1,number,#.###} | raw L/S {2}/{3} | LONG/SHORT {4}/{5} | exit L/S {6}/{7} | alerts hold {8}",
+             close, posterior_up, yn(rawLong), yn(rawShort), yn(startLongTrade_p), yn(startShortTrade_p), yn(exitLongSig), yn(exitShortSig), alert_pos)

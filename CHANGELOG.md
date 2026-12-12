@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Added (trades on the chart)
+- The chart shows your journal trades: an L/S arrow at the entry, a dot labelled with the
+  net result at the exit, and a dashed line between them (green win, red loss): two marks
+  per trade instead of one per fill. "My trades" switch: trades (default) / every fill /
+  hide (remembered per browser). `web/src/indicator/trades.ts` (tested).
+
+### Changed (Pine script)
+- `docs/tradingview/delta-btc.pine` is now in the repo. Exit alerts fire once per trade:
+  only after a go LONG / go SHORT alert, on the first bar of the order-block stall (they
+  re-fired every bar while price stayed in the zone). Logging shows the exits and the
+  alert-side position.
+
 ### Added (trade journal)
 - **Journal** page (sidebar): every trade from opening to flat, explained in plain words:
   what opened it (you, a TradingView alert with its message, a strategy, or an order placed

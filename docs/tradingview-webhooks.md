@@ -144,6 +144,12 @@ message typed into the alert, and **target actions** so the app works out the or
 | TP Long at Bearish OB | `{"secret":"…","symbol":"BTCUSD","action":"exit_long","id":"{{ticker}}-{{time}}-xl"}` |
 | TP Short at Bullish OB | `{"secret":"…","symbol":"BTCUSD","action":"exit_short","id":"{{ticker}}-{{time}}-xs"}` |
 
+The script itself is in the repo: [`docs/tradingview/delta-btc.pine`](tradingview/delta-btc.pine)
+(paste it into the Pine Editor). Its exit alerts fire **once per trade**: only after a
+"go LONG" / "go SHORT" alert and only on the first bar of the order-block stall (the chart's
+TP marks still show every stall). Older versions re-sent `exit_long` every bar while price
+sat in the zone; the app ignored those ("nothing to do: not long") but they filled the log.
+
 Trigger **Once Per Bar Close**, Webhook URL ticked. `long`/`short` mean "hold this position":
 already there → nothing; on the other side → close, then enter; repeats never stack.
 `exit_long`/`exit_short` close only a position on that side. `{{time}}` is the bar time, so

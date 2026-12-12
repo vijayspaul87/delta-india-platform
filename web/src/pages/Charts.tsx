@@ -14,11 +14,33 @@ import {
   type UTCTimestamp,
 } from "lightweight-charts";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { get, qs, type AppConfig, type Candle, type Fill, type Order, type Position, type Product } from "../api";
+import {
+  get,
+  qs,
+  type AppConfig,
+  type Candle,
+  type Fill,
+  type Order,
+  type Position,
+  type Product,
+} from "../api";
 import { baseResolution, bucketStart, mergeBase, RES_MIN } from "../chartTime";
 import { IndicatorPanel } from "../components/IndicatorPanel";
 import { BandsPrimitive, bandFor } from "../indicator/bands";
-import { EMAS, RSI_LEN, ema, loadStudies, rsi, saveStudies, type StudyPrefs } from "../indicator/studies";
+import {
+  TradeLinesPrimitive,
+  tradeOverlay,
+  type ChartTrade,
+} from "../indicator/trades";
+import {
+  EMAS,
+  RSI_LEN,
+  ema,
+  loadStudies,
+  rsi,
+  saveStudies,
+  type StudyPrefs,
+} from "../indicator/studies";
 import { Card, ErrorText } from "../components/ui";
 import { decimalsOf, num } from "../format";
 import { useQuery } from "../hooks";
@@ -47,12 +69,33 @@ export function toBar(c: Candle) {
   };
 }
 
+type OwnMode = "trades" | "fills" | "off";
+const OWN_KEY = "ta.chart.own";
+function loadOwnMode(): OwnMode {
+  try {
+    const v = localStorage.getItem(OWN_KEY);
+    if (v === "trades" || v === "fills" || v === "off") return v;
+  } catch {
+    /* storage blocked */
+  }
+  return "trades";
+}
+
 /** Fill markers: all buys (or sells) on the same bar become one marker with the total size
  * and average price, so a burst of fills does not stack into an unreadable column. */
-export function fillMarkers(fills: Fill[], minutes: number): SeriesMarker<Time>[] {
-  const groups = new Map<string, { time: number; buy: boolean; size: number; cost: number; n: number }>();
+export function fillMarkers(
+  fills: Fill[],
+  minutes: number,
+): SeriesMarker<Time>[] {
+  const groups = new Map<
+    string,
+    { time: number; buy: boolean; size: number; cost: number; n: number }
+  >();
   for (const f of fills) {
-    const time = bucketStart(Math.floor(new Date(f.ts).getTime() / 1000), minutes);
+    const time = bucketStart(
+      Math.floor(new Date(f.ts).getTime() / 1000),
+      minutes,
+    );
     const buy = f.side === "buy";
     const size = num(f.size) ?? 0;
     const key = `${time}|${buy}`;
@@ -78,19 +121,63 @@ export function fillMarkers(fills: Fill[], minutes: number): SeriesMarker<Time>[
 }
 
 /** Indicator marks, as the Pine script plots them. */
-export function indicatorMarkers(bars: Candle[], r: BayesResult, s: BayesSettings): SeriesMarker<Time>[] {
+export function indicatorMarkers(
+  bars: Candle[],
+  r: BayesResult,
+  s: BayesSettings,
+): SeriesMarker<Time>[] {
   const out: SeriesMarker<Time>[] = [];
   bars.forEach((b, i) => {
     const time = b.time as UTCTimestamp;
-    if (s.show_raw && r.rawLong[i]) out.push({ time, position: "belowBar", shape: "circle", color: "#0fac16", size: 0.4 });
-    if (s.show_raw && r.rawShort[i]) out.push({ time, position: "aboveBar", shape: "circle", color: "#c51212", size: 0.4 });
+    if (s.show_raw && r.rawLong[i])
+      out.push({
+        time,
+        position: "belowBar",
+        shape: "circle",
+        color: "#0fac16",
+        size: 0.4,
+      });
+    if (s.show_raw && r.rawShort[i])
+      out.push({
+        time,
+        position: "aboveBar",
+        shape: "circle",
+        color: "#c51212",
+        size: 0.4,
+      });
     if (s.show_filtered && r.longEntry[i])
-      out.push({ time, position: "belowBar", shape: "arrowUp", color: "#0fac16", text: "LONG" });
+      out.push({
+        time,
+        position: "belowBar",
+        shape: "arrowUp",
+        color: "#0fac16",
+        text: "LONG",
+      });
     if (s.show_filtered && r.shortEntry[i])
-      out.push({ time, position: "aboveBar", shape: "arrowDown", color: "#c51212", text: "SHORT" });
+      out.push({
+        time,
+        position: "aboveBar",
+        shape: "arrowDown",
+        color: "#c51212",
+        text: "SHORT",
+      });
     // TP holds on every bar of a stall: mark where it starts
-    if (s.show_tp && r.tpLong[i] && !r.tpLong[i - 1]) out.push({ time, position: "aboveBar", shape: "square", color: "#ff5d00", text: "TP" });
-    if (s.show_tp && r.tpShort[i] && !r.tpShort[i - 1]) out.push({ time, position: "belowBar", shape: "square", color: "#2157f3", text: "TP" });
+    if (s.show_tp && r.tpLong[i] && !r.tpLong[i - 1])
+      out.push({
+        time,
+        position: "aboveBar",
+        shape: "square",
+        color: "#ff5d00",
+        text: "TP",
+      });
+    if (s.show_tp && r.tpShort[i] && !r.tpShort[i - 1])
+      out.push({
+        time,
+        position: "belowBar",
+        shape: "square",
+        color: "#2157f3",
+        text: "TP",
+      });
   });
   return out;
 }
@@ -122,13 +209,23 @@ const toBayes = (bars: Candle[]): BayesBar[] =>
 
 /** The indicator for `bars`, computed in a Web Worker (in the page itself where workers are
  * missing, e.g. tests). Returns the result together with the bars it belongs to. */
-function useIndicator(bars: Candle[] | undefined, settings: BayesSettings, enabled: boolean) {
-  const [out, setOut] = useState<{ bars: Candle[]; settings: BayesSettings; result: BayesResult } | null>(null);
+function useIndicator(
+  bars: Candle[] | undefined,
+  settings: BayesSettings,
+  enabled: boolean,
+) {
+  const [out, setOut] = useState<{
+    bars: Candle[];
+    settings: BayesSettings;
+    result: BayesResult;
+  } | null>(null);
   const worker = useRef<Worker | null>(null);
   const seq = useRef(0);
   useEffect(() => {
     if (typeof Worker === "undefined") return;
-    const w = new Worker(new URL("../indicator/worker.ts", import.meta.url), { type: "module" });
+    const w = new Worker(new URL("../indicator/worker.ts", import.meta.url), {
+      type: "module",
+    });
     worker.current = w;
     return () => {
       w.terminate();
@@ -141,11 +238,14 @@ function useIndicator(bars: Candle[] | undefined, settings: BayesSettings, enabl
     const input = toBayes(bars);
     const w = worker.current;
     if (!w) {
-      void Promise.resolve().then(() => setOut({ bars, settings, result: computeBayes(input, settings) }));
+      void Promise.resolve().then(() =>
+        setOut({ bars, settings, result: computeBayes(input, settings) }),
+      );
       return;
     }
     const onMsg = (e: MessageEvent<{ id: number; result: BayesResult }>) => {
-      if (e.data.id === id && id === seq.current) setOut({ bars, settings, result: e.data.result });
+      if (e.data.id === id && id === seq.current)
+        setOut({ bars, settings, result: e.data.result });
     };
     w.addEventListener("message", onMsg);
     w.postMessage({ id, bars: input, settings });
@@ -154,41 +254,90 @@ function useIndicator(bars: Candle[] | undefined, settings: BayesSettings, enabl
   return enabled && out && bars && out.bars.length > 0 ? out : null;
 }
 
-
 /** The chart. `embedded` (the Trade screen): no card title and no symbol picker of its own,
  * the screen around it chooses the symbol. */
-export function Charts({ cfg, symbol, embedded = false }: { cfg: AppConfig; symbol?: string; embedded?: boolean }) {
+export function Charts({
+  cfg,
+  symbol,
+  embedded = false,
+}: {
+  cfg: AppConfig;
+  symbol?: string;
+  embedded?: boolean;
+}) {
   const sym = symbol ?? cfg.symbols[0] ?? "BTCUSD";
-  const [res, setRes] = useState(cfg.resolutions.includes("7m") ? "7m" : (cfg.resolutions[0] ?? "1m"));
+  const [res, setRes] = useState(
+    cfg.resolutions.includes("7m") ? "7m" : (cfg.resolutions[0] ?? "1m"),
+  );
   const [mark, setMark] = useState(false);
   const [showInd, setShowInd] = useState(true);
+  const [own, setOwnState] = useState<OwnMode>(loadOwnMode);
+  const setOwn = (m: OwnMode) => {
+    setOwnState(m);
+    try {
+      localStorage.setItem(OWN_KEY, m);
+    } catch {
+      /* storage blocked */
+    }
+  };
   const [studies, setStudiesState] = useState<StudyPrefs>(loadStudies);
   const setStudies = (p: StudyPrefs) => {
     setStudiesState(p);
     saveStudies(p);
   };
   const minutes = RES_MIN[res] ?? 1;
-  const base = baseResolution(res, cfg.stored_resolutions ?? cfg.resolutions) ?? res;
+  const base =
+    baseResolution(res, cfg.stored_resolutions ?? cfg.resolutions) ?? res;
   const products = useQuery<Product[]>("/market/products");
   const product = products.data?.find((p) => p.symbol === sym);
-  const candles = useQuery<Candle[]>(`/market/candles${qs({ symbol: sym, resolution: res, mark, limit: LIMIT })}`);
-  const fills = useQuery<Fill[]>(`/fills${qs({ symbol: sym, limit: 500 })}`, { topics: ["fills"] });
+  const candles = useQuery<Candle[]>(
+    `/market/candles${qs({ symbol: sym, resolution: res, mark, limit: LIMIT })}`,
+  );
+  const fills = useQuery<Fill[]>(
+    own === "fills" ? `/fills${qs({ symbol: sym, limit: 500 })}` : null,
+    {
+      topics: ["fills"],
+    },
+  );
+  const trades = useQuery<ChartTrade[]>(
+    own === "trades" ? `/journal${qs({ symbol: sym, limit: 200 })}` : null,
+    {
+      topics: ["fills"],
+    },
+  );
   const orders = useQuery<Order[]>("/orders/open", { topics: ["orders"] });
-  const positions = useQuery<Position[]>("/positions", { topics: ["positions"] });
+  const positions = useQuery<Position[]>("/positions", {
+    topics: ["positions"],
+  });
 
   // indicator settings: saved on the server as a strategy, edited here
-  const strategies = useQuery<{ name: string; params: Record<string, unknown> }[]>("/strategies");
+  const strategies =
+    useQuery<{ name: string; params: Record<string, unknown> }[]>(
+      "/strategies",
+    );
   const saved = useMemo(
-    () => cleanSettings(strategies.data?.find((x) => x.name === STRATEGY_NAME)?.params),
+    () =>
+      cleanSettings(
+        strategies.data?.find((x) => x.name === STRATEGY_NAME)?.params,
+      ),
     [strategies.data],
   );
-  const [edit, setEdit] = useState<{ base: BayesSettings; value: BayesSettings } | null>(null);
+  const [edit, setEdit] = useState<{
+    base: BayesSettings;
+    value: BayesSettings;
+  } | null>(null);
   const settings = edit && edit.base === saved ? edit.value : saved;
 
   // bars = REST candles plus live updates. Live ticks only move the last candle on the chart;
   // the bar list (and the indicator) is updated when a bar starts, or every 15 s at most.
-  const [committed, setCommitted] = useState<{ from: Candle[]; bars: Candle[] } | null>(null);
-  const bars = candles.data && committed?.from === candles.data ? committed.bars : candles.data;
+  const [committed, setCommitted] = useState<{
+    from: Candle[];
+    bars: Candle[];
+  } | null>(null);
+  const bars =
+    candles.data && committed?.from === candles.data
+      ? committed.bars
+      : candles.data;
   const ind = useIndicator(bars, settings, showInd);
   const view = ind ? ind.bars : bars; // what is drawn, aligned with the indicator's arrays
   const result = ind?.result ?? null;
@@ -199,6 +348,7 @@ export function Charts({ cfg, symbol, embedded = false }: { cfg: AppConfig; symb
   const markers = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
   const lines = useRef<IPriceLine[]>([]);
   const bands = useRef(new BandsPrimitive());
+  const tradeLines = useRef(new TradeLinesPrimitive());
   const emaSeries = useRef<Map<number, ISeriesApi<"Line">>>(new Map());
   const rsiSeries = useRef<ISeriesApi<"Line"> | null>(null);
   const loadedKey = useRef("");
@@ -218,8 +368,15 @@ export function Charts({ cfg, symbol, embedded = false }: { cfg: AppConfig; symb
         // TradingView: attribution is shown as a plain link under the chart instead.
         attributionLogo: false,
       },
-      grid: { vertLines: { color: "#1c232b" }, horzLines: { color: "#1c232b" } },
-      timeScale: { timeVisible: true, secondsVisible: false, borderColor: "#2a323c" },
+      grid: {
+        vertLines: { color: "#1c232b" },
+        horzLines: { color: "#1c232b" },
+      },
+      timeScale: {
+        timeVisible: true,
+        secondsVisible: false,
+        borderColor: "#2a323c",
+      },
       rightPriceScale: { borderColor: "#2a323c" },
     });
     chart.current = c;
@@ -232,6 +389,7 @@ export function Charts({ cfg, symbol, embedded = false }: { cfg: AppConfig; symb
     });
     markers.current = createSeriesMarkers(series.current, []);
     series.current.attachPrimitive(bands.current);
+    series.current.attachPrimitive(tradeLines.current);
     for (const e of EMAS) {
       emaSeries.current.set(
         e.len,
@@ -248,11 +406,30 @@ export function Charts({ cfg, symbol, embedded = false }: { cfg: AppConfig; symb
     // RSI in its own pane under the price
     const r = c.addSeries(
       LineSeries,
-      { color: "#58a6ff", lineWidth: 1, priceLineVisible: false, title: `RSI ${RSI_LEN}` },
+      {
+        color: "#58a6ff",
+        lineWidth: 1,
+        priceLineVisible: false,
+        title: `RSI ${RSI_LEN}`,
+      },
       1,
     );
-    r.createPriceLine({ price: 70, color: "#8b96a3", lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false, title: "" });
-    r.createPriceLine({ price: 30, color: "#8b96a3", lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false, title: "" });
+    r.createPriceLine({
+      price: 70,
+      color: "#8b96a3",
+      lineWidth: 1,
+      lineStyle: LineStyle.Dashed,
+      axisLabelVisible: false,
+      title: "",
+    });
+    r.createPriceLine({
+      price: 30,
+      color: "#8b96a3",
+      lineWidth: 1,
+      lineStyle: LineStyle.Dashed,
+      axisLabelVisible: false,
+      title: "",
+    });
     rsiSeries.current = r;
     const panes = c.panes();
     panes[0]?.setStretchFactor(3);
@@ -268,7 +445,13 @@ export function Charts({ cfg, symbol, embedded = false }: { cfg: AppConfig; symb
 
   useEffect(() => {
     const d = decimalsOf(product?.tick_size);
-    series.current?.applyOptions({ priceFormat: { type: "price", precision: d, minMove: num(product?.tick_size) ?? 0.01 } });
+    series.current?.applyOptions({
+      priceFormat: {
+        type: "price",
+        precision: d,
+        minMove: num(product?.tick_size) ?? 0.01,
+      },
+    });
   }, [product?.tick_size]);
 
   // candles, coloured by the indicator's trend when enabled
@@ -285,7 +468,8 @@ export function Charts({ cfg, symbol, embedded = false }: { cfg: AppConfig; symb
     );
     drawnLast.current = view.at(-1)?.time ?? 0;
     // live ticks that arrived after this snapshot
-    for (const c of latest.current ?? []) if (c.time >= drawnLast.current) s.update(toBar(c));
+    for (const c of latest.current ?? [])
+      if (c.time >= drawnLast.current) s.update(toBar(c));
     const key = `${sym}|${res}|${mark}`;
     if (loadedKey.current !== key && view.length) {
       loadedKey.current = key;
@@ -303,7 +487,8 @@ export function Charts({ cfg, symbol, embedded = false }: { cfg: AppConfig; symb
       const prev = latest.current ?? from;
       latest.current = next;
       const last = next.at(-1);
-      if (last && last.time >= drawnLast.current) series.current?.update(toBar(last));
+      if (last && last.time >= drawnLast.current)
+        series.current?.update(toBar(last));
       const now = Date.now();
       if (next.length !== prev.length || now - lastCommit.current > 15_000) {
         lastCommit.current = now;
@@ -321,13 +506,19 @@ export function Charts({ cfg, symbol, embedded = false }: { cfg: AppConfig; symb
         volume: d.volume == null ? null : String(d.volume),
       };
       const cur = latest.current ?? from;
-      onBars(base === res ? mergeBars(cur, [ev as Candle]) : mergeBase(cur, ev, minutes));
+      onBars(
+        base === res
+          ? mergeBars(cur, [ev as Candle])
+          : mergeBase(cur, ev, minutes),
+      );
     });
     const refresh =
       base === res
         ? undefined
         : setInterval(() => {
-            void get<Candle[]>(`/market/candles${qs({ symbol: sym, resolution: res, limit: 2 })}`).then(
+            void get<Candle[]>(
+              `/market/candles${qs({ symbol: sym, resolution: res, limit: 2 })}`,
+            ).then(
               (c) => onBars(mergeBars(latest.current ?? from, c)),
               () => undefined,
             );
@@ -339,11 +530,22 @@ export function Charts({ cfg, symbol, embedded = false }: { cfg: AppConfig; symb
   }, [sym, res, base, mark, minutes, candles.data]);
 
   useEffect(() => {
-    const own = fills.data ? fillMarkers(fills.data, minutes) : [];
-    const indMarks = result && view ? indicatorMarkers(view, result, settings) : [];
-    const all = [...own, ...indMarks].sort((a, b) => (a.time as number) - (b.time as number));
+    const overlay =
+      own === "trades" && trades.data
+        ? tradeOverlay(trades.data, minutes)
+        : null;
+    const mine =
+      own === "fills" && fills.data
+        ? fillMarkers(fills.data, minutes)
+        : (overlay?.markers ?? []);
+    tradeLines.current.setSegments(overlay?.segments ?? []);
+    const indMarks =
+      result && view ? indicatorMarkers(view, result, settings) : [];
+    const all = [...mine, ...indMarks].sort(
+      (a, b) => (a.time as number) - (b.time as number),
+    );
     markers.current?.setMarkers(all);
-  }, [fills.data, minutes, result, view, settings]);
+  }, [own, fills.data, trades.data, minutes, result, view, settings]);
 
   // EMAs on the price, RSI in the pane below
   useEffect(() => {
@@ -351,7 +553,11 @@ export function Charts({ cfg, symbol, embedded = false }: { cfg: AppConfig; symb
     if (!c || !view) return;
     const close = view.map((b) => Number(b.close));
     const pts = (vals: number[]) =>
-      view.flatMap((b, i) => (Number.isFinite(vals[i]!) ? [{ time: b.time as UTCTimestamp, value: vals[i]! }] : []));
+      view.flatMap((b, i) =>
+        Number.isFinite(vals[i]!)
+          ? [{ time: b.time as UTCTimestamp, value: vals[i]! }]
+          : [],
+      );
     for (const e of EMAS) {
       const s = emaSeries.current.get(e.len);
       if (!s) continue;
@@ -370,7 +576,12 @@ export function Charts({ cfg, symbol, embedded = false }: { cfg: AppConfig; symb
   useEffect(() => {
     bands.current.setBands(
       (result?.zones ?? [])
-        .filter((z) => Number.isFinite(z.loc) && Number.isFinite(z.top) && Number.isFinite(z.btm))
+        .filter(
+          (z) =>
+            Number.isFinite(z.loc) &&
+            Number.isFinite(z.top) &&
+            Number.isFinite(z.btm),
+        )
         .map(bandFor),
     );
   }, [result]);
@@ -381,20 +592,49 @@ export function Charts({ cfg, symbol, embedded = false }: { cfg: AppConfig; symb
     if (!s) return;
     lines.current.forEach((l) => s.removePriceLine(l));
     lines.current = [];
-    const add = (price: number | null, color: string, title: string, style = LineStyle.Dashed) => {
+    const add = (
+      price: number | null,
+      color: string,
+      title: string,
+      style = LineStyle.Dashed,
+    ) => {
       if (price === null) return;
-      lines.current.push(s.createPriceLine({ price, color, title, lineWidth: 1, lineStyle: style, axisLabelVisible: true }));
+      lines.current.push(
+        s.createPriceLine({
+          price,
+          color,
+          title,
+          lineWidth: 1,
+          lineStyle: style,
+          axisLabelVisible: true,
+        }),
+      );
     };
     for (const o of orders.data ?? []) {
       if (o.symbol !== sym) continue;
       const col = o.side === "buy" ? "#3fb68b" : "#ff5353";
       add(num(o.limit_price), col, `${o.side} ${num(o.unfilled_size)} limit`);
-      add(num(o.stop_price), "#e3b341", `${o.side} ${num(o.unfilled_size)} trigger`, LineStyle.Dotted);
+      add(
+        num(o.stop_price),
+        "#e3b341",
+        `${o.side} ${num(o.unfilled_size)} trigger`,
+        LineStyle.Dotted,
+      );
     }
     const p = positions.data?.find((x) => x.symbol === sym);
     if (p) {
-      add(num(p.entry_price), "#58a6ff", `entry ${num(p.size)}`, LineStyle.Solid);
-      add(num(p.liquidation_price), "#ff5353", "liquidation", LineStyle.LargeDashed);
+      add(
+        num(p.entry_price),
+        "#58a6ff",
+        `entry ${num(p.size)}`,
+        LineStyle.Solid,
+      );
+      add(
+        num(p.liquidation_price),
+        "#ff5353",
+        "liquidation",
+        LineStyle.LargeDashed,
+      );
     }
   }, [orders.data, positions.data, sym]);
 
@@ -405,37 +645,80 @@ export function Charts({ cfg, symbol, embedded = false }: { cfg: AppConfig; symb
     <Card title={embedded ? undefined : `Chart · ${sym}`}>
       <div className="row wrap">
         {!embedded && (
-          <select aria-label="Symbol" value={sym} onChange={(e) => navigate(`/charts/${encodeURIComponent(e.target.value)}`)}>
+          <select
+            aria-label="Symbol"
+            value={sym}
+            onChange={(e) =>
+              navigate(`/charts/${encodeURIComponent(e.target.value)}`)
+            }
+          >
             {[...new Set([sym, ...cfg.symbols])].map((s) => (
               <option key={s}>{s}</option>
             ))}
           </select>
         )}
-        <select aria-label="Resolution" value={res} onChange={(e) => setRes(e.target.value)}>
+        <select
+          aria-label="Resolution"
+          value={res}
+          onChange={(e) => setRes(e.target.value)}
+        >
           {cfg.resolutions.map((r) => (
             <option key={r}>{r}</option>
           ))}
         </select>
         {cfg.mark_candles && (
           <label className="check">
-            <input type="checkbox" checked={mark} onChange={(e) => setMark(e.target.checked)} /> Mark price
+            <input
+              type="checkbox"
+              checked={mark}
+              onChange={(e) => setMark(e.target.checked)}
+            />{" "}
+            Mark price
           </label>
         )}
+        <label className="inline">
+          My trades
+          <select
+            aria-label="My trades"
+            value={own}
+            onChange={(e) => setOwn(e.target.value as OwnMode)}
+          >
+            <option value="trades">trades</option>
+            <option value="fills">every fill</option>
+            <option value="off">hide</option>
+          </select>
+        </label>
         <label className="check">
-          <input type="checkbox" checked={showInd} onChange={(e) => setShowInd(e.target.checked)} /> Bayesian + OB
+          <input
+            type="checkbox"
+            checked={showInd}
+            onChange={(e) => setShowInd(e.target.checked)}
+          />{" "}
+          Bayesian + OB
         </label>
         {EMAS.map((e) => (
           <label key={e.len} className="check">
             <input
               type="checkbox"
               checked={studies.ema[e.len] ?? true}
-              onChange={(ev) => setStudies({ ...studies, ema: { ...studies.ema, [e.len]: ev.target.checked } })}
+              onChange={(ev) =>
+                setStudies({
+                  ...studies,
+                  ema: { ...studies.ema, [e.len]: ev.target.checked },
+                })
+              }
             />{" "}
             <span style={{ color: e.color }}>EMA {e.len}</span>
           </label>
         ))}
         <label className="check">
-          <input type="checkbox" checked={studies.rsi} onChange={(ev) => setStudies({ ...studies, rsi: ev.target.checked })} />{" "}
+          <input
+            type="checkbox"
+            checked={studies.rsi}
+            onChange={(ev) =>
+              setStudies({ ...studies, rsi: ev.target.checked })
+            }
+          />{" "}
           RSI {RSI_LEN}
         </label>
       </div>
@@ -449,12 +732,15 @@ export function Charts({ cfg, symbol, embedded = false }: { cfg: AppConfig; symb
       )}
       <ErrorText error={candles.error} />
       {candles.data && candles.data.length === 0 && (
-        <p className="muted">No candles stored for {sym} yet. Only MD_SYMBOLS are recorded.</p>
+        <p className="muted">
+          No candles stored for {sym} yet. Only MD_SYMBOLS are recorded.
+        </p>
       )}
       {showInd && have > 0 && have < need && (
         <p className="warn small" data-testid="indicator-warmup">
-          Only {have} bars of {res} history: the indicator needs about {need} before its signals match TradingView. Older
-          signals here may differ. More history: backfill 1m candles (README, "Market Data agent").
+          Only {have} bars of {res} history: the indicator needs about {need}{" "}
+          before its signals match TradingView. Older signals here may differ.
+          More history: backfill 1m candles (README, "Market Data agent").
         </p>
       )}
       <div className="chart-wrap">
@@ -463,7 +749,9 @@ export function Charts({ cfg, symbol, embedded = false }: { cfg: AppConfig; symb
           <div className="indicator-table" data-testid="indicator-table">
             <div>
               Probability of up trend:{" "}
-              <b className={t.posterior > 0.5 ? "pos" : "neg"}>{(t.posterior * 100).toFixed(1)}%</b>
+              <b className={t.posterior > 0.5 ? "pos" : "neg"}>
+                {(t.posterior * 100).toFixed(1)}%
+              </b>
             </div>
             <table>
               <thead>
@@ -487,9 +775,17 @@ export function Charts({ cfg, symbol, embedded = false }: { cfg: AppConfig; symb
         )}
       </div>
       <p className="muted small">
-        Markers: your fills (B/S); indicator LONG/SHORT (filtered), dots (raw threshold crosses), TP (order-block take-profit).
-        Lines: open orders (dashed = limit, dotted = trigger), position entry and liquidation, order-block bands.{" "}
-        <a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">
+        Markers: your trades (L/S arrow at entry, dot with the net result at
+        exit, dashed line between: green win, red loss; details in the Journal)
+        or every fill (B/S); indicator LONG/SHORT (filtered), dots (raw
+        threshold crosses), TP (order-block take-profit). Lines: open orders
+        (dashed = limit, dotted = trigger), position entry and liquidation,
+        order-block bands.{" "}
+        <a
+          href="https://www.tradingview.com/"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
           Charts by TradingView
         </a>
       </p>
