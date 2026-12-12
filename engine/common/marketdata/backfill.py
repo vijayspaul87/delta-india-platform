@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
 
+from engine.common.config import DELTA_CANDLE_RESOLUTIONS
 from engine.common.delta.client import DeltaClient
 from engine.common.marketdata.events import RES_SECONDS
 from engine.common.marketdata.store import MarketDataStore, candle_from_rest
@@ -19,7 +20,7 @@ from engine.common.marketdata.store import MarketDataStore, candle_from_rest
 log = logging.getLogger(__name__)
 
 MAX_PER_CALL = 1900  # docs: max 2000; keep a margin
-REST_RESOLUTIONS = {"1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h", "6h", "1d", "1w"}
+REST_RESOLUTIONS = set(DELTA_CANDLE_RESOLUTIONS)
 
 
 def last_closed_start(resolution: str, now_s: int) -> int:

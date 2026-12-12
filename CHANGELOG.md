@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Fixed (server setup)
+- A candle resolution Delta does not offer in `MD_CANDLE_RESOLUTIONS` (e.g. `10m`, or a
+  typo) is now dropped with an error log instead of stopping the Market Data agent; the
+  chart builds such timeframes from smaller stored candles.
+- `backfill_candles` (default, resume) now fetches every candle missing in the window,
+  older history included; before, it only continued after the newest stored candle, so a
+  fresh server with 24 h stored needed `--no-resume`. Unsupported resolutions are skipped
+  with a message.
+
 ### Added (go-live step 3-4: live server tooling)
 - Live mode in the app: a permanent red **LIVE · REAL MONEY** bar and a LIVE badge when the
   API runs against production (`DELTA_ENV=production`, which also needs

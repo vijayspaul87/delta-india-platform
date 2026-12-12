@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import logging
 import signal
 
 from engine.agents.market_data.agent import MarketDataAgent, MarketDataConfig
@@ -27,6 +28,11 @@ async def main() -> None:
         with contextlib.suppress(MissingSecretError):
             creds = load_delta_credentials(settings, KeyKind.READ)
 
+    if settings.md_resolution_rejected:
+        logging.getLogger(__name__).error(
+            "MD_CANDLE_RESOLUTIONS: Delta does not offer these, ignored",
+            extra={"ignored": settings.md_resolution_rejected},
+        )
     pool = await connect_pool(settings.postgres_dsn)
     await migrate(pool)
     bus = RedisBus.from_url(settings.redis_url)

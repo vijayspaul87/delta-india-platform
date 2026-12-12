@@ -14,6 +14,9 @@ from typing import Literal
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# Candle resolutions Delta India serves (REST history and WebSocket candlestick_<res>).
+DELTA_CANDLE_RESOLUTIONS = ("1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h", "6h", "1d", "1w")
+
 # Confirmed from the official delta-rest-client v1.0.14 source (DeltaRestClient docstring).
 DELTA_INDIA_REST_URLS: dict[str, str] = {
     "testnet": "https://cdn-ind.testnet.deltaex.org",
@@ -148,7 +151,16 @@ class Settings(BaseSettings):
 
     @property
     def md_resolution_list(self) -> list[str]:
-        return self._csv(self.md_candle_resolutions)
+        """Candle resolutions to record: only those Delta offers (others, e.g. a typo or
+        10m, are dropped and reported by md_resolution_rejected; the chart builds such
+        timeframes from smaller stored candles)."""
+        return [r for r in self._csv(self.md_candle_resolutions) if r in DELTA_CANDLE_RESOLUTIONS]
+
+    @property
+    def md_resolution_rejected(self) -> list[str]:
+        return [
+            r for r in self._csv(self.md_candle_resolutions) if r not in DELTA_CANDLE_RESOLUTIONS
+        ]
 
     @property
     def delta_rest_url(self) -> str:

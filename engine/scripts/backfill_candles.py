@@ -18,7 +18,9 @@ from engine.common.config import get_settings
 from engine.common.db import connect_pool, migrate
 from engine.common.delta.client import DeltaClient
 from engine.common.logging import setup_logging
-from engine.common.marketdata.backfill import backfill_candles
+from engine.common.marketdata.backfill import REST_RESOLUTIONS, backfill_candles
+from engine.common.marketdata.events import RES_SECONDS
+from engine.common.marketdata.report import collapse, missing_starts
 from engine.common.marketdata.store import MarketDataStore
 
 
@@ -29,7 +31,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--days", type=float, default=7.0, help="how far back to go")
     p.add_argument("--mark", action="store_true", help="also backfill mark price candles")
     p.add_argument("--no-resume", dest="resume", action="store_false",
-                   help="re-download the whole window even if stored")  # fmt: skip
+                   help="re-download the whole window (default: only what is missing)")  # fmt: skip
     return p.parse_args(argv)
 
 
@@ -47,14 +49,28 @@ async def main(argv: list[str] | None = None) -> int:
         for symbol in [s.strip() for s in args.symbols.split(",") if s.strip()]:
             for res in [r.strip() for r in args.resolutions.split(",") if r.strip()]:
                 for is_mark in [False, True] if args.mark else [False]:
-                    start = window_start
+                    if res not in REST_RESOLUTIONS:
+                        print(f"{symbol:>20} {res:>4}: skipped, Delta does not offer {res}")
+                        continue
+                    n = 0
                     if args.resume:
-                        last = await store.last_candle_start(symbol, res, is_mark=is_mark)
-                        if last is not None and last >= window_start:
-                            start = last + 1
-                    n = await backfill_candles(
-                        client, store, symbol, res, start, now_s, is_mark=is_mark, now_s=now_s
-                    )
+                        # only what is missing in the window: older history and newer gaps
+                        rs = RES_SECONDS[res]
+                        end = (now_s // rs) * rs
+                        rows = await store.candles_between(
+                            symbol, res, window_start, end, is_mark=is_mark
+                        )
+                        stored = {int(r["start_s"]) for r in rows}
+                        for a, b in collapse(missing_starts(stored, window_start, end, rs), rs):
+                            n += await backfill_candles(
+                                client, store, symbol, res, a, b + rs, is_mark=is_mark,
+                                now_s=now_s,
+                            )  # fmt: skip
+                    else:
+                        n = await backfill_candles(
+                            client, store, symbol, res, window_start, now_s, is_mark=is_mark,
+                            now_s=now_s,
+                        )  # fmt: skip
                     total += n
                     label = f"MARK:{symbol}" if is_mark else symbol
                     print(f"{label:>20} {res:>4}: {n} candles")
