@@ -66,9 +66,11 @@ IPs on `/inbound/tradingview/*` (as in `docs/tradingview-webhooks.md`).
 
 ## 6. Backups
 
-Create a bucket (Backblaze B2 or S3) and an access key limited to it. As root, fill
-`/etc/tradearena/backup.env` (`RESTIC_REPOSITORY`, e.g. `s3:https://s3.<region>.backblazeb2.com/<bucket>`,
-a long `RESTIC_PASSWORD` you also store safely elsewhere, and the key pair). Test:
+Create a private Backblaze B2 bucket and an application key limited to it. As root, fill
+`/etc/tradearena/backup.env`: `RESTIC_REPOSITORY=b2:<bucket>:tradearena`,
+`RESTIC_PASSWORD` (`openssl rand -base64 32`; keep a copy in your password manager:
+without it the backups cannot be read), `B2_ACCOUNT_ID` (keyID) and `B2_ACCOUNT_KEY`
+(applicationKey). Test:
 
 ```bash
 sudo /usr/local/sbin/tradearena-backup

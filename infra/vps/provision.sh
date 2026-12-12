@@ -73,9 +73,13 @@ if [[ ! -f /etc/tradearena/backup.env ]]; then
   cat > /etc/tradearena/backup.env <<'CONF'
 # Off-site backup target and password (docs/SERVER_RUNBOOK.md, step 6). Keep a copy of
 # RESTIC_PASSWORD somewhere safe: without it the backups cannot be read.
+# Backblaze B2: RESTIC_REPOSITORY=b2:<bucket>:tradearena with the bucket's application key.
+# RESTIC_PASSWORD: make one with `openssl rand -base64 32` and keep a copy off the server.
 RESTIC_REPOSITORY=
 RESTIC_PASSWORD=
-# for Backblaze B2 / S3-compatible storage:
+B2_ACCOUNT_ID=
+B2_ACCOUNT_KEY=
+# or S3-compatible storage (RESTIC_REPOSITORY=s3:https://<endpoint>/<bucket>):
 AWS_ACCESS_KEY_ID=
 AWS_SECRET_ACCESS_KEY=
 CONF
