@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Fixed
+- Pages could keep showing a position or order for up to 15 s after it changed: the change
+  signal can arrive before Reconciliation has stored the change, so the page re-read old
+  data. Pages now read once more 1.5 s after a change signal (this was also the cause of an
+  occasionally failing webhook e2e test).
+
 ### Added (leverage-driven ticket)
 - The order ticket works from the leverage: size in contracts or in USD of margin (turned
   into contracts at the current leverage, leaving room for the fee), 10/25/50/75/100 % of

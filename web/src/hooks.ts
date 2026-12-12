@@ -42,6 +42,14 @@ export function useQuery<T>(path: string | null, opts: { topics?: Topic[]; pollM
   const error = res?.path === path ? res.error : null;
   const loading = !!path && doneFor !== reqKey;
 
+  // A change signal can arrive before the agent that stores the change has written it (the
+  // UI and Reconciliation read the same stream), so read once more shortly after.
+  useEffect(() => {
+    if (!debounced || !path) return;
+    const id = setTimeout(reload, 1500);
+    return () => clearTimeout(id);
+  }, [debounced, path, reload]);
+
   useEffect(() => {
     if (!opts.pollMs || !path) return;
     const id = setInterval(reload, opts.pollMs);
