@@ -64,6 +64,14 @@ Cloudflare dashboard → Zero Trust → Networks → Tunnels → Create (cloudfl
 `tradearena.co.in` with a policy allowing only your email, plus the bypass for TradingView's
 IPs on `/inbound/tradingview/*` (as in `docs/tradingview-webhooks.md`).
 
+Pitfalls seen on the first setup: copy only the token, never run Cloudflare's "install
+connector" command (a second connector on the Mac or the host gets half the visitors and
+answers 502); delete any old A/AAAA record for the domain (registrar parking IPs give 522
+after the Access login) so the root record is the tunnel; the tunnel route is HTTP `api:8000`.
+Then in `.env`: `TUNNEL_TOKEN`, `API_ORIGIN=https://<domain>`, `API_RP_ID=<domain>`,
+`API_TRUST_CF_IP_HEADER=true`, and `bash scripts/server.sh up`. Passkeys made on `localhost`
+do not work on the domain: sign in with TOTP and add them again.
+
 ## 6. Backups
 
 Create a private Backblaze B2 bucket and an application key limited to it. As root, fill

@@ -5,6 +5,14 @@ owner's decisions), docs/ROADMAP.md (what is left), PLAN.md (the spec) and CHANG
 
 ## Start here (end of the 2026-12-12 session)
 
+**Cloudflare tunnel LIVE (2026-12-12 night):** https://tradearena.co.in/app/ behind Cloudflare
+Access (email one-time PIN); tunnel `tradingview-live` (44c52d0c…) runs in Docker on the VPS;
+`.env` now has `API_ORIGIN=https://tradearena.co.in`, `API_RP_ID=tradearena.co.in`,
+`API_TRUST_CF_IP_HEADER=true` (the SSH-tunnel login no longer works; passkeys re-added on the
+domain). Leftover to delete: DNS `trade.tradearena.co.in` + old tunnel `tradingview` (2586419b…).
+market_data showed `candle_mismatches` rising (12 -> 174 in ~35 min, `candles_repaired` 0):
+look into it.
+
 **LIVE since 2026-12-12 evening:** the Indian VPS (Ubuntu 24.04, provisioned with
 `infra/vps/provision.sh`, repo at `/opt/tradearena/delta-india-platform`, read-only deploy
 key) runs `DELTA_ENV=production` with live keys; manual orders only. The owner reaches the
