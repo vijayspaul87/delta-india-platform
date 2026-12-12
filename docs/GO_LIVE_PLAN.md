@@ -65,6 +65,12 @@ instance ~40-55, disk ~9, public IPv4 ~4, backups + Secrets Manager + KMS + Guar
 | 4 | What trades live | Manual + TradingView | Build step 2 (automatic stop-loss and 1:2 take-profit on alert entries) is required before live |
 | 5 | Domain | **tradearena.co.in**, live only | Live app at `https://tradearena.co.in` behind Cloudflare Access; TradingView live webhooks at `https://tradearena.co.in/inbound/tradingview/<id>`. The domain's nameservers move to Cloudflare (free plan). Testnet stays on its own address, never this domain |
 
+**Owner decision (2026-12-12, later):** no testnet dress rehearsal on the server and no
+TradingView on live: all testing stays on the Mac; the server goes straight to live with
+**manual orders only**. This waives the PLAN §12 Phase 6 gate (paper strategy) and the
+server rehearsal; the safety rules (stop-loss required, live limits, kill switch, dead-man)
+still apply.
+
 ## 6. From the owner
 
 **Decisions (open):**

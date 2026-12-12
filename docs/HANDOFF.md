@@ -44,7 +44,8 @@ automatic SL/TP; Positions show Side, SL and TP.
    verify on demo that bracket legs appear in `orders` with `stop_order_type`; chart keeps
    the previous timeframe's candles behind "No candles stored" when a timeframe is empty.
 
-**Owner's last instructions to remember:** keep TradingView alerts on `alertcondition`;
+**Owner's last instructions to remember:** server goes straight to LIVE, manual orders
+only, no TradingView on live, no server rehearsal (testing on the Mac only); keep TradingView alerts on `alertcondition`;
 manual + TradingView trade live; 100x leverage is the owner's choice (warn, don't block);
 Black theme default; minimal-token sessions.
 
