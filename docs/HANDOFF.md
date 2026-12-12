@@ -5,6 +5,16 @@ owner's decisions), docs/ROADMAP.md (what is left), PLAN.md (the spec) and CHANG
 
 ## Start here (end of the 2026-12-12 session)
 
+**LIVE since 2026-12-12 evening:** the Indian VPS (Ubuntu 24.04, provisioned with
+`infra/vps/provision.sh`, repo at `/opt/tradearena/delta-india-platform`, read-only deploy
+key) runs `DELTA_ENV=production` with live keys; manual orders only. The owner reaches the
+UI through an SSH tunnel (`ssh -N -L 8000:127.0.0.1:8000 root@<VPS-IP>`, then
+http://localhost:8000/app/; `.env` has `API_ORIGIN=http://localhost:8000`,
+`API_RP_ID=localhost`). Not done yet on the server: Risk limits set by the owner, a
+1-contract test order, backups (runbook step 6), Cloudflare tunnel + Access for
+`tradearena.co.in` (then switch API_ORIGIN / API_RP_ID), Grafana (4b), the Deploy button.
+
+
 **Built and pushed today (see CHANGELOG top):** one exchange-style Trade screen (market
 strip, chart, order book + recent trades, ticket under the chart in 4 columns, positions /
 orders / fills / history tabs); leverage-driven ticket (lots, margin $ / risk $ sizing,
