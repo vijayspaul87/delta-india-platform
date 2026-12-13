@@ -101,6 +101,21 @@ test("quick trade: LONG sheet, hold to confirm, position card, close", async ({
   await page.mouse.up();
   await expect(page.getByText(/Placed ✓/).first()).toBeVisible();
   await expect(page.locator(".qt-pos-head")).toContainText("LONG");
+  // placing buzzed the phone (sounds & vibration, src/sounds.ts)
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => (window as unknown as { __vib: number[][] }).__vib.length,
+      ),
+    )
+    .toBeGreaterThanOrEqual(1);
+  // Positions: an SL -> TP bar once both protect the position (the fake exchange makes no
+  // bracket legs, so here it asks for them; the bar itself: src/botCard.test.ts)
+  await page.goto("/app/positions");
+  await expect(page.getByTestId("range-BTCUSD")).toContainText(
+    "needs SL and TP",
+  );
+  await page.goto("/app/trade");
   await page
     .locator(".qt-actions")
     .getByRole("button", { name: "Close", exact: true })
@@ -108,14 +123,14 @@ test("quick trade: LONG sheet, hold to confirm, position card, close", async ({
   await expect(page.getByText(/No BTCUSD position/)).toBeVisible({
     timeout: 15_000,
   });
-  // the order and the close buzzed the phone (sounds & vibration, src/sounds.ts)
+  // and so did the close
   await expect
     .poll(() =>
       page.evaluate(
         () => (window as unknown as { __vib: number[][] }).__vib.length,
       ),
     )
-    .toBeGreaterThanOrEqual(2);
+    .toBeGreaterThanOrEqual(1);
   // Advanced switches to the full screen and back
   await page.getByRole("button", { name: "Advanced" }).click();
   await expect(page.getByRole("tab", { name: "Chart" })).toBeVisible();
@@ -247,6 +262,23 @@ test("server page: figures, alarms, renewal date", async ({ page }) => {
       document.documentElement.clientWidth,
   );
   expect(overflow).toBeLessThanOrEqual(1);
+  errs.check();
+});
+
+test("dashboard bot card: today, open trade live, last results", async ({
+  page,
+}) => {
+  const errs = watchErrors(page);
+  await login(page);
+  const card = page.locator(".card", { hasText: "Auto-trading bot" });
+  await expect(card.getByTestId("bot-tiles")).toContainText("Win rate");
+  await expect(card.getByTestId("bot-tiles")).toContainText(/\+\$4\.40/);
+  const open = card.getByTestId("bot-open").first();
+  await expect(open).toContainText("LONG 20 BTCUSD");
+  await expect(open).toContainText(/[+−]\$\d+\.\d\d \([+−]\d\.\d\dR\)/); // live $ and R
+  await expect(open.locator(".bot-range-bar i")).toBeVisible();
+  await expect(card.locator(".bot-recent li")).toHaveCount(2);
+  await expect(card.locator(".bot-recent")).toContainText("SHORT ETHUSD");
   errs.check();
 });
 

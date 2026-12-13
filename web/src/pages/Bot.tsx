@@ -9,7 +9,8 @@ import {
   Tabs,
   toast,
 } from "../components/ui";
-import { fmt, time } from "../format";
+import { RangeBar, rMultiple, rangeProgress } from "../components/RangeBar";
+import { ago, fmt, time } from "../format";
 import { useAction, useQuery } from "../hooks";
 import { navigate } from "../router";
 import { useLive } from "../stream";
@@ -290,30 +291,138 @@ export function RunningNow({
   );
 }
 
+/** Where an open bot trade stands at `price`: R (profit in multiples of the risk), $ (R x the
+ * trade's risk) and how far the price is from the stop (0) to the target (1). */
+export function tradeLive(
+  t: Pick<
+    BotTrade,
+    "side" | "entry" | "stop_loss" | "take_profit" | "risk_usd"
+  >,
+  price: number,
+): { r: number; usd: number; progress: number } {
+  const dir = t.side === "buy" ? 1 : -1;
+  const r = rMultiple(dir, Number(t.entry), Number(t.stop_loss), price) ?? 0;
+  return {
+    r,
+    usd: r * Number(t.risk_usd ?? 0),
+    progress: rangeProgress(
+      dir,
+      Number(t.stop_loss),
+      Number(t.take_profit),
+      price,
+    ),
+  };
+}
+
+const RESULT: Record<string, { icon: string; label: string }> = {
+  tp: { icon: "✓", label: "target" },
+  sl: { icon: "✗", label: "stop" },
+  closed: { icon: "■", label: "closed" },
+  refused: { icon: "⊘", label: "refused" },
+};
+
+function OpenTrade({ t }: { t: BotTrade }) {
+  const mark = useLive((s) => s.marks[t.symbol]?.price);
+  const live = mark ? tradeLive(t, mark) : null;
+  const long = t.side === "buy";
+  return (
+    <div className="bot-open" data-testid="bot-open">
+      <div className="bot-open-head">
+        <span>
+          <ModeBadge mode={t.mode} />{" "}
+          <b className={long ? "pos" : "neg"}>{long ? "LONG" : "SHORT"}</b>{" "}
+          {t.size} {t.symbol} @ {fmt(t.entry)}
+        </span>
+        {live && (
+          <b className={pnlCls(live.usd)}>
+            {usd(live.usd)}{" "}
+            <span className="small">
+              ({live.r >= 0 ? "+" : "−"}
+              {Math.abs(live.r).toFixed(2)}R)
+            </span>
+          </b>
+        )}
+      </div>
+      <RangeBar
+        dir={long ? 1 : -1}
+        entry={Number(t.entry)}
+        sl={Number(t.stop_loss)}
+        tp={Number(t.take_profit)}
+        price={mark ?? null}
+        fmt={(v) => fmt(v)}
+      />
+    </div>
+  );
+}
+
+/** Dashboard: the bot at a glance (mode, today, open trades live, last results). */
 export function BotCard() {
-  const q = useQuery<BotStatus>("/bot?limit=1", { pollMs: 30_000 });
+  const q = useQuery<BotStatus>("/bot?limit=8", { pollMs: 30_000 });
   const b = q.data;
+  const s = b ? (b.config.mode === "live" ? b.live : b.paper) : null;
+  const recent = (b?.trades ?? [])
+    .filter((t) => t.closed_at && t.result !== "refused")
+    .slice(0, 3);
   return (
     <Card title="Auto-trading bot" actions={<Link to="/bot">Details →</Link>}>
       <ErrorText error={q.error} />
       {b && <RunningNow b={b} compact />}
-      {b && (
+      {b && s && (
         <>
           <p className={`bot-banner ${b.config.mode}`}>
             <ModeBadge mode={b.config.mode} /> {MODE[b.config.mode].hint}
           </p>
-          <Stats
-            title={b.config.mode === "live" ? "Live" : "Paper"}
-            s={b.config.mode === "live" ? b.live : b.paper}
-            max={b.config.max_trades_day}
-          />
+          <div className="bot-tiles" data-testid="bot-tiles">
+            <div>
+              <span className="small muted">Today</span>
+              <b className={pnlCls(s.today_pnl)}>{usd(s.today_pnl)}</b>
+              <span
+                className="bot-dots"
+                aria-label={`${s.today} of ${b.config.max_trades_day} trades today`}
+              >
+                {Array.from({ length: b.config.max_trades_day }, (_, i) => (
+                  <i key={i} className={i < s.today ? "used" : ""} />
+                ))}
+                <span className="small muted">
+                  {" "}
+                  {s.today}/{b.config.max_trades_day}
+                </span>
+              </span>
+            </div>
+            <div>
+              <span className="small muted">All time</span>
+              <b className={pnlCls(s.total_pnl)}>{usd(s.total_pnl)}</b>
+              <span className="small muted">{s.closed} closed</span>
+            </div>
+            <div>
+              <span className="small muted">Win rate</span>
+              <b>{winRate(s)}</b>
+              <span className="small muted">
+                {s.wins} of {s.closed}
+              </span>
+            </div>
+          </div>
           {b.open.map((t) => (
-            <p key={t.id} className="small">
-              <ModeBadge mode={t.mode} /> open:{" "}
-              {t.side === "buy" ? "LONG" : "SHORT"} {t.size} {t.symbol} @{" "}
-              {fmt(t.entry)}
-            </p>
+            <OpenTrade key={t.id} t={t} />
           ))}
+          {recent.length > 0 && (
+            <ul className="bot-recent">
+              {recent.map((t) => (
+                <li key={t.id}>
+                  <span className={`bot-res ${t.result ?? ""}`}>
+                    {RESULT[t.result ?? "closed"]?.icon}
+                  </span>
+                  <span>
+                    {t.side === "buy" ? "LONG" : "SHORT"} {t.symbol}{" "}
+                    <span className="small muted">
+                      {RESULT[t.result ?? "closed"]?.label} · {ago(t.closed_at)}
+                    </span>
+                  </span>
+                  <b className={pnlCls(t.pnl_usd)}>{usd(t.pnl_usd)}</b>
+                </li>
+              ))}
+            </ul>
+          )}
         </>
       )}
     </Card>

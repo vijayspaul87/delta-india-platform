@@ -11,8 +11,11 @@ to-do: keep the 4 backup values in a password manager. Weekly backup check posts
 (Sunday 09:30 IST) once `recover.sh --check` has been run once as root after deploying it.
 
 
-**Then: trade monitor** (rule-based, no Claude: the owner declined an LLM integration for
-now). Posts position / order updates with SL -> breakeven, Close 50%, Cancel buttons.
+**2026-12-13 afternoon:** phone tables as cards, sounds & vibration, weekly backup check,
+Dashboard bot card + SL -> TP bars on Positions. The trade monitor
+(`engine/agents/setups/monitor.py`) is already built. Next candidates the owner can pick:
+smarter bot entries (WAIT setups as resting limits), weekly performance report in
+Mattermost, phone SSH via the tunnel. (`/server` in Mattermost: declined for now.)
 
 **2026-12-13: server set up (deployer online, /deploy works). Built: auto-trading bot**
 (paper by default; owner chose paper first, $5 risk / trade, 3 trades / day, READY only).

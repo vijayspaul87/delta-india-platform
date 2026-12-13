@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Added (bot at a glance; live trades in R)
+- Dashboard bot card redesigned: tiles for today's P&L with dots for trades used (e.g. 2/3),
+  all-time P&L and win rate; each open bot trade (PAPER or LIVE) with its live P&L in $ and
+  in R (multiples of the trade's risk) and a bar showing where the price is between the
+  stop-loss and the take-profit (entry marked); the last three closed trades (target / stop).
+- Positions page: the same SL -> TP bar for every position protected by both (manual trades
+  too, including ones placed on Delta), and the profit in R next to uPnL when it has a stop.
+  Shared `web/src/components/RangeBar.tsx`.
+
 ### Added (sounds and vibration for orders)
 - The app plays a short sound and vibrates (Android) when an order is placed, changed,
   cancelled or filled, a position closes (different sounds for profit and loss), an order is

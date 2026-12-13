@@ -2761,3 +2761,131 @@ nav.nav .nav-theme {
     overflow-x: visible;
   }
 }
+
+/* Dashboard bot card */
+.bot-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 10px 0;
+}
+.bot-tiles > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel2);
+  min-width: 0;
+}
+.bot-tiles b {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.bot-dots {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.bot-dots i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1px solid var(--muted);
+}
+.bot-dots i.used {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.bot-open {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+}
+.bot-open-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+}
+.bot-range {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 2px 8px;
+  margin-top: 8px;
+}
+.bot-range > span:nth-child(3) {
+  text-align: center;
+}
+.bot-range > span:last-child {
+  text-align: right;
+}
+.bot-range-bar {
+  grid-column: 1 / -1;
+  position: relative;
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--neg), var(--panel2) 50%, var(--pos));
+  opacity: 0.9;
+}
+.bot-range-bar i,
+.bot-range-bar em {
+  position: absolute;
+  top: -4px;
+  width: 3px;
+  height: 14px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+}
+.bot-range-bar i {
+  background: var(--text);
+  box-shadow: 0 0 0 2px var(--bg);
+  transition: left 0.4s ease;
+}
+.bot-range-bar em {
+  background: var(--muted);
+  opacity: 0.7;
+}
+.bot-recent {
+  list-style: none;
+  padding: 0;
+  margin: 4px 0 0;
+}
+.bot-recent li {
+  display: grid;
+  grid-template-columns: 22px 1fr auto;
+  gap: 8px;
+  align-items: baseline;
+  padding: 5px 0;
+  border-top: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.bot-res {
+  font-weight: 700;
+  text-align: center;
+}
+.bot-res.tp {
+  color: var(--pos);
+}
+.bot-res.sl {
+  color: var(--neg);
+}
+td.pos-range {
+  min-width: 170px;
+}
+td.pos-range .bot-range {
+  margin-top: 4px;
+}
+@media (max-width: 640px) {
+  table.stacked td.pos-range {
+    display: block;
+  }
+  table.stacked td.pos-range::before {
+    display: block;
+    margin-bottom: 4px;
+  }
+}

@@ -201,6 +201,17 @@ async def seed(pool: asyncpg.Pool) -> str:
         " ('info', 'test', 'E2E seeded alert', 'details', '{\"mattermost\": \"sent\"}'::jsonb)"
     )
     await add_wallet_snapshot(pool, [{"asset_symbol": "USD", "balance": "100000"}])
+    # Bot ledger: one open paper trade near the mark and two closed today (Dashboard bot card).
+    await pool.execute(
+        "INSERT INTO bot_trades (mode, symbol, side, size, entry, stop_loss, take_profit, risk_usd,"
+        " setup_id, opened_at, closed_at, exit_price, result, pnl_usd, fees_usd) VALUES"
+        " ('paper','BTCUSD','buy',20,49900,49600,50500,5,'e2e-open',now() - interval '40 min',"
+        "  NULL,NULL,NULL,NULL,NULL),"
+        " ('paper','ETHUSD','sell',30,3020,3050,2960,5,'e2e-tp',now() - interval '5 hour',"
+        "  now() - interval '3 hour',2960,'tp',9.6,0.4),"
+        " ('paper','BTCUSD','buy',20,50100,49800,50700,5,'e2e-sl',now() - interval '8 hour',"
+        "  now() - interval '7 hour',49800,'sl',-5.2,0.2)"
+    )
     # Deploy history, as the deployer leaves it (wide rows: catches phone layout overflow).
     await pool.execute(
         "INSERT INTO deploy_state (id, head, origin_main, recent) VALUES (1, $1, $1, $2::jsonb)",

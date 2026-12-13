@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Origin } from "../components/Origin";
+import { RangeBar, rMultiple } from "../components/RangeBar";
 import {
   post,
   type ClosedPosition,
@@ -59,6 +60,7 @@ export function Positions() {
                 <th className="num">Mark</th>
                 <th className="num">SL</th>
                 <th className="num">TP</th>
+                <th>SL → TP</th>
                 <th className="num">Liq.</th>
                 <th className="num">To liq.</th>
                 <th className="num">Margin</th>
@@ -81,6 +83,12 @@ export function Positions() {
                   size,
                   orders.data ?? [],
                   Number(m) || null,
+                );
+                const r = rMultiple(
+                  size > 0 ? 1 : -1,
+                  Number(x.entry_price),
+                  prot.sl,
+                  Number(m),
                 );
                 const away = (p: number | null) => {
                   const mk = Number(m);
@@ -134,6 +142,20 @@ export function Positions() {
                         <span className="muted">—</span>
                       )}
                     </td>
+                    <td className="pos-range" data-testid={`range-${x.symbol}`}>
+                      {prot.sl !== null && prot.tp !== null ? (
+                        <RangeBar
+                          dir={size > 0 ? 1 : -1}
+                          entry={Number(x.entry_price)}
+                          sl={prot.sl}
+                          tp={prot.tp}
+                          price={Number(m) || null}
+                          fmt={(v) => price(v, pr?.tick_size)}
+                        />
+                      ) : (
+                        <span className="muted small">needs SL and TP</span>
+                      )}
+                    </td>
                     <td className="num">
                       {price(x.liquidation_price, pr?.tick_size)}
                     </td>
@@ -143,7 +165,16 @@ export function Positions() {
                       {dist === null ? "—" : `${dist.toFixed(1)}%`}
                     </td>
                     <td className="num">{fmt(x.margin)}</td>
-                    <td className={`num ${pnlClass(u)}`}>{signed(u)}</td>
+                    <td className={`num ${pnlClass(u)}`}>
+                      {signed(u)}
+                      {r !== null && (
+                        <span className="small" data-testid={`r-${x.symbol}`}>
+                          {" "}
+                          ({r >= 0 ? "+" : "−"}
+                          {Math.abs(r).toFixed(2)}R)
+                        </span>
+                      )}
+                    </td>
                     <td>
                       <Origin origin={origin(x.symbol)} />
                     </td>
