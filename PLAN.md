@@ -261,6 +261,8 @@ Alerts are read in a self-hosted Mattermost (compose profile `chat`) on the phon
   cap or going live does (the app's Bot page follows the same rules with step-up; changing
   the strategy of a live bot also needs it). Every change and trade is audited and posted
   to Mattermost.
+- **Paper never trades on a live server** (2026-12-13): with `DELTA_ENV=production` the
+  strategy runner's Paper state simulates trades in the bot ledger instead of sending orders.
 - **Position guard** (2026-12-12): every open position, however it was opened (also by hand
   on Delta), must have a stop-loss and take-profit. The reconciliation agent adds a Delta
   position bracket after a 30 s grace period through Risk -> Execution (origin `guard`) and

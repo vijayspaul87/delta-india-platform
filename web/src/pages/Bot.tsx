@@ -1,8 +1,17 @@
 import { useState } from "react";
-import { put, type Dec } from "../api";
-import { Badge, Card, Empty, ErrorText, Modal, Tabs, toast } from "../components/ui";
+import { put, type AppConfig, type Dec, type Strategy } from "../api";
+import {
+  Badge,
+  Card,
+  Empty,
+  ErrorText,
+  Modal,
+  Tabs,
+  toast,
+} from "../components/ui";
 import { fmt, time } from "../format";
 import { useAction, useQuery } from "../hooks";
+import { navigate } from "../router";
 import { Link } from "../router";
 
 export type BotMode = "off" | "paper" | "live";
@@ -20,12 +29,54 @@ export interface StrategyParams {
 }
 
 /** Numeric settings: label, help, min, max, step. */
-export const PARAM_FIELDS: [keyof StrategyParams, string, string, number, number, number][] = [
-  ["filter_ema_5m", "5m trend filter EMA", "the 5m close must be on the trend's side of this EMA", 5, 200, 1],
-  ["entry_ema_3m", "3m entry EMA", "the pullback target: entries wait for price to come back to it", 5, 200, 1],
-  ["zone_atr", "Pullback zone depth (x 5m ATR)", "deeper than this and the setup is skipped (trend may be failing)", 0.1, 3, 0.1],
-  ["touch_bars", "Touch within (1m bars)", "how recently price must have touched the zone for READY", 1, 30, 1],
-  ["min_rr_after_fees", "Minimum R:R after fees", "setups below this are skipped", 0.5, 5, 0.1],
+export const PARAM_FIELDS: [
+  keyof StrategyParams,
+  string,
+  string,
+  number,
+  number,
+  number,
+][] = [
+  [
+    "filter_ema_5m",
+    "5m trend filter EMA",
+    "the 5m close must be on the trend's side of this EMA",
+    5,
+    200,
+    1,
+  ],
+  [
+    "entry_ema_3m",
+    "3m entry EMA",
+    "the pullback target: entries wait for price to come back to it",
+    5,
+    200,
+    1,
+  ],
+  [
+    "zone_atr",
+    "Pullback zone depth (x 5m ATR)",
+    "deeper than this and the setup is skipped (trend may be failing)",
+    0.1,
+    3,
+    0.1,
+  ],
+  [
+    "touch_bars",
+    "Touch within (1m bars)",
+    "how recently price must have touched the zone for READY",
+    1,
+    30,
+    1,
+  ],
+  [
+    "min_rr_after_fees",
+    "Minimum R:R after fees",
+    "setups below this are skipped",
+    0.5,
+    5,
+    0.1,
+  ],
   ["valid_min", "Setup valid for (minutes)", "", 5, 60, 1],
 ];
 
@@ -34,7 +85,8 @@ export function paramErrors(p: StrategyParams): string[] {
   const out: string[] = [];
   for (const [k, label, , min, max] of PARAM_FIELDS) {
     const v = Number(p[k]);
-    if (!Number.isFinite(v) || v < min || v > max) out.push(`${label}: ${min} to ${max}`);
+    if (!Number.isFinite(v) || v < min || v > max)
+      out.push(`${label}: ${min} to ${max}`);
   }
   if (!p.trend_tfs.length) out.push("Pick at least one trend timeframe");
   return out;
@@ -57,6 +109,7 @@ export interface BotTrade {
   pnl_usd: Dec;
   fees_usd: Dec;
   note: string | null;
+  strategy?: string;
 }
 interface ModeStats {
   today: number;
@@ -76,6 +129,10 @@ export interface BotStatus {
   };
   param_defaults: StrategyParams;
   symbols_available: string[];
+  by_strategy?: Record<
+    string,
+    { closed: number; wins: number; total_pnl: Dec; open: number }
+  >;
   paper: ModeStats;
   live: ModeStats;
   open: BotTrade[];
@@ -84,8 +141,16 @@ export interface BotStatus {
 
 const MODE: Record<BotMode, { kind: string; label: string; hint: string }> = {
   off: { kind: "", label: "OFF", hint: "The bot takes no trades." },
-  paper: { kind: "info", label: "PAPER", hint: "Simulated on live prices. No orders are sent, your account is untouched." },
-  live: { kind: "critical", label: "LIVE", hint: "Real orders on Delta, through Risk. Real money." },
+  paper: {
+    kind: "info",
+    label: "PAPER",
+    hint: "Simulated on live prices. No orders are sent, your account is untouched.",
+  },
+  live: {
+    kind: "critical",
+    label: "LIVE",
+    hint: "Real orders on Delta, through Risk. Real money.",
+  },
 };
 
 /** A PAPER (blue) or LIVE (red) badge. */
@@ -97,23 +162,34 @@ const usd = (v: Dec | undefined) => {
   const n = Number(v ?? 0);
   return `${n >= 0 ? "+" : "−"}$${Math.abs(n).toFixed(2)}`;
 };
-const pnlCls = (v: Dec | undefined) => (Number(v ?? 0) > 0 ? "pos" : Number(v ?? 0) < 0 ? "neg" : "");
+const pnlCls = (v: Dec | undefined) =>
+  Number(v ?? 0) > 0 ? "pos" : Number(v ?? 0) < 0 ? "neg" : "";
 
 /** Win rate as "60%" or "—". */
 export function winRate(s: { closed: number; wins: number }): string {
   return s.closed ? `${Math.round((s.wins / s.closed) * 100)}%` : "—";
 }
 
-function Stats({ title, s, max }: { title: string; s: ModeStats; max: number }) {
+function Stats({
+  title,
+  s,
+  max,
+}: {
+  title: string;
+  s: ModeStats;
+  max: number;
+}) {
   return (
     <dl className="bot-stats">
       <dt>{title} today</dt>
       <dd>
-        {s.today} of {max} trades · <span className={pnlCls(s.today_pnl)}>{usd(s.today_pnl)}</span>
+        {s.today} of {max} trades ·{" "}
+        <span className={pnlCls(s.today_pnl)}>{usd(s.today_pnl)}</span>
       </dd>
       <dt>{title} all time</dt>
       <dd>
-        {s.closed} closed · win {winRate(s)} · <span className={pnlCls(s.total_pnl)}>{usd(s.total_pnl)}</span>
+        {s.closed} closed · win {winRate(s)} ·{" "}
+        <span className={pnlCls(s.total_pnl)}>{usd(s.total_pnl)}</span>
       </dd>
     </dl>
   );
@@ -131,10 +207,16 @@ export function BotCard() {
           <p className={`bot-banner ${b.config.mode}`}>
             <ModeBadge mode={b.config.mode} /> {MODE[b.config.mode].hint}
           </p>
-          <Stats title={b.config.mode === "live" ? "Live" : "Paper"} s={b.config.mode === "live" ? b.live : b.paper} max={b.config.max_trades_day} />
+          <Stats
+            title={b.config.mode === "live" ? "Live" : "Paper"}
+            s={b.config.mode === "live" ? b.live : b.paper}
+            max={b.config.max_trades_day}
+          />
           {b.open.map((t) => (
             <p key={t.id} className="small">
-              <ModeBadge mode={t.mode} /> open: {t.side === "buy" ? "LONG" : "SHORT"} {t.size} {t.symbol} @ {fmt(t.entry)}
+              <ModeBadge mode={t.mode} /> open:{" "}
+              {t.side === "buy" ? "LONG" : "SHORT"} {t.size} {t.symbol} @{" "}
+              {fmt(t.entry)}
             </p>
           ))}
         </>
@@ -170,14 +252,28 @@ function ModeControls({ b, onDone }: { b: BotStatus; onDone: () => void }) {
       </div>
       <ErrorText error={a.error} />
       {askLive && (
-        <Modal title="Switch the bot to LIVE?" danger onClose={() => setAskLive(false)}>
+        <Modal
+          title="Switch the bot to LIVE?"
+          danger
+          onClose={() => setAskLive(false)}
+        >
           <p>
-            The bot will place <b>real orders</b> on Delta by itself (market orders with stop-loss and take-profit), up to $
-            {fmt(b.config.risk_usd)} risk per trade and {b.config.max_trades_day} trades a day. Every order still goes through Risk.
+            The bot will place <b>real orders</b> on Delta by itself (market
+            orders with stop-loss and take-profit), up to $
+            {fmt(b.config.risk_usd)} risk per trade and{" "}
+            {b.config.max_trades_day} trades a day. Every order still goes
+            through Risk.
           </p>
-          <p className="muted small">You will be asked to confirm with your passkey or authenticator code.</p>
+          <p className="muted small">
+            You will be asked to confirm with your passkey or authenticator
+            code.
+          </p>
           <div className="row">
-            <button className="danger" disabled={a.busy} onClick={() => void set("live")}>
+            <button
+              className="danger"
+              disabled={a.busy}
+              onClick={() => void set("live")}
+            >
               Go live
             </button>
             <button onClick={() => setAskLive(false)}>Cancel</button>
@@ -195,7 +291,10 @@ function CapsForm({ b, onDone }: { b: BotStatus; onDone: () => void }) {
   const a = useAction();
   const save = () =>
     a.run(async () => {
-      await put("/bot/config", { risk_usd: risk, max_trades_day: Number(trades) });
+      await put("/bot/config", {
+        risk_usd: risk,
+        max_trades_day: Number(trades),
+      });
       toast("ok", "Bot caps saved");
       onDone();
     });
@@ -203,13 +302,27 @@ function CapsForm({ b, onDone }: { b: BotStatus; onDone: () => void }) {
     <div className="row bot-caps">
       <label>
         Risk per trade ($)
-        <input inputMode="decimal" value={risk} onChange={(e) => setRisk(e.target.value)} aria-label="Risk per trade" />
+        <input
+          inputMode="decimal"
+          value={risk}
+          onChange={(e) => setRisk(e.target.value)}
+          aria-label="Risk per trade"
+        />
       </label>
       <label>
         Trades per day
-        <input inputMode="numeric" value={trades} onChange={(e) => setTrades(e.target.value)} aria-label="Trades per day" />
+        <input
+          inputMode="numeric"
+          value={trades}
+          onChange={(e) => setTrades(e.target.value)}
+          aria-label="Trades per day"
+        />
       </label>
-      <button type="button" disabled={a.busy || !(Number(risk) > 0) || !(Number(trades) >= 0)} onClick={() => void save()}>
+      <button
+        type="button"
+        disabled={a.busy || !(Number(risk) > 0) || !(Number(trades) >= 0)}
+        onClick={() => void save()}
+      >
         Save caps
       </button>
       <ErrorText error={a.error} />
@@ -228,19 +341,29 @@ function StrategySettings({ b, onDone }: { b: BotStatus; onDone: () => void }) {
       toast("ok", "Strategy settings saved");
       onDone();
     });
-  const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+  const toggle = (list: string[], v: string) =>
+    list.includes(v) ? list.filter((x) => x !== v) : [...list, v];
   return (
     <Card title="Strategy: trend-following pullback">
       <p className="small muted">
-        Used by the bot and by the setups (/entry and the posted ones). Trades only when the trend timeframes agree, enters on a
-        pullback to the 3m EMA. Stop-loss and take-profit come from the Risk page.{" "}
-        {b.config.mode === "live" ? "The bot is LIVE: saving asks you to confirm." : "Saving takes effect within a minute."}
+        Used by the bot and by the setups (/entry and the posted ones). Trades
+        only when the trend timeframes agree, enters on a pullback to the 3m
+        EMA. Stop-loss and take-profit come from the Risk page.{" "}
+        {b.config.mode === "live"
+          ? "The bot is LIVE: saving asks you to confirm."
+          : "Saving takes effect within a minute."}
       </p>
       <fieldset>
         <legend>Trend timeframes (must agree)</legend>
         {["15m", "1h", "4h", "1d"].map((tf) => (
           <label key={tf} className="check">
-            <input type="checkbox" checked={p.trend_tfs.includes(tf)} onChange={() => setP({ ...p, trend_tfs: toggle(p.trend_tfs, tf) })} />{" "}
+            <input
+              type="checkbox"
+              checked={p.trend_tfs.includes(tf)}
+              onChange={() =>
+                setP({ ...p, trend_tfs: toggle(p.trend_tfs, tf) })
+              }
+            />{" "}
             {tf}
           </label>
         ))}
@@ -249,8 +372,17 @@ function StrategySettings({ b, onDone }: { b: BotStatus; onDone: () => void }) {
         <legend>Direction</legend>
         {(["both", "long", "short"] as const).map((d) => (
           <label key={d} className="check">
-            <input type="radio" name="direction" checked={p.direction === d} onChange={() => setP({ ...p, direction: d })} />{" "}
-            {d === "both" ? "Long and short" : d === "long" ? "Long only" : "Short only"}
+            <input
+              type="radio"
+              name="direction"
+              checked={p.direction === d}
+              onChange={() => setP({ ...p, direction: d })}
+            />{" "}
+            {d === "both"
+              ? "Long and short"
+              : d === "long"
+                ? "Long only"
+                : "Short only"}
           </label>
         ))}
       </fieldset>
@@ -258,7 +390,12 @@ function StrategySettings({ b, onDone }: { b: BotStatus; onDone: () => void }) {
         <legend>Symbols (none ticked = all)</legend>
         {b.symbols_available.map((sym) => (
           <label key={sym} className="check">
-            <input type="checkbox" checked={p.symbols.includes(sym)} onChange={() => setP({ ...p, symbols: toggle(p.symbols, sym) })} /> {sym}
+            <input
+              type="checkbox"
+              checked={p.symbols.includes(sym)}
+              onChange={() => setP({ ...p, symbols: toggle(p.symbols, sym) })}
+            />{" "}
+            {sym}
           </label>
         ))}
       </fieldset>
@@ -285,7 +422,11 @@ function StrategySettings({ b, onDone }: { b: BotStatus; onDone: () => void }) {
         </p>
       ))}
       <div className="row">
-        <button className="primary" disabled={!changed || errors.length > 0 || a.busy} onClick={() => void save(p)}>
+        <button
+          className="primary"
+          disabled={!changed || errors.length > 0 || a.busy}
+          onClick={() => void save(p)}
+        >
           Save settings
         </button>
         <button disabled={a.busy} onClick={() => setP(b.config.params)}>
@@ -300,9 +441,193 @@ function StrategySettings({ b, onDone }: { b: BotStatus; onDone: () => void }) {
   );
 }
 
+/** Display names (the code name stays the same). */
+export const STRATEGY_NAMES: Record<string, string> = {
+  pullback: "Pullback (bot)",
+  mtf_trend: "MTF trend",
+  ob_bands: "vj_bayes_ob (Bayes + order blocks)",
+};
+
+/** A runner strategy's state as the library's mode. */
+export function runnerMode(s: Pick<Strategy, "state" | "paused">): BotMode {
+  if (s.paused) return "off";
+  if (s.state === "paper") return "paper";
+  if (s.state === "live" || s.state === "live_small") return "live";
+  return "off";
+}
+
+function ModeButtons({
+  mode,
+  busy,
+  onPick,
+}: {
+  mode: BotMode;
+  busy: boolean;
+  onPick: (m: BotMode) => void;
+}) {
+  return (
+    <div className="bot-modes" role="group" aria-label="Mode">
+      {(["off", "paper", "live"] as BotMode[]).map((m) => (
+        <button
+          key={m}
+          type="button"
+          className={mode === m ? `on ${m}` : ""}
+          disabled={busy || mode === m}
+          onClick={() => onPick(m)}
+        >
+          {MODE[m].label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function RunnerStrategy({
+  s,
+  stats,
+  live,
+  onDone,
+}: {
+  s: Strategy;
+  stats?: NonNullable<BotStatus["by_strategy"]>[string];
+  live: boolean;
+  onDone: () => void;
+}) {
+  const a = useAction();
+  const [askLive, setAskLive] = useState(false);
+  const mode = runnerMode(s);
+  const pick = (m: BotMode) =>
+    m === "live"
+      ? setAskLive(true)
+      : a.run(async () => {
+          await put(
+            `/strategies/${s.name}/state`,
+            m === "off" ? { paused: true } : { state: "paper", paused: false },
+          );
+          toast("ok", `${STRATEGY_NAMES[s.name] ?? s.name}: ${MODE[m].label}`);
+          onDone();
+        });
+  const goLive = () =>
+    a.run(async () => {
+      await put(`/strategies/${s.name}/state`, {
+        state: "live",
+        paused: false,
+      });
+      toast("ok", `${STRATEGY_NAMES[s.name] ?? s.name}: LIVE`);
+      setAskLive(false);
+      onDone();
+    });
+  return (
+    <Card
+      title={STRATEGY_NAMES[s.name] ?? s.name}
+      actions={
+        <button className="small" onClick={() => navigate("/strategies")}>
+          Settings & backtest →
+        </button>
+      }
+    >
+      {s.description && <p className="small muted">{s.description}</p>}
+      <ModeButtons mode={mode} busy={a.busy} onPick={pick} />
+      <p className="small muted">
+        {mode === "paper"
+          ? live
+            ? "Paper: simulated on live prices, no orders (results below)."
+            : "Paper: trades the testnet (demo) exchange."
+          : mode === "live"
+            ? "LIVE: real orders through Risk, sized by its own risk % setting."
+            : "Off: takes no new trades (a position it holds is still looked after)."}
+        {stats
+          ? ` Paper results: ${stats.closed} closed, win ${winRate(stats)}, ${usd(stats.total_pnl)}.`
+          : ""}
+      </p>
+      <ErrorText error={a.error} />
+      {askLive && (
+        <Modal
+          title={`Switch ${STRATEGY_NAMES[s.name] ?? s.name} to LIVE?`}
+          danger
+          onClose={() => setAskLive(false)}
+        >
+          <p>
+            It will place <b>real orders</b> on Delta by itself, through Risk,
+            sized by its own settings. Only one strategy may trade a symbol at a
+            time.
+          </p>
+          <p className="muted small">
+            You will be asked to confirm with your passkey or authenticator
+            code.
+          </p>
+          <div className="row">
+            <button
+              className="danger"
+              disabled={a.busy}
+              onClick={() => void goLive()}
+            >
+              Go live
+            </button>
+            <button onClick={() => setAskLive(false)}>Cancel</button>
+          </div>
+          <ErrorText error={a.error} />
+        </Modal>
+      )}
+    </Card>
+  );
+}
+
+function StrategyLibrary({ b, onDone }: { b: BotStatus; onDone: () => void }) {
+  const list = useQuery<Strategy[]>("/strategies", { pollMs: 30_000 });
+  const cfg = useQuery<AppConfig>("/app-config");
+  const [open, setOpen] = useState(false);
+  const live = cfg.data ? cfg.data.env !== "testnet" : true;
+  const pb = b.by_strategy?.pullback;
+  return (
+    <>
+      <Card
+        title={STRATEGY_NAMES.pullback}
+        actions={
+          <button className="small" onClick={() => setOpen((o) => !o)}>
+            {open ? "Hide settings" : "Pullback settings"}
+          </button>
+        }
+      >
+        <p className="small muted">
+          Trend-following pullback: trades when the trend timeframes agree,
+          enters on a pullback to the 3m EMA. Uses the bot caps (risk per trade,
+          trades per day).
+          {pb
+            ? ` Paper results: ${pb.closed} closed, win ${winRate(pb)}, ${usd(pb.total_pnl)}.`
+            : ""}
+        </p>
+        <ModeControls b={b} onDone={onDone} />
+      </Card>
+      {open && (
+        <StrategySettings
+          key={JSON.stringify(b.config.params)}
+          b={b}
+          onDone={onDone}
+        />
+      )}
+      <ErrorText error={list.error} />
+      {list.data
+        ?.filter((s) => s.has_runner)
+        .map((s) => (
+          <RunnerStrategy
+            key={s.name}
+            s={s}
+            stats={b.by_strategy?.[s.name]}
+            live={live}
+            onDone={() => {
+              list.reload();
+              onDone();
+            }}
+          />
+        ))}
+    </>
+  );
+}
+
 const BOT_TABS = [
   ["overview", "Overview"],
-  ["strategy", "Strategy"],
+  ["strategies", "Strategies"],
   ["trades", "Trades"],
 ] as const;
 
@@ -314,77 +639,106 @@ export function BotPage() {
     <>
       <Tabs tabs={BOT_TABS} value={tab} onChange={setTab} />
       <div className="grid">
-      {tab === "strategy" && b && <StrategySettings key={JSON.stringify(b.config.params)} b={b} onDone={q.reload} />}
-      {tab === "overview" && (
-      <Card title="Auto-trading bot">
-        <ErrorText error={q.error} />
-        {b && (
-          <>
-            <p className={`bot-banner big ${b.config.mode}`}>
-              <ModeBadge mode={b.config.mode} /> {MODE[b.config.mode].hint}
-            </p>
-            <p className="small muted">
-              Caps: ${fmt(b.config.risk_usd)} risk per trade · {b.config.max_trades_day} trades a day · confirmed (READY) entries · one
-              trade per symbol · your Risk page daily loss · nothing while the kill switch is on. Strategy: trend-following
-              pullback (1h + 4h trend, entry on the 3m EMA 20). Changed {time(b.config.updated_at)} by {b.config.updated_by}.
-            </p>
-            <Stats title="Paper" s={b.paper} max={b.config.max_trades_day} />
-            <Stats title="Live" s={b.live} max={b.config.max_trades_day} />
-            <ModeControls b={b} onDone={q.reload} />
-            <CapsForm key={`${String(b.config.risk_usd)}-${b.config.max_trades_day}`} b={b} onDone={q.reload} />
-            <p className="small muted">
-              Also from Mattermost: /bot off · /bot paper · /bot live (code) · /bot risk N · /bot trades N.
-            </p>
-          </>
+        {tab === "strategies" && b && (
+          <StrategyLibrary b={b} onDone={q.reload} />
         )}
-      </Card>
-      )}
-      {tab === "trades" && (
-      <Card title="Trades">
-        {b?.trades.length ? (
-          <div className="scroll">
-            <table data-testid="bot-trades">
-              <thead>
-                <tr>
-                  <th>Opened</th>
-                  <th />
-                  <th>Trade</th>
-                  <th className="num">Entry</th>
-                  <th className="num">SL / TP</th>
-                  <th>Result</th>
-                  <th className="num">PnL</th>
-                </tr>
-              </thead>
-              <tbody>
-                {b.trades.map((t) => (
-                  <tr key={t.id}>
-                    <td className="small">{time(t.opened_at)}</td>
-                    <td>
-                      <ModeBadge mode={t.mode} />
-                    </td>
-                    <td>
-                      <span className={t.side === "buy" ? "pos" : "neg"}>{t.side === "buy" ? "LONG" : "SHORT"}</span> {t.size}{" "}
-                      {t.symbol}
-                    </td>
-                    <td className="num">{fmt(t.entry)}</td>
-                    <td className="num small">
-                      {fmt(t.stop_loss)} / {fmt(t.take_profit)}
-                    </td>
-                    <td className="small">
-                      {t.result === null ? "open" : { tp: "take-profit", sl: "stop-loss", closed: "closed", refused: "refused" }[t.result]}
-                      {t.note ? ` · ${t.note}` : ""}
-                    </td>
-                    <td className={`num ${pnlCls(t.pnl_usd)}`}>{t.pnl_usd === null ? "—" : usd(t.pnl_usd)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <Empty>No bot trades yet.</Empty>
+        {tab === "overview" && (
+          <Card title="Auto-trading bot">
+            <ErrorText error={q.error} />
+            {b && (
+              <>
+                <p className={`bot-banner big ${b.config.mode}`}>
+                  <ModeBadge mode={b.config.mode} /> {MODE[b.config.mode].hint}
+                </p>
+                <p className="small muted">
+                  Caps: ${fmt(b.config.risk_usd)} risk per trade ·{" "}
+                  {b.config.max_trades_day} trades a day · confirmed (READY)
+                  entries · one trade per symbol · your Risk page daily loss ·
+                  nothing while the kill switch is on. Strategy: trend-following
+                  pullback (1h + 4h trend, entry on the 3m EMA 20). Changed{" "}
+                  {time(b.config.updated_at)} by {b.config.updated_by}.
+                </p>
+                <Stats
+                  title="Paper"
+                  s={b.paper}
+                  max={b.config.max_trades_day}
+                />
+                <Stats title="Live" s={b.live} max={b.config.max_trades_day} />
+                <ModeControls b={b} onDone={q.reload} />
+                <CapsForm
+                  key={`${String(b.config.risk_usd)}-${b.config.max_trades_day}`}
+                  b={b}
+                  onDone={q.reload}
+                />
+                <p className="small muted">
+                  Also from Mattermost: /bot off · /bot paper · /bot live (code)
+                  · /bot risk N · /bot trades N.
+                </p>
+              </>
+            )}
+          </Card>
         )}
-      </Card>
-      )}
+        {tab === "trades" && (
+          <Card title="Trades">
+            {b?.trades.length ? (
+              <div className="scroll">
+                <table data-testid="bot-trades">
+                  <thead>
+                    <tr>
+                      <th>Opened</th>
+                      <th />
+                      <th>Trade</th>
+                      <th className="num">Entry</th>
+                      <th className="num">SL / TP</th>
+                      <th>Result</th>
+                      <th className="num">PnL</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {b.trades.map((t) => (
+                      <tr key={t.id}>
+                        <td className="small">{time(t.opened_at)}</td>
+                        <td>
+                          <ModeBadge mode={t.mode} />
+                        </td>
+                        <td>
+                          <span className={t.side === "buy" ? "pos" : "neg"}>
+                            {t.side === "buy" ? "LONG" : "SHORT"}
+                          </span>{" "}
+                          {t.size} {t.symbol}
+                          <div className="muted small">
+                            {STRATEGY_NAMES[t.strategy ?? "pullback"] ??
+                              t.strategy}
+                          </div>
+                        </td>
+                        <td className="num">{fmt(t.entry)}</td>
+                        <td className="num small">
+                          {fmt(t.stop_loss)} / {fmt(t.take_profit)}
+                        </td>
+                        <td className="small">
+                          {t.result === null
+                            ? "open"
+                            : {
+                                tp: "take-profit",
+                                sl: "stop-loss",
+                                closed: "closed",
+                                refused: "refused",
+                              }[t.result]}
+                          {t.note ? ` · ${t.note}` : ""}
+                        </td>
+                        <td className={`num ${pnlCls(t.pnl_usd)}`}>
+                          {t.pnl_usd === null ? "—" : usd(t.pnl_usd)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <Empty>No bot trades yet.</Empty>
+            )}
+          </Card>
+        )}
       </div>
     </>
   );

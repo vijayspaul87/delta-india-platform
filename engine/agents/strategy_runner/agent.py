@@ -6,6 +6,10 @@ timeframe closes it runs the same `evaluate()` the backtester uses and acts on t
 signal. Every order is an intent (origin `strategy:<name>`) that goes Risk -> Execution, so
 limits and the kill switch apply as for any other order.
 
+On a live server (DELTA_ENV=production) the "paper" state never sends orders: each signal
+becomes a simulated trade in the bot's ledger (bot_trades, closed at SL / TP by the setups
+agent). "live_small" / "live" trade for real. On testnet, "paper" trades testnet as before.
+
 Life of a trade (one position per strategy, one strategy per symbol):
   flat    -> signal: entry order (limit at the signal price, or market), size from equity x
              risk %, stop distance and contract value, capped by max contracts
@@ -34,12 +38,13 @@ from typing import Any
 import asyncpg
 import orjson
 
+from engine.agents.setups.bot import open_paper_trade
 from engine.backtest.run import warmup_minutes
 from engine.common.bus import RedisBus
 from engine.common.products import ProductCache
 from engine.common.trading.intents import IntentStore
 from engine.common.trading.killswitch import get_kill_state
-from engine.common.trading.limits import LimitStore
+from engine.common.trading.limits import LimitStore, live_environment
 from engine.common.trading.models import Action, OrderIntent, Status
 from engine.common.trading.state import equity
 from engine.common.trading.streams import ALERTS, submit_intent
@@ -106,6 +111,8 @@ class StrategyRunner:
         health_interval_s: float = 5.0,
         clock: Any = time.time,
     ) -> None:
+        # On a live server "paper" means simulated (no orders); on testnet it trades testnet.
+        self.paper_is_simulated = live_environment()
         self.pool = pool
         self.bus = bus
         self.products = products or ProductCache()
@@ -378,6 +385,18 @@ class StrategyRunner:
         st.opened_bar = bar
         st.entry_deadline = self.clock() + p.limit_bars * span
         side = "buy" if sig.side == 1 else "sell"
+        if self.paper_is_simulated and await self.state_of(name) == "paper":
+            # a live server: Paper never sends orders; the trade is simulated (bot ledger)
+            target = sig.target or sig.price + 2 * (sig.price - sig.stop)
+            t = await open_paper_trade(
+                self.pool, self.bus, name, p.symbol, side, size, Decimal(str(sig.price)),
+                Decimal(str(sig.stop)), Decimal(str(target)), f"{name}:{bar}",
+            )  # fmt: skip
+            self.reset(st)
+            await self.event(name, "paper", {"setup": sig.setup, "side": side, "size": size,
+                                             "price": sig.price, "stop": sig.stop,
+                                             "target": target, "taken": bool(t)})  # fmt: skip
+            return
         key = f"strategy:{name}:{bar}:entry"
         params: dict[str, Any] = {"side": side, "size": size}
         if p.entry_mode == "limit":
@@ -468,6 +487,12 @@ class StrategyRunner:
         risk_usd = float(eq) * p.risk_pct / 100
         size = min(math.floor(risk_usd / (dist * cv)), p.max_contracts)
         return size, f"risk {risk_usd:.2f} USD / stop {dist:.2f} too small for one contract"
+
+    async def state_of(self, name: str) -> str | None:
+        state: str | None = await self.pool.fetchval(
+            "SELECT state FROM strategies WHERE name = $1", name
+        )
+        return state
 
     async def position(self, symbol: str) -> int:
         v = await self.pool.fetchval(

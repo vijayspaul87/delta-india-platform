@@ -3,7 +3,7 @@ import { pct, ratioText, usdFor } from "./components/BracketPresets";
 import { newsPath, safeLink } from "./components/MarketNews";
 import { toUrgent } from "./components/UrgentPopups";
 import { sheetCalc } from "./pages/QuickTrade";
-import { paramErrors, winRate } from "./pages/Bot";
+import { paramErrors, runnerMode, winRate } from "./pages/Bot";
 import { fixesFor, leverageChoices, maxAllowedSize } from "./components/RiskFixes";
 import { shouldLock } from "./lock";
 import { includedCommits } from "./pages/Deployments";
@@ -295,5 +295,14 @@ describe("bot strategy settings", () => {
     expect(paramErrors({ ...ok, trend_tfs: [...ok.trend_tfs], symbols: [] })).toEqual([]);
     expect(paramErrors({ ...ok, trend_tfs: [], symbols: [] })).toContain("Pick at least one trend timeframe");
     expect(paramErrors({ ...ok, trend_tfs: ["1h"], symbols: [], zone_atr: 9 })[0]).toContain("Pullback zone depth");
+  });
+});
+
+describe("strategy library modes", () => {
+  it("maps a runner strategy's state to Off / Paper / Live", () => {
+    expect(runnerMode({ state: "backtested", paused: false })).toBe("off");
+    expect(runnerMode({ state: "paper", paused: false })).toBe("paper");
+    expect(runnerMode({ state: "live_small", paused: false })).toBe("live");
+    expect(runnerMode({ state: "live", paused: true })).toBe("off");
   });
 });

@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+### Added (strategy library on the Bot page)
+- Bot page **Strategies** tab: every strategy in one list with its own **OFF / PAPER / LIVE**
+  buttons and paper results: Pullback (bot; settings inline), MTF trend and **vj_bayes_ob**
+  (the OB bands strategy, Bayes + order blocks), with "Settings & backtest ->" to the
+  existing editor. Runner strategies use the existing state rules (code for Paper / Live,
+  none to switch off; one strategy per symbol). Bot trades show their strategy.
+- New strategies plug in as code: a strategy module + its settings schema in
+  `engine/strategies/registry.py` (the settings form is generated), then it appears here.
+
+### Fixed (safety)
+- On a live server the strategy runner's **Paper** state sent real orders (it was built when
+  paper meant testnet). Now, with `DELTA_ENV=production`, Paper never sends an order: each
+  signal becomes a simulated trade in the bot ledger (closed at SL / TP, with fees; the
+  runner's trailing stop is not simulated). On testnet, Paper still trades testnet.
+- Strategy descriptions no longer say "Live runner not built yet" (migration 0017).
+
 ### Added (bot controls and strategy settings in the app)
 - Bot page tabs Overview / Strategy / Trades. Overview: **OFF / PAPER / LIVE** buttons
   (LIVE: a "real money" confirmation, then passkey / code) and the caps (risk per trade,

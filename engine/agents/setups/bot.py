@@ -107,7 +107,8 @@ class Bot:
         if (await get_kill_state(self.pool)).active:
             return None
         if await self.pool.fetchval(
-            "SELECT 1 FROM bot_trades WHERE symbol = $1 AND mode = $2 AND closed_at IS NULL",
+            "SELECT 1 FROM bot_trades WHERE symbol = $1 AND mode = $2 AND closed_at IS NULL"
+            " AND strategy = 'pullback'",
             s.symbol,
             mode,
         ):
@@ -266,6 +267,7 @@ class Bot:
                 "severity": "important",
                 "agent": f"bot:{t['id']}:close",
                 "title": f"{'PAPER ' if t['mode'] == 'paper' else ''}{t['symbol']} {label}"
+                + (f" ({t['strategy']})" if t.get("strategy", "pullback") != "pullback" else "")
                 + (f": {'+' if pnl >= 0 else '-'}${abs(pnl):.2f}" if pnl is not None else ""),
                 "pnl": str(pnl) if pnl is not None else None,
                 "exit": str(price) if price else None,
@@ -293,6 +295,22 @@ class Bot:
                 "wins": int(tot["wins"]),
                 "total_pnl": D(tot["pnl"]),
             }
+        out["by_strategy"] = {
+            r["strategy"]: {
+                "closed": int(r["n"]),
+                "wins": int(r["wins"]),
+                "total_pnl": D(r["pnl"]),
+                "open": int(r["open"]),
+            }
+            for r in await self.pool.fetch(
+                "SELECT strategy,"
+                " count(*) FILTER (WHERE closed_at IS NOT NULL AND result <> 'refused') AS n,"
+                " count(*) FILTER (WHERE pnl_usd > 0) AS wins,"
+                " coalesce(sum(pnl_usd), 0) AS pnl,"
+                " count(*) FILTER (WHERE closed_at IS NULL) AS open"
+                " FROM bot_trades WHERE mode = 'paper' GROUP BY strategy"
+            )
+        }
         out["open"] = [
             dict(r)
             for r in await self.pool.fetch(
@@ -300,3 +318,53 @@ class Bot:
             )
         ]
         return out
+
+
+async def open_paper_trade(
+    pool: Any,
+    bus: RedisBus,
+    strategy: str,
+    symbol: str,
+    side: str,
+    size: int,
+    entry: D,
+    stop: D,
+    target: D,
+    ref: str,
+) -> dict[str, Any] | None:
+    """Record a simulated (paper) trade for a strategy: no order is sent. The setups agent's
+    bot closes it at the stop-loss or take-profit from 1m candles, with fees."""
+    cv = await pool.fetchval("SELECT contract_value FROM products WHERE symbol = $1", symbol)
+    risk = (abs(entry - stop) * size * (D(cv) if cv else D(1))).quantize(D("0.01"))
+    row = await pool.fetchrow(
+        "INSERT INTO bot_trades (mode, strategy, symbol, side, size, entry, stop_loss,"
+        " take_profit, risk_usd, setup_id) VALUES ('paper',$1,$2,$3,$4,$5,$6,$7,$8,$9)"
+        " ON CONFLICT DO NOTHING RETURNING *",
+        strategy,
+        symbol,
+        side,
+        size,
+        entry,
+        stop,
+        target,
+        risk,
+        ref,
+    )
+    if row is None:
+        return None  # this strategy already has an open paper trade on that symbol
+    await bus.publish_json(
+        ALERTS,
+        "bot.open",
+        {
+            "severity": "important",
+            "agent": f"bot:{row['id']}",
+            "title": f"PAPER {'LONG' if side == 'buy' else 'SHORT'} {size} {symbol} @ {entry}"
+            f" ({strategy})",
+            "side": side,
+            "mode": "paper",
+            "stop_loss": str(stop),
+            "take_profit": str(target),
+            "risk": f"${risk}",
+        },
+    )
+    return dict(row)

@@ -255,3 +255,22 @@ async def test_health_carries_a_timestamp(world):
     r, *_ = world
     h = r.health()
     assert h["agent"] == "strategy_runner" and abs(h["ts"] - __import__("time").time()) < 5
+
+
+async def test_paper_on_a_live_server_is_simulated(world):
+    """DELTA_ENV=production: a strategy in Paper never sends an order; its signal becomes a
+    simulated trade in the bot ledger (closed later at SL / TP by the bot)."""
+    r, pool, script, _ = world
+    r.paper_is_simulated = True
+    bar0 = int(DAY.timestamp())
+    script.by_bar[bar0] = ((1, "pullback", 2970.0, 3060.0, 3000.0), 1, 10.0)
+    await add_minutes(pool, DAY, 17)
+    await r.cycle()
+    assert await intents(pool) == []  # no order at all
+    t = await pool.fetchrow("SELECT * FROM bot_trades")
+    assert (t["mode"], t["strategy"], t["symbol"], t["side"]) == ("paper", "mtf_trend",
+                                                                "ETHUSD", "buy")  # fmt: skip
+    assert t["size"] == 50 and t["stop_loss"] == 2970 and t["take_profit"] == 3060
+    st = await state(pool)
+    assert st.phase == "flat"  # the runner does not manage a simulated trade
+    assert "paper" in await events(pool)

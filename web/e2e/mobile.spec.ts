@@ -129,7 +129,9 @@ test("bot: mode buttons, strategy settings, going live needs the code", async ({
   await modes.getByRole("button", { name: "PAPER" }).click();
   await expect(page.locator(".bot-banner.big")).toContainText("PAPER");
   // strategy: change the pullback zone depth and save (paper: no code needed)
-  await page.getByRole("tab", { name: "Strategy" }).click();
+  await page.getByRole("tab", { name: "Strategies" }).click();
+  await expect(page.getByText("vj_bayes_ob (Bayes + order blocks)")).toBeVisible();
+  await page.getByRole("button", { name: "Pullback settings" }).click();
   const zone = page.getByLabel("Pullback zone depth (x 5m ATR)");
   await zone.fill((await zone.inputValue()) === "0.8" ? "0.9" : "0.8"); // a real change
   await page.getByRole("button", { name: "Save settings" }).click();
