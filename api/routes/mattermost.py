@@ -25,6 +25,7 @@ import hmac
 import json
 import logging
 import time
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 from urllib.parse import parse_qs
@@ -35,12 +36,13 @@ from fastapi.responses import JSONResponse
 
 from api.deps import AppState, jload, state
 from api.routes.deploy import STALE, DeployRefused, queue_deploy
+from engine.agents.alerts.weekly import build_weekly
 from engine.agents.setups import setup_buttons
 from engine.agents.setups.bot import Bot
 from engine.analysis.entry import load_setup
 from engine.analysis.trend import load_report
 from engine.common.mmactions import action_key, button, sign, verify
-from engine.common.mmformat import setup_message, trend_message
+from engine.common.mmformat import alert_message, setup_message, trend_message
 from engine.common.trading.audit import audit
 from engine.common.trading.intents import IntentStore
 from engine.common.trading.limits import LimitStore
@@ -630,6 +632,10 @@ async def _bot_command(st: AppState, args: list[str], who: str) -> dict[str, Any
             return _private(f":no_entry: Not changed: {why}.")
         await st.bus.redis.delete(f"{st.bus.prefix}mm:pending:bot")
         return _private(await _bot_apply(st, data["changes"], who))
+    if args[:1] == ["week"]:  # the weekly performance report, now, for the last 7 days
+        title, body, payload = await build_weekly(st.pool, datetime.now(UTC))
+        msg = alert_message("important", "summary.weekly", title, body, payload)
+        return {"response_type": "ephemeral", **msg}
     if args[:1] in (["off"], ["paper"]):  # less risk: at once
         return {"response_type": "in_channel", "text": await _bot_apply(st, {"mode": args[0]}, who)}
     changes: dict[str, Any] = {}
@@ -649,6 +655,7 @@ async def _bot_command(st: AppState, args: list[str], who: str) -> dict[str, Any
     elif args and args[0] not in ("status",):
         return _private(
             "Use: /bot · /bot off · /bot paper · /bot live · /bot risk N · /bot trades N"
+            " · /bot week"
         )
     if changes:  # going live or raising a cap: the authenticator code first
         akey = await action_key(st.bus)

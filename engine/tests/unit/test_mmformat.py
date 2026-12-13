@@ -68,3 +68,25 @@ def test_backup_check_colours() -> None:
     assert color_for("backup.ok", "info", {}) == GREEN
     assert color_for("backup.ok", "important", {}) == SEVERITY_COLOR["important"]
     assert color_for("backup.failed", "critical", {}) == SEVERITY_COLOR["critical"]
+
+
+def test_weekly_report_card() -> None:
+    body = (
+        "Equity 10,070.00 USD, +$70.00 (+0.70%) this week\n"
+        "Your trades: 3 closed, 2 won (67%), net +$70.00 (last week -$50.00)\n"
+        "Per symbol: BTCUSD +$50.00\n"
+        "Bot PAPER: 3 trades, 2 won (67%), net +$14.60, average +0.97R"
+    )
+    payload = {"equity": "10070", "change_7d": "70", "net": "70", "trades": 3,
+               "win_rate": 67, "prev_net": "-50"}  # fmt: skip
+    (att,) = alert_message("important", "summary.weekly", "Weekly report", body, payload)[
+        "attachments"
+    ]
+    assert att["color"] == GREEN and "Weekly report" in att["title"] and "+70.00" in att["title"]
+    fields = {f["title"]: f["value"] for f in att["fields"]}
+    assert fields["Your trades"] == "3 closed · win 67%"
+    assert "-50.00" in fields["Net (last week)"]
+    assert "Per symbol" in att["text"] and "Bot PAPER" in att["text"]
+    assert "Equity" not in att["text"]
+    quiet = alert_message("important", "summary.weekly", "Weekly report", "", {"trades": 0})
+    assert quiet["attachments"][0]["fields"][2]["value"] == "none closed"

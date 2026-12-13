@@ -35,6 +35,7 @@ async def main() -> None:
             healthchecks=Healthchecks(s, http),
             agent_down_s=s.alert_agent_down_s,
             daily_summary_utc=s.alert_daily_summary_utc,
+            weekly_report_day=s.alert_weekly_report_day,
         )
         loop = asyncio.get_running_loop()
         for sig in (signal.SIGINT, signal.SIGTERM):

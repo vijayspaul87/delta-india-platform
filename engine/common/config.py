@@ -143,6 +143,8 @@ class Settings(BaseSettings):
     alert_agent_down_s: int = Field(default=60, ge=15)
     # Daily summary to the phone at this UTC time (HH:MM; "" = off). 15:30 UTC = 21:00 IST.
     alert_daily_summary_utc: str = "15:30"
+    # Weekly performance report: day (mon..sun, "" = off), sent at the daily summary's time.
+    alert_weekly_report_day: str = "sun"
 
     # World-events feed (engine/agents/news): "Name|https://url,..."; empty = the defaults.
     news_feeds: str = ""

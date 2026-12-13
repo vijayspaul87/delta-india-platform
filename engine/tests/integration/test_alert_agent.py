@@ -304,3 +304,87 @@ async def test_server_renewal_reminders_once_per_step(pg_pool, bus):
     got = [a for a in ch["mattermost"].got if a.kind == "server.renewal"]
     assert [a.severity for a in got] == ["important", "critical"]
     assert "due in 6 days" in got[1].title
+
+
+async def test_weekly_report_numbers_and_schedule(pg_pool, bus):
+    from datetime import timedelta
+
+    pool = pg_pool
+    now = datetime.now(UTC).replace(microsecond=0)
+    day = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"][now.weekday()]
+    due = (now - timedelta(minutes=1)).strftime("%H:%M")  # today's report is just due
+    await pool.execute(
+        "INSERT INTO wallet_snapshots (ts, asset, balance, equity, raw) VALUES"
+        " ($1, 'USD', 10000, 10000, '{}'), ($2, 'USD', 10070, 10070, '{}')",
+        now - timedelta(days=8),
+        now - timedelta(minutes=5),
+    )
+    fills = [  # (symbol, side, size, price, days ago)
+        ("BTCUSD", "buy", 1, 50000, 10),  # last week: long -50
+        ("BTCUSD", "sell", 1, 49950, 9),
+        ("BTCUSD", "buy", 1, 50000, 5),  # this week: long +100
+        ("BTCUSD", "sell", 1, 50100, 4),
+        ("BTCUSD", "sell", 1, 50200, 3),  # short -50
+        ("BTCUSD", "buy", 1, 50250, 2),
+        ("ETHUSD", "buy", 2, 3000, 2),  # long +20
+        ("ETHUSD", "sell", 2, 3010, 1),
+    ]
+    for i, (sym, side, size, px, ago) in enumerate(fills):
+        await pool.execute(
+            "INSERT INTO fills (fill_id, origin, symbol, side, size, price, ts)"
+            " VALUES ($1, 'manual', $2, $3, $4, $5, $6)",
+            f"w{i}", sym, side, size, px, now - timedelta(days=ago),
+        )  # fmt: skip
+    bot = [  # (mode, strategy, entry_kind, result, pnl)
+        ("paper", "pullback", "market", "tp", "9.6"),
+        ("paper", "pullback", "limit", "sl", "-5"),
+        ("paper", "pullback", "limit", "cancelled", None),
+        ("paper", "ob_bands", "market", "tp", "10"),
+        ("live", "pullback", "market", "tp", "4"),
+    ]
+    for i, (mode, strat, kind, res, pnl) in enumerate(bot):
+        await pool.execute(
+            "INSERT INTO bot_trades (mode, strategy, symbol, side, size, entry, stop_loss,"
+            " take_profit, risk_usd, setup_id, entry_kind, opened_at, closed_at, result, pnl_usd)"
+            " VALUES ($1,$2,'BTCUSD','buy',10,50000,49700,50600,5,$3,$4,$5,$5,$6,$7)",
+            mode, strat, f"b{i}", kind, now - timedelta(days=1, hours=i), res,
+            None if pnl is None else Decimal(pnl),
+        )  # fmt: skip
+    await pool.execute(
+        "INSERT INTO alert_log (severity, kind, title, body, channels) VALUES"
+        " ('critical', 'kill.manual', 'KILL', '', '{}'::jsonb)"
+    )
+
+    agent, ch = make(pool, bus, daily_summary_utc=due, weekly_report_day=day,
+                     clock=lambda: now)  # fmt: skip
+    await agent.weekly_report()
+    (a,) = ch["mattermost"].got
+    assert a.kind == "summary.weekly" and a.title == "Weekly report: +$70.00"
+    b = a.body
+    assert "Equity 10,070.00 USD, +$70.00 (+0.70%) this week" in b
+    assert "Your trades: 3 closed, 2 won (67%), net +$70.00 (last week -$50.00)" in b
+    assert "Average win +$60.00 · average loss -$50.00 · profit factor 2.40" in b
+    assert "Best BTCUSD +$100.00 · worst BTCUSD -$50.00" in b
+    assert "Per symbol: BTCUSD +$50.00, ETHUSD +$20.00" in b
+    assert "Long vs short: long +$120.00, short -$50.00" in b
+    assert "Bot PAPER: 3 trades, 2 won (67%), net +$14.60, average +0.97R" in b
+    assert "per strategy: ob_bands 1 / +$10.00, pullback 2 / +$4.60" in b
+    assert "market entries 2 / +$19.60, limit entries 1 / -$5.00 (1 not filled)" in b
+    assert "Bot LIVE: 1 trades, 1 won (100%), net +$4.00, average +0.80R" in b
+    assert "Orders refused by Risk: 0 · kill switch used: 1" in b
+    # once a week: a restart does not send it again
+    await agent.weekly_report()
+    agent2, ch2 = make(pool, bus, daily_summary_utc=due, weekly_report_day=day,
+                       clock=lambda: now)  # fmt: skip
+    await agent2.weekly_report()
+    assert len(ch["mattermost"].got) == 1 and ch2["mattermost"].got == []
+    # not before its time on the day, and off when the day is unset
+    await pool.execute("DELETE FROM alert_log WHERE kind = 'summary.weekly'")
+    later = (now + timedelta(minutes=5)).strftime("%H:%M")
+    agent3, ch3 = make(pool, bus, daily_summary_utc=later, weekly_report_day=day,
+                       clock=lambda: now)  # fmt: skip
+    await agent3.weekly_report()
+    agent4, ch4 = make(pool, bus, daily_summary_utc=due, weekly_report_day="",
+                       clock=lambda: now)  # fmt: skip
+    await agent4.weekly_report()
+    assert ch3["mattermost"].got == [] and ch4["mattermost"].got == []

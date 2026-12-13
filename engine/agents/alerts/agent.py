@@ -20,7 +20,7 @@ import logging
 import os
 import socket
 import time
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Protocol
 
@@ -29,6 +29,7 @@ import orjson
 
 from engine.agents.alerts.channels import Alert
 from engine.agents.alerts.summary import build_summary
+from engine.agents.alerts.weekly import build_weekly
 from engine.common import hoststats
 from engine.common.bus import RedisBus
 from engine.common.trading.limits import LimitStore
@@ -121,10 +122,12 @@ class AlertAgent:
         hc_interval_s: float = 60,
         health_interval_s: float = 5,
         daily_summary_utc: str = "",
+        weekly_report_day: str = "",
         clock: Any = None,
     ) -> None:
         self.pool, self.bus = pool, bus
         self.daily_summary_utc = daily_summary_utc
+        self.weekly_report_day = weekly_report_day.strip().lower()[:3]
         self._clock = clock or (lambda: datetime.now(UTC))
         self.routes: dict[str, list[tuple[str, Channel]]] = {
             "info": [("mattermost", mattermost)],
@@ -202,6 +205,29 @@ class AlertAgent:
         title, body, payload = await build_summary(self.pool, now)
         await self.emit("summary.daily", title, body, payload, severity="important", dedupe_s=0)
 
+    async def weekly_report(self) -> None:
+        """Once a week (ALERT_WEEKLY_REPORT_DAY, at the daily summary's time): the last 7 days'
+        performance. The alert log remembers it was sent, so a restart does not repeat it."""
+        days = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+        if self.weekly_report_day not in days or not self.daily_summary_utc:
+            return
+        try:
+            hh, mm = (int(x) for x in self.daily_summary_utc.split(":"))
+        except ValueError:
+            return
+        now = self._clock()
+        back = (now.weekday() - days.index(self.weekly_report_day)) % 7
+        due = (now - timedelta(days=back)).replace(hour=hh, minute=mm, second=0, microsecond=0)
+        if now < due:
+            return
+        sent = await self.pool.fetchval(
+            "SELECT 1 FROM alert_log WHERE kind = 'summary.weekly' AND ts >= $1 LIMIT 1", due
+        )
+        if sent:
+            return
+        title, body, payload = await build_weekly(self.pool, now)
+        await self.emit("summary.weekly", title, body, payload, severity="important", dedupe_s=0)
+
     async def run(self) -> None:
         for s in STREAMS:
             await self.bus.ensure_group(s, GROUP)
@@ -213,6 +239,7 @@ class AlertAgent:
             asyncio.create_task(self._every(self.hc_interval_s, self.ping_healthchecks)),
             asyncio.create_task(self._every(self.health_interval_s, self._health)),
             asyncio.create_task(self._every(60, self.daily_summary)),
+            asyncio.create_task(self._every(60, self.weekly_report)),
             asyncio.create_task(self._every(3600, self.server_check)),
         ]
         log.info("alert agent started")

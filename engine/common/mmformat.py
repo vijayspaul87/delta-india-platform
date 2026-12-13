@@ -14,6 +14,7 @@ TOPIC_COLOR = {"crypto": "#F7931A", "forex": "#8B5CF6", "world": "#64748B"}
 SEVERITY_COLOR = {"critical": RED, "important": ORANGE, "info": BLUE}
 ICON = {
     "summary.daily": ":bar_chart:",
+    "summary.weekly": ":chart_with_upwards_trend:",
     "fill": ":white_check_mark:",
     "liquidation.fill": ":skull:",
     "position.opened": ":chart_with_upwards_trend:",
@@ -89,6 +90,9 @@ def color_for(kind: str, severity: str, payload: dict[str, Any]) -> str:
     if kind == "summary.daily":
         ch = num(payload.get("change_24h"))
         return GREY if not ch else GREEN if ch > 0 else RED
+    if kind == "summary.weekly":
+        net = num(payload.get("net")) if payload.get("trades") else num(payload.get("change_7d"))
+        return GREY if not net else GREEN if net > 0 else RED
     if kind == "news.major":
         return TOPIC_COLOR.get(str(payload.get("topic")), GREY)
     if kind == "watch.progress":
@@ -173,6 +177,37 @@ def alert_message(
         if payload.get("kill"):
             extra.insert(0, ":octagonal_sign: **KILL SWITCH IS ON**")
         att["text"] = "\n".join(extra)
+    elif kind == "summary.weekly":
+        net = num(payload.get("net"))
+        ch = num(payload.get("change_7d"))
+        eq = num(payload.get("equity"))
+        prev = num(payload.get("prev_net"))
+        n = int(payload.get("trades") or 0)
+        att["title"] = f"{icon} Weekly report  " + (
+            f"{dot(net)}{money(net)}" if n else f"{dot(ch)}{money(ch)}"
+        )
+        att["fields"] = [
+            {
+                "short": True,
+                "title": "Equity",
+                "value": f"{eq:,.2f} USD" if eq is not None else "—",
+            },
+            {"short": True, "title": "Week change", "value": f"{dot(ch)}{money(ch)}"},
+            {
+                "short": True,
+                "title": "Your trades",
+                "value": f"{n} closed · win {payload.get('win_rate')}%" if n else "none closed",
+            },
+            {
+                "short": True,
+                "title": "Net (last week)",
+                "value": (f"{dot(net)}{money(net)}" if n else "—")
+                + (f" ({money(prev)})" if prev is not None else ""),
+            },
+        ]
+        att["text"] = "\n".join(
+            ln for ln in body.splitlines() if not ln.startswith(("Equity", "Your trades:"))
+        )
     elif kind == "news.major":
         att["author_name"] = f"{payload.get('source', '')} · {payload.get('topic', '')}".strip(" ·")
         att["title"] = f"{icon} {title.split(': ', 1)[-1]}"

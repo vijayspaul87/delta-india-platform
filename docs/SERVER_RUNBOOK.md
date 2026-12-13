@@ -207,6 +207,8 @@ Access application**: Mattermost's own login protects it (turn on MFA, no open s
    its token to `MATTERMOST_COMMAND_TOKEN`. The bot starts in **paper** ($5 risk per trade,
    3 trades a day, READY entries only) and posts every trade. `/bot` shows the results;
    `/bot live` (authenticator code) switches it to real orders; `/bot off` stops it.
+   `/bot week` shows the weekly performance report now; it is also posted every Sunday at the
+   daily summary's time (`ALERT_WEEKLY_REPORT_DAY`, empty = off).
 
 ### Market news
 

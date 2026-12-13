@@ -124,6 +124,10 @@ async def test_bot_command(api):
     assert (
         await api.pool.fetchval("SELECT count(*) FROM audit_log WHERE action = 'bot.config'") == 3
     )
+    r = await api.c.post(f"{URL}/command", **slash("week"))  # the weekly report, now
+    att = r.json()["attachments"][0]
+    assert "Weekly report" in att["title"] and att["fields"][2]["value"] == "none closed"
+    assert "Orders refused by Risk" in att["text"]
     _ = datetime.now(UTC)
 
 

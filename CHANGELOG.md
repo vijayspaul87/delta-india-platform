@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Added (weekly performance report in Mattermost)
+- Every Sunday at the daily summary's time (21:00 IST by default; `ALERT_WEEKLY_REPORT_DAY`,
+  empty = off) a weekly report card: equity change; your closed trades (round trips from
+  fills: manual, Delta app, TradingView and strategies alike) with win rate, net against the
+  previous week, average win / loss, profit factor, best / worst, per symbol and long vs
+  short; the bot, paper and live apart, with win rate, average R, per strategy and market vs
+  limit entries (and limits not filled); orders refused by Risk and kill switch uses. Green
+  or red by the week's net. Sent once (a restart does not repeat it).
+- `/bot week` in Mattermost shows it now, for the last 7 days (only to you).
+
 ### Added (smarter bot entries: limit orders for WAIT setups)
 - Bot page -> Overview: **Also take WAIT setups with a limit order at the entry** (off by
   default) and **Cancel if not filled after (min)** (default 15). A WAIT setup whose price is
