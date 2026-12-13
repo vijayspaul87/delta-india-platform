@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { BotCard } from "./Bot";
 import { deadmanStatus } from "../deadman";
 import type { AlertRow, Intent, Pnl, Position, Product } from "../api";
 import { unrealizedPnl } from "../calc";
@@ -78,6 +79,7 @@ export function Dashboard() {
       </Card>
 
       <CriticalNews />
+      <BotCard />
       <Card
         title="Open positions"
         actions={<Link to="/positions">All positions →</Link>}

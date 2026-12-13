@@ -124,3 +124,15 @@ async def test_bot_command(api):
         await api.pool.fetchval("SELECT count(*) FROM audit_log WHERE action = 'bot.config'") == 3
     )
     _ = datetime.now(UTC)
+
+
+async def test_bot_api(api):
+    await add_products(api.pool, BTC)
+    await api.create_user()
+    await api.login()
+    await Bot(api.pool, api.app.state.core.bus).consider(setup("api1"))
+    r = await api.req("GET", "/bot")
+    assert r.status_code == 200
+    j = r.json()
+    assert j["config"]["mode"] == "paper" and j["open"][0]["symbol"] == "BTCUSD"
+    assert j["trades"][0]["mode"] == "paper" and j["paper"]["today"] == 1

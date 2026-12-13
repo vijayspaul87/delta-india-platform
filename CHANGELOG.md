@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Added (bot in the app: PAPER vs LIVE at a glance)
+- **Bot** page in the menu: a big PAPER (blue) / OFF / LIVE (red) banner with what it means,
+  the caps and strategy, paper and live results (today, all time, win rate, PnL), and every
+  bot trade with its PAPER / LIVE badge, SL / TP, result and PnL (`GET /bot`).
+- Dashboard **Auto-trading bot** card: mode, today's trades and PnL, open bot trades.
+- **🤖 BOT** badge on orders and positions the bot placed (Orders, History, Positions, the
+  Quick Trade position card) and **🛡 GUARD** on the guard's protective orders.
+
+### Fixed
+- Urgent pop-ups sat over the top-right of the page (e.g. History's "Export fills CSV");
+  on wider screens they now appear bottom-right.
+
 ### Added (auto-trading bot)
 - The setups agent can trade by itself (`engine/agents/setups/bot.py`, migration 0014
   `bot_config`, `bot_trades`). **Paper** by default: READY setups become virtual market

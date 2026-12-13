@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Origin } from "../components/Origin";
 import {
   post,
   type ClosedPosition,
@@ -143,7 +144,9 @@ export function Positions() {
                     </td>
                     <td className="num">{fmt(x.margin)}</td>
                     <td className={`num ${pnlClass(u)}`}>{signed(u)}</td>
-                    <td>{origin(x.symbol)}</td>
+                    <td>
+                      <Origin origin={origin(x.symbol)} />
+                    </td>
                     <td className="nowrap">
                       {[25, 50, 75, 100].map((p) => (
                         <button

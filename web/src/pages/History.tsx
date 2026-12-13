@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Origin } from "../components/Origin";
 import {
   qs,
   type ClosedPosition,
@@ -161,7 +162,9 @@ export function OrdersTable({ f }: { f: Filters }) {
               <td>{o.state === "closed" ? "filled" : o.state}</td>
               <td className="small">{o.cancellation_reason ?? ""}</td>
               <td className="num">{fmt(o.paid_commission, 4)}</td>
-              <td>{o.origin}</td>
+              <td>
+                <Origin origin={o.origin} />
+              </td>
             </tr>
           ))}
         </tbody>

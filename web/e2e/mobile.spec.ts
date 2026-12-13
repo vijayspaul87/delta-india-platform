@@ -105,3 +105,15 @@ async function expireAndRestore(
   });
   expect((await put({ max_order_size: "500" }, "b")).ok()).toBeTruthy();
 }
+
+test("bot page: PAPER / LIVE is unmistakable", async ({ page }) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await nav(page, "Bot");
+  await expect(page.locator(".bot-banner.big")).toContainText(/PAPER|OFF|LIVE/);
+  await expect(page.locator(".bot-banner.big")).toContainText("PAPER");
+  await expect(page.getByText("No orders are sent").first()).toBeVisible();
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(1);
+  errs.check();
+});

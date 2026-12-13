@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Origin } from "../components/Origin";
 import { del, patch, type IntentResult, type Order, type Product } from "../api";
 import { Card, Empty, ErrorText, Modal, toast } from "../components/ui";
 import { fmt, price, time } from "../format";
@@ -63,7 +64,9 @@ export function Orders() {
                   <td className="small">
                     {[o.reduce_only && "reduce-only", o.post_only && "post-only", o.time_in_force].filter(Boolean).join(" · ")}
                   </td>
-                  <td>{o.origin}</td>
+                  <td>
+                    <Origin origin={o.origin} />
+                  </td>
                   <td className="small">{time(o.created_at)}</td>
                   <td className="nowrap">
                     <button className="small" onClick={() => setEdit(o)}>

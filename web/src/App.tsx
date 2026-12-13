@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { BotPage } from "./pages/Bot";
 import {
   ApiError,
   get,
@@ -130,6 +131,7 @@ function Routes({
   if ((m = match("/history/:tab?", path))) return <History tab={m.tab} />;
   if (match("/journal", path)) return <Journal cfg={cfg} />;
   if (path === "/news") return <MarketNews />;
+  if (path === "/bot") return <BotPage />;
   // the chart lives on the Trade screen now; old /charts links still work
   if ((m = match("/charts/:symbol?", path)))
     return <Trade cfg={cfg} symbol={m.symbol} />;

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { BotStatus } from "./Bot";
 import { del, patch, post, type AppConfig, type Candle, type Dec, type Order, type Position, type Preview, type IntentResult, type Product, type Quote } from "../api";
 import type { Preset } from "../components/BracketPresets";
 import { leverageChoices, RiskFixes } from "../components/RiskFixes";
@@ -381,6 +382,7 @@ export function QuickTrade({ cfg, symbol, onAdvanced }: { cfg: AppConfig; symbol
   const orders = useQuery<Order[]>("/orders/open", { topics: ["orders"], pollMs: 15_000 });
   const limits = useQuery<Record<string, unknown>>(sym ? `/risk-limits?symbol=${encodeURIComponent(sym)}` : null);
   const presets = useQuery<{ presets: Preset[] }>("/bracket-presets");
+  const bot = useQuery<BotStatus>("/bot?limit=1", { pollMs: 30_000 });
   const [sheet, setSheet] = useState<"buy" | "sell" | null>(null);
   const a = useAction();
   const tick = product?.tick_size;
@@ -455,6 +457,7 @@ export function QuickTrade({ cfg, symbol, onAdvanced }: { cfg: AppConfig; symbol
         {pos ? (
           <>
             <div className="qt-pos-head">
+              {bot.data?.open.some((t) => t.mode === "live" && t.symbol === sym) && <Badge kind="critical">🤖 BOT</Badge>}
               <Badge kind={long ? "ok" : "critical"}>{long ? "LONG" : "SHORT"}</Badge> <b>{fmt(Math.abs(Number(pos.size)), 0)}</b> lots @ {price(pos.entry_price, tick)}
               <span className={`qt-pnl ${upnl !== null && upnl >= 0 ? "pos" : "neg"}`}>
                 {upnl === null ? "—" : `${upnl >= 0 ? "+" : "−"}$${fmt(Math.abs(upnl))}`}

@@ -2572,3 +2572,46 @@ nav.nav .nav-theme {
   max-height: 34vh;
   overflow-y: auto;
 }
+
+/* auto-trading bot: PAPER (blue) / LIVE (red) */
+.bot-banner {
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  margin: 0 0 8px;
+}
+.bot-banner.paper {
+  border-color: var(--accent);
+  background: rgba(91, 140, 255, 0.12);
+}
+.bot-banner.live {
+  border-color: var(--neg);
+  background: var(--danger-bg);
+  color: var(--danger-text);
+}
+.bot-banner.big {
+  font-size: 16px;
+  font-weight: 600;
+}
+.bot-stats {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin: 6px 0;
+}
+.bot-stats dt {
+  color: var(--muted);
+}
+.bot-stats dd {
+  margin: 0;
+}
+
+/* urgent pop-ups: bottom-right on wider screens, so they never cover page controls at the
+   top of a card (phones keep them under the header: the bottom has the tab / trade bars) */
+@media (min-width: 801px) {
+  .urgent {
+    top: auto;
+    bottom: 16px;
+    flex-direction: column-reverse;
+  }
+}

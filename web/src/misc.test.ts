@@ -3,6 +3,7 @@ import { pct, ratioText, usdFor } from "./components/BracketPresets";
 import { newsPath, safeLink } from "./components/MarketNews";
 import { toUrgent } from "./components/UrgentPopups";
 import { sheetCalc } from "./pages/QuickTrade";
+import { winRate } from "./pages/Bot";
 import { fixesFor, leverageChoices, maxAllowedSize } from "./components/RiskFixes";
 import { shouldLock } from "./lock";
 import { includedCommits } from "./pages/Deployments";
@@ -277,5 +278,12 @@ describe("largest allowed size", () => {
     expect(maxAllowedSize(q, 1000)).toBe(50);
     const k = { risk: { approved: false, reason: "x", checks: [{ check: "kill_switch", ok: false, detail: "active" }] } } as never;
     expect(maxAllowedSize(k, 10)).toBeNull();
+  });
+});
+
+describe("bot", () => {
+  it("win rate", () => {
+    expect(winRate({ closed: 0, wins: 0 })).toBe("—");
+    expect(winRate({ closed: 3, wins: 2 })).toBe("67%");
   });
 });
