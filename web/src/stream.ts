@@ -4,7 +4,13 @@
 import { useSyncExternalStore } from "react";
 import type { AgentHealth, KillState } from "./api";
 
-export type Topic = "orders" | "positions" | "fills" | "intents" | "alerts" | "kill";
+export type Topic =
+  | "orders"
+  | "positions"
+  | "fills"
+  | "intents"
+  | "alerts"
+  | "kill";
 
 export interface LiveEvent {
   type: "event";
@@ -35,7 +41,14 @@ export function initialState(): LiveState {
     kill: null,
     health: {},
     marks: {},
-    versions: { orders: 0, positions: 0, fills: 0, intents: 0, alerts: 0, kill: 0 },
+    versions: {
+      orders: 0,
+      positions: 0,
+      fills: 0,
+      intents: 0,
+      alerts: 0,
+      kill: 0,
+    },
   };
 }
 
@@ -71,7 +84,9 @@ export function reduce(s: LiveState, msg: Record<string, unknown>): LiveState {
         if (e.kind === "kill.released") kill = { active: false, reason: null };
         else kill = { active: true, reason: String(e.data.reason ?? e.kind) };
       }
-      return topics.length || kill !== s.kill ? { ...s, kill, versions: bump(s.versions, topics) } : s;
+      return topics.length || kill !== s.kill
+        ? { ...s, kill, versions: bump(s.versions, topics) }
+        : s;
     }
     default:
       return s;
@@ -107,7 +122,11 @@ class Live {
   }
 
   setKill(kill: KillState) {
-    this.set({ ...this.state, kill, versions: { ...this.state.versions, kill: this.state.versions.kill + 1 } });
+    this.set({
+      ...this.state,
+      kill,
+      versions: { ...this.state.versions, kill: this.state.versions.kill + 1 },
+    });
   }
 
   start() {
@@ -129,8 +148,12 @@ class Live {
     ws.onopen = () => {
       this.retry = 0;
       this.set({ ...this.state, connected: true });
-      if (this.candleSub) ws.send(JSON.stringify({ type: "candles", ...this.candleSub }));
-      this.pinger = setInterval(() => ws.readyState === WebSocket.OPEN && ws.send("ping"), 25_000);
+      if (this.candleSub)
+        ws.send(JSON.stringify({ type: "candles", ...this.candleSub }));
+      this.pinger = setInterval(
+        () => ws.readyState === WebSocket.OPEN && ws.send("ping"),
+        25_000,
+      );
     };
     ws.onmessage = (m) => {
       let msg: Record<string, unknown>;
@@ -146,6 +169,15 @@ class Live {
           return;
         }
         this.eventListeners.forEach((l) => l(e));
+      } else if (msg.type === "snapshot") {
+        // open positions on (re)connect: listeners that need a starting point (sounds)
+        const e: LiveEvent = {
+          type: "event",
+          stream: "snapshot",
+          kind: "snapshot",
+          data: msg,
+        };
+        this.eventListeners.forEach((l) => l(e));
       }
       this.set(reduce(this.state, msg));
     };
@@ -158,14 +190,19 @@ class Live {
         return;
       }
       if (!this.wanted) return;
-      const delay = Math.min(30_000, 1000 * 2 ** this.retry) * (0.5 + Math.random() / 2);
+      const delay =
+        Math.min(30_000, 1000 * 2 ** this.retry) * (0.5 + Math.random() / 2);
       this.retry += 1;
       this.timer = setTimeout(() => this.connect(), delay);
     };
   }
 
   /** Receive candle updates for one chart (one subscription per connection). */
-  watchCandles(symbol: string, resolution: string, cb: CandleListener): () => void {
+  watchCandles(
+    symbol: string,
+    resolution: string,
+    cb: CandleListener,
+  ): () => void {
     this.candleSub = { symbol, resolution };
     this.candleListeners.add(cb);
     if (this.ws?.readyState === WebSocket.OPEN)

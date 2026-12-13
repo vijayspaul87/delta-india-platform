@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Added (sounds and vibration for orders)
+- The app plays a short sound and vibrates (Android) when an order is placed, changed,
+  cancelled or filled, a position closes (different sounds for profit and loss), an order is
+  rejected, and on the kill switch. It follows the live stream, so orders from the bot,
+  Mattermost, TradingView and Delta's own app sound too while TradeArena is open. A burst of
+  events (a bracket order) makes one sound. Tones are generated (no audio files).
+- Settings -> Alerts -> **Sounds & vibration (this device)**: Sounds / Vibration switches and a
+  button to try each sound. iPhones play the sounds but cannot vibrate (no browser support).
+
 ### Fixed (phone layout: nothing runs off the screen)
 - On phones, a table wider than the screen now turns into a list of cards (one per row,
   "label  value" lines; the label comes from the column header). Tables that fit stay

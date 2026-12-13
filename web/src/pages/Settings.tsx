@@ -1,9 +1,34 @@
 import { useEffect, useState } from "react";
-import { del, post, qs, type AlertRow, type AppConfig, type Device, type Me, type Passkey, type SessionRow } from "../api";
-import { Badge, Card, Empty, ErrorText, Modal, Tabs, toast } from "../components/ui";
+import {
+  del,
+  post,
+  qs,
+  type AlertRow,
+  type AppConfig,
+  type Device,
+  type Me,
+  type Passkey,
+  type SessionRow,
+} from "../api";
+import { SoundSettings } from "../components/SoundSettings";
+import {
+  Badge,
+  Card,
+  Empty,
+  ErrorText,
+  Modal,
+  Tabs,
+  toast,
+} from "../components/ui";
 import { deviceName, time } from "../format";
 import { useAction, useQuery } from "../hooks";
-import { currentSubscription, disablePush, enablePush, isStandalone, pushSupported } from "../push";
+import {
+  currentSubscription,
+  disablePush,
+  enablePush,
+  isStandalone,
+  pushSupported,
+} from "../push";
 import { navigate } from "../router";
 import { live } from "../stream";
 import { passkeyRegister, passkeysSupported } from "../webauthn";
@@ -18,11 +43,23 @@ const TABS = [
   ["deploy", "Deployments"],
 ] as const;
 
-export function Settings({ tab, cfg, onSignedOut }: { tab?: string; cfg: AppConfig; onSignedOut: () => void }) {
+export function Settings({
+  tab,
+  cfg,
+  onSignedOut,
+}: {
+  tab?: string;
+  cfg: AppConfig;
+  onSignedOut: () => void;
+}) {
   const current = TABS.find(([t]) => t === tab)?.[0] ?? "account";
   return (
     <>
-      <Tabs tabs={TABS} value={current} onChange={(t) => navigate(`/settings/${t}`)} />
+      <Tabs
+        tabs={TABS}
+        value={current}
+        onChange={(t) => navigate(`/settings/${t}`)}
+      />
       {current === "account" && <Account onSignedOut={onSignedOut} />}
       {current === "devices" && <Devices onSignedOut={onSignedOut} />}
       {current === "alerts" && <Alerts cfg={cfg} />}
@@ -72,7 +109,11 @@ function Account({ onSignedOut }: { onSignedOut: () => void }) {
             <dt>Session started</dt>
             <dd>{time(me.data.created_at)}</dd>
             <dt>Recently confirmed</dt>
-            <dd>{me.data.stepped_up ? "yes (sensitive actions allowed for a few minutes)" : "no"}</dd>
+            <dd>
+              {me.data.stepped_up
+                ? "yes (sensitive actions allowed for a few minutes)"
+                : "no"}
+            </dd>
           </dl>
         )}
         <button onClick={() => void logout()} disabled={a.busy}>
@@ -81,14 +122,18 @@ function Account({ onSignedOut }: { onSignedOut: () => void }) {
       </Card>
       <Card title="Passkeys">
         <p className="muted">
-          A passkey signs you in and unlocks the app with Face ID, Touch ID, fingerprint or your device PIN. Adding or
-          removing one asks you to confirm it's you.
+          A passkey signs you in and unlocks the app with Face ID, Touch ID,
+          fingerprint or your device PIN. Adding or removing one asks you to
+          confirm it's you.
         </p>
         {keys.data?.length ? (
           <ul className="list">
             {keys.data.map((k) => (
               <li key={k.credential_id}>
-                <b>{k.name ?? "passkey"}</b> <span className="muted small">added {time(k.created_at)} · last used {time(k.last_used_at)}</span>{" "}
+                <b>{k.name ?? "passkey"}</b>{" "}
+                <span className="muted small">
+                  added {time(k.created_at)} · last used {time(k.last_used_at)}
+                </span>{" "}
                 <button className="small danger" onClick={() => setRemoving(k)}>
                   Remove
                 </button>
@@ -100,8 +145,17 @@ function Account({ onSignedOut }: { onSignedOut: () => void }) {
         )}
         {passkeysSupported() ? (
           <div className="row">
-            <input aria-label="Passkey name" placeholder={deviceName(navigator.userAgent)} value={name} onChange={(e) => setName(e.target.value)} />
-            <button className="primary" onClick={() => void add()} disabled={a.busy}>
+            <input
+              aria-label="Passkey name"
+              placeholder={deviceName(navigator.userAgent)}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+            <button
+              className="primary"
+              onClick={() => void add()}
+              disabled={a.busy}
+            >
               Add a passkey on this device
             </button>
           </div>
@@ -113,10 +167,15 @@ function Account({ onSignedOut }: { onSignedOut: () => void }) {
       {removing && (
         <Modal title="Remove passkey?" danger onClose={() => setRemoving(null)}>
           <p>
-            “{removing.name ?? "passkey"}” will no longer sign in. Your authenticator app code still works.
+            “{removing.name ?? "passkey"}” will no longer sign in. Your
+            authenticator app code still works.
           </p>
           <div className="row">
-            <button className="danger" onClick={() => void remove(removing)} disabled={a.busy}>
+            <button
+              className="danger"
+              onClick={() => void remove(removing)}
+              disabled={a.busy}
+            >
               Remove
             </button>
             <button onClick={() => setRemoving(null)}>Cancel</button>
@@ -143,7 +202,12 @@ function Devices({ onSignedOut }: { onSignedOut: () => void }) {
   };
   const revokeDevice = (d: Device) =>
     a.run(async () => {
-      if (d.current && !window.confirm("This is the device you are using: you will be signed out and it cannot sign in again until re-enabled from the server shell. Continue?"))
+      if (
+        d.current &&
+        !window.confirm(
+          "This is the device you are using: you will be signed out and it cannot sign in again until re-enabled from the server shell. Continue?",
+        )
+      )
         return;
       after(await del<{ current: boolean }>(`/auth/devices/${d.id}`));
       toast("ok", "Device revoked");
@@ -157,8 +221,9 @@ function Devices({ onSignedOut }: { onSignedOut: () => void }) {
     <div className="grid">
       <Card title="Devices">
         <p className="muted">
-          Revoking a device ends its sessions and blocks it from signing in (re-enable from the server shell:{" "}
-          <code>admin enable-device ID</code>). A sign-in from a new device sends a critical alert.
+          Revoking a device ends its sessions and blocks it from signing in
+          (re-enable from the server shell: <code>admin enable-device ID</code>
+          ). A sign-in from a new device sends a critical alert.
         </p>
         <ErrorText error={devices.error ?? a.error} />
         {devices.data?.length ? (
@@ -180,7 +245,8 @@ function Devices({ onSignedOut }: { onSignedOut: () => void }) {
                   <tr key={d.id} data-testid={`device-${d.id}`}>
                     <td>{d.id}</td>
                     <td title={d.user_agent ?? ""}>
-                      {deviceName(d.user_agent)} {d.current && <Badge kind="ok">this device</Badge>}
+                      {deviceName(d.user_agent)}{" "}
+                      {d.current && <Badge kind="ok">this device</Badge>}
                       {d.revoked && <Badge kind="critical">revoked</Badge>}
                     </td>
                     <td className="small">{time(d.last_seen)}</td>
@@ -189,7 +255,11 @@ function Devices({ onSignedOut }: { onSignedOut: () => void }) {
                     <td>{d.active_sessions}</td>
                     <td>
                       {!d.revoked && (
-                        <button className="small danger" onClick={() => void revokeDevice(d)} disabled={a.busy}>
+                        <button
+                          className="small danger"
+                          onClick={() => void revokeDevice(d)}
+                          disabled={a.busy}
+                        >
                           Revoke
                         </button>
                       )}
@@ -222,7 +292,8 @@ function Devices({ onSignedOut }: { onSignedOut: () => void }) {
                 {sessions.data.map((s) => (
                   <tr key={s.id}>
                     <td>
-                      {deviceName(s.user_agent)} {s.current && <Badge kind="ok">this session</Badge>}
+                      {deviceName(s.user_agent)}{" "}
+                      {s.current && <Badge kind="ok">this session</Badge>}
                       {!s.active && <Badge kind="info">idle</Badge>}
                     </td>
                     <td>{s.auth_method}</td>
@@ -230,7 +301,11 @@ function Devices({ onSignedOut }: { onSignedOut: () => void }) {
                     <td className="small">{time(s.last_seen)}</td>
                     <td className="small">{s.ip}</td>
                     <td>
-                      <button className="small danger" onClick={() => void revokeSession(s)} disabled={a.busy}>
+                      <button
+                        className="small danger"
+                        onClick={() => void revokeSession(s)}
+                        disabled={a.busy}
+                      >
                         End
                       </button>
                     </td>
@@ -249,13 +324,24 @@ function Devices({ onSignedOut }: { onSignedOut: () => void }) {
 
 const ROUTING: [string, string, string][] = [
   ["info", "Mattermost", "fills"],
-  ["important", "+ Web Push + ntfy (high)", "position opened/closed, risk reject, order failed, agent recovered"],
-  ["critical", "+ ntfy urgent", "kill switch, liquidation risk, reconciliation mismatch, agent down, new-device login"],
+  [
+    "important",
+    "+ Web Push + ntfy (high)",
+    "position opened/closed, risk reject, order failed, agent recovered",
+  ],
+  [
+    "critical",
+    "+ ntfy urgent",
+    "kill switch, liquidation risk, reconciliation mismatch, agent down, new-device login",
+  ],
 ];
 
 function Alerts({ cfg }: { cfg: AppConfig }) {
   const [severity, setSeverity] = useState("");
-  const history = useQuery<AlertRow[]>(`/alerts${qs({ severity, limit: 300 })}`, { topics: ["alerts"] });
+  const history = useQuery<AlertRow[]>(
+    `/alerts${qs({ severity, limit: 300 })}`,
+    { topics: ["alerts"] },
+  );
   const [subscribed, setSubscribed] = useState<boolean | null>(null);
   const [testSev, setTestSev] = useState("important");
   const a = useAction();
@@ -279,23 +365,43 @@ function Alerts({ cfg }: { cfg: AppConfig }) {
   return (
     <div className="grid">
       <Card title="Alerts on this device">
-        {!cfg.web_push && <p className="warn">Web Push is not configured on the server (VAPID keys missing in .env).</p>}
+        {!cfg.web_push && (
+          <p className="warn">
+            Web Push is not configured on the server (VAPID keys missing in
+            .env).
+          </p>
+        )}
         {pushSupported() ? (
           <p>
-            Web Push here: <b data-testid="push-state">{subscribed === null ? "…" : subscribed ? "on" : "off"}</b>{" "}
-            <button onClick={() => void toggle()} disabled={a.busy || !cfg.web_push}>
+            Web Push here:{" "}
+            <b data-testid="push-state">
+              {subscribed === null ? "…" : subscribed ? "on" : "off"}
+            </b>{" "}
+            <button
+              onClick={() => void toggle()}
+              disabled={a.busy || !cfg.web_push}
+            >
               {subscribed ? "Turn off" : "Turn on"}
             </button>
           </p>
         ) : (
           <p className="warn">
             Web Push is not available in this browser
-            {ios && !isStandalone() ? ": on iPhone/iPad (iOS 16.4+) add this app to the Home Screen (Share → Add to Home Screen) and open it from there." : "."}
+            {ios && !isStandalone()
+              ? ": on iPhone/iPad (iOS 16.4+) add this app to the Home Screen (Share → Add to Home Screen) and open it from there."
+              : "."}
           </p>
         )}
-        <p className="muted small">Lock-screen notifications show a summary only; details are in the history below.</p>
+        <p className="muted small">
+          Lock-screen notifications show a summary only; details are in the
+          history below.
+        </p>
         <div className="row">
-          <select aria-label="Test severity" value={testSev} onChange={(e) => setTestSev(e.target.value)}>
+          <select
+            aria-label="Test severity"
+            value={testSev}
+            onChange={(e) => setTestSev(e.target.value)}
+          >
             <option>info</option>
             <option>important</option>
             <option>critical</option>
@@ -306,6 +412,7 @@ function Alerts({ cfg }: { cfg: AppConfig }) {
         </div>
         <ErrorText error={a.error} />
       </Card>
+      <SoundSettings />
       <Card title="Routing (server settings)">
         <table>
           <thead>
@@ -328,12 +435,17 @@ function Alerts({ cfg }: { cfg: AppConfig }) {
           </tbody>
         </table>
         <p className="muted small">
-          Channels are configured in the server's .env (MATTERMOST_WEBHOOK_URL, NTFY_TOPIC, VAPID keys, HEALTHCHECKS_URL).
-          Each device chooses Web Push above.
+          Channels are configured in the server's .env (MATTERMOST_WEBHOOK_URL,
+          NTFY_TOPIC, VAPID keys, HEALTHCHECKS_URL). Each device chooses Web
+          Push above.
         </p>
       </Card>
       <Card title="Alert history">
-        <select aria-label="Severity filter" value={severity} onChange={(e) => setSeverity(e.target.value)}>
+        <select
+          aria-label="Severity filter"
+          value={severity}
+          onChange={(e) => setSeverity(e.target.value)}
+        >
           <option value="">all severities</option>
           <option>info</option>
           <option>important</option>
@@ -360,12 +472,25 @@ function Alerts({ cfg }: { cfg: AppConfig }) {
                     </td>
                     <td>
                       <b>{r.title}</b>
-                      {r.body && <div className="small muted pre">{r.body}</div>}
+                      {r.body && (
+                        <div className="small muted pre">{r.body}</div>
+                      )}
                     </td>
                     <td className="small">
                       {Object.entries(r.channels ?? {}).map(([ch, res]) => (
                         <div key={ch}>
-                          {ch}: <span className={String(res).startsWith("sent") ? "pos" : String(res).startsWith("skipped") ? "muted" : "neg"}>{String(res)}</span>
+                          {ch}:{" "}
+                          <span
+                            className={
+                              String(res).startsWith("sent")
+                                ? "pos"
+                                : String(res).startsWith("skipped")
+                                  ? "muted"
+                                  : "neg"
+                            }
+                          >
+                            {String(res)}
+                          </span>
                         </div>
                       ))}
                     </td>

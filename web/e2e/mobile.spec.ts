@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import {
   answerStepUp,
   expireStepUp,
@@ -85,6 +85,7 @@ test("quick trade: LONG sheet, hold to confirm, position card, close", async ({
   page,
 }) => {
   const errs = watchErrors(page);
+  await recordVibrations(page);
   await login(page);
   await page.evaluate(() => localStorage.setItem("ta.trade.view", "quick"));
   await nav(page, "Trade");
@@ -107,6 +108,14 @@ test("quick trade: LONG sheet, hold to confirm, position card, close", async ({
   await expect(page.getByText(/No BTCUSD position/)).toBeVisible({
     timeout: 15_000,
   });
+  // the order and the close buzzed the phone (sounds & vibration, src/sounds.ts)
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => (window as unknown as { __vib: number[][] }).__vib.length,
+      ),
+    )
+    .toBeGreaterThanOrEqual(2);
   // Advanced switches to the full screen and back
   await page.getByRole("button", { name: "Advanced" }).click();
   await expect(page.getByRole("tab", { name: "Chart" })).toBeVisible();
@@ -238,6 +247,49 @@ test("server page: figures, alarms, renewal date", async ({ page }) => {
       document.documentElement.clientWidth,
   );
   expect(overflow).toBeLessThanOrEqual(1);
+  errs.check();
+});
+
+/** Replace navigator.vibrate with a recorder (window.__vib). */
+async function recordVibrations(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __vib: number[][] };
+    w.__vib = [];
+    Object.defineProperty(navigator, "vibrate", {
+      configurable: true,
+      value: (p: number | number[]) => {
+        w.__vib.push(Array.isArray(p) ? p : [p]);
+        return true;
+      },
+    });
+  });
+}
+
+test("sounds & vibration: settings per device, test buttons", async ({
+  page,
+}) => {
+  const errs = watchErrors(page);
+  await recordVibrations(page);
+  await login(page);
+  await page.goto("/app/settings/alerts");
+  const card = page.locator(".card", { hasText: "Sounds & vibration" });
+  await expect(card).toBeVisible();
+  await card.getByRole("button", { name: "Order filled" }).click();
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { __vib: number[][] }).__vib,
+    ),
+  ).toEqual([[60, 40, 60]]);
+  await card.getByLabel("Vibration").uncheck();
+  await page.reload();
+  await expect(card.getByLabel("Vibration")).not.toBeChecked();
+  await card.getByRole("button", { name: "Kill switch" }).click();
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { __vib: number[][] }).__vib,
+    ),
+  ).toEqual([]);
+  await card.getByLabel("Vibration").check();
   errs.check();
 });
 

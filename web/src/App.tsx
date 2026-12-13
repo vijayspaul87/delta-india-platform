@@ -18,6 +18,7 @@ import { Dashboard } from "./pages/Dashboard";
 import { Journal } from "./pages/Journal";
 import { MarketNews } from "./components/MarketNews";
 import { UrgentPopups } from "./components/UrgentPopups";
+import { soundsFor } from "./sounds";
 import { History } from "./pages/History";
 import { Lock } from "./pages/Lock";
 import { Login } from "./pages/Login";
@@ -110,6 +111,7 @@ export function App() {
       </Layout>
       <StepUpDialog />
       <UrgentPopups />
+      <OrderSounds />
       <Toasts />
     </>
   );
@@ -137,10 +139,17 @@ function Routes({
   // the chart lives on the Trade screen now; old /charts links still work
   if ((m = match("/charts/:symbol?", path)))
     return <Trade cfg={cfg} symbol={m.symbol} />;
-  if ((m = match("/strategies/:name?", path))) return <Strategies name={m.name} />;
+  if ((m = match("/strategies/:name?", path)))
+    return <Strategies name={m.name} />;
   if (path === "/risk") return <Risk />;
   if (path === "/audit") return <Audit />;
   if ((m = match("/settings/:tab?", path)))
     return <Settings tab={m.tab} cfg={cfg} onSignedOut={onSignedOut} />;
   return <p className="muted">Not found: {path}</p>;
+}
+
+/** Sounds and vibration for order events (src/sounds.ts). */
+function OrderSounds() {
+  useEffect(() => soundsFor((cb) => live.onEvent(cb)), []);
+  return null;
 }
