@@ -16,8 +16,10 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   get,
+  patch,
   qs,
   type AppConfig,
+  type IntentResult,
   type Candle,
   type Fill,
   type Order,
@@ -72,6 +74,14 @@ import {
   type BayesSettings,
 } from "../indicator/bayes";
 import { navigate } from "../router";
+import {
+  lineAt,
+  orderLines,
+  roundToTick,
+  type LineSpec,
+  type OrderWithBracket,
+} from "../orderLines";
+import { toast } from "../components/ui";
 import { live } from "../stream";
 
 const LIMIT = 3000; // the indicator needs ~1500 bars of history before it matches TradingView
@@ -285,6 +295,11 @@ function useIndicator(
   return enabled && out && bars && out.bars.length > 0 ? out : null;
 }
 
+type Move = { spec: LineSpec; line: IPriceLine; to: number };
+/** Put a dragged order line back where the order is. */
+const putBack = (m: Move) =>
+  m.line.applyOptions({ price: m.spec.price, title: `${m.spec.title} ⇅` });
+
 /** The chart. `embedded` (the Trade screen): no card title and no symbol picker of its own,
  * the screen around it chooses the symbol. */
 export function Charts({
@@ -344,7 +359,10 @@ export function Charts({
       topics: ["fills"],
     },
   );
-  const orders = useQuery<Order[]>("/orders/open", { topics: ["orders"] });
+  const orders = useQuery<Order[]>("/orders/open", {
+    topics: ["orders"],
+    pollMs: 15_000, // as the Orders page: also when a live order event is missed
+  });
   const positions = useQuery<Position[]>("/positions", {
     topics: ["positions"],
   });
@@ -394,6 +412,10 @@ export function Charts({
   const series = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const markers = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
   const lines = useRef<IPriceLine[]>([]);
+  // order lines that can be dragged to modify the order, with their chart line
+  const specLines = useRef<{ spec: LineSpec; line: IPriceLine }[]>([]);
+  const [move, setMove] = useState<Move | null>(null);
+  const [moving, setMoving] = useState(false);
   const bands = useRef(new BandsPrimitive());
   const tradeLines = useRef(new TradeLinesPrimitive());
   const rsiZones = useRef(new RsiZonesPrimitive());
@@ -708,6 +730,7 @@ export function Charts({
     if (!s) return;
     lines.current.forEach((l) => s.removePriceLine(l));
     lines.current = [];
+    specLines.current = [];
     const add = (
       price: number | null,
       color: string,
@@ -726,16 +749,23 @@ export function Charts({
         }),
       );
     };
-    for (const o of orders.data ?? []) {
-      if (o.symbol !== sym) continue;
-      const col = o.side === "buy" ? "#3fb68b" : "#ff5353";
-      add(num(o.limit_price), col, `${o.side} ${num(o.unfilled_size)} limit`);
-      add(
-        num(o.stop_price),
-        "#e3b341",
-        `${o.side} ${num(o.unfilled_size)} trigger`,
-        LineStyle.Dotted,
-      );
+    const orderList = (orders.data ?? []) as OrderWithBracket[];
+    for (const spec of orderLines(orderList, sym)) {
+      const line = s.createPriceLine({
+        price: spec.price,
+        color: spec.color,
+        title: spec.drag ? `${spec.title} ⇅` : spec.title,
+        lineWidth: spec.drag ? 2 : 1,
+        lineStyle:
+          spec.dashed === "dot"
+            ? LineStyle.Dotted
+            : spec.dashed === "dash"
+              ? LineStyle.Dashed
+              : LineStyle.Solid,
+        axisLabelVisible: true,
+      });
+      lines.current.push(line);
+      specLines.current.push({ spec, line });
     }
     const p = positions.data?.find((x) => x.symbol === sym);
     if (p) {
@@ -753,6 +783,93 @@ export function Charts({
       );
     }
   }, [orders.data, positions.data, sym]);
+
+  // Drag an order line (limit, SL, TP) to modify the order (Modify -> Risk -> Execution).
+  // Mouse: modified on release. Touch: a Move / Cancel bar first (no accidental moves).
+  const doMove = async (m: Move) => {
+    if (!m.spec.drag) return;
+    const { orderId, symbol, field, label } = m.spec.drag;
+    setMoving(true);
+    try {
+      const r = await patch<IntentResult>(`/orders/${orderId}?wait_s=8`, {
+        symbol,
+        [field]: String(m.to),
+      });
+      if (r.status === "done") toast("ok", `${label} moved to ${m.to}`);
+      else {
+        toast("error", `${label} not moved: ${r.reject_reason ?? r.error ?? r.status}`);
+        putBack(m);
+      }
+    } catch (err) {
+      toast("error", `${label} not moved: ${(err as Error).message}`);
+      putBack(m);
+    } finally {
+      setMoving(false);
+      setMove(null);
+      orders.reload();
+    }
+  };
+  const doMoveRef = useRef(doMove);
+  useEffect(() => {
+    doMoveRef.current = doMove;
+  });
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    let drag: Move | null = null;
+    const local = (e: PointerEvent) => e.clientY - el.getBoundingClientRect().top;
+    const toY = (p: number) => series.current?.priceToCoordinate(p) ?? null;
+    const tick = num(product?.tick_size);
+    // read-only helper for tests: where a price is on the chart (px from the top)
+    (el as HTMLDivElement & { priceToY?: typeof toY }).priceToY = toY;
+    const grab = (y: number) => {
+      const spec = lineAt(
+        specLines.current.map((x) => x.spec),
+        y,
+        toY,
+      );
+      return spec ? (specLines.current.find((x) => x.spec === spec) ?? null) : null;
+    };
+    const onDown = (e: PointerEvent) => {
+      if (tool !== "cursor" || move || moving) return;
+      const hit = grab(local(e));
+      if (!hit) return;
+      e.stopPropagation(); // not a pan, not a drawing click
+      e.preventDefault();
+      el.setPointerCapture(e.pointerId);
+      drag = { ...hit, to: hit.spec.price };
+      chart.current?.applyOptions({ handleScroll: false, handleScale: false });
+    };
+    const onMove = (e: PointerEvent) => {
+      if (!drag) {
+        if (tool === "cursor") el.style.cursor = grab(local(e)) ? "ns-resize" : "";
+        return;
+      }
+      e.stopPropagation();
+      const p = series.current?.coordinateToPrice(local(e));
+      if (p === null || p === undefined) return;
+      drag.to = roundToTick(p, tick);
+      drag.line.applyOptions({ price: drag.to, title: `${drag.spec.drag!.label} → ${drag.to}` });
+    };
+    const onUp = (e: PointerEvent) => {
+      if (!drag) return;
+      e.stopPropagation();
+      chart.current?.applyOptions({ handleScroll: true, handleScale: true });
+      const d = drag;
+      drag = null;
+      if (d.to === d.spec.price) return putBack(d);
+      if (e.pointerType === "touch") setMove(d);
+      else void doMoveRef.current(d);
+    };
+    el.addEventListener("pointerdown", onDown, true);
+    el.addEventListener("pointermove", onMove, true);
+    el.addEventListener("pointerup", onUp, true);
+    return () => {
+      el.removeEventListener("pointerdown", onDown, true);
+      el.removeEventListener("pointermove", onMove, true);
+      el.removeEventListener("pointerup", onUp, true);
+    };
+  }, [tool, move, moving, product?.tick_size]);
 
   const need = warmupBars(settings);
   const have = bars?.length ?? 0;
@@ -1098,6 +1215,33 @@ export function Charts({
         </span>
       </div>
       <div className={`chart-wrap ${tool !== "cursor" ? "drawing" : ""}`}>
+        {move?.spec.drag && (
+          <div className="move-bar" role="alertdialog" aria-label="Move order">
+            <span>
+              Move <b>{move.spec.drag.label}</b> from {move.spec.price} to{" "}
+              <b>{move.to}</b>?
+            </span>
+            <button
+              type="button"
+              className="primary small"
+              disabled={moving}
+              onClick={() => void doMove(move)}
+            >
+              {moving ? "Moving…" : "Move"}
+            </button>
+            <button
+              type="button"
+              className="small"
+              disabled={moving}
+              onClick={() => {
+                putBack(move);
+                setMove(null);
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+        )}
         <div className="chart" ref={box} data-testid="chart" />
         {showInd && t && (
           <div className="indicator-table" data-testid="indicator-table">

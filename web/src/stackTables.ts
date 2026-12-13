@@ -40,11 +40,16 @@ export function tooWide(table: HTMLElement): boolean {
   return table.offsetWidth > parent.clientWidth + 1;
 }
 
-export function stackTables(root: HTMLElement, phone: boolean): void {
+export function stackTables(
+  root: HTMLElement,
+  phone: boolean,
+  sizes?: ResizeObserver,
+): void {
   for (const table of Array.from(
     root.querySelectorAll<HTMLTableElement>("table"),
   )) {
     if (table.matches(SKIP)) continue;
+    sizes?.observe(table); // re-check when it grows without a DOM change (fonts, late layout)
     if (!phone) {
       table.classList.remove("stacked");
       continue;
@@ -61,15 +66,18 @@ export function watchTables(root: HTMLElement): () => void {
   let frame = 0;
   const run = () => {
     cancelAnimationFrame(frame);
-    frame = requestAnimationFrame(() => stackTables(root, mq.matches));
+    frame = requestAnimationFrame(() => stackTables(root, mq.matches, sizes));
   };
   const mo = new MutationObserver(run);
+  const sizes =
+    typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(run);
   mo.observe(root, { childList: true, subtree: true, characterData: true });
   mq.addEventListener("change", run);
   run();
   return () => {
     cancelAnimationFrame(frame);
     mo.disconnect();
+    sizes?.disconnect();
     mq.removeEventListener("change", run);
   };
 }

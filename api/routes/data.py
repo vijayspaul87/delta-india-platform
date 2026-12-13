@@ -53,7 +53,10 @@ async def open_orders(c: Ctx = Depends(ctx)) -> list[dict[str, Any]]:  # noqa: B
     rows = await c.st.pool.fetch(
         "SELECT id, client_order_id, origin, symbol, side, order_type, stop_order_type, size,"
         " unfilled_size, limit_price, stop_price, reduce_only, post_only, time_in_force,"
-        " state, created_at, updated_at FROM orders WHERE state IN ('open', 'pending')"
+        " state, created_at, updated_at,"
+        " raw->>'bracket_stop_loss_price' AS bracket_stop_loss_price,"
+        " raw->>'bracket_take_profit_price' AS bracket_take_profit_price"
+        " FROM orders WHERE state IN ('open', 'pending')"
         " ORDER BY created_at DESC"
     )
     return _rows(rows)

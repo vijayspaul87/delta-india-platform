@@ -796,12 +796,16 @@ test("theme picker: black by default, others remembered", async ({ page }) => {
   await page.getByLabel("Theme").selectOption("black");
 });
 
-test("bot library opens a strategy's settings; its symbol is saved", async ({ page }) => {
+test("bot library opens a strategy's settings; its symbol is saved", async ({
+  page,
+}) => {
   const errs = watchErrors(page);
   await login(page);
   await nav(page, "Bot");
   await page.getByRole("tab", { name: "Strategies" }).click();
-  const card = page.locator("section.card", { hasText: "OB bands (uses vj_bayes_ob)" });
+  const card = page.locator("section.card", {
+    hasText: "OB bands (uses vj_bayes_ob)",
+  });
   await card.getByRole("button", { name: /Settings & backtest/ }).click();
   await expect(page).toHaveURL(/\/strategies\/ob_bands$/);
   const form = page.getByTestId("strategy-form-ob_bands");
@@ -811,6 +815,85 @@ test("bot library opens a strategy's settings; its symbol is saved", async ({ pa
   await form.getByRole("button", { name: /Save 1 change/ }).click();
   await expect(page.getByText(/1 setting saved/).first()).toBeVisible();
   await page.reload();
-  await expect(page.getByTestId("strategy-form-ob_bands").getByLabel("Symbol", { exact: true })).toHaveValue(next);
+  await expect(
+    page
+      .getByTestId("strategy-form-ob_bands")
+      .getByLabel("Symbol", { exact: true }),
+  ).toHaveValue(next);
+  errs.check();
+});
+
+test("chart: drag a limit order's line to modify the order", async ({
+  page,
+}) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await nav(page, "Trade");
+  const mark = await markPrice(page);
+  const limit = Math.round(mark * 0.997); // close to the price: on screen
+  await fillTicket(page, { kind: "limit", size: "1", limit: String(limit) });
+  await page.getByRole("button", { name: "Review buy order" }).click();
+  await page.getByRole("button", { name: "Place buy order" }).click();
+  await expect(page.getByTestId("order-status")).toContainText("done");
+  await page.getByRole("button", { name: "Close" }).click();
+  const chart = page.getByTestId("chart");
+  await expect(chart.locator("canvas").first()).toBeVisible();
+  await chart.scrollIntoViewIfNeeded(); // after the ticket the page is scrolled down
+  const orderAt = async () =>
+    (
+      (await (await page.request.get("/orders/open")).json()) as {
+        id: number;
+        limit_price: string;
+      }[]
+    ).find((o) => Math.abs(Number(o.limit_price) - limit) < 1);
+  const order = await orderAt();
+  expect(order).toBeTruthy();
+  // the line is on the chart where the price is; drag it 40 px down (a lower limit)
+  await expect
+    .poll(() =>
+      chart.evaluate(
+        (el, p) =>
+          (
+            el as unknown as { priceToY?: (x: number) => number | null }
+          ).priceToY?.(p) ?? null,
+        limit,
+      ),
+    )
+    .not.toBeNull();
+  const y = (await chart.evaluate(
+    (el, p) =>
+      (el as unknown as { priceToY: (x: number) => number }).priceToY(p),
+    limit,
+  ))!;
+  const box = (await chart.boundingBox())!;
+  const x = box.x + box.width * 0.5;
+  // the chart picks the new order up (live event or its 15 s refresh): the line is grabbable
+  await expect
+    .poll(
+      async () => {
+        await page.mouse.move(x, box.y + y + 1);
+        await page.mouse.move(x, box.y + y);
+        return chart.evaluate((el) => (el as HTMLElement).style.cursor);
+      },
+      { timeout: 20_000 },
+    )
+    .toBe("ns-resize");
+  await page.mouse.down();
+  await page.mouse.move(x, box.y + y + 20, { steps: 4 });
+  await page.mouse.move(x, box.y + y + 40, { steps: 4 });
+  await page.mouse.up();
+  await expect(page.getByText(/buy limit moved to/).first()).toBeVisible();
+  const after = (
+    (await (await page.request.get("/orders/open")).json()) as {
+      id: number;
+      limit_price: string;
+    }[]
+  ).find((o) => o.id === order!.id)!;
+  expect(Number(after.limit_price)).toBeLessThan(limit);
+  // tidy up: cancel it from the Orders page
+  await nav(page, "Orders");
+  const row = page.locator(`tr[data-testid="order-${order!.id}"]`);
+  await row.getByRole("button", { name: "Cancel" }).click();
+  await expect(row).toHaveCount(0, { timeout: 15_000 });
   errs.check();
 });

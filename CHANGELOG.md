@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Added (chart: SL / TP lines you can drag to modify the order)
+- The chart labels protective orders: red **SL** and green **TP** lines (stop-loss / take-profit
+  orders), limit orders by side, and the SL / TP a pending entry gets when it fills ("on fill").
+- **Drag a limit, SL or TP line to move it**: on release the order is modified (Modify ->
+  Risk -> Execution, as from the Orders page); refused or failed, the line goes back and the
+  reason is shown. With a finger (phone) a Move / Cancel bar asks first, so scrolling cannot
+  move a stop by accident. Lines that can be dragged show ⇅ and an up-down cursor. The "on
+  fill" SL / TP of a pending entry are not draggable yet (Delta's edit-bracket call).
+- The chart's open orders also refresh every 15 s (as the Orders page), not only on live events.
+- Phone tables: also re-checked when a table grows without a DOM change (fonts, late layout).
+
 ### Added (Risk: limits from the account equity)
 - Two Risk settings: **Dollar limits as x equity** (M) and **Max daily loss as % of equity**
   (D). When set they replace the fixed dollar limits, from the live equity: order notional

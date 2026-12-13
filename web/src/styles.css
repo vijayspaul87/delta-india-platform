@@ -2946,3 +2946,14 @@ span.inr.inline,
 .chart-full .chart-about {
   display: none;
 }
+.move-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: var(--panel2);
+}
