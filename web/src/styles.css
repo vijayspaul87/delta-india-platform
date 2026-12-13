@@ -2889,3 +2889,15 @@ td.pos-range .bot-range {
     margin-bottom: 4px;
   }
 }
+.inr {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+span.inr.inline,
+.inline-inr .inr {
+  display: inline;
+  margin-left: 6px;
+}

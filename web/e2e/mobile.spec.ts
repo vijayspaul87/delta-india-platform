@@ -293,6 +293,39 @@ test("dashboard bot card: today, open trade live, last results", async ({
   errs.check();
 });
 
+test("amounts in rupees: rate in Settings, shown next to dollars", async ({
+  page,
+}) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await page.goto("/app/settings/account");
+  const card = page.locator(".card", { hasText: "Amounts in rupees" });
+  await card.getByLabel("USD to INR rate").fill("85");
+  await expect(card).toContainText("Example: $100 ≈ ₹8,500");
+  await card.getByRole("button", { name: "Save rate" }).click();
+  await expect(
+    page.getByText("Rupees shown at ₹85 per $1").first(),
+  ).toBeVisible();
+  await page.goto("/app/");
+  const equity = page.locator(".stat", { hasText: "Equity (" });
+  await expect(equity.locator(".inr")).toHaveText(/^≈ ₹[\d,]+$/);
+  await expect(
+    page.getByTestId("bot-tiles").locator(".inr").first(),
+  ).toContainText("₹");
+  // after a reload too (the rate comes from the server)
+  await page.reload();
+  await expect(equity.locator(".inr")).toBeVisible();
+  // cleared: rupees hidden again
+  await page.goto("/app/settings/account");
+  await card.getByLabel("USD to INR rate").fill("");
+  await card.getByRole("button", { name: "Save rate" }).click();
+  await expect(page.getByText("Rupees hidden").first()).toBeVisible();
+  await page.goto("/app/");
+  await expect(page.locator(".stat", { hasText: "Equity (" })).toBeVisible();
+  await expect(page.locator(".inr")).toHaveCount(0);
+  errs.check();
+});
+
 /** Replace navigator.vibrate with a recorder (window.__vib). */
 async function recordVibrations(page: Page): Promise<void> {
   await page.addInitScript(() => {

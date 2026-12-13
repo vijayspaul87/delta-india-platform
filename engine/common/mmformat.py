@@ -9,6 +9,8 @@ import re
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from engine.common.fx import inr
+
 GREEN, RED, ORANGE, BLUE, GREY = "#2EA043", "#D93F3F", "#F0883E", "#3B82F6", "#8B949E"
 TOPIC_COLOR = {"crypto": "#F7931A", "forex": "#8B5CF6", "world": "#64748B"}
 SEVERITY_COLOR = {"critical": RED, "important": ORANGE, "info": BLUE}
@@ -59,6 +61,7 @@ HIDE = {
     "equity",
     "by",
     "mm_actions",
+    "usd_inr",
 }
 FIELD = re.compile(r"^([A-Za-z][\w /.-]{0,30}):\s+(.+)$")
 
@@ -144,6 +147,12 @@ def alert_message(
     icon = ICON.get(kind.split(":")[0], ":information_source:")
     color = color_for(kind, severity, payload)
     att: dict[str, Any] = {"fallback": f"{title}\n{body}"[:1000], "color": color}
+    rate = num(payload.get("usd_inr"))
+
+    def rupees(v: Decimal | None, signed: bool = False) -> str:
+        r = inr(v, rate, signed=signed)
+        return f"\n{r}" if r else ""
+
     if kind == "summary.daily":
         ch = num(payload.get("change_24h"))
         eq = num(payload.get("equity"))
@@ -154,9 +163,13 @@ def alert_message(
             {
                 "short": True,
                 "title": "Equity",
-                "value": f"{eq:,.2f} USD" if eq is not None else "—",
+                "value": f"{eq:,.2f} USD{rupees(eq)}" if eq is not None else "—",
             },
-            {"short": True, "title": "24h change", "value": f"{dot(ch)}{money(ch)}"},
+            {
+                "short": True,
+                "title": "24h change",
+                "value": f"{dot(ch)}{money(ch)}{rupees(ch, True)}",
+            },
             {
                 "short": True,
                 "title": "Fills",
@@ -190,9 +203,13 @@ def alert_message(
             {
                 "short": True,
                 "title": "Equity",
-                "value": f"{eq:,.2f} USD" if eq is not None else "—",
+                "value": f"{eq:,.2f} USD{rupees(eq)}" if eq is not None else "—",
             },
-            {"short": True, "title": "Week change", "value": f"{dot(ch)}{money(ch)}"},
+            {
+                "short": True,
+                "title": "Week change",
+                "value": f"{dot(ch)}{money(ch)}{rupees(ch, True)}",
+            },
             {
                 "short": True,
                 "title": "Your trades",
@@ -201,7 +218,7 @@ def alert_message(
             {
                 "short": True,
                 "title": "Net (last week)",
-                "value": (f"{dot(net)}{money(net)}" if n else "—")
+                "value": (f"{dot(net)}{money(net)}{rupees(net, True)}" if n else "—")
                 + (f" ({money(prev)})" if prev is not None else ""),
             },
         ]

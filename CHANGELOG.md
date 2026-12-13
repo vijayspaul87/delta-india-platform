@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Added (amounts in rupees)
+- Settings -> Account -> **Amounts in rupees**: a USD -> INR rate (the one Delta shows on its
+  deposit / withdraw screen; Delta's API has no conversion rate, so none is guessed). With it,
+  "≈ ₹" (Indian grouping, ₹8,55,950) appears next to dollar amounts: Dashboard equity,
+  change, realized and unrealized P&L; the bot card and Bot page results; Positions uPnL;
+  Mattermost daily summary, weekly report and the bot's trade-closed messages. Display only:
+  every amount stays in USD. Empty = no rupees. Stored on the server (migration 0020,
+  `display_settings`), audited, sent with `/app-config`.
+
 ### Added (weekly performance report in Mattermost)
 - Every Sunday at the daily summary's time (21:00 IST by default; `ALERT_WEEKLY_REPORT_DAY`,
   empty = off) a weekly report card: equity change; your closed trades (round trips from

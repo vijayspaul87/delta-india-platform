@@ -372,6 +372,17 @@ async def test_weekly_report_numbers_and_schedule(pg_pool, bus):
     assert "market entries 2 / +$19.60, limit entries 1 / -$5.00 (1 not filled)" in b
     assert "Bot LIVE: 1 trades, 1 won (100%), net +$4.00, average +0.80R" in b
     assert "Orders refused by Risk: 0 · kill switch used: 1" in b
+    # with the owner's USD -> INR rate: rupees next to the dollars
+    await pool.execute("UPDATE display_settings SET usd_inr = 85")
+    await pool.execute("DELETE FROM alert_log WHERE kind = 'summary.weekly'")
+    agent5, ch5 = make(pool, bus, daily_summary_utc=due, weekly_report_day=day,
+                       clock=lambda: now)  # fmt: skip
+    await agent5.weekly_report()
+    (r,) = ch5["mattermost"].got
+    assert "Equity 10,070.00 USD (≈ ₹8,55,950), +$70.00 (+0.70%) (≈ +₹5,950) this week" in r.body
+    assert "net +$70.00 (≈ +₹5,950) (last week -$50.00)" in r.body
+    assert r.payload["usd_inr"] == "85"
+    await pool.execute("UPDATE display_settings SET usd_inr = NULL")
     # once a week: a restart does not send it again
     await agent.weekly_report()
     agent2, ch2 = make(pool, bus, daily_summary_utc=due, weekly_report_day=day,

@@ -9,6 +9,7 @@ from typing import Any
 
 import asyncpg
 
+from engine.common.fx import inr, usd_inr
 from engine.common.trading.killswitch import get_kill_state
 
 
@@ -62,6 +63,7 @@ async def build_summary(
     positions = await pool.fetch("SELECT symbol, size FROM positions WHERE size <> 0")
     kill = await get_kill_state(pool)
 
+    rate = await usd_inr(pool)
     change = None
     if eq_now is not None and eq_then:
         change = Decimal(eq_now) - Decimal(eq_then)
@@ -72,7 +74,9 @@ async def build_summary(
         )
         lines.append(
             f"Equity {Decimal(eq_now):,.2f} {asset}"
+            + (f" ({inr(eq_now, rate)})" if rate else "")
             + (f", {change:+,.2f}{pct} in 24h" if change is not None else "")
+            + (f" ({inr(change, rate, signed=True)})" if rate and change is not None else "")
         )
     n_fills = sum(by_source.values())
     lines.append(
@@ -108,5 +112,6 @@ async def build_summary(
         "fills": by_source,
         "positions": {r["symbol"]: int(r["size"]) for r in positions},
         "kill": kill.active,
+        "usd_inr": str(rate) if rate else None,
     }
     return title, "\n".join(lines), payload

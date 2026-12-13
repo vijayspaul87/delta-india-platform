@@ -15,6 +15,7 @@ from typing import Any
 
 import asyncpg
 
+from engine.common.fx import inr, usd_inr
 from engine.common.trading.pnl import closed_positions
 
 D = Decimal
@@ -80,6 +81,10 @@ async def build_weekly(
         since,
     )
     change = D(eq_now) - D(eq_then) if eq_now is not None and eq_then else None
+    rate = await usd_inr(pool)
+
+    def rupees(v: Decimal | None) -> str:  # " (≈ +₹5,845)" with a rate set
+        return f" ({inr(v, rate, signed=True)})" if rate and v is not None else ""
 
     trips = await _round_trips(pool, since, now)
     last_week = await _round_trips(pool, prev, since)
@@ -137,12 +142,13 @@ async def build_weekly(
         pct = f" ({change / D(eq_then) * 100:+.2f}%)" if change is not None and eq_then else ""
         lines.append(
             f"Equity {D(eq_now):,.2f} {asset}"
-            + (f", {money(change)}{pct} this week" if change is not None else "")
+            + (f" ({inr(eq_now, rate)})" if rate else "")
+            + (f", {money(change)}{pct}{rupees(change)} this week" if change is not None else "")
         )
     if st["n"]:
         lines.append(
             f"Your trades: {st['n']} closed, {st['wins']} won ({st['win_rate']}%),"
-            f" net {money(st['net'])}"
+            f" net {money(st['net'])}{rupees(st['net'])}"
             + (f" (last week {money(prev_net)})" if prev_net is not None else "")
         )
         lines.append(
@@ -170,7 +176,7 @@ async def build_weekly(
         head = (
             f"Bot {mode.upper()}: {b['n']} trades, {b['wins']} won"
             + (f" ({b['win_rate']}%)" if b["win_rate"] is not None else "")
-            + f", net {money(b['net'])}"
+            + f", net {money(b['net'])}{rupees(b['net'])}"
             + (f", average {b['avg_r']:+.2f}R" if b["avg_r"] is not None else "")
         )
         lines.append(head)
@@ -199,5 +205,6 @@ async def build_weekly(
         "win_rate": st["win_rate"],
         "prev_net": str(prev_net) if prev_net is not None else None,
         "bot": {m: {"n": b["n"], "net": str(b["net"])} for m, b in bot.items()},
+        "usd_inr": str(rate) if rate else None,
     }
     return title, "\n".join(lines), payload

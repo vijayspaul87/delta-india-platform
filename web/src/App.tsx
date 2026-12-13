@@ -19,6 +19,7 @@ import { Journal } from "./pages/Journal";
 import { MarketNews } from "./components/MarketNews";
 import { UrgentPopups } from "./components/UrgentPopups";
 import { soundsFor } from "./sounds";
+import { setUsdInr } from "./inr";
 import { History } from "./pages/History";
 import { Lock } from "./pages/Lock";
 import { Login } from "./pages/Login";
@@ -49,6 +50,7 @@ export function App() {
         .then(([me, cfg, kill]) => {
           live.setKill(kill);
           live.start();
+          setUsdInr(cfg.usd_inr);
           setBoot({ state: "in", me, cfg });
         })
         .catch((e: unknown) => {

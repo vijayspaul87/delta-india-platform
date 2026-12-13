@@ -13,8 +13,10 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
 
 from api.deps import Ctx, ctx, jload
+from engine.common.fx import usd_inr
 from engine.common.products import Product, UnknownProductError
 from engine.common.trading.limits import LimitStore
 
@@ -119,7 +121,27 @@ async def app_config(c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
         "session_idle_min": s.api_session_idle_min,
         "order_rate_per_min": s.api_order_rate_per_min,
         "web_push": bool(s.vapid_public_key),
+        "usd_inr": await usd_inr(c.st.pool),
     }
+
+
+class UsdInrBody(BaseModel):
+    usd_inr: Decimal | None = Field(default=None, gt=0, lt=1000)
+
+
+@router.put("/display/usd-inr")
+async def set_usd_inr(body: UsdInrBody, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
+    """The USD -> INR rate for showing rupees next to dollar amounts (display only)."""
+    before = await usd_inr(c.st.pool)
+    await c.st.pool.execute(
+        "INSERT INTO display_settings (id, usd_inr, updated_by, updated_at)"
+        " VALUES (1, $1, $2, now()) ON CONFLICT (id) DO UPDATE"
+        " SET usd_inr = $1, updated_by = $2, updated_at = now()",
+        body.usd_inr,
+        c.actor,
+    )
+    await c.audit("display.usd_inr", None, before=str(before), after=str(body.usd_inr))
+    return {"usd_inr": body.usd_inr}
 
 
 @router.get("/market/products")

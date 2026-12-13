@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { BotCard } from "./Bot";
 import { deadmanStatus } from "../deadman";
-import type { AlertRow, Intent, Pnl, Position, Product } from "../api";
+import type { AlertRow, Dec, Intent, Pnl, Position, Product } from "../api";
 import { unrealizedPnl } from "../calc";
+import { Inr } from "../components/Inr";
 import { CriticalNews } from "../components/MarketNews";
 import { Badge, Card, Empty, ErrorText, Tabs } from "../components/ui";
 import { ago, fmt, pnlClass, price, signed, time } from "../format";
@@ -54,21 +55,28 @@ export function Dashboard() {
           <Stat
             label={`Equity (${p?.asset ?? "USD"})`}
             value={fmt(p?.equity_now)}
+            usd={p?.equity_now}
           />
           <Stat
             label="Change"
             value={signed(p?.equity_change)}
             cls={pnlClass(p?.equity_change)}
+            usd={p?.equity_change}
+            plus
           />
           <Stat
             label="Realized (gross)"
             value={signed(p?.realized_pnl_gross)}
             cls={pnlClass(p?.realized_pnl_gross)}
+            usd={p?.realized_pnl_gross}
+            plus
           />
           <Stat
             label="Unrealized (live)"
             value={signed(livePnl)}
             cls={pnlClass(livePnl)}
+            usd={livePnl}
+            plus
           />
           <Stat
             label="Round trips"
@@ -167,15 +175,20 @@ function Stat({
   label,
   value,
   cls,
+  usd,
+  plus = false,
 }: {
   label: string;
   value: string;
   cls?: string;
+  usd?: Dec | null;
+  plus?: boolean;
 }) {
   return (
     <div className="stat">
       <div className="muted small">{label}</div>
       <div className={`value ${cls ?? ""}`}>{value}</div>
+      {usd !== undefined && <Inr usd={usd} signed={plus} />}
     </div>
   );
 }

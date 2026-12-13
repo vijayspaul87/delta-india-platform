@@ -10,6 +10,7 @@ import {
   type Passkey,
   type SessionRow,
 } from "../api";
+import { RupeeSettings } from "../components/RupeeSettings";
 import { SoundSettings } from "../components/SoundSettings";
 import {
   Badge,
@@ -183,6 +184,7 @@ function Account({ onSignedOut }: { onSignedOut: () => void }) {
           <ErrorText error={a.error} />
         </Modal>
       )}
+      <RupeeSettings />
     </div>
   );
 }

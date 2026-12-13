@@ -90,3 +90,17 @@ def test_weekly_report_card() -> None:
     assert "Equity" not in att["text"]
     quiet = alert_message("important", "summary.weekly", "Weekly report", "", {"trades": 0})
     assert quiet["attachments"][0]["fields"][2]["value"] == "none closed"
+
+
+def test_rupees_on_the_summary_cards() -> None:
+    payload = {"equity": "10070", "change_24h": "70", "usd_inr": "85"}
+    (att,) = alert_message("important", "summary.daily", "Daily summary", "", payload)[
+        "attachments"
+    ]
+    fields = {f["title"]: f["value"] for f in att["fields"]}
+    assert fields["Equity"] == "10,070.00 USD\n≈ ₹8,55,950"
+    assert fields["24h change"].endswith("+70.00 USD\n≈ +₹5,950")
+    (att,) = alert_message("important", "summary.daily", "Daily summary", "", {"equity": "1"})[
+        "attachments"
+    ]
+    assert "₹" not in str(att["fields"])  # no rate: no rupees

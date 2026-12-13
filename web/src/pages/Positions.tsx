@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Origin } from "../components/Origin";
+import { Inr } from "../components/Inr";
 import { RangeBar, rMultiple } from "../components/RangeBar";
 import {
   post,
@@ -167,6 +168,7 @@ export function Positions() {
                     <td className="num">{fmt(x.margin)}</td>
                     <td className={`num ${pnlClass(u)}`}>
                       {signed(u)}
+                      <Inr usd={u} signed />
                       {r !== null && (
                         <span className="small" data-testid={`r-${x.symbol}`}>
                           {" "}

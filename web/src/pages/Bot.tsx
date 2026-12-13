@@ -9,6 +9,7 @@ import {
   Tabs,
   toast,
 } from "../components/ui";
+import { Inr } from "../components/Inr";
 import { RangeBar, rMultiple, rangeProgress } from "../components/RangeBar";
 import { ago, fmt, time } from "../format";
 import { useAction, useNow, useQuery } from "../hooks";
@@ -191,12 +192,16 @@ function Stats({
       <dt>{title} today</dt>
       <dd>
         {s.today} of {max} trades ·{" "}
-        <span className={pnlCls(s.today_pnl)}>{usd(s.today_pnl)}</span>
+        <span className={`inline-inr ${pnlCls(s.today_pnl)}`}>
+          {usd(s.today_pnl)} <Inr usd={s.today_pnl} signed />
+        </span>
       </dd>
       <dt>{title} all time</dt>
       <dd>
         {s.closed} closed · win {winRate(s)} ·{" "}
-        <span className={pnlCls(s.total_pnl)}>{usd(s.total_pnl)}</span>
+        <span className={`inline-inr ${pnlCls(s.total_pnl)}`}>
+          {usd(s.total_pnl)} <Inr usd={s.total_pnl} signed />
+        </span>
       </dd>
     </dl>
   );
@@ -360,6 +365,9 @@ function OpenTrade({ t }: { t: BotTrade }) {
               ({live.r >= 0 ? "+" : "−"}
               {Math.abs(live.r).toFixed(2)}R)
             </span>
+            <span className="inline-inr">
+              <Inr usd={live.usd} signed />
+            </span>
           </b>
         )}
       </div>
@@ -398,6 +406,7 @@ export function BotCard() {
             <div>
               <span className="small muted">Today</span>
               <b className={pnlCls(s.today_pnl)}>{usd(s.today_pnl)}</b>
+              <Inr usd={s.today_pnl} signed />
               <span
                 className="bot-dots"
                 aria-label={`${s.today} of ${b.config.max_trades_day} trades today`}
@@ -414,6 +423,7 @@ export function BotCard() {
             <div>
               <span className="small muted">All time</span>
               <b className={pnlCls(s.total_pnl)}>{usd(s.total_pnl)}</b>
+              <Inr usd={s.total_pnl} signed />
               <span className="small muted">{s.closed} closed</span>
             </div>
             <div>
@@ -440,7 +450,10 @@ export function BotCard() {
                       {RESULT[t.result ?? "closed"]?.label} · {ago(t.closed_at)}
                     </span>
                   </span>
-                  <b className={pnlCls(t.pnl_usd)}>{usd(t.pnl_usd)}</b>
+                  <b className={`inline-inr ${pnlCls(t.pnl_usd)}`}>
+                    {usd(t.pnl_usd)}
+                    <Inr usd={t.pnl_usd} signed />
+                  </b>
                 </li>
               ))}
             </ul>

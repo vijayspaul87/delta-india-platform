@@ -184,6 +184,7 @@ export interface AppConfig {
   session_idle_min: number;
   order_rate_per_min: number;
   web_push: boolean;
+  usd_inr?: Dec | null;
 }
 
 export interface Product {

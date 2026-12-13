@@ -332,3 +332,32 @@ async def test_limit_entries_setting_from_the_app(api):
     assert (await put({"limit_entries": True})).status_code == 200
     cfg = (await api.req("GET", "/bot")).json()["config"]
     assert cfg["limit_entries"] is True and cfg["limit_wait_min"] == 10
+
+
+async def test_usd_inr_rate_shown_in_bot_messages(api):
+    await api.create_user()
+    await api.login()
+    assert (await api.req("GET", "/app-config")).json()["usd_inr"] is None
+    r = await api.req("PUT", "/display/usd-inr", json={"usd_inr": "85.5"})
+    assert r.status_code == 200
+    assert float((await api.req("GET", "/app-config")).json()["usd_inr"]) == 85.5
+    assert (await api.req("PUT", "/display/usd-inr", json={"usd_inr": "0"})).status_code == 422
+    assert await api.pool.fetchval(
+        "SELECT count(*) FROM audit_log WHERE action = 'display.usd_inr'"
+    )
+    await add_products(api.pool, BTC)
+    bus = api.app.state.core.bus
+    bot = Bot(api.pool, bus)
+    t = await bot.consider(setup("inr1"))
+    ts = t["opened_at"].replace(second=0, microsecond=0) + timedelta(minutes=2)
+    await api.pool.execute(
+        "INSERT INTO candles (symbol, resolution, ts, open, high, low, close, volume, source)"
+        " VALUES ('BTCUSD','1m',$1,50100,50700,50050,50650,1,'t')",
+        ts,
+    )
+    assert len(await bot.manage()) == 1
+    close = next(d for _, k, d in await bus.read(ALERTS) if k == "bot.close")
+    assert "(≈ +₹" in close["title"]
+    # cleared: no rupees anywhere
+    r = await api.req("PUT", "/display/usd-inr", json={"usd_inr": None})
+    assert r.status_code == 200 and (await api.req("GET", "/app-config")).json()["usd_inr"] is None

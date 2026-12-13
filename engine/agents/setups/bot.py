@@ -32,6 +32,7 @@ from typing import Any
 
 from engine.analysis.entry import Setup
 from engine.common.bus import RedisBus
+from engine.common.fx import inr, usd_inr
 from engine.common.trading.killswitch import get_kill_state
 from engine.common.trading.limits import LimitStore
 from engine.common.trading.models import Action, OrderIntent, OrderKind
@@ -423,7 +424,12 @@ class Bot:
                 "agent": f"bot:{t['id']}:close",
                 "title": f"{'PAPER ' if t['mode'] == 'paper' else ''}{t['symbol']} {label}"
                 + (f" ({t['strategy']})" if t.get("strategy", "pullback") != "pullback" else "")
-                + (f": {'+' if pnl >= 0 else '-'}${abs(pnl):.2f}" if pnl is not None else ""),
+                + (f": {'+' if pnl >= 0 else '-'}${abs(pnl):.2f}" if pnl is not None else "")
+                + (
+                    f" ({inr(pnl, rate, signed=True)})"
+                    if pnl is not None and (rate := await usd_inr(self.pool))
+                    else ""
+                ),
                 "pnl": str(pnl) if pnl is not None else None,
                 "exit": str(price) if price else None,
                 "fees": f"${fees:.2f}" if fees is not None else None,
