@@ -135,7 +135,7 @@ function Routes({
   // the chart lives on the Trade screen now; old /charts links still work
   if ((m = match("/charts/:symbol?", path)))
     return <Trade cfg={cfg} symbol={m.symbol} />;
-  if (path === "/strategies") return <Strategies />;
+  if ((m = match("/strategies/:name?", path))) return <Strategies name={m.name} />;
   if (path === "/risk") return <Risk />;
   if (path === "/audit") return <Audit />;
   if ((m = match("/settings/:tab?", path)))

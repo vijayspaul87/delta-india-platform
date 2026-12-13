@@ -445,7 +445,7 @@ function StrategySettings({ b, onDone }: { b: BotStatus; onDone: () => void }) {
 export const STRATEGY_NAMES: Record<string, string> = {
   pullback: "Pullback (bot)",
   mtf_trend: "MTF trend",
-  ob_bands: "vj_bayes_ob (Bayes + order blocks)",
+  ob_bands: "OB bands (uses vj_bayes_ob)",
 };
 
 /** A runner strategy's state as the library's mode. */
@@ -521,7 +521,7 @@ function RunnerStrategy({
     <Card
       title={STRATEGY_NAMES[s.name] ?? s.name}
       actions={
-        <button className="small" onClick={() => navigate("/strategies")}>
+        <button className="small" onClick={() => navigate(`/strategies/${s.name}`)}>
           Settings & backtest →
         </button>
       }

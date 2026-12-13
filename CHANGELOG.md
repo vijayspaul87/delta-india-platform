@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Fixed (strategy settings from the Bot page)
+- "Settings & backtest ->" on the Bot page opened the Strategies page without selecting the
+  strategy, so its settings (and their Save button) were not shown; it now opens
+  `/strategies/<name>` with that strategy's settings scrolled into view.
+- The OB bands strategy was labelled "vj_bayes_ob" on the Bot page, the name of the chart
+  indicator (chart only, no Symbol setting); it is now "OB bands (uses vj_bayes_ob)".
+
 ### Added (strategy library on the Bot page)
 - Bot page **Strategies** tab: every strategy in one list with its own **OFF / PAPER / LIVE**
   buttons and paper results: Pullback (bot; settings inline), MTF trend and **vj_bayes_ob**

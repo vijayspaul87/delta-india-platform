@@ -795,3 +795,22 @@ test("theme picker: black by default, others remembered", async ({ page }) => {
   }
   await page.getByLabel("Theme").selectOption("black");
 });
+
+test("bot library opens a strategy's settings; its symbol is saved", async ({ page }) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await nav(page, "Bot");
+  await page.getByRole("tab", { name: "Strategies" }).click();
+  const card = page.locator("section.card", { hasText: "OB bands (uses vj_bayes_ob)" });
+  await card.getByRole("button", { name: /Settings & backtest/ }).click();
+  await expect(page).toHaveURL(/\/strategies\/ob_bands$/);
+  const form = page.getByTestId("strategy-form-ob_bands");
+  const symbol = form.getByLabel("Symbol", { exact: true });
+  const next = (await symbol.inputValue()) === "BTCUSD" ? "ETHUSD" : "BTCUSD";
+  await symbol.selectOption(next);
+  await form.getByRole("button", { name: /Save 1 change/ }).click();
+  await expect(page.getByText(/1 setting saved/).first()).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId("strategy-form-ob_bands").getByLabel("Symbol", { exact: true })).toHaveValue(next);
+  errs.check();
+});
