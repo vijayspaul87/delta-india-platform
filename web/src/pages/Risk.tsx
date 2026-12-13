@@ -20,6 +20,9 @@ export const LABELS: Record<string, string> = {
   price_band_pct: "Price band around mark (%)",
   max_mark_age_s: "Max mark price age (s)",
   max_orders_per_minute: "Max orders per minute",
+  equity_notional_multiple:
+    "Dollar limits as × equity (0 = off; order M×, position 1.2M×, exposure and groups 1.5M× your live equity)",
+  daily_loss_pct: "Max daily loss as % of equity (0 = off: the fixed amount above)",
   correlation_groups: "Correlated groups (JSON)",
   require_stop_loss: "Every new order needs a stop-loss (bracket)",
 };

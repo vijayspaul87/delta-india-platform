@@ -222,10 +222,29 @@ def _evaluate_order(
     ok = size <= lim.max_order_size
     add(Check("max_order_size", ok, "" if ok else f"{size} > {lim.max_order_size}"))
 
+    # dollar caps: fixed, or from the live equity (fail closed when it is unknown)
+    order_cap, pos_cap, exp_cap = (
+        lim.max_order_notional,
+        lim.max_position_notional,
+        lim.max_total_exposure,
+    )
+    group_cap: Decimal | None = None
+    note = ""
+    mult = lim.equity_notional_multiple
+    if mult > 0:
+        if ctx.equity_now is None or ctx.equity_now <= 0:
+            add(Check("equity_limits", False, f"equity unknown for {lim.pnl_asset}"))
+            return _decide(checks)
+        base = ctx.equity_now * mult
+        order_cap = base.quantize(Decimal("0.01"))
+        pos_cap = (base * Decimal("1.2")).quantize(Decimal("0.01"))
+        exp_cap = group_cap = (base * Decimal("1.5")).quantize(Decimal("0.01"))
+        note = f" ({mult:g} x equity {ctx.equity_now:.2f})"
+
     px = limit_price or stop_price or mark.price
     order_notional = notional_usd(product, size, px)
-    ok = order_notional <= lim.max_order_notional
-    detail = "" if ok else f"{order_notional:.2f} > {lim.max_order_notional}"
+    ok = order_notional <= order_cap
+    detail = "" if ok else f"{order_notional:.2f} > {order_cap}{note}"
     add(Check("max_order_notional", ok, detail))
 
     # Worst case per symbol: position plus every open order on the same side plus this one.
@@ -233,8 +252,8 @@ def _evaluate_order(
     same_side = sum(o.unfilled_size for o in others if o.symbol == symbol and o.side is side)
     worst = abs(pos.size + side.sign * (same_side + size))
     pos_notional = notional_usd(product, worst, mark.price)
-    ok = pos_notional <= lim.max_position_notional
-    detail = "" if ok else f"{pos_notional:.2f} > {lim.max_position_notional}"
+    ok = pos_notional <= pos_cap
+    detail = "" if ok else f"{pos_notional:.2f} > {pos_cap}{note}"
     add(Check("max_position_notional", ok, detail))
 
     def sym_exposure(sym: str) -> Decimal:
@@ -252,15 +271,15 @@ def _evaluate_order(
     syms = set(ctx.positions) | {o.symbol for o in others} | {symbol}
     exposure = {s: sym_exposure(s) for s in syms}
     total = sum(exposure.values(), Decimal(0))
-    ok = total <= lim.max_total_exposure
-    add(Check("max_total_exposure", ok, "" if ok else f"{total:.2f} > {lim.max_total_exposure}"))
+    ok = total <= exp_cap
+    add(Check("max_total_exposure", ok, "" if ok else f"{total:.2f} > {exp_cap}{note}"))
 
     for name, group in lim.correlation_groups.items():
         members = set(group.get("symbols", []))
         if symbol not in members:
             continue
         g_total = sum((exposure.get(s, Decimal(0)) for s in members), Decimal(0))
-        cap = Decimal(str(group.get("max_notional", 0)))
+        cap = group_cap if group_cap is not None else Decimal(str(group.get("max_notional", 0)))
         ok = g_total <= cap
         add(Check(f"correlation_group.{name}", ok, "" if ok else f"{g_total:.2f} > {cap}"))
 
@@ -276,8 +295,11 @@ def _evaluate_order(
         add(Check("daily_loss", False, f"equity unknown for {lim.pnl_asset}"))
     else:
         loss = ctx.equity_day_start - ctx.equity_now
-        ok = loss < lim.max_daily_loss
-        add(Check("daily_loss", ok, "" if ok else f"lost {loss:.2f} >= {lim.max_daily_loss}"))
+        cap_loss = lim.max_daily_loss
+        if lim.daily_loss_pct > 0:
+            cap_loss = (ctx.equity_day_start * lim.daily_loss_pct / 100).quantize(Decimal("0.01"))
+        ok = loss < cap_loss
+        add(Check("daily_loss", ok, "" if ok else f"lost {loss:.2f} >= {cap_loss}"))
 
     if pos.liquidation_price and pos.size != 0 and (pos.size > 0) == (side is Side.BUY):
         dist = abs(mark.price - pos.liquidation_price) / mark.price * 100

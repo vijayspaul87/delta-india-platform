@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Added (Risk: limits from the account equity)
+- Two Risk settings: **Dollar limits as x equity** (M) and **Max daily loss as % of equity**
+  (D). When set they replace the fixed dollar limits, from the live equity: order notional
+  M x equity, position 1.2 M, total exposure and every correlated group 1.5 M; daily loss D %
+  of the equity at the UTC day start. Limits grow and shrink with the account; unknown equity
+  refuses the order (fail closed). Off (0) by default; switching on, raising, or switching off
+  (back to the fixed amounts) asks for the code; lowering does not. The order size tiers'
+  contract cap still applies on top.
+
 ### Added / Fixed (phone chart, price strip)
 - Chart: **⤢ Full screen** button (Trade and Charts): the chart fills the screen; ✕ Close or
   Escape returns. On phones the Trade screen's Chart tab is taller (64 % of the screen, was 58 %).

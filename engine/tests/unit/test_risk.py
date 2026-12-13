@@ -201,3 +201,38 @@ def test_stop_rule_exempts_closes_and_strategy_runner():
     runner = OrderIntent.create("strategy:ob_bands", Action.PLACE, "BTCUSD", side="buy",
                                 size=1, limit_price="50000")  # fmt: skip
     assert evaluate(runner, live).approved
+
+
+def test_equity_based_notional_limits_replace_the_fixed_ones():
+    """M x equity: order cap M x equity, position 1.2 M, exposure and groups 1.5 M; the fixed
+    dollar limits no longer apply. Equity 1,000 and M = 2 -> order 2,000 (40 BTC contracts)."""
+    lim = RiskLimits(
+        max_order_notional=Decimal(100),  # would refuse everything if still used
+        max_position_notional=Decimal(100),
+        max_total_exposure=Decimal(100),
+        correlation_groups={"majors": {"symbols": ["BTCUSD", "ETHUSD"], "max_notional": 100}},
+        equity_notional_multiple=Decimal(2),
+    )
+    assert evaluate(buy(40), ctx(limits=lim)).approved  # $2,000 = 2 x equity
+    d = evaluate(buy(41), ctx(limits=lim))
+    assert failed(d) == {"max_order_notional"} and "2 x equity 1000" in (d.reason or "")
+    # position 1.2 M = 2,400: 30 held + 20 more = $2,500 > 2,400
+    held = {"BTCUSD": PositionView("BTCUSD", 30)}
+    assert "max_position_notional" in failed(evaluate(buy(20), ctx(limits=lim, positions=held)))
+    # exposure and the group cap 1.5 M = 3,000: ETH $1,800 + BTC $1,250 = 3,050
+    both = {"ETHUSD": PositionView("ETHUSD", 60)}
+    f = failed(evaluate(buy(25), ctx(limits=lim, positions=both)))
+    assert f == {"max_total_exposure", "correlation_group.majors"}
+    # the caps follow the equity: half the equity, half the order
+    assert "max_order_notional" in failed(
+        evaluate(buy(40), ctx(limits=lim, equity_now=Decimal(500)))
+    )
+    # unknown equity fails closed
+    assert "equity_limits" in failed(evaluate(buy(1), ctx(limits=lim, equity_now=None)))
+
+
+def test_daily_loss_as_a_share_of_the_day_start_equity():
+    lim = RiskLimits(max_daily_loss=Decimal(10_000), daily_loss_pct=Decimal(5))  # 5% of 1,000
+    assert evaluate(buy(), ctx(limits=lim, equity_now=Decimal(951))).approved  # lost 49
+    d = evaluate(buy(), ctx(limits=lim, equity_now=Decimal(950)))  # lost 50 = the cap
+    assert failed(d) == {"daily_loss"} and "50.00" in (d.reason or "")

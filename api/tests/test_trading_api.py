@@ -221,3 +221,14 @@ def test_correlated_group_changes_loosen_only_when_riskier():
     assert _is_loosening("correlation_groups", old, higher) is True
     assert _is_loosening("correlation_groups", old, fewer) is True
     assert _is_loosening("correlation_groups", old, {}) is True
+
+
+def test_equity_limits_switching_on_or_off_needs_stepup():
+    from api.routes.trading import _is_loosening
+
+    assert _is_loosening("equity_notional_multiple", "0", 100) is True  # on: looser caps
+    assert _is_loosening("equity_notional_multiple", "100", 50) is False  # lower M
+    assert _is_loosening("equity_notional_multiple", "50", 100) is True
+    assert _is_loosening("equity_notional_multiple", "50", 0) is True  # off: fixed caps again
+    assert _is_loosening("daily_loss_pct", "5", 3) is False
+    assert _is_loosening("daily_loss_pct", "5", 0) is True

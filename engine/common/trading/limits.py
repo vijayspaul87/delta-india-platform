@@ -33,6 +33,11 @@ class RiskLimits(BaseModel):
     price_band_pct: Decimal = Decimal(5)  # limit/stop price must be within this % of mark
     max_mark_age_s: int = 30
     max_orders_per_minute: int = 30
+    # Equity-based limits (0 = off: the fixed dollar limits above apply). When set they replace
+    # them, from the live equity: order notional M x equity, position 1.2 M, total exposure and
+    # every correlated group 1.5 M; daily loss D % of the equity at the UTC day start.
+    equity_notional_multiple: Decimal = Field(default=Decimal(0), ge=0, le=200)
+    daily_loss_pct: Decimal = Field(default=Decimal(0), ge=0, le=100)
     # every order that adds risk needs a bracket stop-loss on the protective side (strategy
     # runner entries are exempt: the runner places its exchange stop on the fill and closes
     # the position if that stop is refused)

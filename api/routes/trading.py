@@ -357,6 +357,11 @@ def _is_loosening(name: str, old: Any, new: Any) -> bool:
     minimum, where lowering is looser); any other change counts as loosening."""
     if name == "min_liq_distance_pct":
         return Decimal(str(new)) < Decimal(str(old))
+    if name in ("equity_notional_multiple", "daily_loss_pct"):
+        # 0 = off (back to the fixed dollar limits, which may be looser): counts as loosening
+        if Decimal(str(new)) == 0:
+            return Decimal(str(old)) != 0
+        return Decimal(str(old)) == 0 or Decimal(str(new)) > Decimal(str(old))
     if name == "reward_risk":  # where the take-profit goes adds no risk
         return False
     if name == "auto_bracket_alerts":  # only switching it off loosens

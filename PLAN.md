@@ -214,7 +214,10 @@ Alerts are read in a self-hosted Mattermost (compose profile `chat`) on the phon
   age, orders per minute); unedited tiers are derived from the size at the BTCUSD price.
   Applying one writes its values into the global limits (and caps correlated groups at its
   exposure); Risk enforces them as before; the same rule applies: raising needs step-up,
-  lowering does not. Per-symbol overrides still win. Audited, alert to Mattermost.
+  lowering does not. Per-symbol overrides still win. Audited, alert to Mattermost. *Equity-based limits* (owner's request, 2026-12-13): optional `equity_notional_multiple` (M) and
+  `daily_loss_pct` (D) replace the fixed dollar limits with M x live equity (position 1.2 M,
+  exposure and correlated groups 1.5 M) and D % of the day-start equity; unknown equity fails
+  closed; switching on / raising / switching off needs step-up.
 - **Audit log** view. **Settings**: devices, passkeys, alert preferences, TradingView webhooks.
 - PWA: installable, Web Push (iOS 16.4+ when added to home screen), biometric/passkey unlock, tokens never in localStorage, lock-screen notifications show summaries only.
 - Phase 2 option: Expo (React Native) app reusing the typed API client.
