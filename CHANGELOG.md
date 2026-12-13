@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Added (strategy research: "Trend zones")
+- `docs/strategies/trend_zones.md`: OB bands with 30m order-block zones and the 4h EMA 50/200
+  trend (instead of the Bayesian indicator on 7m). BTC, 180 days of testnet mark price, fees
+  in: +1.51R per trade over 38 trades, PF 4.2, max drawdown 3.1 %, all four quarters positive
+  (as shipped on 7m: -0.14R, drawdown 44.5 %); robust to neighbouring settings; on ETH (not
+  tuned on) small and patchy. Paper first.
+- OB bands / MTF trend settings: Entry timeframe now also **20m, 30m and 1h**.
+- `docs/tradingview/trend-zones.pine`: the same rules as a TradingView strategy (Pine v6, 30m
+  chart) with webhook alert messages for the platform (`long` / `short` with the stop-loss and a
+  far take-profit; `exit_long` / `exit_short` from the trailing stop and the trend flip).
+- Finding: the owner's VJ_Bayesian + OB indicator never gives a filtered entry (and so never an
+  alert) with its default "hysteresis + debounce" and "bars to confirm hold" = 2: the hold can
+  never pass on the bar of the raw cross. Fix proposed, waiting for the owner's decision.
+
 ### Added (amounts in rupees)
 - Settings -> Account -> **Amounts in rupees**: a USD -> INR rate (the one Delta shows on its
   deposit / withdraw screen; Delta's API has no conversion rate, so none is guessed). With it,

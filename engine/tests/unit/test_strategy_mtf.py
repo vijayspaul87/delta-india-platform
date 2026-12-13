@@ -159,3 +159,34 @@ def test_warmup_follows_the_trend_source():
     assert warmup_minutes(MtfParams()) == 240 * 200  # 4h EMA 200
     bands = MtfParams(ltf_minutes=15, trend_source="ltf_bayes", setups=["ob_retest"])
     assert warmup_minutes(bands) == 15 * 1510
+
+
+def test_trend_zones_settings_are_accepted_on_30m() -> None:
+    """Trend zones (docs/strategies/trend_zones.md): OB bands with 30m zones and the 4h EMA
+    trend. The form accepts 20 / 30 / 60 minute entries; other values stay refused."""
+    from engine.strategies.registry import InvalidParams, validate
+
+    tz = {"ltf_minutes": 30, "trend_source": "htf", "htf_mode": "ema", "htf_minutes": 240}
+    assert validate("ob_bands", tz, ["BTCUSD"]) == tz
+    for m in (20, 60):
+        assert validate("ob_bands", {"ltf_minutes": m}, ["BTCUSD"])["ltf_minutes"] == m
+    with pytest.raises(InvalidParams):
+        validate("ob_bands", {"ltf_minutes": 10}, ["BTCUSD"])
+
+
+def test_trend_zones_evaluates_on_30m_bars() -> None:
+    closes = [100 + 10 * math.sin(i / 300) + i * 0.002 for i in range(60 * 24 * 40)]
+    one = bars_from(closes)
+    p = MtfParams.from_params(
+        {
+            "ltf_minutes": 30,
+            "trend_source": "htf",
+            "htf_mode": "ema",
+            "htf_minutes": 240,
+            "setups": ["ob_retest"],
+        }
+    )
+    ltf, htf = resample(one, 30), resample(one, 240)
+    ev = evaluate(ltf, htf, p)
+    assert len(ev.signals) == len(ltf) and set(ev.htf_trend) <= {-1, 0, 1}
+    assert all(s.setup == "ob_retest" for s in ev.signals if s is not None)

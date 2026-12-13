@@ -191,3 +191,9 @@ curl -s -X POST http://localhost:8000/inbound/tradingview/<id> -H 'Content-Type:
 
 Put `WEBHOOK_ALLOWED_IPS` back to TradingView's four addresses (or delete the line) and run
 `control-up` again when you're done.
+
+## Trend zones strategy
+
+`docs/tradingview/trend-zones.pine` is a ready strategy with its own alert messages: one alert,
+"Order fills only", message `{{strategy.order.alert_message}}`. Details and evidence:
+`docs/strategies/trend_zones.md`.
