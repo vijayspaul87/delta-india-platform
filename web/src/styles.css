@@ -2160,7 +2160,7 @@ nav.nav .nav-more {
     display: none;
   }
   .trade-screen[data-mtab="chart"] .ts-chart .chart {
-    height: 58vh;
+    height: 64vh;
     min-height: 300px;
   }
   .chart-warmup,
@@ -2923,4 +2923,26 @@ span.inr.inline,
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 4px 14px;
   margin: 8px 0;
+}
+
+/* Full-screen chart (Charts "⤢ Full screen") */
+.chart-full {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: var(--bg);
+  overflow: auto;
+  padding: 6px;
+}
+.chart-full > .card {
+  margin: 0;
+  min-height: 100%;
+}
+.chart-full .chart,
+.ts-chart .chart-full .chart,
+.trade-screen[data-mtab] .ts-chart .chart-full .chart {
+  height: calc(100dvh - 120px);
+}
+.chart-full .chart-about {
+  display: none;
 }

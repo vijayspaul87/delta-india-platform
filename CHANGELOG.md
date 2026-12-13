@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Added / Fixed (phone chart, price strip)
+- Chart: **⤢ Full screen** button (Trade and Charts): the chart fills the screen; ✕ Close or
+  Escape returns. On phones the Trade screen's Chart tab is taller (64 % of the screen, was 58 %).
+- Price strip: Bid / Ask showed an impossible bid (49,960 above an ask of 47,956): the best bid
+  was the first stored level, whatever its order. Now the highest bid and lowest ask; a crossed
+  book shows "—" instead.
+
 ### Added (strategy "OB zones, 7m entries" for the auto-trading bot)
 - New library strategy `ob_zones_7m`: 30m order-block zones, entries on 7m candles in the 4h
   EMA trend, a strong rejection close, stops and an 8 x ATR trail sized by the 30m ATR. Starts

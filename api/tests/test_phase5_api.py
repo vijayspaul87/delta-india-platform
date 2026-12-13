@@ -119,6 +119,23 @@ async def test_quote(ready):
     q = (await api.c.get("/market/quote/BTCUSD")).json()
     assert n(q["mark_price"]) == 50000 and n(q["last_price"]) == 50010
     assert n(q["best_bid"]) == 49995 and n(q["best_ask"]) == 50005
+    # levels in any order: best = highest bid / lowest ask; a crossed book shows nothing
+    await api.pool.execute(
+        "INSERT INTO orderbook_snapshots (ts, symbol, seq, bids, asks) VALUES"
+        ' ($1,\'BTCUSD\',2,\'[["49980","1"],["49996","2"]]\'::jsonb,'
+        ' \'[["50020","1"],["50004","1"]]\'::jsonb)',
+        now + timedelta(seconds=1),
+    )
+    q = (await api.c.get("/market/quote/BTCUSD")).json()
+    assert n(q["best_bid"]) == 49996 and n(q["best_ask"]) == 50004
+    await api.pool.execute(
+        "INSERT INTO orderbook_snapshots (ts, symbol, seq, bids, asks) VALUES"
+        ' ($1,\'BTCUSD\',3,\'[["51960","1"]]\'::jsonb,\'[["50004","1"]]\'::jsonb)',
+        now + timedelta(seconds=2),
+    )
+    q = (await api.c.get("/market/quote/BTCUSD")).json()
+    assert q["best_bid"] is None and q["best_ask"] is None
+    await api.pool.execute("DELETE FROM orderbook_snapshots WHERE seq IN (2, 3)")
     assert n(q["funding_rate"]) == 0.0001
     assert n(q["change_24h_pct"]) == pytest.approx(11.111, rel=1e-3)
     assert n(q["leverage"]) == 10 and q["leverage_source"] == "product default"

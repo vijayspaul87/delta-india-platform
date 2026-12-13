@@ -297,6 +297,14 @@ export function Charts({
   embedded?: boolean;
 }) {
   const sym = symbol ?? cfg.symbols[0] ?? "BTCUSD";
+  // full-screen chart (phones: the chart gets the whole screen; Escape or ✕ closes)
+  const [full, setFull] = useState(false);
+  useEffect(() => {
+    if (!full) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setFull(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [full]);
   const [res, setRes] = useState(
     cfg.resolutions.includes("7m") ? "7m" : (cfg.resolutions[0] ?? "1m"),
   );
@@ -863,8 +871,17 @@ export function Charts({
   };
 
   return (
+    <div className={full ? "chart-full" : undefined}>
     <Card title={embedded ? undefined : `Chart · ${sym}`}>
       <div className="row wrap">
+        <button
+          type="button"
+          className="small chart-full-btn"
+          aria-label={full ? "Close full screen" : "Full screen chart"}
+          onClick={() => setFull(!full)}
+        >
+          {full ? "✕ Close" : "⤢ Full screen"}
+        </button>
         {!embedded && (
           <select
             aria-label="Symbol"
@@ -1132,5 +1149,6 @@ export function Charts({
         </a>
       </p>
     </Card>
+    </div>
   );
 }

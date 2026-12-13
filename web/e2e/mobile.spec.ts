@@ -390,6 +390,29 @@ test("risk: order size tiers, pick one, edit, apply (code for a bigger tier)", a
   errs.check();
 });
 
+test("trade chart: taller on phones, full screen and back", async ({
+  page,
+}) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await page.evaluate(() => localStorage.setItem("ta.trade.view", "advanced"));
+  await page.goto("/app/trade/BTCUSD");
+  await page.getByRole("tab", { name: "Chart" }).click();
+  const vh = page.viewportSize()!.height;
+  const chart = page.getByTestId("chart");
+  await expect(chart).toBeVisible();
+  expect((await chart.boundingBox())!.height).toBeGreaterThanOrEqual(
+    Math.min(380, vh * 0.6),
+  );
+  await page.getByRole("button", { name: "Full screen chart" }).click();
+  await expect(page.locator(".chart-full")).toBeVisible();
+  const full = (await chart.boundingBox())!;
+  expect(full.height).toBeGreaterThan(vh * 0.75);
+  await page.getByRole("button", { name: "Close full screen" }).click();
+  await expect(page.locator(".chart-full")).toHaveCount(0);
+  errs.check();
+});
+
 /** Replace navigator.vibrate with a recorder (window.__vib). */
 async function recordVibrations(page: Page): Promise<void> {
   await page.addInitScript(() => {

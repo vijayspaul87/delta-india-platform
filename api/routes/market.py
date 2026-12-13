@@ -215,11 +215,18 @@ async def quote(symbol: str, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: 
     )
     risk_max_lev = (await LimitStore(pool).load(symbol)).max_leverage
 
-    def top(levels: Any) -> Decimal | None:
+    def top(levels: Any, best: Any) -> Decimal | None:
+        """Best price of one side (highest bid / lowest ask), whatever the stored order."""
         try:
-            return Decimal(str(jload(levels)[0][0]))
+            prices = [Decimal(str(lv[0])) for lv in jload(levels) or []]
         except (IndexError, KeyError, TypeError, InvalidOperation):
             return None
+        return best(prices) if prices else None
+
+    bid = top(book["bids"], max) if book else None
+    ask = top(book["asks"], min) if book else None
+    if bid is not None and ask is not None and bid >= ask:
+        bid = ask = None  # a crossed book cannot be real: show nothing rather than nonsense
 
     change = None
     if mark is not None and mark_24h:
@@ -231,8 +238,8 @@ async def quote(symbol: str, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: 
         "mark_age_s": (now - mark["ts"]).total_seconds() if mark else None,
         "last_price": last["price"] if last else None,
         "last_ts": last["ts"] if last else None,
-        "best_bid": top(book["bids"]) if book else None,
-        "best_ask": top(book["asks"]) if book else None,
+        "best_bid": bid,
+        "best_ask": ask,
         "book_ts": book["ts"] if book else None,
         "funding_rate": funding["rate"] if funding else None,
         "next_funding_at": funding["next_funding_at"] if funding else None,
