@@ -7,6 +7,7 @@ import signal
 
 from engine.agents.setups import SetupsAgent
 from engine.agents.setups.bot import Bot
+from engine.agents.setups.monitor import TradeMonitor
 from engine.common.bus import RedisBus
 from engine.common.config import AgentRole, get_settings
 from engine.common.db import connect_pool
@@ -26,6 +27,8 @@ async def main() -> None:
         per_hour=s.setups_per_hour,  # 0 = no setup posts (the bot still runs)
         bot=Bot(pool, bus),
     )
+    if s.watch_enabled:
+        agent.monitor = TradeMonitor(pool, bus, agent.action_url, status_min=s.watch_status_min)
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(sig, agent.stop)

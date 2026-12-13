@@ -38,6 +38,10 @@ ICON = {
     "guard.protect": ":shield:",
     "bot.open": ":robot_face:",
     "bot.close": ":robot_face:",
+    "watch.progress": ":eyes:",
+    "watch.warn": ":eyes:",
+    "watch.status": ":eyes:",
+    "watch.order": ":eyes:",
     "recon.mismatch": ":warning:",
     "test": ":bell:",
 }
@@ -85,6 +89,11 @@ def color_for(kind: str, severity: str, payload: dict[str, Any]) -> str:
         return GREY if not ch else GREEN if ch > 0 else RED
     if kind == "news.major":
         return TOPIC_COLOR.get(str(payload.get("topic")), GREY)
+    if kind == "watch.progress":
+        return GREEN
+    if kind == "watch.status":
+        pnl = num(payload.get("pnl"))
+        return GREY if not pnl else GREEN if pnl > 0 else RED
     if kind == "bot.close":
         pnl = num(payload.get("pnl"))
         return GREY if not pnl else GREEN if pnl > 0 else RED

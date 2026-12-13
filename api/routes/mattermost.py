@@ -154,13 +154,13 @@ async def place_setup(st: AppState, setup: dict[str, Any], actor: str) -> dict[s
     return await _wait_final(st, rec.intent.id) | {"size": size, "replayed": not created}
 
 
-async def close_symbol(st: AppState, symbol: str, actor: str) -> dict[str, Any]:
+async def close_symbol(st: AppState, symbol: str, actor: str, percent: int = 100) -> dict[str, Any]:
     intent = OrderIntent.create(
         "mattermost",
         Action.CLOSE_POSITION,
         symbol,
-        idempotency_key=f"mm:close:{symbol}:{int(time.time()) // 30}",
-        percent=Decimal(100),
+        idempotency_key=f"mm:close:{symbol}:{percent}:{int(time.time()) // 30}",
+        percent=Decimal(percent),
     )
     rec, created = await submit_intent(st.pool, st.bus, intent, actor=actor)
     if created:
@@ -304,8 +304,12 @@ async def action(request: Request, st: AppState = Depends(state)) -> JSONRespons
             {"update": {"message": f"Setup `{data.get('id')}` skipped.", "props": {}}}
         )
     if data["a"] == "close":
-        r = await close_symbol(st, str(data["symbol"]), f"mattermost:{who}")
-        return JSONResponse({"ephemeral_text": _result_text(r, f"Close {data['symbol']}")})
+        pct = int(data.get("percent", 100))
+        r = await close_symbol(st, str(data["symbol"]), f"mattermost:{who}", pct)
+        what = f"Close {pct}% {data['symbol']}" if pct != 100 else f"Close {data['symbol']}"
+        return JSONResponse({"ephemeral_text": _result_text(r, what)})
+    if data["a"] in ("breakeven", "cancel"):  # only reduce risk: no code
+        return JSONResponse(await _reduce_action(st, data, who))
     if data["a"] == "deploy":
         return JSONResponse(await _open_deploy_dialog(st, data, p.get("trigger_id")))
     if data["a"] == "bot_set":
@@ -750,3 +754,36 @@ async def _open_bot_dialog(st: AppState, data: dict[str, Any], trigger_id: Any) 
     except Exception as e:
         log.warning("dialog open failed", extra={"error": type(e).__name__})
         return {"ephemeral_text": "Type `/bot confirm <code>` with your authenticator code."}
+
+
+async def _reduce_action(st: AppState, data: dict[str, Any], who: str) -> dict[str, Any]:
+    """Monitor buttons: stop-loss to breakeven, cancel a resting order (through Risk)."""
+    sym = str(data["symbol"])
+    oid = int(data["order_id"])
+    slot = int(time.time()) // 30
+    if data["a"] == "breakeven":
+        intent = OrderIntent.create(
+            "mattermost",
+            Action.MODIFY,
+            sym,
+            idempotency_key=f"mm:be:{oid}:{slot}",
+            order_id=oid,
+            stop_price=Decimal(str(data["price"])),
+        )
+        what = f"{sym} stop-loss to breakeven"
+    else:
+        intent = OrderIntent.create(
+            "mattermost", Action.CANCEL, sym, idempotency_key=f"mm:cancel:{oid}", order_id=oid
+        )
+        what = f"Cancel order {oid}"
+    rec, created = await submit_intent(st.pool, st.bus, intent, actor=f"mattermost:{who}")
+    if created:
+        await audit(
+            st.pool,
+            f"mattermost:{who}",
+            f"mattermost.{data['a']}",
+            str(intent.id),
+            details={"symbol": sym, "order_id": oid},
+        )
+    r = await _wait_final(st, rec.intent.id)
+    return {"ephemeral_text": _result_text(r, what)}

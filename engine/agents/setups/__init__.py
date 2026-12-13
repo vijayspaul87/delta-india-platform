@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from engine.agents.setups.bot import Bot
+from engine.agents.setups.monitor import TradeMonitor
 from engine.analysis.entry import VALID_S, Setup, load_setup
 from engine.common.bus import RedisBus
 from engine.common.mmactions import action_key, button, sign
@@ -57,6 +58,7 @@ class SetupsAgent:
     _last: dict[str, float] = field(default_factory=dict)
     _stop: bool = False
     bot: Bot | None = None
+    monitor: TradeMonitor | None = None
 
     async def check(self, symbol: str) -> Setup | None:
         s, size = await load_setup(self.pool, symbol)
@@ -99,6 +101,12 @@ class SetupsAgent:
                 except Exception:
                     self.stats["errors"] += 1
                     log.exception("bot manage failed")
+            if self.monitor is not None:
+                try:
+                    await self.monitor.check()
+                except Exception:
+                    self.stats["errors"] += 1
+                    log.exception("trade monitor failed")
             for sym in self.symbols:
                 try:
                     await self.check(sym)

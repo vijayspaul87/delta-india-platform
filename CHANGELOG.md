@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Added (trade monitor)
+- Rule-based monitor (`engine/agents/setups/monitor.py`, in the setups agent, every minute;
+  no AI) for every open position (any origin) and resting order, posting to Mattermost only
+  on a change: +1R (consider stop to breakeven, with a **SL -> breakeven** button), +1.5R
+  (consider taking half, **Close 50%**), take-profit close, price near the stop (**Close**),
+  the 1h trend turning against the position (at most hourly), a status note every
+  `WATCH_STATUS_MIN` minutes (default 30: PnL, R, distance to stop / target), and limit
+  orders resting 20+ min with price 0.5 %+ away (**Cancel order**). Each event once per
+  position. Buttons are signed and go through Risk (no code: they only reduce risk).
+
 ### Added (bot in the app: PAPER vs LIVE at a glance)
 - **Bot** page in the menu: a big PAPER (blue) / OFF / LIVE (red) banner with what it means,
   the caps and strategy, paper and live results (today, all time, win rate, PnL), and every

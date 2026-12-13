@@ -5,6 +5,9 @@ owner's decisions), docs/ROADMAP.md (what is left), PLAN.md (the spec) and CHANG
 
 ## Start here (end of the 2026-12-12 session)
 
+**Then: trade monitor** (rule-based, no Claude: the owner declined an LLM integration for
+now). Posts position / order updates with SL -> breakeven, Close 50%, Cancel buttons.
+
 **2026-12-13: server set up (deployer online, /deploy works). Built: auto-trading bot**
 (paper by default; owner chose paper first, $5 risk / trade, 3 trades / day, READY only).
 To do on the server: `/deploy` it, add the `/bot` slash command (runbook §9 step 10), watch
