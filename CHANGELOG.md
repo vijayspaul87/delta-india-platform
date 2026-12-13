@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Fixed (phone layout: nothing runs off the screen)
+- On phones, a table wider than the screen now turns into a list of cards (one per row,
+  "label  value" lines; the label comes from the column header). Tables that fit stay
+  tables; desktop is unchanged. Fixes the Risk page's stop-loss / take-profit table and the
+  Deployments history pushing the page sideways, and the Devices / Sessions tables.
+  `web/src/stackTables.ts`; opt out with class `no-stack`.
+- Strategies board: columns stack on phones instead of running off the right edge.
+- Deployments: "By" shows "Mattermost" instead of the Mattermost user id.
+- Risk page: "1 lot" showed 0.00 for BTC (0.001 BTC); it now shows the full value.
+- New phone e2e test opens every page and tab and fails if anything is wider than the screen.
+
 ### Added (weekly backup check in Mattermost)
 - Every Sunday 09:30 IST the server downloads the latest backup, checks that both databases
   and `.env` can be restored (`recover.sh --check --notify`) and posts the result to

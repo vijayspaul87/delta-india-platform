@@ -2700,3 +2700,64 @@ nav.nav .nav-theme {
 .wrap-any code {
   overflow-wrap: anywhere;
 }
+
+/* Phones: wide tables become a list of cards (src/stackTables.ts adds .stacked). */
+@media (max-width: 640px) {
+  table.stacked,
+  table.stacked tbody,
+  table.stacked tfoot,
+  table.stacked tr,
+  table.stacked td {
+    display: block;
+    width: auto;
+  }
+  table.stacked thead {
+    display: none;
+  }
+  table.stacked tr {
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--panel2);
+    padding: 6px 12px;
+    margin-bottom: 8px;
+  }
+  table.stacked td {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: flex-end;
+    gap: 4px 8px;
+    padding: 6px 0;
+    text-align: right;
+    border-bottom: 1px solid var(--line);
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  table.stacked td:last-child {
+    border-bottom: none;
+  }
+  table.stacked td::before {
+    content: attr(data-label);
+    color: var(--muted);
+    font-size: 12px;
+    text-align: left;
+    margin-right: auto;
+    padding-right: 8px;
+  }
+  /* cells without a header (buttons, empty-state rows): full width */
+  table.stacked td[data-label=""]::before {
+    content: none;
+  }
+  table.stacked td > * {
+    min-width: 0;
+  }
+  .scroll:has(> table.stacked) {
+    overflow-x: visible;
+  }
+}
+@media (max-width: 640px) {
+  .board {
+    grid-template-columns: minmax(0, 1fr);
+    overflow-x: visible;
+  }
+}

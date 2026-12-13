@@ -1,22 +1,50 @@
 import { expect, test } from "@playwright/test";
-import { answerStepUp, expireStepUp, login, markPrice, nav, watchErrors } from "./helpers";
+import {
+  answerStepUp,
+  expireStepUp,
+  login,
+  markPrice,
+  nav,
+  watchErrors,
+} from "./helpers";
 
-test("phone layout: login, dashboard, trade ticket, no sideways scrolling", async ({ page }) => {
+test("phone layout: login, dashboard, trade ticket, no sideways scrolling", async ({
+  page,
+}) => {
   const errs = watchErrors(page);
   await login(page);
-  await expect(page.getByRole("button", { name: "Kill switch" }).first()).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Kill switch" }).first(),
+  ).toBeVisible();
   const overflow = async () =>
-    page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    );
   expect(await overflow()).toBeLessThanOrEqual(1);
   await page.evaluate(() => localStorage.setItem("ta.trade.view", "advanced"));
   await nav(page, "Trade");
   await markPrice(page);
   // phones: one section at a time; the sticky Buy bar opens the ticket
-  await expect(page.getByRole("tab", { name: "Chart" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("button", { name: /Review buy order/ })).toBeHidden();
-  await page.locator(".ts-mbar").getByRole("button", { name: "Sell / Short" }).click();
-  await expect(page.getByRole("tab", { name: "Trade" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("button", { name: /Review sell order/ })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Chart" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(
+    page.getByRole("button", { name: /Review buy order/ }),
+  ).toBeHidden();
+  await page
+    .locator(".ts-mbar")
+    .getByRole("button", { name: "Sell / Short" })
+    .click();
+  await expect(page.getByRole("tab", { name: "Trade" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(
+    page.getByRole("button", { name: /Review sell order/ }),
+  ).toBeVisible();
   expect(await overflow()).toBeLessThanOrEqual(1);
   // tables scroll inside their card, not the page
   await nav(page, "History");
@@ -24,22 +52,38 @@ test("phone layout: login, dashboard, trade ticket, no sideways scrolling", asyn
   errs.check();
 });
 
-test("installable: manifest, icons, service worker scope", async ({ page, request }) => {
+test("installable: manifest, icons, service worker scope", async ({
+  page,
+  request,
+}) => {
   const m = await request.get("/app/manifest.webmanifest");
   expect(m.headers()["content-type"]).toContain("application/manifest+json");
   const manifest = await m.json();
-  expect(manifest).toMatchObject({ start_url: "/app/", scope: "/app/", display: "standalone" });
-  for (const icon of manifest.icons as { src: string }[]) expect((await request.get(icon.src)).ok()).toBeTruthy();
+  expect(manifest).toMatchObject({
+    start_url: "/app/",
+    scope: "/app/",
+    display: "standalone",
+  });
+  for (const icon of manifest.icons as { src: string }[])
+    expect((await request.get(icon.src)).ok()).toBeTruthy();
   expect((await request.get("/app/apple-touch-icon.png")).ok()).toBeTruthy();
   const sw = await request.get("/app/sw.js");
   expect(sw.headers()["service-worker-allowed"]).toBe("/app/");
   await page.goto("/app/");
-  await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", "/app/manifest.webmanifest");
+  await expect(page.locator('link[rel="manifest"]')).toHaveAttribute(
+    "href",
+    "/app/manifest.webmanifest",
+  );
   // Sent with cookies, so it still loads behind Cloudflare Access.
-  await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("crossorigin", "use-credentials");
+  await expect(page.locator('link[rel="manifest"]')).toHaveAttribute(
+    "crossorigin",
+    "use-credentials",
+  );
 });
 
-test("quick trade: LONG sheet, hold to confirm, position card, close", async ({ page }) => {
+test("quick trade: LONG sheet, hold to confirm, position card, close", async ({
+  page,
+}) => {
   const errs = watchErrors(page);
   await login(page);
   await page.evaluate(() => localStorage.setItem("ta.trade.view", "quick"));
@@ -56,8 +100,13 @@ test("quick trade: LONG sheet, hold to confirm, position card, close", async ({ 
   await page.mouse.up();
   await expect(page.getByText(/Placed ✓/).first()).toBeVisible();
   await expect(page.locator(".qt-pos-head")).toContainText("LONG");
-  await page.locator(".qt-actions").getByRole("button", { name: "Close", exact: true }).click();
-  await expect(page.getByText(/No BTCUSD position/)).toBeVisible({ timeout: 15_000 });
+  await page
+    .locator(".qt-actions")
+    .getByRole("button", { name: "Close", exact: true })
+    .click();
+  await expect(page.getByText(/No BTCUSD position/)).toBeVisible({
+    timeout: 15_000,
+  });
   // Advanced switches to the full screen and back
   await page.getByRole("button", { name: "Advanced" }).click();
   await expect(page.getByRole("tab", { name: "Chart" })).toBeVisible();
@@ -66,13 +115,18 @@ test("quick trade: LONG sheet, hold to confirm, position card, close", async ({ 
   errs.check();
 });
 
-test("risk refusal shows the reason and the fix (quick sheet)", async ({ page }) => {
+test("risk refusal shows the reason and the fix (quick sheet)", async ({
+  page,
+}) => {
   const errs = watchErrors(page);
   await login(page);
   const put = (data: Record<string, string>, n: string) =>
     page.request.put("/risk-limits?symbol=BTCUSD", {
       data,
-      headers: { origin: new URL(page.url()).origin, "idempotency-key": `e2e-${Date.now()}-${n}` },
+      headers: {
+        origin: new URL(page.url()).origin,
+        "idempotency-key": `e2e-${Date.now()}-${n}`,
+      },
     });
   // a default size above the max order size (tightening needs no step-up)
   expect((await put({ max_order_size: "2" }, "a")).ok()).toBeTruthy();
@@ -96,12 +150,20 @@ test("risk refusal shows the reason and the fix (quick sheet)", async ({ page })
 /** Raising a limit back needs step-up: answer it through the test hook first. */
 async function expireAndRestore(
   page: import("@playwright/test").Page,
-  put: (d: Record<string, string>, n: string) => Promise<import("@playwright/test").APIResponse>,
+  put: (
+    d: Record<string, string>,
+    n: string,
+  ) => Promise<import("@playwright/test").APIResponse>,
 ) {
-  const code = ((await (await page.request.get("/__e2e__/totp")).json()) as { code: string }).code;
+  const code = (
+    (await (await page.request.get("/__e2e__/totp")).json()) as { code: string }
+  ).code;
   await page.request.post("/auth/step-up", {
     data: { code },
-    headers: { origin: new URL(page.url()).origin, "idempotency-key": `e2e-${Date.now()}-s` },
+    headers: {
+      origin: new URL(page.url()).origin,
+      "idempotency-key": `e2e-${Date.now()}-s`,
+    },
   });
   expect((await put({ max_order_size: "500" }, "b")).ok()).toBeTruthy();
 }
@@ -116,12 +178,18 @@ test("bot page: PAPER / LIVE is unmistakable", async ({ page }) => {
   // what runs, and whether its engine reports (the e2e server has no setups agent)
   await expect(page.getByTestId("running-now")).toContainText("Pullback (bot)");
   await expect(page.getByTestId("running-now")).toContainText("not running");
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  const overflow = await page.evaluate(
+    () =>
+      document.documentElement.scrollWidth -
+      document.documentElement.clientWidth,
+  );
   expect(overflow).toBeLessThanOrEqual(1);
   errs.check();
 });
 
-test("bot: mode buttons, strategy settings, going live needs the code", async ({ page }) => {
+test("bot: mode buttons, strategy settings, going live needs the code", async ({
+  page,
+}) => {
   const errs = watchErrors(page);
   await login(page);
   await expireStepUp(page.request);
@@ -142,7 +210,10 @@ test("bot: mode buttons, strategy settings, going live needs the code", async ({
   // live: confirm, then the passkey / code check
   await page.getByRole("tab", { name: "Overview" }).click();
   await modes.getByRole("button", { name: "LIVE" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Go live" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Go live" })
+    .click();
   await answerStepUp(page);
   await expect(page.locator(".bot-banner.big")).toContainText("LIVE");
   await modes.getByRole("button", { name: "PAPER" }).click();
@@ -161,7 +232,81 @@ test("server page: figures, alarms, renewal date", async ({ page }) => {
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Server renewal saved").first()).toBeVisible();
   await expect(page.getByText(/days left/).first()).toBeVisible();
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  const overflow = await page.evaluate(
+    () =>
+      document.documentElement.scrollWidth -
+      document.documentElement.clientWidth,
+  );
   expect(overflow).toBeLessThanOrEqual(1);
+  errs.check();
+});
+
+const PHONE_PAGES = [
+  "",
+  "trade",
+  "positions",
+  "orders",
+  "history/orders",
+  "history/fills",
+  "history/trades",
+  "history/funding",
+  "journal",
+  "news",
+  "bot",
+  "strategies",
+  "risk",
+  "audit",
+  "server",
+  "settings/account",
+  "settings/devices",
+  "settings/alerts",
+  "settings/webhooks",
+  "settings/deploy",
+];
+
+test("every page fits the phone screen (wide tables become cards)", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const errs = watchErrors(page);
+  await login(page);
+  // a stop-loss / take-profit row makes the widest table of the Risk page
+  await page.goto("/app/risk");
+  await page.getByLabel("Preset symbol").fill("ETHUSD");
+  await page.getByLabel("SL points").fill("40");
+  await page.getByLabel("TP points").fill("80");
+  await page.getByRole("button", { name: /^(Add|Save)$/ }).click();
+  const stepUp = page.getByRole("dialog", { name: "Confirm it's you" });
+  if (await stepUp.isVisible({ timeout: 3000 }).catch(() => false))
+    await answerStepUp(page);
+  await expect(page.getByRole("button", { name: "Delete" })).toBeVisible();
+
+  for (const path of PHONE_PAGES) {
+    await page.goto("/app/" + path);
+    await page.waitForTimeout(800);
+    const wide = await page.evaluate(() => {
+      const w = document.documentElement.clientWidth;
+      const out: string[] = [];
+      if (document.documentElement.scrollWidth > w + 1)
+        out.push(`page ${document.documentElement.scrollWidth}px`);
+      document.querySelectorAll("main *").forEach((e) => {
+        const r = e.getBoundingClientRect();
+        if (r.width > 0 && r.right > w + 1 && out.length < 3)
+          out.push(`${e.tagName}.${String(e.className)}`);
+      });
+      return out;
+    });
+    expect(wide, `/${path} is wider than the screen`).toEqual([]);
+  }
+  // the deploy history uses the card layout and shows who, not an id
+  await page.goto("/app/settings/deploy");
+  await expect(page.getByText("Mattermost").first()).toBeVisible();
+  await expect(page.getByText(/mattermost:/)).toHaveCount(0);
+
+  await page.goto("/app/risk");
+  await page.getByRole("button", { name: "Delete" }).click();
+  if (await stepUp.isVisible({ timeout: 3000 }).catch(() => false))
+    await answerStepUp(page);
+  await expect(page.getByRole("button", { name: "Delete" })).toHaveCount(0);
   errs.check();
 });

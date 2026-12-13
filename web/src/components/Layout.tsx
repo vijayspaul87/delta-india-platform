@@ -1,7 +1,8 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { deadmanStatus } from "../deadman";
 import { useNow } from "../hooks";
 import { Link, usePath } from "../router";
+import { watchTables } from "../stackTables";
 import { useLive } from "../stream";
 import { THEMES, setTheme, useTheme, type Theme } from "../theme";
 import { ICONS } from "./icons";
@@ -58,6 +59,11 @@ export function Layout({
   const theme = useTheme();
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const [more, setMore] = useState(false);
+  const mainRef = useRef<HTMLElement>(null);
+  useEffect(
+    () => (mainRef.current ? watchTables(mainRef.current) : undefined),
+    [],
+  );
   const toggle = () =>
     setCollapsed((c) => {
       try {
@@ -180,7 +186,7 @@ export function Layout({
         </nav>
         <div className="content">
           <MindsetTicker />
-          <main>{children}</main>
+          <main ref={mainRef}>{children}</main>
         </div>
       </div>
     </div>

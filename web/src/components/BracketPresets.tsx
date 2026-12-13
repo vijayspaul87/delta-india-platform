@@ -160,7 +160,7 @@ export function BracketPresets() {
                 <tr key={i.symbol}>
                   <td>{i.symbol}</td>
                   <td className="num">
-                    {fmt(i.contract_value)} {i.unit}
+                    {Number(i.contract_value)} {i.unit}
                   </td>
                   <td className="num">{i.inverse ? "inverse" : `$${String(i.usd_per_point_per_lot)}`}</td>
                   <td className="num">{i.lots_for_usd_per_point ? fmt(i.lots_for_usd_per_point, 0) : "—"}</td>

@@ -201,6 +201,21 @@ async def seed(pool: asyncpg.Pool) -> str:
         " ('info', 'test', 'E2E seeded alert', 'details', '{\"mattermost\": \"sent\"}'::jsonb)"
     )
     await add_wallet_snapshot(pool, [{"asset_symbol": "USD", "balance": "100000"}])
+    # Deploy history, as the deployer leaves it (wide rows: catches phone layout overflow).
+    await pool.execute(
+        "INSERT INTO deploy_state (id, head, origin_main, recent) VALUES (1, $1, $1, $2::jsonb)",
+        "7c5a2a8" + "0" * 33,
+        '[{"sha": "7c5a2a8000000000000000000000000000000000", "subject": "Weekly backup check",'
+        ' "author": "Claude", "date": "2026-12-13T09:00:00+00:00"}]',
+    )
+    await pool.executemany(
+        "INSERT INTO deploy_requests (kind, target, status, requested_by, previous, started_at,"
+        " finished_at, message) VALUES ('deploy', $1, 'done', $2, $3, now(), now(), $4)",
+        [
+            (t, "mattermost:8weqyqbhffgdjk38989cp7g57h", p, f"running {t[:7]}")
+            for t, p in (("a772b21" + "0" * 33, "f6c6544"), ("7c5a2a8" + "0" * 33, "a772b21"))
+        ],
+    )
     settings = Settings()
     _, secret = await AuthStore(pool, settings).create_user(USER)
     return secret
