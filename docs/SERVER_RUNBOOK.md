@@ -235,6 +235,12 @@ restores, on the current server as root (changes nothing):
 bash /opt/tradearena/delta-india-platform/infra/vps/recover.sh --check
 ```
 
+Every Sunday 09:30 IST the server does this check by itself
+(`tradearena-backup-check.timer`) and posts the result to Mattermost: green "Backup check OK"
+(latest backup time, size, tables), orange when the latest backup is over 2 days old, red
+"Backup check FAILED" with the step that failed. No message on a Sunday means the check did
+not run: `systemctl status tradearena-backup-check` as root.
+
 On the new VPS (Ubuntu 24.04, in India, your Mac's SSH key added when ordering), as root:
 
 ```bash

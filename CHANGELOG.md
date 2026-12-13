@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Added (weekly backup check in Mattermost)
+- Every Sunday 09:30 IST the server downloads the latest backup, checks that both databases
+  and `.env` can be restored (`recover.sh --check --notify`) and posts the result to
+  Mattermost: green OK with the backup's time, size and tables; orange when the latest backup
+  is over 2 days old; red FAILED with the step that failed. Timer
+  `tradearena-backup-check.timer` (installed by `provision.sh` and by `recover.sh --check`);
+  root runs an installed copy of the script, never the checkout.
+
 ### Added (new server after a loss: one script)
 - `infra/vps/recover.sh`: on a fresh VPS, as root, sets the server up, asks for the backup
   password and storage key (hidden typing), restores `.env`, the database (TimescaleDB

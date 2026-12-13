@@ -1,7 +1,15 @@
 """Mattermost layout: colours by type, tidy fields, summary and news cards, /trend reply."""
 
 from engine.analysis.trend import analyze
-from engine.common.mmformat import GREEN, RED, TOPIC_COLOR, alert_message, trend_message
+from engine.common.mmformat import (
+    GREEN,
+    RED,
+    SEVERITY_COLOR,
+    TOPIC_COLOR,
+    alert_message,
+    color_for,
+    trend_message,
+)
 from engine.strategies.ta import Bar
 
 
@@ -54,3 +62,9 @@ def test_trend_message_renders() -> None:
     a = m["attachments"][0]
     assert m["response_type"] == "in_channel" and a["color"] == GREEN
     assert "BTCUSD trend" in a["title"] and "What to do" in a["text"] and "| 1h |" in a["text"]
+
+
+def test_backup_check_colours() -> None:
+    assert color_for("backup.ok", "info", {}) == GREEN
+    assert color_for("backup.ok", "important", {}) == SEVERITY_COLOR["important"]
+    assert color_for("backup.failed", "critical", {}) == SEVERITY_COLOR["critical"]

@@ -7,7 +7,8 @@ owner's decisions), docs/ROADMAP.md (what is left), PLAN.md (the spec) and CHANG
 **2026-12-13 (later): Server tab built** (host / database / agents status, alarms, renewal
 reminders, Grafana card). Owner to-do: set the renewal date on the Server page; enable Grafana
 with the steps on that card. **Disaster recovery**: `infra/vps/recover.sh` (runbook §11); owner
-to-do: run `recover.sh --check` once as root and keep the 4 backup values in a password manager.
+to-do: keep the 4 backup values in a password manager. Weekly backup check posts to Mattermost
+(Sunday 09:30 IST) once `recover.sh --check` has been run once as root after deploying it.
 
 
 **Then: trade monitor** (rule-based, no Claude: the owner declined an LLM integration for

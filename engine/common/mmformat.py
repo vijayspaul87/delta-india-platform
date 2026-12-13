@@ -31,6 +31,8 @@ ICON = {
     "deploy.done": ":rocket:",
     "deploy.failed": ":boom:",
     "deploy.requested": ":package:",
+    "backup.ok": ":floppy_disk:",
+    "backup.failed": ":floppy_disk:",
     "monitor.firing": ":fire:",
     "monitor.resolved": ":ok:",
     "auth.new_device": ":key:",
@@ -102,6 +104,8 @@ def color_for(kind: str, severity: str, payload: dict[str, Any]) -> str:
         size = num(payload.get("size"))
         long = side == "buy" or (not side and size is not None and size > 0)
         return GREEN if long else RED
+    if kind == "backup.ok" and severity == "info":
+        return GREEN
     if kind in ("deploy.done", "monitor.resolved", "kill.released", "agent.recovered"):
         return GREEN
     if kind == "position.closed":

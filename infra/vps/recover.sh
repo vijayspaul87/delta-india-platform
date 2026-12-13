@@ -13,7 +13,12 @@
 #   bash infra/vps/recover.sh --check
 # On the CURRENT server: proves the latest backup can be restored (downloads it to a temp folder,
 # checks the database dumps and .env, deletes it). Changes nothing except installing the latest
-# backup script. Run it once now, and after changing the backup settings.
+# backup script and the weekly check below. Run it after changing the backup settings.
+#
+#   recover.sh --check --notify
+# The same, and the result goes to Mattermost (green when OK, critical when not, warning when
+# the latest backup is over 2 days old). Runs weekly from tradearena-backup-check.timer
+# (Sunday 09:30 IST), installed by provision.sh and by --check.
 set -euo pipefail
 [[ $EUID -eq 0 ]] || { echo "Run as root."; exit 1; }
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -21,15 +26,45 @@ app=/opt/tradearena/delta-india-platform
 repo=https://github.com/vijayspaul87/delta-india-platform.git
 conf=/etc/tradearena/backup.env
 check=false
+notify=false
 [[ "${1:-}" == "--check" ]] && check=true
+[[ "${2:-}" == "--notify" ]] && notify=true
+work=""
+reason=""
+step="start"
+
+# Post an alert to the app's alert stream (the Alert agent sends it to Mattermost).
+send() {
+  $notify || return 0
+  # shellcheck disable=SC2016  # expands inside the redis container
+  dc exec -T redis sh -c \
+    'redis-cli -a "$REDIS_PASSWORD" --no-auth-warning XADD alerts MAXLEN "~" 100000 "*" kind "$1" data "$2" >/dev/null' \
+    sh "$1" "$2" || echo "(could not post the result to Mattermost)"
+}
+fail() { reason="$1"; echo "FAIL: $1"; exit 1; }
+finish() {
+  local rc=$?
+  [[ -n "$work" ]] && rm -rf "$work"
+  if $check && [[ $rc -ne 0 ]]; then
+    send backup.failed "$(jq -cn --arg r "${reason:-failed at: $step}" \
+      '{severity: "critical", title: "Backup check FAILED", problem: $r,
+        fix: "as root: bash /opt/tradearena/delta-india-platform/infra/vps/recover.sh --check"}')"
+  fi
+}
+trap finish EXIT
 
 # docker compose as the tradearena user, in the app folder.
 dc() { runuser -u tradearena -- env -C "$app" docker compose -f infra/docker-compose.yml --env-file .env "$@"; }
 psql_delta() { dc exec -T postgres psql -q -U delta -d delta -v ON_ERROR_STOP=1 "$@"; }
 
 if $check; then
-  echo "== backup script: install the latest"
-  install -m 750 "$here/backup.sh" /usr/local/sbin/tradearena-backup
+  # From the checkout: install the latest backup script and the weekly check. (The timer runs
+  # the installed copy, which has no backup.sh next to it.)
+  if [[ -f "$here/backup.sh" ]]; then
+    echo "== backup script and weekly check: install the latest"
+    install -m 750 "$here/backup.sh" /usr/local/sbin/tradearena-backup
+    bash "$here/backup-check-timer.sh"
+  fi
 else
   echo "== 1/6 server setup (updates, firewall, Docker, tradearena user, backup + deployer timers)"
   bash "$here/provision.sh"
@@ -37,7 +72,7 @@ fi
 
 echo "== 2/6 backup storage"
 if ! grep -qE '^RESTIC_PASSWORD=.+' "$conf"; then
-  $check && { echo "Backups are not configured: fill $conf (runbook §6)."; exit 1; }
+  $check && fail "backups are not configured: fill $conf (runbook §6)"
   echo "Enter the values from your password manager (the old server's $conf)."
   read -r -p "  RESTIC_REPOSITORY (e.g. b2:<bucket>:tradearena): " r_repo
   read -r -p "  B2_ACCOUNT_ID (keyID): " r_id
@@ -54,26 +89,44 @@ set -a
 set +a
 work=$(mktemp -d /var/tmp/tradearena-restore.XXXXXX)
 chmod 700 "$work"
-trap 'rm -rf "$work"' EXIT
+step="reading the backup storage (restic / Backblaze)"
 restic snapshots --tag tradearena --latest 3
 snap="${SNAPSHOT:-latest}"
+step="downloading the latest backup"
 restic restore "$snap" --tag tradearena --target "$work" >/dev/null
 dump=$(find "$work" -name delta.dump | head -1)
-[[ -n "$dump" ]] || { echo "No delta.dump in backup $snap."; exit 1; }
+[[ -n "$dump" ]] || fail "no delta.dump in backup $snap"
 src=$(dirname "$dump")
-[[ -s "$src/app.env" ]] || { echo "No app.env in backup $snap."; exit 1; }
+[[ -s "$src/app.env" ]] || fail "no app.env in backup $snap"
 echo "Backup $snap: database $(du -h "$dump" | cut -f1)$([[ -f $src/mattermost.dump ]] && echo ', Mattermost')$([[ -f $src/mattermost-config.json ]] && echo ', Mattermost settings'), .env"
 
 if $check; then
-  [[ -f "$app/.env" ]] || { echo "No $app/.env here: --check runs on the current server."; exit 1; }
+  [[ -f "$app/.env" ]] || fail "no $app/.env here: --check runs on the current server"
+  step="reading the database dumps"
+  tables=""
   for f in delta mattermost; do
     [[ -f "$src/$f.dump" ]] || continue
     n=$(dc exec -T postgres pg_restore --list < "$src/$f.dump" | grep -c "TABLE DATA" || true)
-    [[ "$n" -gt 0 ]] || { echo "FAIL: $f.dump has no tables."; exit 1; }
+    [[ "$n" -gt 0 ]] || fail "$f.dump has no tables"
     echo "$f.dump: $n tables, readable."
+    tables="$tables${tables:+, }$f $n"
   done
-  grep -qE '^POSTGRES_PASSWORD=.+' "$src/app.env" || { echo "FAIL: app.env has no POSTGRES_PASSWORD."; exit 1; }
+  grep -qE '^POSTGRES_PASSWORD=.+' "$src/app.env" || fail "app.env has no POSTGRES_PASSWORD"
   echo "OK: this backup can rebuild the server (infra/vps/recover.sh on a new VPS)."
+  step="listing the backups"
+  latest=$(restic snapshots --tag tradearena --json | jq -r 'map(.time) | max')
+  age_h=$(( ($(date +%s) - $(date -d "$latest" +%s)) / 3600 ))
+  count=$(restic snapshots --tag tradearena --json | jq length)
+  sev=info title="Backup check OK"
+  if [[ $age_h -gt 48 ]]; then
+    sev=important title="Backup check: latest backup is $((age_h / 24)) days old"
+  fi
+  send backup.ok "$(jq -cn --arg sev "$sev" --arg t "$title" \
+    --arg latest "$(date -d "$latest" '+%Y-%m-%d %H:%M %Z') (${age_h} h ago)" \
+    --arg size "$(du -h "$dump" | cut -f1)" --arg tables "$tables" --arg count "$count" \
+    --arg mm "$([[ -f $src/mattermost-config.json ]] && echo yes || echo no)" \
+    '{severity: $sev, title: $t, latest_backup: $latest, database: $size, tables: $tables,
+      mattermost_settings: $mm, backups_kept: $count, restorable: "yes"}')"
   exit 0
 fi
 

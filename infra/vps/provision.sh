@@ -148,6 +148,7 @@ UNIT
 systemctl daemon-reload
 systemctl enable --now tradearena-backup.timer
 systemctl enable --now tradearena-deployer.timer
+bash "${here}/backup-check-timer.sh"
 
 echo
 echo "Done. Next: docs/SERVER_RUNBOOK.md step 3 (clone the repo as the tradearena user)."
