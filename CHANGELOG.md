@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Added (new server after a loss: one script)
+- `infra/vps/recover.sh`: on a fresh VPS, as root, sets the server up, asks for the backup
+  password and storage key (hidden typing), restores `.env`, the database (TimescaleDB
+  pre/post restore; tested against the server's image) and Mattermost from the latest
+  backup, starts everything and lists what is left by hand (Delta key IP whitelist, tunnel
+  connector). `recover.sh --check` on the current server proves the latest backup restores
+  and changes nothing. Runbook §11.
+- The nightly backup now also keeps Mattermost's System Console settings file.
+- `server.sh prepare-db` (used by the recovery: data services + Mattermost's database only).
+
 ### Added (Server page: how the server is doing, renewal reminders, Grafana)
 - New **Server** tab (More menu on phones): disk used / free, memory, CPU load and uptime as
   bars; the running version; Postgres database size with its largest tables; Redis memory;

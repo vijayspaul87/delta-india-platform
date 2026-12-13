@@ -6,7 +6,8 @@ owner's decisions), docs/ROADMAP.md (what is left), PLAN.md (the spec) and CHANG
 ## Start here (end of the 2026-12-12 session)
 **2026-12-13 (later): Server tab built** (host / database / agents status, alarms, renewal
 reminders, Grafana card). Owner to-do: set the renewal date on the Server page; enable Grafana
-with the steps on that card.
+with the steps on that card. **Disaster recovery**: `infra/vps/recover.sh` (runbook §11); owner
+to-do: run `recover.sh --check` once as root and keep the 4 backup values in a password manager.
 
 
 **Then: trade monitor** (rule-based, no Claude: the owner declined an LLM integration for

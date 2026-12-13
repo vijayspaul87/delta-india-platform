@@ -222,3 +222,35 @@ marked); major ones also go to the alerts (at most `NEWS_ALERTS_PER_HOUR`). Feed
 2. Revoke the Delta keys on Delta's website.
 3. Rotate secrets (new Delta keys, `.env` passwords, tunnel token).
 4. Snapshot the VPS in the provider panel for investigation before changing anything else.
+
+## 11. New server after a loss (server gone, terminated, moving provider)
+
+Everything comes back from the nightly backup (database, Mattermost and its settings, `.env`
+with all keys and passwords). Keep these four in your password manager, they are the only
+things not on the server: `RESTIC_REPOSITORY`, `RESTIC_PASSWORD`, `B2_ACCOUNT_ID`,
+`B2_ACCOUNT_KEY` (from `/etc/tradearena/backup.env`). Prove now and then that the backup
+restores, on the current server as root (changes nothing):
+
+```bash
+bash /opt/tradearena/delta-india-platform/infra/vps/recover.sh --check
+```
+
+On the new VPS (Ubuntu 24.04, in India, your Mac's SSH key added when ordering), as root:
+
+```bash
+git clone https://github.com/vijayspaul87/delta-india-platform.git /root/ta-setup
+```
+
+```bash
+ADMIN_IP=<your home IP> bash /root/ta-setup/infra/vps/recover.sh
+```
+
+It runs `provision.sh`, asks for the four values (hidden typing), restores `.env`, the
+database (TimescaleDB pre/post restore) and Mattermost, starts everything with
+`server.sh up` (asks LIVE on a live server) and prints what is left by hand: the new IP in
+both Delta API keys' whitelist, the Cloudflare tunnel showing the new connector (shut the old
+server down if it still runs), sign in and check positions, first backup. The tunnel token,
+domain, logins, passkeys, authenticator and Mattermost phone app stay the same. Lost: data
+after the backup used (nightly 02:30), Grafana's history, Mattermost file uploads. If the old
+server is still reachable, run `bash scripts/server.sh backup` there first. An older backup:
+`SNAPSHOT=<id>` (from `restic snapshots`).

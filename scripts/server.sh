@@ -14,6 +14,7 @@
 #   bash scripts/server.sh backup        run the nightly backup now
 #   bash scripts/server.sh down          stop the trading agents and the API (data keeps running)
 #   bash scripts/server.sh add-user NAME create a login (prints the TOTP secret once)
+#   New server after a loss: infra/vps/recover.sh (runbook §11).
 #
 # Live trading needs, in .env: DELTA_ENV=production and DELTA_ALLOW_PRODUCTION=true. When they
 # are set, `up` and `update` ask you to type LIVE before starting.
@@ -110,6 +111,11 @@ case "${1:-}" in
   backup)
     sudo /usr/local/sbin/tradearena-backup
     ;;
+  prepare-db)
+    # Used by infra/vps/recover.sh: data services only, Mattermost's database ready.
+    "${COMPOSE[@]}" up -d --wait postgres redis
+    mattermost_db
+    ;;
   down)
     "${COMPOSE[@]}" --profile trading --profile control stop risk execution reconciliation \
       strategy_runner api alerts news setups
@@ -119,7 +125,7 @@ case "${1:-}" in
     "${COMPOSE[@]}" --profile control run --rm --no-deps api python -m api.admin add-user "$2"
     ;;
   *)
-    sed -n '2,19p' "$0"
+    sed -n '2,20p' "$0"
     exit 1
     ;;
 esac
