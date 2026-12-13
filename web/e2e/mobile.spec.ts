@@ -131,7 +131,15 @@ test("quick trade: LONG sheet, hold to confirm, position card, close", async ({
       ),
     )
     .toBeGreaterThanOrEqual(1);
-  // Advanced switches to the full screen and back
+  // Advanced switches to the full screen and back (first clear any urgent pop-up from
+  // other tests' alerts: it can sit over the button)
+  const urgent = page.getByRole("alertdialog", { name: "Urgent" });
+  if (await urgent.isVisible()) {
+    await urgent
+      .getByRole("button", { name: /^Dismiss/ })
+      .last()
+      .click();
+  }
   await page.getByRole("button", { name: "Advanced" }).click();
   await expect(page.getByRole("tab", { name: "Chart" })).toBeVisible();
   await page.getByRole("button", { name: /Quick trade/ }).click();

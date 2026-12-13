@@ -41,7 +41,7 @@ def test_settings_from_params_keeps_types():
     assert warmup_bars(BayesSettings()) == 1510
 
 
-@pytest.mark.parametrize("case", range(2))
+@pytest.mark.parametrize("case", range(3))
 def test_python_indicator_matches_web_chart(case):
     data = json.loads(FIXTURE.read_text())
     bars = [

@@ -20,8 +20,8 @@ declined for now.)
 **Strategy research (2026-12-13 evening):** `docs/strategies/trend_zones.md` (30m OB zones + 4h
 EMA trend; BTC +1.51R/trade over 180 days, ETH patchy; paper first) and its Pine script
 `docs/tradingview/trend-zones.pine` (not compiled in TradingView yet: owner to paste and report).
-Open decision: fix 2 for the indicator's "confirm hold" (filtered entries never fire with the
-defaults; see CHANGELOG).
+Indicator "confirm hold" fixed (filtered entries now fire on confirmation; CHANGELOG); owner to
+paste `docs/tradingview/delta-btc.pine` into TradingView again and re-create the alerts.
 
 **2026-12-13: server set up (deployer online, /deploy works). Built: auto-trading bot**
 (paper by default; owner chose paper first, $5 risk / trade, 3 trades / day, READY only).

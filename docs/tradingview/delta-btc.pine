@@ -160,6 +160,14 @@ short_hold_ok = use_hysteresis ? held_below(confirm_bars)  : posterior_up < baye
 rawLong  = ta.crossover(posterior_up, bayes_thr)
 rawShort = ta.crossunder(posterior_up, bayes_thr)
 
+// Entry trigger. With hysteresis: the bar on which the posterior has stayed beyond the band
+// (thr +/- margin) for "Bars to confirm hold" bars - the confirmation, a few bars after the
+// raw cross. (Earlier versions required the hold on the raw-cross bar itself, which can never
+// pass with confirm >= 2, so no filtered entry and no alert ever fired.) Without hysteresis:
+// the raw cross, as before.
+longTrig  = use_hysteresis ? (long_hold_ok and not long_hold_ok[1])   : rawLong
+shortTrig = use_hysteresis ? (short_hold_ok and not short_hold_ok[1]) : rawShort
+
 trend_ok_long   = not use_trend_stack or trend_stack_long
 trend_ok_short  = not use_trend_stack or trend_stack_short
 slope_ok_long2  = not use_slope_gate  or slope_ok_long
@@ -170,8 +178,8 @@ atr_ok_all      = not use_atr_gate    or atr_ok
 var int lastSignalBar = na
 cooldown_ok = na(lastSignalBar) or (bar_index - lastSignalBar > cooldown_bars)
 
-startLongTrade_base  = rawLong  and long_hold_ok  and trend_ok_long  and slope_ok_long2  and adx_ok_all and atr_ok_all and cooldown_ok
-startShortTrade_base = rawShort and short_hold_ok and trend_ok_short and slope_ok_short2 and adx_ok_all and atr_ok_all and cooldown_ok
+startLongTrade_base  = longTrig  and trend_ok_long  and slope_ok_long2  and adx_ok_all and atr_ok_all and cooldown_ok
+startShortTrade_base = shortTrig and trend_ok_short and slope_ok_short2 and adx_ok_all and atr_ok_all and cooldown_ok
 if startLongTrade_base or startShortTrade_base
     lastSignalBar := bar_index
 
@@ -477,11 +485,11 @@ if log_on and bar_done
         log.info("TP short at bullish OB → alert 'Delta: exit SHORT' sends exit_short (app closes only a short)")
     else if tp_short and log_mode == "Every bar"
         log.info("Still stalling in the bullish OB: no new exit alert (already sent, or no short open)")
-    if rawLong and not startLongTrade_p
-        log.warning("Raw LONG cross filtered out: hold {0} | EMA stack {1} | slope {2} | ADX {3} ({4,number,#.#}) | ATR% {5} ({6,number,#.###}) | cooldown {7} | direction lock {8}",
+    if longTrig and not startLongTrade_p
+        log.warning("Confirmed LONG filtered out: hold {0} | EMA stack {1} | slope {2} | ADX {3} ({4,number,#.#}) | ATR% {5} ({6,number,#.###}) | cooldown {7} | direction lock {8}",
              yn(long_hold_ok), yn(trend_ok_long), yn(slope_ok_long2), yn(adx_ok_all), adxv, yn(atr_ok_all), atr_pct, yn(cooldown_ok), yn(can_long))
-    if rawShort and not startShortTrade_p
-        log.warning("Raw SHORT cross filtered out: hold {0} | EMA stack {1} | slope {2} | ADX {3} ({4,number,#.#}) | ATR% {5} ({6,number,#.###}) | cooldown {7} | direction lock {8}",
+    if shortTrig and not startShortTrade_p
+        log.warning("Confirmed SHORT filtered out: hold {0} | EMA stack {1} | slope {2} | ADX {3} ({4,number,#.#}) | ATR% {5} ({6,number,#.###}) | cooldown {7} | direction lock {8}",
              yn(short_hold_ok), yn(trend_ok_short), yn(slope_ok_short2), yn(adx_ok_all), adxv, yn(atr_ok_all), atr_pct, yn(cooldown_ok), yn(can_short))
     if log_mode == "Every bar"
         log.info("Bar close {0} | P(up) {1,number,#.###} | raw L/S {2}/{3} | LONG/SHORT {4}/{5} | exit L/S {6}/{7} | alerts hold {8}",

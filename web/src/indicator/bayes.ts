@@ -523,6 +523,8 @@ export function computeBayes(
   let prevShortExpr = false;
   let stallLong = 0;
   let stallShort = 0;
+  let prevLongHold = false;
+  let prevShortHold = false;
   let lastStallMark = NaN;
 
   for (let i = 0; i < N; i++) {
@@ -547,15 +549,21 @@ export function computeBayes(
       isNa(lastSignalBar) || i - lastSignalBar > s.cooldown_bars;
     const gates =
       (!s.use_adx_gate || adxOk) && (!s.use_atr_gate || atrOk) && cooldownOk;
+    // entry trigger: with hysteresis the bar the hold is first confirmed (posterior beyond the
+    // band for confirm_bars bars), else the raw cross (as the Pine script)
+    const longTrig = s.use_hysteresis ? longHold && !prevLongHold : rawLong[i]!;
+    const shortTrig = s.use_hysteresis
+      ? shortHold && !prevShortHold
+      : rawShort[i]!;
+    prevLongHold = longHold;
+    prevShortHold = shortHold;
     const longBase =
-      rawLong[i]! &&
-      longHold &&
+      longTrig &&
       (!s.use_trend_stack || stackLong) &&
       (!s.use_slope_gate || slope > 0) &&
       gates;
     const shortBase =
-      rawShort[i]! &&
-      shortHold &&
+      shortTrig &&
       (!s.use_trend_stack || stackShort) &&
       (!s.use_slope_gate || slope < 0) &&
       gates;

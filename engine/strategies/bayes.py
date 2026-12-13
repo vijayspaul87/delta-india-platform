@@ -205,6 +205,7 @@ def compute_bayes(bars: Sequence[Bar], s: BayesSettings) -> BayesResult:
     dir_lock = 0
     pos_state = 0
     prev_long_expr = prev_short_expr = False
+    prev_long_hold = prev_short_hold = False
     stall_long = stall_short = 0
     last_stall: float = NA
     demand: list[OrderBlock | None] = []
@@ -226,16 +227,19 @@ def compute_bayes(bars: Sequence[Bar], s: BayesSettings) -> BayesResult:
         )
         cooldown_ok = isna(last_signal) or i - last_signal > s.cooldown_bars
         gates = (not s.use_adx_gate or adx_ok) and (not s.use_atr_gate or atr_ok) and cooldown_ok
+        # entry trigger: with hysteresis the bar the hold is first confirmed (posterior beyond
+        # the band for confirm_bars bars), else the raw cross (as the Pine script)
+        long_trig = long_hold and not prev_long_hold if s.use_hysteresis else raw_long[i]
+        short_trig = short_hold and not prev_short_hold if s.use_hysteresis else raw_short[i]
+        prev_long_hold, prev_short_hold = long_hold, short_hold
         long_base = (
-            raw_long[i]
-            and long_hold
+            long_trig
             and (not s.use_trend_stack or stack_long)
             and (not s.use_slope_gate or slope > 0)
             and gates
         )
         short_base = (
-            raw_short[i]
-            and short_hold
+            short_trig
             and (not s.use_trend_stack or stack_short)
             and (not s.use_slope_gate or slope < 0)
             and gates

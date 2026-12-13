@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Fixed (VJ_Bayesian + OB indicator: filtered entries and their alerts never fired)
+- With "hysteresis + debounce" on and "bars to confirm hold" >= 2 (the defaults) a ▲ / ▼ (and
+  its TradingView alert) could never fire: the hold was required on the raw-cross bar itself,
+  where it cannot pass. Now, with hysteresis, the entry fires on the bar the hold is confirmed
+  (the posterior has stayed beyond the band for "bars to confirm hold" bars), if the other
+  filters pass there; without hysteresis, on the raw cross as before. Same change in the Pine
+  script (`docs/tradingview/delta-btc.pine`; paste it again and re-create the alerts), the app's
+  chart (`web/src/indicator/bayes.ts`) and the server copy (`engine/strategies/bayes.py`). BTC 7m,
+  180 days, default settings: 207 raw crosses, 46 entries (0 before). The Pine log now explains
+  confirmed signals that a filter blocked.
+- The parity fixture had no hysteresis entries to compare (because of the bug); it now has a
+  case with them, and its generator is in the repo (`web/src/indicator/parity.gen.test.ts`).
+- Phone e2e: the Quick Trade test clears an urgent pop-up from other tests before tapping.
+
 ### Added (strategy research: "Trend zones")
 - `docs/strategies/trend_zones.md`: OB bands with 30m order-block zones and the 4h EMA 50/200
   trend (instead of the Bayesian indicator on 7m). BTC, 180 days of testnet mark price, fees
@@ -12,9 +26,6 @@
 - `docs/tradingview/trend-zones.pine`: the same rules as a TradingView strategy (Pine v6, 30m
   chart) with webhook alert messages for the platform (`long` / `short` with the stop-loss and a
   far take-profit; `exit_long` / `exit_short` from the trailing stop and the trend flip).
-- Finding: the owner's VJ_Bayesian + OB indicator never gives a filtered entry (and so never an
-  alert) with its default "hysteresis + debounce" and "bars to confirm hold" = 2: the hold can
-  never pass on the bar of the raw cross. Fix proposed, waiting for the owner's decision.
 
 ### Added (amounts in rupees)
 - Settings -> Account -> **Amounts in rupees**: a USD -> INR rate (the one Delta shows on its
