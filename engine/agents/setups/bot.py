@@ -1,4 +1,10 @@
-"""Auto-trading bot: takes the setups agent's READY entries by itself, within the owner's caps.
+"""Auto-trading bot: takes the setups agent's entries by itself, within the owner's caps.
+
+Entries: READY setups at market. With "limit entries" on (bot_config.limit_entries), also
+WAIT setups whose price is still away from the entry: a limit order at the entry that waits
+limit_wait_min minutes (paper: filled when a 1m candle touches the entry; a candle that also
+touches the stop counts as stopped out). Unfilled at expiry, or when another position on the
+symbol appears meanwhile (live), it is cancelled: result 'cancelled', not counted as a trade.
 
 Modes (bot_config, changed from Mattermost `/bot`; going live or raising a cap needs the
 authenticator code):
@@ -54,6 +60,23 @@ def paper_exit(side: str, sl: D, tp: D, bars: list[tuple[D, D]]) -> tuple[str, D
     return None
 
 
+def paper_fill(side: str, entry: D, bars: list[tuple[D, D]]) -> int | None:
+    """Index of the first 1m bar (high, low) that reaches a resting limit at `entry`."""
+    for i, (high, low) in enumerate(bars):
+        if (low <= entry) if side == "buy" else (high >= entry):
+            return i
+    return None
+
+
+def is_limit_wait(s: Setup) -> bool:
+    """A WAIT setup whose price is still away from the entry, on the right side: a resting
+    limit there fills on the pullback. (Waits already in the zone turn READY by themselves.)"""
+    if s.status != "wait" or not s.entry or not s.price:
+        return False
+    d = 1 if s.side == "buy" else -1
+    return (s.price - s.entry) * d > 0
+
+
 def trade_pnl(
     side: str, entry: D, exit_: D, size: int, cv: D, maker: D, taker: D, result: str
 ) -> tuple[D, D]:
@@ -92,7 +115,8 @@ class Bot:
         start = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
         r = await self.pool.fetchrow(
             "SELECT count(*) AS n, coalesce(sum(pnl_usd), 0) AS pnl FROM bot_trades"
-            " WHERE mode = $1 AND opened_at >= $2 AND result IS DISTINCT FROM 'refused'",
+            " WHERE mode = $1 AND opened_at >= $2"
+            " AND result IS DISTINCT FROM 'refused' AND result IS DISTINCT FROM 'cancelled'",
             mode,
             start,
         )
@@ -102,10 +126,17 @@ class Bot:
         """Take this setup if the caps allow; the trade row, or None."""
         cfg = await self.config()
         mode = cfg["mode"]
-        if mode == "off" or s.status != "ready" or not s.entry:
+        if mode == "off" or not s.entry:
+            return None
+        limit = bool(cfg.get("limit_entries")) and is_limit_wait(s)
+        if s.status != "ready" and not limit:
             return None
         if (await get_kill_state(self.pool)).active:
             return None
+        if await self.pool.fetchval(
+            "SELECT 1 FROM bot_trades WHERE setup_id = $1 AND mode = $2", s.id, mode
+        ):
+            return None  # each setup once (an expired limit is not placed again)
         if await self.pool.fetchval(
             "SELECT 1 FROM bot_trades WHERE symbol = $1 AND mode = $2 AND closed_at IS NULL"
             " AND strategy = 'pullback'",
@@ -127,6 +158,7 @@ class Bot:
         if size < 1:
             return None
         intent_id = None
+        wait_min = int(cfg.get("limit_wait_min") or 15)
         if mode == "live":
             intent = OrderIntent.create(
                 "bot",
@@ -135,7 +167,8 @@ class Bot:
                 idempotency_key=f"bot:{s.id}",
                 side=s.side,
                 size=size,
-                kind=OrderKind.MARKET,
+                kind=OrderKind.LIMIT if limit else OrderKind.MARKET,
+                **({"limit_price": entry} if limit else {}),
                 bracket_stop_loss_price=sl,
                 bracket_take_profit_price=tp,
             )
@@ -144,7 +177,10 @@ class Bot:
         risk = (abs(entry - sl) * size * cv).quantize(D("0.01"))
         row = await self.pool.fetchrow(
             "INSERT INTO bot_trades (mode, symbol, side, size, entry, stop_loss, take_profit,"
-            " risk_usd, setup_id, intent_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)"
+            " risk_usd, setup_id, intent_id, entry_kind, filled_at, expires_at)"
+            " VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,"
+            " CASE WHEN $11 = 'limit' THEN NULL ELSE now() END,"
+            " CASE WHEN $11 = 'limit' THEN now() + make_interval(mins => $12) END)"
             " ON CONFLICT DO NOTHING RETURNING *",
             mode,
             s.symbol,
@@ -156,6 +192,8 @@ class Bot:
             risk,
             s.id,
             intent_id,
+            "limit" if limit else "market",
+            wait_min,
         )
         if row is None:
             return None
@@ -166,7 +204,9 @@ class Bot:
                 "severity": "important",
                 "agent": f"bot:{row['id']}",
                 "title": f"{'PAPER ' if mode == 'paper' else ''}"
-                f"{'LONG' if s.side == 'buy' else 'SHORT'} {size} {s.symbol} @ {entry}",
+                + ("LIMIT " if limit else "")
+                + f"{'LONG' if s.side == 'buy' else 'SHORT'} {size} {s.symbol} @ {entry}"
+                + (f" (waits {wait_min} min)" if limit else ""),
                 "side": s.side,
                 "mode": mode,
                 "stop_loss": str(sl),
@@ -181,13 +221,126 @@ class Bot:
         """Close open trades that hit SL / TP (paper) or whose position is gone (live)."""
         closed = []
         for t in await self.pool.fetch("SELECT * FROM bot_trades WHERE closed_at IS NULL"):
-            res = await (self._manage_paper(t) if t["mode"] == "paper" else self._manage_live(t))
+            if t["entry_kind"] == "limit" and t["filled_at"] is None:
+                pend = self._pending_paper if t["mode"] == "paper" else self._pending_live
+                res = await pend(t)
+            else:
+                res = await (
+                    self._manage_paper(t) if t["mode"] == "paper" else self._manage_live(t)
+                )
             if res:
                 closed.append(res)
         return closed
 
-    async def _manage_paper(self, t: Any) -> dict[str, Any] | None:
+    async def _bars(self, symbol: str, start: datetime) -> list[tuple[datetime, D, D]]:
+        return [
+            (r["ts"], D(r["high"]), D(r["low"]))
+            for r in await self.pool.fetch(
+                "SELECT ts, high, low FROM candles WHERE symbol = $1 AND resolution = '1m'"
+                " AND NOT is_mark AND ts >= $2 ORDER BY ts",
+                symbol,
+                start,
+            )
+        ]
+
+    async def _pending_paper(self, t: Any) -> dict[str, Any] | None:
+        """A paper limit: filled by the first 1m bar (after it was placed, before expiry) that
+        reaches the entry; stopped out at once if that bar also reaches the stop."""
         start = t["opened_at"].replace(second=0, microsecond=0) + timedelta(minutes=1)
+        bars = [b for b in await self._bars(t["symbol"], start) if b[0] < t["expires_at"]]
+        i = paper_fill(t["side"], D(t["entry"]), [(h, low) for _, h, low in bars])
+        if i is None:
+            if datetime.now(UTC) >= t["expires_at"]:
+                return await self._close(t, "cancelled", None, note="limit not filled in time")
+            return None
+        await self.pool.execute(
+            "UPDATE bot_trades SET filled_at = $2 WHERE id = $1", t["id"], bars[i][0]
+        )
+        await self._filled_alert(t)
+        filled = dict(t) | {"filled_at": bars[i][0]}
+        sl = D(t["stop_loss"])
+        _, high, low = bars[i]
+        if (low <= sl) if t["side"] == "buy" else (high >= sl):
+            return await self._close(filled, "sl", sl)
+        return await self._manage_paper(filled)
+
+    async def _pending_live(self, t: Any) -> dict[str, Any] | None:
+        """A live limit: filled when its order is (partly) filled; cancelled at expiry or when
+        another position on the symbol appears while it waits (never add to it)."""
+        st = await self.pool.fetchrow(
+            "SELECT status, reject_reason, error, client_order_id FROM order_intents WHERE id = $1",
+            t["intent_id"],
+        )
+        if st and st["status"] in ("rejected", "failed"):
+            return await self._close(
+                t, "refused", None, note=str(st["reject_reason"] or st["error"] or "")[:300]
+            )
+        if not st or st["status"] != "done":
+            return None
+        o = await self.pool.fetchrow(
+            "SELECT state, size, unfilled_size, average_fill_price FROM orders"
+            " WHERE intent_id = $1 OR client_order_id = $2 ORDER BY created_at LIMIT 1",
+            t["intent_id"],
+            st["client_order_id"],
+        )
+        if o is None:
+            return None
+        filled = int(D(o["size"]) - D(o["unfilled_size"] or 0))
+        if filled > 0:
+            if o["state"] == "open":  # partly filled: keep what filled, cancel the rest
+                await self._cancel(t, st["client_order_id"])
+            await self.pool.execute(
+                "UPDATE bot_trades SET filled_at = now(), size = $2,"
+                " entry = coalesce($3, entry) WHERE id = $1",
+                t["id"],
+                filled,
+                o["average_fill_price"],
+            )
+            await self._filled_alert(t)
+            return None
+        if o["state"] == "cancelled":
+            return await self._close(t, "cancelled", None, note="limit cancelled, not filled")
+        if o["state"] != "open":
+            return None
+        if datetime.now(UTC) >= t["expires_at"]:
+            await self._cancel(t, st["client_order_id"])
+        elif await self.pool.fetchval(
+            "SELECT 1 FROM positions WHERE symbol = $1 AND size <> 0", t["symbol"]
+        ):
+            await self._cancel(t, st["client_order_id"])  # a position opened elsewhere
+        return None
+
+    async def _cancel(self, t: Any, client_order_id: str) -> None:
+        """Cancel the bot's resting limit (once per trade; the fill check sees the result)."""
+        intent = OrderIntent.create(
+            "bot",
+            Action.CANCEL,
+            t["symbol"],
+            idempotency_key=f"bot:cancel:{t['id']}",
+            client_order_id=client_order_id,
+        )
+        await submit_intent(self.pool, self.bus, intent, actor="agent:bot")
+
+    async def _filled_alert(self, t: Any) -> None:
+        await self.bus.publish_json(
+            ALERTS,
+            "bot.open",
+            {
+                "severity": "important",
+                "agent": f"bot:{t['id']}:filled",
+                "title": f"{'PAPER ' if t['mode'] == 'paper' else ''}LIMIT FILLED "
+                f"{'LONG' if t['side'] == 'buy' else 'SHORT'} {t['size']} {t['symbol']}"
+                f" @ {t['entry']}",
+                "side": t["side"],
+                "mode": t["mode"],
+                "stop_loss": str(t["stop_loss"]),
+                "take_profit": str(t["take_profit"]),
+            },
+        )
+
+    async def _manage_paper(self, t: Any) -> dict[str, Any] | None:
+        since = t.get("filled_at") or t["opened_at"]
+        start = since.replace(second=0, microsecond=0) + timedelta(minutes=1)
         bars = [
             (D(r["high"]), D(r["low"]))
             for r in await self.pool.fetch(
@@ -212,7 +365,8 @@ class Bot:
             )
         if not st or st["status"] != "done":
             return None
-        if datetime.now(UTC) - t["opened_at"] < timedelta(seconds=30):
+        since = t["filled_at"] or t["opened_at"]
+        if datetime.now(UTC) - since < timedelta(seconds=30):
             return None
         if await self.pool.fetchval(
             "SELECT 1 FROM positions WHERE symbol = $1 AND size <> 0", t["symbol"]
@@ -224,7 +378,7 @@ class Bot:
             " ORDER BY ts DESC LIMIT 1",
             t["symbol"],
             exit_side,
-            t["opened_at"],
+            since,
         )
         if px is None:
             return None
@@ -259,6 +413,7 @@ class Bot:
             "sl": "stop-loss",
             "closed": "closed",
             "refused": "refused by Risk / exchange",
+            "cancelled": "limit not filled, cancelled",
         }[result]
         await self.bus.publish_json(
             ALERTS,
@@ -285,7 +440,8 @@ class Bot:
             tot = await self.pool.fetchrow(
                 "SELECT count(*) AS n, coalesce(sum(pnl_usd), 0) AS pnl,"
                 " count(*) FILTER (WHERE pnl_usd > 0) AS wins FROM bot_trades"
-                " WHERE mode = $1 AND closed_at IS NOT NULL AND result <> 'refused'",
+                " WHERE mode = $1 AND closed_at IS NOT NULL"
+                " AND result NOT IN ('refused', 'cancelled')",
                 mode,
             )
             out[mode] = {
@@ -304,7 +460,8 @@ class Bot:
             }
             for r in await self.pool.fetch(
                 "SELECT strategy,"
-                " count(*) FILTER (WHERE closed_at IS NOT NULL AND result <> 'refused') AS n,"
+                " count(*) FILTER (WHERE closed_at IS NOT NULL"
+                " AND result NOT IN ('refused', 'cancelled')) AS n,"
                 " count(*) FILTER (WHERE pnl_usd > 0) AS wins,"
                 " coalesce(sum(pnl_usd), 0) AS pnl,"
                 " count(*) FILTER (WHERE closed_at IS NULL) AS open"
@@ -338,7 +495,8 @@ async def open_paper_trade(
     risk = (abs(entry - stop) * size * (D(cv) if cv else D(1))).quantize(D("0.01"))
     row = await pool.fetchrow(
         "INSERT INTO bot_trades (mode, strategy, symbol, side, size, entry, stop_loss,"
-        " take_profit, risk_usd, setup_id) VALUES ('paper',$1,$2,$3,$4,$5,$6,$7,$8,$9)"
+        " take_profit, risk_usd, setup_id, filled_at)"
+        " VALUES ('paper',$1,$2,$3,$4,$5,$6,$7,$8,$9, now())"
         " ON CONFLICT DO NOTHING RETURNING *",
         strategy,
         symbol,

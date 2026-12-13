@@ -11,7 +11,7 @@ import {
 } from "../components/ui";
 import { RangeBar, rMultiple, rangeProgress } from "../components/RangeBar";
 import { ago, fmt, time } from "../format";
-import { useAction, useQuery } from "../hooks";
+import { useAction, useNow, useQuery } from "../hooks";
 import { navigate } from "../router";
 import { useLive } from "../stream";
 import { Link } from "../router";
@@ -107,7 +107,10 @@ export interface BotTrade {
   opened_at: string;
   closed_at: string | null;
   exit_price: Dec;
-  result: "tp" | "sl" | "closed" | "refused" | null;
+  result: "tp" | "sl" | "closed" | "refused" | "cancelled" | null;
+  entry_kind?: "market" | "limit";
+  filled_at?: string | null;
+  expires_at?: string | null;
   pnl_usd: Dec;
   fees_usd: Dec;
   note: string | null;
@@ -125,6 +128,8 @@ export interface BotStatus {
     mode: BotMode;
     risk_usd: Dec;
     max_trades_day: number;
+    limit_entries?: boolean;
+    limit_wait_min?: number;
     updated_by: string;
     updated_at: string;
     params: StrategyParams;
@@ -319,11 +324,19 @@ const RESULT: Record<string, { icon: string; label: string }> = {
   sl: { icon: "✗", label: "stop" },
   closed: { icon: "■", label: "closed" },
   refused: { icon: "⊘", label: "refused" },
+  cancelled: { icon: "○", label: "limit not filled" },
 };
+
+/** A limit entry still waiting for its fill. */
+export function isWaiting(t: BotTrade): boolean {
+  return t.entry_kind === "limit" && !t.filled_at && !t.closed_at;
+}
 
 function OpenTrade({ t }: { t: BotTrade }) {
   const mark = useLive((s) => s.marks[t.symbol]?.price);
-  const live = mark ? tradeLive(t, mark) : null;
+  const waiting = isWaiting(t);
+  const now = useNow(15_000);
+  const live = mark && !waiting ? tradeLive(t, mark) : null;
   const long = t.side === "buy";
   return (
     <div className="bot-open" data-testid="bot-open">
@@ -333,6 +346,13 @@ function OpenTrade({ t }: { t: BotTrade }) {
           <b className={long ? "pos" : "neg"}>{long ? "LONG" : "SHORT"}</b>{" "}
           {t.size} {t.symbol} @ {fmt(t.entry)}
         </span>
+        {waiting && (
+          <span className="small" data-testid="bot-waiting">
+            <Badge kind="info">LIMIT</Badge> waiting for {fmt(t.entry)}
+            {t.expires_at &&
+              ` · cancels in ${Math.max(0, Math.ceil((Date.parse(t.expires_at) - now) / 60_000))} min`}
+          </span>
+        )}
         {live && (
           <b className={pnlCls(live.usd)}>
             {usd(live.usd)}{" "}
@@ -361,7 +381,9 @@ export function BotCard() {
   const b = q.data;
   const s = b ? (b.config.mode === "live" ? b.live : b.paper) : null;
   const recent = (b?.trades ?? [])
-    .filter((t) => t.closed_at && t.result !== "refused")
+    .filter(
+      (t) => t.closed_at && t.result !== "refused" && t.result !== "cancelled",
+    )
     .slice(0, 3);
   return (
     <Card title="Auto-trading bot" actions={<Link to="/bot">Details →</Link>}>
@@ -486,6 +508,66 @@ function ModeControls({ b, onDone }: { b: BotStatus; onDone: () => void }) {
         </Modal>
       )}
     </>
+  );
+}
+
+function EntriesForm({ b, onDone }: { b: BotStatus; onDone: () => void }) {
+  const [on, setOn] = useState(!!b.config.limit_entries);
+  const [mins, setMins] = useState(String(b.config.limit_wait_min ?? 15));
+  const a = useAction();
+  const changed =
+    on !== !!b.config.limit_entries ||
+    Number(mins) !== (b.config.limit_wait_min ?? 15);
+  const save = () =>
+    a.run(async () => {
+      await put("/bot/config", {
+        limit_entries: on,
+        limit_wait_min: Number(mins),
+      });
+      toast("ok", "Bot entries saved");
+      onDone();
+    });
+  return (
+    <div className="bot-entries">
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={on}
+          onChange={(e) => setOn(e.target.checked)}
+          aria-label="Limit entries"
+        />
+        Also take WAIT setups with a limit order at the entry
+      </label>
+      <p className="small muted">
+        READY setups enter at market. With this on, a WAIT setup whose price is
+        still away from the entry gets a limit order there (stop-loss and
+        take-profit attached), so the pullback fills it at a better price. Not
+        filled in time, it is cancelled and does not count as a trade. Turning
+        it on for a live bot asks for your code.
+      </p>
+      <div className="row">
+        <label>
+          Cancel if not filled after (min)
+          <input
+            inputMode="numeric"
+            value={mins}
+            onChange={(e) => setMins(e.target.value)}
+            aria-label="Limit wait minutes"
+            disabled={!on}
+          />
+        </label>
+        <button
+          type="button"
+          disabled={
+            a.busy || !changed || !(Number(mins) >= 1 && Number(mins) <= 120)
+          }
+          onClick={() => void save()}
+        >
+          Save entries
+        </button>
+      </div>
+      <ErrorText error={a.error} />
+    </div>
   );
 }
 
@@ -879,6 +961,11 @@ export function BotPage() {
                   b={b}
                   onDone={q.reload}
                 />
+                <EntriesForm
+                  key={`${String(b.config.limit_entries)}-${b.config.limit_wait_min}`}
+                  b={b}
+                  onDone={q.reload}
+                />
                 <p className="small muted">
                   Also from Mattermost: /bot off · /bot paper · /bot live (code)
                   · /bot risk N · /bot trades N.
@@ -926,13 +1013,17 @@ export function BotPage() {
                         </td>
                         <td className="small">
                           {t.result === null
-                            ? "open"
+                            ? isWaiting(t)
+                              ? "limit waiting"
+                              : "open"
                             : {
                                 tp: "take-profit",
                                 sl: "stop-loss",
                                 closed: "closed",
                                 refused: "refused",
+                                cancelled: "limit not filled",
                               }[t.result]}
+                          {t.entry_kind === "limit" ? " · limit entry" : ""}
                           {t.note ? ` · ${t.note}` : ""}
                         </td>
                         <td className={`num ${pnlCls(t.pnl_usd)}`}>

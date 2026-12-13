@@ -13,8 +13,8 @@ to-do: keep the 4 backup values in a password manager. Weekly backup check posts
 
 **2026-12-13 afternoon:** phone tables as cards, sounds & vibration, weekly backup check,
 Dashboard bot card + SL -> TP bars on Positions. The trade monitor
-(`engine/agents/setups/monitor.py`) is already built. Next candidates the owner can pick:
-smarter bot entries (WAIT setups as resting limits), weekly performance report in
+(`engine/agents/setups/monitor.py`) is already built. Smarter bot entries (limit orders for WAIT
+setups, Bot page setting, off by default) built. Next candidates: weekly performance report in
 Mattermost, phone SSH via the tunnel. (`/server` in Mattermost: declined for now.)
 
 **2026-12-13: server set up (deployer online, /deploy works). Built: auto-trading bot**

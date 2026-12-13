@@ -261,6 +261,13 @@ Alerts are read in a self-hosted Mattermost (compose profile `chat`) on the phon
   cap or going live does (the app's Bot page follows the same rules with step-up; changing
   the strategy of a live bot also needs it). Every change and trade is audited and posted
   to Mattermost.
+  **Limit entries** (owner's choice, 2026-12-13; off by default): also WAIT setups whose price
+  is still away from the entry, as a limit order at the entry with the bracket attached,
+  cancelled by the bot (a `cancel` intent, origin `bot`) when not filled within
+  `limit_wait_min` (default 15, max 120) or when another position on the symbol appears
+  while it waits. A waiting limit counts toward the day's cap; an unfilled one does not.
+  Each setup is taken at most once. Turning it on, or letting it wait longer, for a live bot
+  needs the code.
 - **Paper never trades on a live server** (2026-12-13): with `DELTA_ENV=production` the
   strategy runner's Paper state simulates trades in the bot ledger instead of sending orders.
 - **Position guard** (2026-12-12): every open position, however it was opened (also by hand

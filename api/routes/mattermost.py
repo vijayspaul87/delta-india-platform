@@ -688,7 +688,12 @@ async def _bot_command(st: AppState, args: list[str], who: str) -> dict[str, Any
     lines = [
         f"**Mode:** {badge}",
         f"**Caps:** ${cfg['risk_usd']} risk per trade · {cfg['max_trades_day']} trades / day"
-        " · READY entries · one trade per symbol · Risk page daily loss",
+        + (
+            f" · READY + limit entries (wait {cfg.get('limit_wait_min', 15)} min)"
+            if cfg.get("limit_entries")
+            else " · READY entries"
+        )
+        + " · one trade per symbol · Risk page daily loss",
     ]
     for m in ("paper", "live"):
         x = s[m]
@@ -699,8 +704,10 @@ async def _bot_command(st: AppState, args: list[str], who: str) -> dict[str, Any
                 f" · all {x['closed']} closed, win {win}, {_usd(x['total_pnl'])}"
             )
     for t in s["open"]:
+        waiting = t.get("entry_kind") == "limit" and t.get("filled_at") is None
         lines.append(
-            f"- open {t['mode']}: {'LONG' if t['side'] == 'buy' else 'SHORT'}"
+            f"- {'limit waiting' if waiting else 'open'} {t['mode']}:"
+            f" {'LONG' if t['side'] == 'buy' else 'SHORT'}"
             f" {t['size']} {t['symbol']} @ {t['entry']} · SL {t['stop_loss']}"
             f" · TP {t['take_profit']}"
         )

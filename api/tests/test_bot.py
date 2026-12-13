@@ -35,7 +35,7 @@ def setup(sid: str = "s1", entry: float = 50_000) -> Setup:
         entry + 600,
         2,
         1.8,
-        created=0,
+        created=int.from_bytes(sid.encode()) % 10**6 * 300,  # each sid its own setup id
         valid_until=0,
         price=entry,
     )
@@ -55,6 +55,7 @@ async def test_paper_trade_and_caps(api):
     t = await bot.consider(setup())
     assert t and t["mode"] == "paper" and t["size"] == 16 and float(t["risk_usd"]) == 4.8
     assert await bot.consider(setup("s2")) is None  # one open trade per symbol
+    assert await bot.consider(setup("s1")) is None  # each setup once
     wait = setup("s3")
     wait.status = "wait"
     assert await bot.consider(wait) is None  # READY only
@@ -165,3 +166,165 @@ async def test_bot_config_from_the_app(api):
     assert (
         await api.pool.fetchval("SELECT count(*) FROM audit_log WHERE action = 'bot.config'") == 4
     )
+
+
+def wait_setup(sid: str, entry: float = 50_000, price: float = 50_200) -> Setup:
+    """A WAIT setup: price still above the entry (a long waiting for the pullback)."""
+    s = setup(sid, entry)
+    s.status, s.price = "wait", price
+    return s
+
+
+async def candle(api, ts, high, low) -> None:
+    await api.pool.execute(
+        "INSERT INTO candles (symbol, resolution, ts, open, high, low, close, volume, source)"
+        " VALUES ('BTCUSD','1m',$1,$2,$2,$3,$3,1,'t')",
+        ts,
+        high,
+        low,
+    )
+
+
+async def test_paper_limit_entry_fills_then_take_profit(api):
+    await add_products(api.pool, BTC)
+    bus = api.app.state.core.bus
+    bot = Bot(api.pool, bus)
+    assert await bot.consider(wait_setup("w0")) is None  # limit entries off: READY only
+    await api.pool.execute("UPDATE bot_config SET limit_entries = true, limit_wait_min = 15")
+    in_zone = wait_setup("w1", price=49_990)  # price already at / past the entry: not a limit
+    assert await bot.consider(in_zone) is None
+    t = await bot.consider(wait_setup("w2"))
+    assert t and t["entry_kind"] == "limit" and t["filled_at"] is None and t["expires_at"]
+    assert await bot.consider(setup("r1")) is None  # the waiting limit is the symbol's trade
+    assert await bot.manage() == []  # nothing reached the entry yet
+    m0 = t["opened_at"].replace(second=0, microsecond=0)
+    await candle(api, m0 + timedelta(minutes=1), 50_150, 50_050)  # not down to 50,000
+    await candle(api, m0 + timedelta(minutes=2), 50_100, 49_950)  # fills
+    assert await bot.manage() == []
+    row = await api.pool.fetchrow(
+        "SELECT filled_at, closed_at FROM bot_trades WHERE id=$1", t["id"]
+    )
+    assert row["filled_at"] == m0 + timedelta(minutes=2) and row["closed_at"] is None
+    await candle(api, m0 + timedelta(minutes=3), 50_650, 50_000)  # take-profit 50,600
+    (c,) = await bot.manage()
+    assert c["result"] == "tp" and c["pnl"] > 0
+    titles = [d.get("title", "") for _, k, d in await bus.read(ALERTS) if k == "bot.open"]
+    assert any("LIMIT LONG" in x and "waits 15 min" in x for x in titles)
+    assert any("LIMIT FILLED" in x for x in titles)
+
+
+async def test_paper_limit_expires_and_is_not_a_trade(api):
+    await add_products(api.pool, BTC)
+    await api.pool.execute("UPDATE bot_config SET limit_entries = true")
+    bot = Bot(api.pool, api.app.state.core.bus)
+    t = await bot.consider(wait_setup("x1"))
+    await api.pool.execute(
+        "UPDATE bot_trades SET expires_at = now() - interval '1 min' WHERE id = $1", t["id"]
+    )
+    (c,) = await bot.manage()
+    assert c["result"] == "cancelled" and c["pnl"] is None
+    st = await bot.status()
+    assert st["paper"]["today"] == 0 and st["paper"]["closed"] == 0
+    assert await bot.consider(wait_setup("x2"))  # the symbol is free again
+
+
+async def test_paper_limit_fill_candle_that_also_hits_the_stop(api):
+    await add_products(api.pool, BTC)
+    await api.pool.execute("UPDATE bot_config SET limit_entries = true")
+    bot = Bot(api.pool, api.app.state.core.bus)
+    t = await bot.consider(wait_setup("y1"))
+    m0 = t["opened_at"].replace(second=0, microsecond=0)
+    await candle(api, m0 + timedelta(minutes=1), 50_100, 49_600)  # entry and stop 49,700
+    (c,) = await bot.manage()
+    assert c["result"] == "sl" and c["pnl"] < 0
+
+
+async def test_live_limit_entry_cancelled_at_expiry_or_filled(api):
+    await add_products(api.pool, BTC)
+    await api.pool.execute("UPDATE bot_config SET mode = 'live', limit_entries = true")
+    bot = Bot(api.pool, api.app.state.core.bus)
+    t = await bot.consider(wait_setup("L1"))
+    it = await api.pool.fetchrow("SELECT id, params, client_order_id FROM order_intents")
+    p = orjson.loads(it["params"])
+    assert p["kind"] == "limit" and float(p["limit_price"]) == 50_000
+    assert p["bracket_stop_loss_price"] and p["bracket_take_profit_price"]
+    await api.pool.execute("UPDATE order_intents SET status = 'done'")
+
+    async def order(state: str, unfilled: int, avg=None) -> None:
+        await api.pool.execute(
+            "INSERT INTO orders (id, client_order_id, intent_id, origin, symbol, side, order_type,"
+            " size, unfilled_size, limit_price, average_fill_price, state, raw)"
+            " VALUES (1, $1, $2, 'bot', 'BTCUSD', 'buy', 'limit_order', 16, $3, 50000, $4, $5,"
+            " '{}') ON CONFLICT (id) DO UPDATE SET state = $5, unfilled_size = $3,"
+            " average_fill_price = $4",
+            it["client_order_id"],
+            it["id"],
+            unfilled,
+            avg,
+            state,
+        )
+
+    await order("open", 16)
+    assert await bot.manage() == []  # resting
+    await api.pool.execute("UPDATE bot_trades SET expires_at = now() - interval '1 min'")
+    assert await bot.manage() == []
+    cancel = await api.pool.fetchrow(
+        "SELECT origin, params FROM order_intents WHERE action = 'cancel'"
+    )
+    assert cancel["origin"] == "bot"
+    assert orjson.loads(cancel["params"])["client_order_id"] == it["client_order_id"]
+    await order("cancelled", 16)
+    (c,) = await bot.manage()
+    assert c["result"] == "cancelled"
+
+    # a second one fills
+    t = await bot.consider(wait_setup("L2"))
+    it = await api.pool.fetchrow(
+        "SELECT id, client_order_id FROM order_intents WHERE id = $1", t["intent_id"]
+    )
+    await api.pool.execute("UPDATE order_intents SET status = 'done' WHERE id = $1", it["id"])
+    await api.pool.execute("DELETE FROM orders")
+    await order("closed", 0, 49_998)
+    assert await bot.manage() == []
+    row = await api.pool.fetchrow("SELECT filled_at, entry FROM bot_trades WHERE id = $1", t["id"])
+    assert row["filled_at"] is not None and float(row["entry"]) == 49_998
+
+
+async def test_live_limit_cancelled_when_another_position_appears(api):
+    await add_products(api.pool, BTC)
+    await api.pool.execute("UPDATE bot_config SET mode = 'live', limit_entries = true")
+    bot = Bot(api.pool, api.app.state.core.bus)
+    await bot.consider(wait_setup("P1"))
+    it = await api.pool.fetchrow("SELECT id, client_order_id FROM order_intents")
+    await api.pool.execute("UPDATE order_intents SET status = 'done'")
+    await api.pool.execute(
+        "INSERT INTO orders (id, client_order_id, intent_id, origin, symbol, side, order_type,"
+        " size, unfilled_size, state, raw) VALUES (2, $1, $2, 'bot', 'BTCUSD', 'buy',"
+        " 'limit_order', 16, 16, 'open', '{}')",
+        it["client_order_id"],
+        it["id"],
+    )
+    await api.pool.execute(
+        "INSERT INTO positions (symbol, size, entry_price, raw) VALUES ('BTCUSD', 5, 50100, '{}')"
+    )
+    assert await bot.manage() == []
+    assert await api.pool.fetchval("SELECT count(*) FROM order_intents WHERE action = 'cancel'")
+
+
+async def test_limit_entries_setting_from_the_app(api):
+    await api.create_user()
+    await api.login()
+    await api.expire_stepup()
+    put = lambda body: api.req("PUT", "/bot/config", json=body)  # noqa: E731
+    assert (await put({"limit_entries": True, "limit_wait_min": 30})).status_code == 200  # paper
+    assert (await put({"limit_entries": False})).status_code == 200
+    await api.step_up()
+    assert (await put({"mode": "live"})).status_code == 200
+    await api.expire_stepup()
+    assert (await put({"limit_entries": True})).status_code == 403  # live: needs the code
+    assert (await put({"limit_wait_min": 10})).status_code == 200  # shorter: at once
+    assert (await put({"limit_wait_min": 200})).status_code == 422
+    await api.step_up()
+    assert (await put({"limit_entries": True})).status_code == 200
+    cfg = (await api.req("GET", "/bot")).json()["config"]
+    assert cfg["limit_entries"] is True and cfg["limit_wait_min"] == 10

@@ -212,6 +212,11 @@ async def seed(pool: asyncpg.Pool) -> str:
         " ('paper','BTCUSD','buy',20,50100,49800,50700,5,'e2e-sl',now() - interval '8 hour',"
         "  now() - interval '7 hour',49800,'sl',-5.2,0.2)"
     )
+    await pool.execute(  # a limit entry waiting for the pullback
+        "INSERT INTO bot_trades (mode, symbol, side, size, entry, stop_loss, take_profit, risk_usd,"
+        " setup_id, entry_kind, expires_at) VALUES ('paper','ETHUSD','buy',50,2990,2960,3050,5,"
+        " 'e2e-limit','limit', now() + interval '10 min')"
+    )
     # Deploy history, as the deployer leaves it (wide rows: catches phone layout overflow).
     await pool.execute(
         "INSERT INTO deploy_state (id, head, origin_main, recent) VALUES (1, $1, $1, $2::jsonb)",

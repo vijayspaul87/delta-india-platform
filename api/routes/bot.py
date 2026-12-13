@@ -1,7 +1,8 @@
-"""Auto-trading bot for the app: mode, caps, strategy settings, results and trades.
+"""Auto-trading bot for the app: mode, caps, entries, strategy settings, results and trades.
 
-Off / Paper and lowering a cap take effect at once; going Live, raising a cap, or changing
-the strategy while Live needs a fresh step-up (passkey / authenticator code). The same rules
+Off / Paper and lowering a cap take effect at once; going Live, raising a cap, turning on
+limit entries (or letting them wait longer) for a live bot, or changing the strategy while
+Live needs a fresh step-up (passkey / authenticator code). The same rules
 as Mattermost `/bot`. Every change is audited and posted to the alerts.
 """
 
@@ -27,6 +28,8 @@ class BotConfigBody(BaseModel):
     risk_usd: Decimal | None = Field(default=None, gt=0, le=Decimal(100_000))
     max_trades_day: int | None = Field(default=None, ge=0, le=100)
     params: StrategyParams | None = None
+    limit_entries: bool | None = None
+    limit_wait_min: int | None = Field(default=None, ge=1, le=120)
 
 
 @router.get("/bot")
@@ -71,6 +74,15 @@ async def set_bot_config(body: BotConfigBody, c: Ctx = Depends(ctx)) -> dict[str
         changes["max_trades_day"] = body.max_trades_day
         if body.max_trades_day > cur["max_trades_day"]:
             riskier.append("raising the trades per day")
+    live_after = changes.get("mode", cur["mode"]) == "live"
+    if body.limit_entries is not None and body.limit_entries != cur["limit_entries"]:
+        changes["limit_entries"] = body.limit_entries
+        if body.limit_entries and live_after:
+            riskier.append("adding limit entries to a live bot")
+    if body.limit_wait_min is not None and body.limit_wait_min != cur["limit_wait_min"]:
+        changes["limit_wait_min"] = body.limit_wait_min
+        if body.limit_wait_min > cur["limit_wait_min"] and live_after:
+            riskier.append("letting live limit orders wait longer")
     if body.params is not None:
         new_params = body.params.model_dump()
         if new_params != StrategyParams.model_validate(old_params or {}).model_dump():

@@ -28,3 +28,22 @@ def test_pnl_with_fees() -> None:
     assert pnl == D("4.8000") - fees
     pnl, _ = trade_pnl("sell", D(3_500), D(3_510), 50, D("0.01"), D(0), D(0), "sl")
     assert pnl == D("-5.0000")
+
+
+def test_paper_fill_and_which_waits_get_a_limit() -> None:
+    from engine.agents.setups.bot import is_limit_wait, paper_fill
+    from engine.analysis.entry import Setup
+
+    bars = [(D(101), D("100.5")), (D("100.4"), D("99.9")), (D(99), D(98))]
+    assert paper_fill("buy", D(100), bars) == 1
+    assert paper_fill("sell", D(101), bars) == 0
+    assert paper_fill("buy", D(90), bars) is None
+
+    def s(status: str, side: str, entry: float, price: float) -> Setup:
+        return Setup("BTCUSD", status, side, entry, 0, 0, price=price)
+
+    assert is_limit_wait(s("wait", "buy", 100, 101))  # long, price above: pullback limit
+    assert is_limit_wait(s("wait", "sell", 100, 99))  # short, price below
+    assert not is_limit_wait(s("wait", "buy", 100, 100))  # in the zone: becomes READY
+    assert not is_limit_wait(s("wait", "buy", 100, 99))
+    assert not is_limit_wait(s("ready", "buy", 100, 101))

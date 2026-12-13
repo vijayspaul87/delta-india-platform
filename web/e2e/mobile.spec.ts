@@ -242,6 +242,14 @@ test("bot: mode buttons, strategy settings, going live needs the code", async ({
   await expect(page.locator(".bot-banner.big")).toContainText("LIVE");
   await modes.getByRole("button", { name: "PAPER" }).click();
   await expect(page.locator(".bot-banner.big")).toContainText("PAPER");
+  // limit entries for WAIT setups (paper: no code needed); flip it, whatever it was
+  const limit = page.getByLabel("Limit entries");
+  const was = await limit.isChecked();
+  await limit.setChecked(!was);
+  if (!was) await page.getByLabel("Limit wait minutes").fill("20");
+  await page.getByRole("button", { name: "Save entries" }).click();
+  await expect(page.getByText("Bot entries saved").first()).toBeVisible();
+  await expect(page.getByLabel("Limit entries")).toBeChecked({ checked: !was });
   errs.check();
 });
 
@@ -277,6 +285,9 @@ test("dashboard bot card: today, open trade live, last results", async ({
   await expect(open).toContainText("LONG 20 BTCUSD");
   await expect(open).toContainText(/[+−]\$\d+\.\d\d \([+−]\d\.\d\dR\)/); // live $ and R
   await expect(open.locator(".bot-range-bar i")).toBeVisible();
+  await expect(card.getByTestId("bot-waiting")).toContainText(
+    /LIMIT\s*waiting for 2,990\.00 · cancels in \d+ min/,
+  );
   await expect(card.locator(".bot-recent li")).toHaveCount(2);
   await expect(card.locator(".bot-recent")).toContainText("SHORT ETHUSD");
   errs.check();

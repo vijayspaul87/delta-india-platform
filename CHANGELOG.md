@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+### Added (smarter bot entries: limit orders for WAIT setups)
+- Bot page -> Overview: **Also take WAIT setups with a limit order at the entry** (off by
+  default) and **Cancel if not filled after (min)** (default 15). A WAIT setup whose price is
+  still away from the entry gets a limit order there with its stop-loss and take-profit, so
+  the pullback fills it at a better price. Paper: filled when a 1m candle reaches the entry
+  (stopped out at once if that candle also reaches the stop). Live: a limit intent through
+  Risk -> Execution; the bot cancels it at expiry, or when another position on the symbol
+  appears while it waits; a partial fill keeps the filled part. Unfilled limits show as
+  "limit not filled" and do not count as trades. Turning it on for a live bot needs the code.
+- Dashboard bot card: a waiting limit shows LIMIT, the price it waits for and the minutes
+  until it is cancelled. Mattermost `/bot` shows the entry mode and waiting limits; alerts
+  for the limit placed, filled and cancelled.
+
+### Fixed
+- The bot could take the same setup twice (same entry within 5 minutes); it now takes each
+  setup at most once (also so an expired limit is not placed again with a stale order key).
+
 ### Added (bot at a glance; live trades in R)
 - Dashboard bot card redesigned: tiles for today's P&L with dots for trades used (e.g. 2/3),
   all-time P&L and win rate; each open bot trade (PAPER or LIVE) with its live P&L in $ and
