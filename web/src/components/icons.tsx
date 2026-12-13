@@ -79,6 +79,13 @@ export const ICONS: Record<string, ReactNode> = {
       <path d="M12 4v4M9 13h.01M15 13h.01M9 16h6" />
     </I>
   ),
+  "/server": (
+    <I>
+      <rect x="4" y="4" width="16" height="6" rx="1.5" />
+      <rect x="4" y="14" width="16" height="6" rx="1.5" />
+      <path d="M8 7h.01M8 17h.01" />
+    </I>
+  ),
   "/news": (
     <I>
       <path d="M4 4h13v16H6a2 2 0 0 1-2-2V4Z" />

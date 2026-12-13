@@ -149,3 +149,19 @@ test("bot: mode buttons, strategy settings, going live needs the code", async ({
   await expect(page.locator(".bot-banner.big")).toContainText("PAPER");
   errs.check();
 });
+
+test("server page: figures, alarms, renewal date", async ({ page }) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await nav(page, "Server");
+  await expect(page.getByTestId("server-alarms")).toBeVisible();
+  await expect(page.getByText(/GB free of/).first()).toBeVisible();
+  await page.getByLabel("Renewal date").fill("2027-01-05");
+  await page.getByLabel("Provider").fill("Hostinger");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Server renewal saved").first()).toBeVisible();
+  await expect(page.getByText(/days left/).first()).toBeVisible();
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(1);
+  errs.check();
+});

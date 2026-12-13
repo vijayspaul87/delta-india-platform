@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### Added (Server page: how the server is doing, renewal reminders, Grafana)
+- New **Server** tab (More menu on phones): disk used / free, memory, CPU load and uptime as
+  bars; the running version; Postgres database size with its largest tables; Redis memory;
+  which agents are reporting; and an **Alarms** box at the top (disk at 80% / 85%, memory
+  under 10% free, CPU overloaded, an agent not reporting, renewal close or overdue).
+- **Server renewal**: set the renewal date, provider and notes on the Server page (audited).
+  Reminders go to Mattermost and the phone 30, 14, 7, 3 and 1 days before and on the day,
+  each once. A disk-almost-full alert (85%) is sent too, at most every 6 hours.
+- **Grafana card**: an "Open Grafana" button when Grafana is running, otherwise the exact
+  steps to turn it on (`GRAFANA_ROOT_URL` is shown there; set `GRAFANA_ROOT_URL` in `.env`
+  so the button points at it).
+- Migration 0018 (`server_info`).
+
 ### Added (is the bot running, and on which strategy?)
 - Bot page **Running now**: every active strategy with its PAPER / LIVE badge and whether its
   engine reports (setups agent for Pullback, strategy runner for MTF trend / OB bands):

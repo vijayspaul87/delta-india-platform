@@ -20,7 +20,7 @@ import logging
 import os
 import socket
 import time
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any, Protocol
 
@@ -29,6 +29,7 @@ import orjson
 
 from engine.agents.alerts.channels import Alert
 from engine.agents.alerts.summary import build_summary
+from engine.common import hoststats
 from engine.common.bus import RedisBus
 from engine.common.trading.limits import LimitStore
 from engine.common.trading.state import latest_mark
@@ -152,6 +153,34 @@ class AlertAgent:
     def stop(self) -> None:
         self._stop.set()
 
+    async def server_check(self, today: date | None = None) -> None:
+        """Hourly: server renewal reminders (30 / 14 / 7 / 3 / 1 / 0 days, each sent once,
+        remembered in alert_log) and a nearly full disk (critical, at most every 6 hours)."""
+        today = today or self._clock().date()
+        renewal = await self.pool.fetchval("SELECT renewal_date FROM server_info WHERE id = 1")
+        if renewal is not None:
+            left = (renewal - today).days
+            due = [d for d in hoststats.RENEWAL_DAYS if left <= d]
+            if due:
+                step = min(due)
+                key = f"{renewal}:{step}"
+                if not await self.pool.fetchval(
+                    "SELECT 1 FROM alert_log WHERE kind = 'server.renewal'"
+                    " AND payload->>'key' = $1 LIMIT 1", key,
+                ):  # fmt: skip
+                    text = ("is due TODAY" if left == 0 else f"was due {-left} days ago"
+                            if left < 0 else f"is due in {left} days")  # fmt: skip
+                    await self.emit("server.renewal", f"Server renewal {text} ({renewal})",
+                                    "Renew the VPS before it lapses: the platform stops with it.",
+                                    {"key": key, "renewal_date": str(renewal), "days_left": left},
+                                    severity="critical" if left <= 7 else "important",
+                                    subject=key, dedupe_s=0)  # fmt: skip
+        d = hoststats.disk()
+        if d["used_pct"] >= hoststats.DISK_CRIT:
+            await self.emit("server.disk", f"Disk {d['used_pct']:.0f}% full on the server",
+                            f"{d['free_gb']} GB free of {d['total_gb']} GB.", d,
+                            severity="critical", subject="disk", dedupe_s=6 * 3600)  # fmt: skip
+
     async def daily_summary(self) -> None:
         """Once a day after ALERT_DAILY_SUMMARY_UTC: the last 24 hours in a few lines. The
         alert log remembers it was sent, so a restart does not send it twice."""
@@ -184,6 +213,7 @@ class AlertAgent:
             asyncio.create_task(self._every(self.hc_interval_s, self.ping_healthchecks)),
             asyncio.create_task(self._every(self.health_interval_s, self._health)),
             asyncio.create_task(self._every(60, self.daily_summary)),
+            asyncio.create_task(self._every(3600, self.server_check)),
         ]
         log.info("alert agent started")
         await self._stop.wait()

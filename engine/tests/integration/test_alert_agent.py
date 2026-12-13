@@ -291,3 +291,16 @@ async def test_daily_summary_once_a_day_with_the_numbers(pg_pool, bus):
     agent4, ch4 = make(pool, bus, daily_summary_utc="", clock=lambda: now)
     await agent4.daily_summary()
     assert ch3["ntfy"].got == [] and ch4["ntfy"].got == []
+
+
+async def test_server_renewal_reminders_once_per_step(pg_pool, bus):
+    from datetime import date
+
+    agent, ch = make(pg_pool, bus)
+    await pg_pool.execute("UPDATE server_info SET renewal_date = '2026-12-20'")
+    await agent.server_check(today=date(2026, 12, 1))  # 19 days: the 30-day step
+    await agent.server_check(today=date(2026, 12, 2))  # same step: nothing new
+    await agent.server_check(today=date(2026, 12, 14))  # 6 days: the 7-day step, critical
+    got = [a for a in ch["mattermost"].got if a.kind == "server.renewal"]
+    assert [a.severity for a in got] == ["important", "critical"]
+    assert "due in 6 days" in got[1].title

@@ -127,6 +127,9 @@ class Settings(BaseSettings):
     mattermost_internal_url: str = "http://mattermost:8065"
     api_internal_url: str = "http://api:8000"
     setups_per_hour: int = Field(default=4, ge=0)  # auto-posted entry setups; 0 = off
+    # Grafana (monitoring profile): the address you open, and the one the API checks
+    grafana_root_url: str = "http://localhost:3000"
+    grafana_internal_url: str = "http://grafana:3000"
     # Trade monitor (engine/agents/setups/monitor.py): position / order updates to Mattermost
     watch_enabled: bool = True
     watch_status_min: int = Field(default=30, ge=0)  # status note per open position; 0 = off

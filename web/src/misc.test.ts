@@ -3,6 +3,7 @@ import { pct, ratioText, usdFor } from "./components/BracketPresets";
 import { newsPath, safeLink } from "./components/MarketNews";
 import { toUrgent } from "./components/UrgentPopups";
 import { sheetCalc } from "./pages/QuickTrade";
+import { bytes } from "./pages/Server";
 import { heartbeatAge, paramErrors, runnerMode, winRate } from "./pages/Bot";
 import { fixesFor, leverageChoices, maxAllowedSize } from "./components/RiskFixes";
 import { shouldLock } from "./lock";
@@ -312,5 +313,13 @@ describe("bot engine heartbeat", () => {
     expect(heartbeatAge({ ts: 1000 }, 1012)).toBe(12);
     expect(heartbeatAge(null, 1012)).toBeNull();
     expect(heartbeatAge({}, 1012)).toBeNull();
+  });
+});
+
+describe("server page", () => {
+  it("formats sizes", () => {
+    expect(bytes(512)).toBe("512 B");
+    expect(bytes(1536)).toBe("1.5 KB");
+    expect(bytes(3.2 * 1024 ** 3)).toBe("3.2 GB");
   });
 });

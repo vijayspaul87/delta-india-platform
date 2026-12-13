@@ -4,6 +4,10 @@ Read this first in a new session, then docs/GO_LIVE_PLAN.md (agreed live plan an
 owner's decisions), docs/ROADMAP.md (what is left), PLAN.md (the spec) and CHANGELOG.md.
 
 ## Start here (end of the 2026-12-12 session)
+**2026-12-13 (later): Server tab built** (host / database / agents status, alarms, renewal
+reminders, Grafana card). Owner to-do: set the renewal date on the Server page; enable Grafana
+with the steps on that card.
+
 
 **Then: trade monitor** (rule-based, no Claude: the owner declined an LLM integration for
 now). Posts position / order updates with SL -> breakeven, Close 50%, Cancel buttons.

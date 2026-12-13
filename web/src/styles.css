@@ -2667,3 +2667,36 @@ nav.nav .nav-theme {
 .running-now h4 {
   margin: 0 0 4px;
 }
+
+/* Server page */
+.meter {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--panel2);
+  overflow: hidden;
+  margin: 2px 0 4px;
+}
+.meter span {
+  display: block;
+  height: 100%;
+  background: var(--pos);
+}
+.meter.warn span {
+  background: #f0883e;
+}
+.meter.crit span {
+  background: var(--neg);
+}
+.server-dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 14px;
+  margin: 0;
+}
+.server-dl dd {
+  margin: 0;
+}
+.wrap-any,
+.wrap-any code {
+  overflow-wrap: anywhere;
+}

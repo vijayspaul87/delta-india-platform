@@ -110,6 +110,7 @@ def create_app(
         mattermost,
         news,
         push,
+        server,
         stream,
         trading,
         ui,
@@ -131,6 +132,7 @@ def create_app(
     app.include_router(deploy.router)
     app.include_router(brackets.router)
     app.include_router(bot.router)
+    app.include_router(server.router)
     app.include_router(news.router)
     app.include_router(mattermost.router)
     return app
