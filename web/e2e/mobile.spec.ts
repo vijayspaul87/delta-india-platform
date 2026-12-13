@@ -113,6 +113,9 @@ test("bot page: PAPER / LIVE is unmistakable", async ({ page }) => {
   await expect(page.locator(".bot-banner.big")).toContainText(/PAPER|OFF|LIVE/);
   await expect(page.locator(".bot-banner.big")).toContainText("PAPER");
   await expect(page.getByText("No orders are sent").first()).toBeVisible();
+  // what runs, and whether its engine reports (the e2e server has no setups agent)
+  await expect(page.getByTestId("running-now")).toContainText("Pullback (bot)");
+  await expect(page.getByTestId("running-now")).toContainText("not running");
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(1);
   errs.check();

@@ -3,7 +3,7 @@ import { pct, ratioText, usdFor } from "./components/BracketPresets";
 import { newsPath, safeLink } from "./components/MarketNews";
 import { toUrgent } from "./components/UrgentPopups";
 import { sheetCalc } from "./pages/QuickTrade";
-import { paramErrors, runnerMode, winRate } from "./pages/Bot";
+import { heartbeatAge, paramErrors, runnerMode, winRate } from "./pages/Bot";
 import { fixesFor, leverageChoices, maxAllowedSize } from "./components/RiskFixes";
 import { shouldLock } from "./lock";
 import { includedCommits } from "./pages/Deployments";
@@ -304,5 +304,13 @@ describe("strategy library modes", () => {
     expect(runnerMode({ state: "paper", paused: false })).toBe("paper");
     expect(runnerMode({ state: "live_small", paused: false })).toBe("live");
     expect(runnerMode({ state: "live", paused: true })).toBe("off");
+  });
+});
+
+describe("bot engine heartbeat", () => {
+  it("is the age of the last heartbeat, or null when the agent is not reporting", () => {
+    expect(heartbeatAge({ ts: 1000 }, 1012)).toBe(12);
+    expect(heartbeatAge(null, 1012)).toBeNull();
+    expect(heartbeatAge({}, 1012)).toBeNull();
   });
 });

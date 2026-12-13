@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Added (is the bot running, and on which strategy?)
+- Bot page **Running now**: every active strategy with its PAPER / LIVE badge and whether its
+  engine reports (setups agent for Pullback, strategy runner for MTF trend / OB bands):
+  "running, checked Ns ago" or "not running" with what to do. Dashboard bot card: one line
+  "Running: ...". The live stream now carries the setups and news agents' health.
+- Mattermost `/bot` also lists the other strategies that are on and the bot engine's state.
+
 ### Fixed (strategy settings from the Bot page)
 - "Settings & backtest ->" on the Bot page opened the Strategies page without selecting the
   strategy, so its settings (and their Save button) were not shown; it now opens

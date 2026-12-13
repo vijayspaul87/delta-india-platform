@@ -704,6 +704,30 @@ async def _bot_command(st: AppState, args: list[str], who: str) -> dict[str, Any
             f" {t['size']} {t['symbol']} @ {t['entry']} · SL {t['stop_loss']}"
             f" · TP {t['take_profit']}"
         )
+    on = [
+        r
+        for r in await st.pool.fetch(
+            "SELECT name, state FROM strategies WHERE NOT paused"
+            " AND state IN ('paper', 'live_small', 'live') ORDER BY name"
+        )
+    ]
+    names = {"ob_bands": "OB bands (vj_bayes_ob)", "mtf_trend": "MTF trend"}
+    lines.append(
+        "**Other strategies on:** "
+        + (
+            ", ".join(
+                f"{names.get(r['name'], r['name'])}"
+                f" ({'PAPER' if r['state'] == 'paper' else 'LIVE'})"
+                for r in on
+            )
+            or "none"
+        )
+    )
+    beat = await st.bus.health("setups")
+    lines.append(
+        "**Bot engine:** "
+        + (":large_green_circle: running" if beat else ":red_circle: not reporting")
+    )
     lines.append("_/bot off · /bot paper · /bot live · /bot risk N · /bot trades N_")
     return {
         "response_type": "ephemeral",

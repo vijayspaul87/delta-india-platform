@@ -2657,3 +2657,13 @@ nav.nav .nav-theme {
   opacity: 1; /* the active mode is disabled (already selected), not greyed out */
   cursor: default;
 }
+
+.running-now {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+}
+.running-now h4 {
+  margin: 0 0 4px;
+}

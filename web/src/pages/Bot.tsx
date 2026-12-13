@@ -12,6 +12,7 @@ import {
 import { fmt, time } from "../format";
 import { useAction, useQuery } from "../hooks";
 import { navigate } from "../router";
+import { useLive } from "../stream";
 import { Link } from "../router";
 
 export type BotMode = "off" | "paper" | "live";
@@ -196,12 +197,106 @@ function Stats({
 }
 
 /** Dashboard: the bot's mode, today and the open trade. */
+/** Seconds since an agent's last heartbeat, or null when it is not reporting (stopped). */
+export function heartbeatAge(
+  h: Record<string, unknown> | null | undefined,
+  now = Date.now() / 1000,
+): number | null {
+  const ts = Number(h?.ts);
+  return h && Number.isFinite(ts) ? Math.max(0, Math.round(now - ts)) : null;
+}
+
+/** What is running now: active strategies with their mode, and whether their engine is alive. */
+export function RunningNow({
+  b,
+  compact = false,
+}: {
+  b: BotStatus;
+  compact?: boolean;
+}) {
+  const list = useQuery<Strategy[]>("/strategies", { pollMs: 30_000 });
+  const health = useLive((st) => st.health);
+  const engines: Record<string, { label: string; age: number | null }> = {
+    setups: {
+      label: "bot engine (setups agent)",
+      age: heartbeatAge(health.setups),
+    },
+    strategy_runner: {
+      label: "strategy runner",
+      age: heartbeatAge(health.strategy_runner),
+    },
+  };
+  const active: { name: string; mode: BotMode; engine: string }[] = [];
+  if (b.config.mode !== "off")
+    active.push({ name: "pullback", mode: b.config.mode, engine: "setups" });
+  for (const s of list.data ?? []) {
+    const m = s.has_runner ? runnerMode(s) : "off";
+    if (m !== "off")
+      active.push({ name: s.name, mode: m, engine: "strategy_runner" });
+  }
+  const dot = (age: number | null) =>
+    age === null ? (
+      <span className="neg">● not running</span>
+    ) : (
+      <span className="pos">● running · checked {age}s ago</span>
+    );
+  if (compact)
+    return (
+      <p className="small" data-testid="running-now">
+        {active.length ? (
+          <>
+            Running:{" "}
+            {active.map((x, i) => (
+              <span key={x.name}>
+                {i > 0 && ", "}
+                {STRATEGY_NAMES[x.name] ?? x.name} <ModeBadge mode={x.mode} />
+              </span>
+            ))}
+          </>
+        ) : (
+          <span className="muted">No strategy is active (all OFF).</span>
+        )}
+      </p>
+    );
+  return (
+    <div className="running-now" data-testid="running-now">
+      <h4>Running now</h4>
+      {active.length ? (
+        <ul className="list">
+          {active.map((x) => (
+            <li key={x.name}>
+              <b>{STRATEGY_NAMES[x.name] ?? x.name}</b>{" "}
+              <ModeBadge mode={x.mode} />{" "}
+              <span className="small">
+                {engines[x.engine]?.label}:{" "}
+                {dot(engines[x.engine]?.age ?? null)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="muted">
+          No strategy is active: every strategy is OFF. Turn one on in the
+          Strategies tab.
+        </p>
+      )}
+      {active.some((x) => (engines[x.engine]?.age ?? null) === null) && (
+        <p className="error small">
+          An engine is not reporting: its strategies cannot trade. On the
+          server: bash scripts/server.sh status (and up).
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function BotCard() {
   const q = useQuery<BotStatus>("/bot?limit=1", { pollMs: 30_000 });
   const b = q.data;
   return (
     <Card title="Auto-trading bot" actions={<Link to="/bot">Details →</Link>}>
       <ErrorText error={q.error} />
+      {b && <RunningNow b={b} compact />}
       {b && (
         <>
           <p className={`bot-banner ${b.config.mode}`}>
@@ -521,7 +616,10 @@ function RunnerStrategy({
     <Card
       title={STRATEGY_NAMES[s.name] ?? s.name}
       actions={
-        <button className="small" onClick={() => navigate(`/strategies/${s.name}`)}>
+        <button
+          className="small"
+          onClick={() => navigate(`/strategies/${s.name}`)}
+        >
           Settings & backtest →
         </button>
       }
@@ -647,6 +745,8 @@ export function BotPage() {
             <ErrorText error={q.error} />
             {b && (
               <>
+                <RunningNow b={b} />
+                <h4>Pullback (bot)</h4>
                 <p className={`bot-banner big ${b.config.mode}`}>
                   <ModeBadge mode={b.config.mode} /> {MODE[b.config.mode].hint}
                 </p>
