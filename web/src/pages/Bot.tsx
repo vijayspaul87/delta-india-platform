@@ -311,8 +311,9 @@ export function BotPage() {
   const b = q.data;
   const [tab, setTab] = useState<(typeof BOT_TABS)[number][0]>("overview");
   return (
-    <div className="grid">
+    <>
       <Tabs tabs={BOT_TABS} value={tab} onChange={setTab} />
+      <div className="grid">
       {tab === "strategy" && b && <StrategySettings key={JSON.stringify(b.config.params)} b={b} onDone={q.reload} />}
       {tab === "overview" && (
       <Card title="Auto-trading bot">
@@ -384,6 +385,7 @@ export function BotPage() {
         )}
       </Card>
       )}
-    </div>
+      </div>
+    </>
   );
 }

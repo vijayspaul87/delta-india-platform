@@ -2652,3 +2652,8 @@ nav.nav .nav-theme {
   gap: 10px;
   margin: 8px 0;
 }
+
+.bot-modes button.on:disabled {
+  opacity: 1; /* the active mode is disabled (already selected), not greyed out */
+  cursor: default;
+}
