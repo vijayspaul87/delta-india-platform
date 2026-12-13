@@ -22,7 +22,7 @@ from api.routes.market import current_leverage, dec, get_product
 from engine.common.trading import profiles
 from engine.common.trading.intents import IntentRecord, IntentStore
 from engine.common.trading.killswitch import get_kill_state, set_kill_state
-from engine.common.trading.limits import FIELDS, LimitStore, RiskLimits
+from engine.common.trading.limits import FIELDS, LimitStore, RiskLimits, live_environment
 from engine.common.trading.models import Action, OrderIntent, OrderKind, PlaceParams
 from engine.common.trading.orders import notional_usd
 from engine.common.trading.risk import evaluate
@@ -554,6 +554,14 @@ async def strategy_state(name: str, c: Ctx = Depends(ctx)) -> dict[str, Any]:  #
     return dict(r) | {"params": jload(r["params"])}
 
 
+def _sends_orders(state: str) -> bool:
+    """Live states always send orders; Paper sends testnet orders, but on a live server it is
+    simulated (no orders)."""
+    if state in ("live_small", "live"):
+        return True
+    return state == "paper" and not live_environment()
+
+
 def _strategy_symbol(name: str, params: Any) -> str:
     _, defaults = STRATEGY_SCHEMAS[name]
     return str({**defaults, **(params or {})}.get("symbol"))
@@ -587,17 +595,20 @@ async def put_strategy_state(
         c.require_stepup("changing strategy state")
     new_state = body.state or before["state"]
     new_paused = before["paused"] if body.paused is None else body.paused
-    if new_state in TRADING_STATES and not new_paused and name in STRATEGY_SCHEMAS:
+    # one strategy per symbol among those that send real orders (Delta nets positions per
+    # symbol); on a live server Paper is simulated in the bot ledger, so it never clashes
+    if _sends_orders(new_state) and not new_paused and name in STRATEGY_SCHEMAS:
         symbol = _strategy_symbol(name, jload(before["params"]))
         others = await c.st.pool.fetch(
-            "SELECT name, params FROM strategies WHERE name <> $1 AND NOT paused"
+            "SELECT name, state, params FROM strategies WHERE name <> $1 AND NOT paused"
             " AND state = ANY($2::text[])",
             name,
             list(TRADING_STATES),
         )
         for o in others:
             if (
-                o["name"] in STRATEGY_SCHEMAS
+                _sends_orders(o["state"])
+                and o["name"] in STRATEGY_SCHEMAS
                 and _strategy_symbol(o["name"], jload(o["params"])) == symbol
             ):
                 detail = f"{o['name']} already trades {symbol}: pause it or pick another symbol"

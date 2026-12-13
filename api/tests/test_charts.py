@@ -135,7 +135,7 @@ async def test_known_strategies_are_registered_without_a_runner(ready):
     by = {r["name"]: r for r in rows}
     assert by["vj_bayes_ob"]["state"] == "research" and by["mtf_trend"]["state"] == "backtested"
     assert "4h EMA 50/200" in by["mtf_trend"]["description"]
-    assert {r["name"] for r in rows if r["has_runner"]} == {"mtf_trend", "ob_bands"}
+    assert {r["name"] for r in rows if r["has_runner"]} == {"mtf_trend", "ob_bands", "ob_zones_7m"}
     bands = by["ob_bands"]
     d = bands["schema"]["defaults"]
     assert (d["ltf_minutes"], d["trend_source"], d["setups"]) == (15, "ltf_bayes", ["ob_retest"])
@@ -249,3 +249,20 @@ async def test_recent_trades_and_quote_day_stats(ready):
     q = (await api.c.get("/market/quote/BTCUSD")).json()
     assert float(q["volume_24h"]) == 5
     assert float(q["high_24h"]) >= 51000 and float(q["low_24h"]) <= 48000
+
+
+async def test_two_paper_strategies_share_a_symbol_on_a_live_server(ready, monkeypatch):
+    """On a live server Paper is simulated (no orders), so Trend zones and OB zones 7m can both
+    paper-trade BTCUSD; two that send real orders on one symbol are still refused."""
+    api = ready
+    monkeypatch.setenv("DELTA_ENV", "production")
+    await api.step_up()
+    rows = {x["name"]: x for x in (await api.c.get("/strategies")).json()}
+    assert "ob_zones_7m" in rows and rows["ob_zones_7m"]["has_runner"]
+    paper = {"state": "paper", "paused": False}
+    assert (await api.req("PUT", "/strategies/ob_bands/state", json=paper)).status_code == 200
+    assert (await api.req("PUT", "/strategies/ob_zones_7m/state", json=paper)).status_code == 200
+    live = {"state": "live_small", "paused": False}
+    assert (await api.req("PUT", "/strategies/ob_bands/state", json=live)).status_code == 200
+    r = await api.req("PUT", "/strategies/ob_zones_7m/state", json=live)
+    assert r.status_code == 409 and "ob_bands already trades BTCUSD" in r.json()["detail"]["detail"]

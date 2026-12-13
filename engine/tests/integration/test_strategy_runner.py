@@ -35,7 +35,7 @@ class Script:
     def __init__(self):
         self.by_bar = {}
 
-    def __call__(self, ltf, htf, p):
+    def __call__(self, ltf, htf, p, zone=None):
         n = len(ltf)
         sig, trend, atr = self.by_bar.get(ltf[-1].time, (None, 1, 10.0))
         signals = [None] * n

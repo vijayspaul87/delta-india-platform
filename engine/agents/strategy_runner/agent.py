@@ -320,7 +320,7 @@ class StrategyRunner:
         self, name: str, p: MtfParams, st: RunState, pos: int, bar: int, active: bool
     ) -> None:
         span = p.ltf_minutes * 60
-        warm = max(p.htf_minutes * p.htf_ema_slow, p.ltf_minutes * 1510) * 60
+        warm = max(warmup_minutes(p), p.htf_minutes * p.htf_ema_slow) * 60
         since = datetime.fromtimestamp(bar - int(warm * 1.3) - 86400, UTC)
         mark = await self.has_mark(st.symbol or p.symbol)
         one_min = await load_1m(self.pool, st.symbol or p.symbol, since, mark=mark)
@@ -346,7 +346,8 @@ class StrategyRunner:
                     },
                 )
             return
-        ev = evaluate(ltf, htf, p)
+        zone = resample(one_min, p.zone_minutes) if p.zone_minutes else None
+        ev = evaluate(ltf, htf, p, zone)
         i = len(ltf) - 1
         b = ltf[i]
         trend = ev.htf_trend[i]

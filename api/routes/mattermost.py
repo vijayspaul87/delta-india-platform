@@ -725,7 +725,11 @@ async def _bot_command(st: AppState, args: list[str], who: str) -> dict[str, Any
             " AND state IN ('paper', 'live_small', 'live') ORDER BY name"
         )
     ]
-    names = {"ob_bands": "OB bands (vj_bayes_ob)", "mtf_trend": "MTF trend"}
+    names = {
+        "ob_bands": "OB bands (vj_bayes_ob)",
+        "mtf_trend": "MTF trend",
+        "ob_zones_7m": "OB zones, 7m entries",
+    }
     lines.append(
         "**Other strategies on:** "
         + (

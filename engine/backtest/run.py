@@ -22,7 +22,8 @@ def warmup_minutes(p: MtfParams) -> int:
         if p.htf_mode in ("bayes", "both"):
             need = max(need, p.htf_minutes * (3 * p.htf_bayes_length + p.htf_bayes_gap))
     if p.trend_source == "ltf_bayes" or "ob_retest" in p.setups:
-        need = max(need, p.ltf_minutes * 1510)  # the indicator on the entry timeframe
+        # the indicator on the entry timeframe, or on the zone timeframe when zones come from it
+        need = max(need, (p.zone_minutes or p.ltf_minutes) * 1510)
     return need
 
 
@@ -43,7 +44,8 @@ def run_backtest(
     cfg: SimConfig = sim_config(
         params, risk_pct=risk_pct, costs=Costs(contract_value=contract_value)
     )
-    ev = evaluate(ltf, htf, params)
+    zone = resample(one_min, params.zone_minutes) if params.zone_minutes else None
+    ev = evaluate(ltf, htf, params, zone)
     res = simulate(ltf, ev, cfg)
     split_time = ltf[int(len(ltf) * (1 - split))].time if ltf else None
     out = report(res, split_time)

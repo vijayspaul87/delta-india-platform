@@ -1,0 +1,44 @@
+# OB zones, 7m entries (`ob_zones_7m`, 2026-12-13)
+
+Order-block zones from the **30m** chart, entries timed on **7m** candles, in the **4h** trend.
+For trading from a 7m chart; on BTC alone `trend_zones.md` (all on 30m) tested stronger.
+
+## Rules (defaults; editable on the Strategies page)
+- **Trend:** 4h EMA 50 > EMA 200 and 4h close > EMA 200 → longs only; mirrored → shorts only.
+- **Zones:** the newest unbroken order block on 30m candles (the owner's indicator logic,
+  look-back 14), each traded once, ignored after 300 30m bars. An entry bar sees only 30m bars
+  that have closed by its own close.
+- **Entry:** a 7m candle in the trend direction dips into the zone and closes back out, in the
+  top 40 % of its range (long) / bottom 40 % (short). Limit order at the close, 3 bars.
+- **Stop:** beyond the zone + 0.25 x the **30m** ATR; at least 0.5 ATR and 0.6 % of price.
+- **Exit:** trailing stop 8 x the **30m** ATR after +1R; out when the 4h trend turns.
+
+Settings behind it (any OB strategy can use them): Zones from timeframe, Stops and trail sized
+by the zone timeframe's ATR, Strong rejection close.
+
+## How it was found (180 days of testnet mark price, fees and slippage in)
+| BTC + ETH, avg R per trade | |
+|---|---|
+| order blocks on the 7m chart | about -0.1R |
+| 30m zones, 7m entries, 7m ATR | +0.14R BTC / -0.10R ETH |
+| + stops and trail by the 30m ATR | +0.73R / +0.10R |
+| + strong rejection close, trail 8 | **+0.82R (45 trades, PF 2.14) / +0.35R (42, PF 1.53)** |
+
+Kept only what improved both coins. Rejected: first touch only, 4h EMA slope, 1h trend
+agreement and no weekend entries (helped BTC, hurt ETH), deeper zone tap, 4h zone confluence
+(too few trades), active-market filter, half profit at 2R (cuts the winners), wider stop
+buffer (no effect).
+
+**Read before trading it:** BTC+ETH together 87 trades, +0.59R, max drawdown 15R, longest
+losing run 13. By month: Jul -1.3R, **Aug +40.2R**, Sep +13.6R, Oct -10.7R, Nov +13.1R, Dec
+-3.2R; the last ~60 days were about flat (BTC +0.06R, ETH +0.20R). A trend strategy: it earns
+in trending months. Paper first, at most 0.5 % risk per trade live.
+
+Reproduce: `uv run python -m engine.scripts.backtest_mtf --json candles_1m.json --ltf 7 --htf 240
+--params '{"trend_source":"htf","htf_mode":"ema","setups":["ob_retest"],"zone_minutes":30,"zone_atr":true,"strong_close":true,"trail_atr":8}'`
+
+## Run it
+Bot page (or Strategies) → **OB zones, 7m entries** → Paper → Start. It needs about 33 days of
+1m candles (see `trend_zones.md`, backfill). On a live server Paper is simulated in the bot
+ledger, so it can run next to Trend zones on BTCUSD; two strategies sending real orders on one
+symbol are still refused.

@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### Added (strategy "OB zones, 7m entries" for the auto-trading bot)
+- New library strategy `ob_zones_7m`: 30m order-block zones, entries on 7m candles in the 4h
+  EMA trend, a strong rejection close, stops and an 8 x ATR trail sized by the 30m ATR. Starts
+  paused; Paper / Live like the other strategies (every order Risk -> Execution, live needs
+  the code). Backtest (180 days, fees in): BTC +0.82R over 45 trades, ETH +0.35R over 42; most
+  profit in one trending month. `docs/strategies/ob_zones_7m.md`. Migration 0022.
+- OB settings for any strategy: **Zones from timeframe** (zones from 15m / 30m / 1h, entries
+  on the entry timeframe; each entry bar sees only zone bars closed by then), **Stops and trail
+  sized by the zone timeframe's ATR**, **Strong rejection close**. Backtester and live runner
+  pass the same zone candles; warm-up covers the zone timeframe.
+- One strategy per symbol now applies to strategies that send real orders: on a live server
+  Paper is simulated, so two strategies can paper-trade BTCUSD side by side.
+
 ### Added (Risk page: order size tiers)
 - **Order size tiers** at the top of the Risk page: 500, 1,000 ... 5,000 contracts. Pick one
   and press Apply: its limits become the risk limits for every future order (open orders are

@@ -28,7 +28,7 @@ from typing import Any
 
 from engine.strategies.bayes import BayesSettings, OrderBlock, compute_bayes
 from engine.strategies.structure import market_structure
-from engine.strategies.ta import Bar, atr, ema, isna
+from engine.strategies.ta import NA, Bar, atr, ema, isna
 
 STRATEGY_NAME = "mtf_trend"
 
@@ -59,7 +59,11 @@ class MtfParams:
     # order-block retest: trade back into the newest unbroken band, in the trend
     trend_source: str = "htf"  # htf (the trend timeframe) | ltf_bayes (the indicator on entries)
     ob_len: int = 14  # order-block swing look-back (the indicator's input)
-    ob_max_age_bars: int = 300  # ignore bands older than this
+    ob_max_age_bars: int = 300  # ignore bands older than this (in zone-timeframe bars)
+    # order-block zones from another (higher) timeframe, entries on this one; 0 = same
+    zone_minutes: int = 0
+    zone_atr: bool = False  # size stops and the trail by the zone timeframe's ATR
+    strong_close: bool = False  # the entry candle closes in its top (long) / bottom 40 %
     reversal_hours: int = 3
     retest_bars: int = 20  # how long after a BOS a retest still counts
     retest_atr: float = 0.15
@@ -154,9 +158,29 @@ def htf_trend_series(htf: Sequence[Bar], p: MtfParams) -> list[int]:
     return out
 
 
-def evaluate(ltf: Sequence[Bar], htf: Sequence[Bar], p: MtfParams) -> Evaluation:
+def zone_at(
+    ltf: Sequence[Bar], zone: Sequence[Bar], ltf_minutes: int, zone_minutes: int
+) -> list[int]:
+    """For each entry bar, the index of the last zone bar closed by that bar's close (-1 if
+    none yet): no zone from an unfinished higher-timeframe bar."""
+    out, k = [], -1
+    for b in ltf:
+        close_t = b.time + ltf_minutes * 60
+        while k + 1 < len(zone) and zone[k + 1].time + zone_minutes * 60 <= close_t:
+            k += 1
+        out.append(k)
+    return out
+
+
+def evaluate(
+    ltf: Sequence[Bar],
+    htf: Sequence[Bar],
+    p: MtfParams,
+    zone: Sequence[Bar] | None = None,
+) -> Evaluation:
     """Signals per closed lower-timeframe bar. `ltf` bars must be closed except possibly the
-    last; callers act only on closed bars."""
+    last; callers act only on closed bars. `zone`: bars of `p.zone_minutes` (when set) for the
+    order-block zones; each entry bar sees only zone bars closed by its own close."""
     n = len(ltf)
     ltf_span = p.ltf_minutes * 60
     # the 1h value known at each 3m bar's close = last 1h bar with start + 1h <= bar close
@@ -175,6 +199,11 @@ def evaluate(ltf: Sequence[Bar], htf: Sequence[Bar], p: MtfParams) -> Evaluation
     if need_obs:
         lb = compute_bayes(ltf, BayesSettings(ob_len=p.ob_len))
         demand, supply = lb.demand, lb.supply
+        if p.zone_minutes and zone:
+            zb = compute_bayes(zone, BayesSettings(ob_len=p.ob_len))
+            zat = zone_at(ltf, zone, p.ltf_minutes, p.zone_minutes)
+            demand = [zb.demand[k] if k >= 0 else None for k in zat]
+            supply = [zb.supply[k] if k >= 0 else None for k in zat]
         if p.trend_source == "ltf_bayes":
             htf_at = [
                 1 if x > 0.5 + p.htf_margin else -1 if x < 0.5 - p.htf_margin else 0
@@ -185,6 +214,10 @@ def evaluate(ltf: Sequence[Bar], htf: Sequence[Bar], p: MtfParams) -> Evaluation
     ef = ema(close, p.ltf_ema_fast)
     es = ema(close, p.ltf_ema_slow)
     a = atr(ltf, p.atr_len)
+    if p.zone_minutes and zone and p.zone_atr:
+        za = atr(zone, p.atr_len)
+        a = [za[k] if k >= 0 else NA for k in zone_at(ltf, zone, p.ltf_minutes, p.zone_minutes)]
+    zone_span = (p.zone_minutes if p.zone_minutes and zone else p.ltf_minutes) * 60
     st = market_structure(ltf, p.swing_k)
 
     signals: list[Signal | None] = [None] * n
@@ -249,8 +282,12 @@ def evaluate(ltf: Sequence[Bar], htf: Sequence[Bar], p: MtfParams) -> Evaluation
             # order-block retest: back into the newest unbroken band and rejected from it
             if sig is None and "ob_retest" in p.setups and bull_candle:
                 z = demand[i] if side == 1 else supply[i]
-                if z is not None and (z.side, z.loc) not in traded_zones:
-                    age = (b.time - z.loc) // ltf_span if ltf_span else 0
+                rng = b.high - b.low
+                strong = not p.strong_close or (
+                    rng > 0 and ((c - b.low) if side == 1 else (b.high - c)) >= 0.6 * rng
+                )
+                if z is not None and strong and (z.side, z.loc) not in traded_zones:
+                    age = (b.time - z.loc) // zone_span if zone_span else 0
                     if side == 1:
                         tapped = b.low <= z.top and c > z.top and b.low >= z.btm - 0.5 * av
                     else:

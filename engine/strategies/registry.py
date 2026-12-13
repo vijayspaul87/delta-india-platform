@@ -42,6 +42,11 @@ MTF_FIELDS: list[Field] = [
                "reversal": "Reversal on confirmation", "bos_retest": "Break of structure + retest"}),
     _f("ob_len", "Order-block swing look-back", "int", "Setups", min=3, max=200, step=1),
     _f("ob_max_age_bars", "Ignore bands older than (bars)", "int", "Setups", min=10, max=5000, step=10),
+    _f("zone_minutes", "Zones from timeframe", "select", "Setups", options=[0, 15, 30, 60],
+       labels={"0": "Entry timeframe", "15": "15m", "30": "30m", "60": "1h"},
+       help="Order-block zones from a higher timeframe, entries on the entry timeframe."),
+    _f("zone_atr", "Stops and trail sized by the zone timeframe's ATR", "bool", "Setups"),
+    _f("strong_close", "Strong rejection close (top / bottom 40 % of the candle)", "bool", "Setups"),
     _f("ltf_ema_fast", "Entry EMA fast", "int", "Setups", min=2, max=500, step=1),
     _f("ltf_ema_slow", "Entry EMA slow", "int", "Setups", min=3, max=1000, step=1),
     _f("pullback_lookback", "Pullback look-back (bars)", "int", "Setups", min=1, max=200, step=1),
@@ -67,9 +72,25 @@ OB_BANDS_DEFAULTS = MtfParams(
     symbol="BTCUSD", ltf_minutes=15, trend_source="ltf_bayes", setups=["ob_retest"]
 )
 
+# OB zones, 7m entries (docs/strategies/ob_zones_7m.md): 30m order-block zones, entries on 7m
+# candles in the 4h EMA trend, a strong rejection close, stops and a wide trail by the 30m ATR.
+OB_ZONES_7M_DEFAULTS = MtfParams(
+    symbol="BTCUSD",
+    ltf_minutes=7,
+    htf_minutes=240,
+    htf_mode="ema",
+    trend_source="htf",
+    setups=["ob_retest"],
+    zone_minutes=30,
+    zone_atr=True,
+    strong_close=True,
+    trail_atr=8.0,
+)
+
 SCHEMAS: dict[str, tuple[list[Field], dict[str, Any]]] = {
     "mtf_trend": (MTF_FIELDS, asdict(MtfParams())),
     "ob_bands": (MTF_FIELDS, asdict(OB_BANDS_DEFAULTS)),
+    "ob_zones_7m": (MTF_FIELDS, asdict(OB_ZONES_7M_DEFAULTS)),
 }
 
 

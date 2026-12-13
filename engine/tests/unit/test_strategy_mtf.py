@@ -190,3 +190,44 @@ def test_trend_zones_evaluates_on_30m_bars() -> None:
     ev = evaluate(ltf, htf, p)
     assert len(ev.signals) == len(ltf) and set(ev.htf_trend) <= {-1, 0, 1}
     assert all(s.setup == "ob_retest" for s in ev.signals if s is not None)
+
+
+def test_zones_from_a_higher_timeframe_never_peek_ahead() -> None:
+    from engine.strategies.mtf import zone_at
+
+    one = bars_from([100 + (i % 50) for i in range(600)])
+    ltf, zone = resample(one, 7), resample(one, 30)
+    idx = zone_at(ltf, zone, 7, 30)
+    for b, k in zip(ltf, idx, strict=True):
+        if k >= 0:  # the zone bar used has closed by the entry bar's close...
+            assert zone[k].time + 1800 <= b.time + 420
+        nxt = k + 1  # ...and the next one has not
+        if nxt < len(zone):
+            assert zone[nxt].time + 1800 > b.time + 420
+
+
+def test_ob_zones_7m_defaults_and_filters() -> None:
+    from engine.strategies.registry import OB_ZONES_7M_DEFAULTS, SCHEMAS
+
+    p = OB_ZONES_7M_DEFAULTS
+    assert (p.ltf_minutes, p.zone_minutes, p.htf_minutes, p.trend_source) == (7, 30, 240, "htf")
+    assert p.zone_atr and p.strong_close and p.trail_atr == 8 and p.setups == ["ob_retest"]
+    assert "ob_zones_7m" in SCHEMAS
+    # a trending series with pullbacks: zone ATR feeds the stops (ev.atr is the 30m ATR)
+    closes = [100 + i * 0.01 + 3 * math.sin(i / 90) for i in range(60 * 24 * 40)]
+    one = bars_from(closes)
+    ltf, htf, zone = resample(one, 7), resample(one, 240), resample(one, 30)
+    ev = evaluate(ltf, htf, p, zone)
+    ev7 = evaluate(ltf, htf, MtfParams.from_params({**p.__dict__, "zone_atr": False}), zone)
+    tail = [x for x in ev.atr[-50:] if not math.isnan(x)]
+    tail7 = [x for x in ev7.atr[-50:] if not math.isnan(x)]
+    assert tail and tail7 and sum(tail) / len(tail) > sum(tail7) / len(tail7)  # 30m ATR > 7m
+    # strong close only removes entries, never adds
+    loose = evaluate(ltf, htf, MtfParams.from_params({**p.__dict__, "strong_close": False}), zone)
+    n = lambda e: sum(1 for s in e.signals if s is not None)  # noqa: E731
+    assert n(ev) <= n(loose)
+    for s in ev.signals:
+        if s is not None:
+            b = ltf[s.bar]
+            pos = (b.close - b.low) if s.side == 1 else (b.high - b.close)
+            assert pos >= 0.6 * (b.high - b.low) - 1e-9
