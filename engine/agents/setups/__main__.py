@@ -6,6 +6,7 @@ import asyncio
 import signal
 
 from engine.agents.setups import SetupsAgent
+from engine.agents.setups.bot import Bot
 from engine.common.bus import RedisBus
 from engine.common.config import AgentRole, get_settings
 from engine.common.db import connect_pool
@@ -22,14 +23,14 @@ async def main() -> None:
         bus,
         s.md_symbol_list,
         f"{s.api_internal_url}/integrations/mattermost/action",
-        per_hour=s.setups_per_hour,
+        per_hour=s.setups_per_hour,  # 0 = no setup posts (the bot still runs)
+        bot=Bot(pool, bus),
     )
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(sig, agent.stop)
     try:
-        if s.setups_per_hour > 0:
-            await agent.run()
+        await agent.run()
     finally:
         await bus.aclose()
         await pool.close()

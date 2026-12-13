@@ -8,6 +8,8 @@ internal Docker network; Mattermost needs ALLOWEDUNTRUSTEDINTERNALCONNECTIONS=ap
   /close [btc|eth]            close that whole position (reduce-only market; no code)
   /deploy                     server version + new commits; Deploy latest asks for the code
   /deploy confirm <code>      fallback when the code dialog cannot open
+  /bot                        auto-trading bot: status; /bot off | paper (at once);
+                              /bot live, /bot risk N, /bot trades N (raising) need the code
 Commands are authenticated by their token(s) (MATTERMOST_COMMAND_TOKEN, comma-separated).
 
 Buttons (action URL .../action) carry an HMAC-signed context (engine/common/mmactions.py).
@@ -34,6 +36,7 @@ from fastapi.responses import JSONResponse
 from api.deps import AppState, jload, state
 from api.routes.deploy import STALE, DeployRefused, queue_deploy
 from engine.agents.setups import setup_buttons
+from engine.agents.setups.bot import Bot
 from engine.analysis.entry import load_setup
 from engine.analysis.trend import load_report
 from engine.common.mmactions import action_key, button, sign, verify
@@ -50,6 +53,7 @@ SYMBOLS = {"btc": "BTCUSD", "btcusd": "BTCUSD", "eth": "ETHUSD", "ethusd": "ETHU
 HELP = (
     "**/trend** [btc|eth] chart read · **/entry** [btc|eth] entry setup with buttons ·"
     " **/close** [btc|eth] close that position · **/deploy** update the server ·"
+    " **/bot** auto-trading bot ·"
     " **/entry confirm** <id> <code> place a setup when the code dialog does not open.\n"
     "Rule-based, not advice. Orders always go through Risk; placing one needs your"
     " authenticator code."
@@ -232,7 +236,7 @@ async def command(request: Request, st: AppState = Depends(state)) -> JSONRespon
         return JSONResponse(_private("Too many requests, try again in a minute."))
     args = form.get("text", "").strip().lower().split()
     cmd = form.get("command", "/trend").strip().lower().lstrip("/") or "trend"
-    if cmd == "trend" and args and args[0] in ("entry", "close", "deploy"):
+    if cmd == "trend" and args and args[0] in ("entry", "close", "deploy", "bot"):
         cmd, args = args[0], args[1:]
     who = form.get("user_name") or form.get("user_id") or "unknown"
     if args and args[0] in ("help", "?"):
@@ -249,6 +253,8 @@ async def command(request: Request, st: AppState = Depends(state)) -> JSONRespon
         return JSONResponse(_private(await _confirm_and_place(st, data["setup"], args[2], who)))
     if cmd == "deploy":
         return JSONResponse(await _deploy_command(st, args, who))
+    if cmd == "bot":
+        return JSONResponse(await _bot_command(st, args, who))
     symbol = SYMBOLS.get(args[0] if args else "btc")
     if symbol is None:
         return JSONResponse(_private(f"Unknown symbol. {HELP}"))
@@ -302,6 +308,8 @@ async def action(request: Request, st: AppState = Depends(state)) -> JSONRespons
         return JSONResponse({"ephemeral_text": _result_text(r, f"Close {data['symbol']}")})
     if data["a"] == "deploy":
         return JSONResponse(await _open_deploy_dialog(st, data, p.get("trigger_id")))
+    if data["a"] == "bot_set":
+        return JSONResponse(await _open_bot_dialog(st, data, p.get("trigger_id")))
     if data["a"] != "place":
         return JSONResponse({"ephemeral_text": "Unknown action."})
     s = data["setup"]
@@ -361,6 +369,14 @@ async def dialog(request: Request, st: AppState = Depends(state)) -> JSONRespons
     if p.get("cancelled"):
         return JSONResponse({})
     data = verify(await action_key(st.bus), str(p.get("state", "")))
+    if data is not None and data.get("a") == "confirm_bot":
+        code = str((p.get("submission") or {}).get("code", ""))
+        why = await _check_code(st, code)
+        if why:
+            return JSONResponse({"errors": {"code": why}})
+        await st.bus.redis.delete(f"{st.bus.prefix}mm:pending:bot")
+        await _bot_apply(st, data["changes"], str(p.get("user_name") or p.get("user_id") or "?"))
+        return JSONResponse({})
     if data is not None and data.get("a") == "confirm_deploy":
         code = str((p.get("submission") or {}).get("code", ""))
         who = str(p.get("user_name") or p.get("user_id") or "unknown")
@@ -556,3 +572,181 @@ async def _queue(st: AppState, data: dict[str, Any], who: str) -> str:
         f":rocket: Deploy of `{str(data['target'])[:7]}` queued"
         f"{' (waits until you are flat)' if data.get('flat') else ''}: the result comes here."
     )
+
+
+# ------------------------------------------------------------------ /bot
+
+
+async def _bot_apply(st: AppState, changes: dict[str, Any], who: str) -> str:
+    sets, vals = [], []
+    for k in ("mode", "risk_usd", "max_trades_day"):
+        if k in changes:
+            vals.append(Decimal(str(changes[k])) if k == "risk_usd" else changes[k])
+            sets.append(f"{k} = ${len(vals)}")
+    vals.append(f"mattermost:{who}")
+    await st.pool.execute(
+        f"UPDATE bot_config SET {', '.join(sets)}, updated_by = ${len(vals)},"  # noqa: S608
+        " updated_at = now() WHERE id = 1",
+        *vals,
+    )
+    await audit(st.pool, f"mattermost:{who}", "bot.config", None, details=changes)
+    text = ", ".join(f"{k.replace('_', ' ')} {v}" for k, v in changes.items())
+    await st.bus.publish_json(
+        ALERTS,
+        "bot.config",
+        {
+            "severity": "critical" if changes.get("mode") == "live" else "important",
+            "agent": "bot.config",
+            "title": f"Bot changed: {text}",
+            "by": f"mattermost:{who}",
+        },
+    )
+    return f":robot_face: Bot: {text}."
+
+
+def _usd(v: Any) -> str:
+    d = Decimal(str(v or 0))
+    return f"{'+' if d >= 0 else '-'}${abs(d):.2f}"
+
+
+async def _bot_command(st: AppState, args: list[str], who: str) -> dict[str, Any]:
+    bot = Bot(st.pool, st.bus)
+    cfg = await bot.config()
+    if args[:1] == ["confirm"]:
+        if len(args) != 2:
+            return _private("Use: /bot confirm <code>")
+        tok = await st.bus.redis.get(f"{st.bus.prefix}mm:pending:bot")
+        data = verify(
+            await action_key(st.bus), tok.decode() if isinstance(tok, bytes) else str(tok or "")
+        )
+        if not data:
+            return _private("Nothing to confirm: give the /bot command again.")
+        why = await _check_code(st, args[1])
+        if why:
+            return _private(f":no_entry: Not changed: {why}.")
+        await st.bus.redis.delete(f"{st.bus.prefix}mm:pending:bot")
+        return _private(await _bot_apply(st, data["changes"], who))
+    if args[:1] in (["off"], ["paper"]):  # less risk: at once
+        return {"response_type": "in_channel", "text": await _bot_apply(st, {"mode": args[0]}, who)}
+    changes: dict[str, Any] = {}
+    if args[:1] == ["live"]:
+        changes = {"mode": "live"}
+    elif args[:1] in (["risk"], ["trades"]) and len(args) == 2:
+        try:
+            n = Decimal(args[1])
+        except ArithmeticError:
+            return _private("Use: /bot risk 5 or /bot trades 3")
+        key = "risk_usd" if args[0] == "risk" else "max_trades_day"
+        if n <= 0 if key == "risk_usd" else n < 0:
+            return _private("Use a positive number.")
+        changes = {key: str(n) if key == "risk_usd" else int(n)}  # JSON-safe
+        if Decimal(str(changes[key])) <= Decimal(str(cfg[key])):  # lowering: at once
+            return {"response_type": "in_channel", "text": await _bot_apply(st, changes, who)}
+    elif args and args[0] not in ("status",):
+        return _private(
+            "Use: /bot · /bot off · /bot paper · /bot live · /bot risk N · /bot trades N"
+        )
+    if changes:  # going live or raising a cap: the authenticator code first
+        akey = await action_key(st.bus)
+        tok = sign(akey, {"a": "confirm_bot", "changes": changes}, 600)
+        await st.bus.redis.set(f"{st.bus.prefix}mm:pending:bot", tok, ex=600)
+        text = ", ".join(f"{k.replace('_', ' ')} {v}" for k, v in changes.items())
+        warn = (
+            " **Real money:** the bot will place orders by itself (through Risk)."
+            if changes.get("mode") == "live"
+            else ""
+        )
+        return {
+            "response_type": "ephemeral",
+            "attachments": [
+                {
+                    "color": "#D93F3F" if changes.get("mode") == "live" else "#F0883E",
+                    "title": f":robot_face: Change the bot: {text}?",
+                    "text": f"Needs your authenticator code.{warn} Or type `/bot confirm <code>`.",
+                    "actions": [
+                        button(
+                            "Confirm with code",
+                            _action_url(st),
+                            sign(akey, {"a": "bot_set", "changes": changes}, 600),
+                            "danger",
+                        )
+                    ],
+                }
+            ],
+        }
+    s = await bot.status()
+    mode = cfg["mode"]
+    badge = {
+        "off": ":white_circle: OFF",
+        "paper": ":large_blue_circle: PAPER (no orders)",
+        "live": ":red_circle: LIVE (real orders)",
+    }[mode]
+    lines = [
+        f"**Mode:** {badge}",
+        f"**Caps:** ${cfg['risk_usd']} risk per trade · {cfg['max_trades_day']} trades / day"
+        " · READY entries · one trade per symbol · Risk page daily loss",
+    ]
+    for m in ("paper", "live"):
+        x = s[m]
+        if x["closed"] or x["today"]:
+            win = f"{x['wins'] * 100 // x['closed']}%" if x["closed"] else "—"
+            lines.append(
+                f"**{m.capitalize()}:** today {x['today']} trades, {_usd(x['today_pnl'])}"
+                f" · all {x['closed']} closed, win {win}, {_usd(x['total_pnl'])}"
+            )
+    for t in s["open"]:
+        lines.append(
+            f"- open {t['mode']}: {'LONG' if t['side'] == 'buy' else 'SHORT'}"
+            f" {t['size']} {t['symbol']} @ {t['entry']} · SL {t['stop_loss']}"
+            f" · TP {t['take_profit']}"
+        )
+    lines.append("_/bot off · /bot paper · /bot live · /bot risk N · /bot trades N_")
+    return {
+        "response_type": "ephemeral",
+        "attachments": [
+            {
+                "color": {"off": "#8B949E", "paper": "#3B82F6", "live": "#D93F3F"}[mode],
+                "title": ":robot_face: Auto-trading bot",
+                "text": "\n".join(lines),
+            }
+        ],
+    }
+
+
+async def _open_bot_dialog(st: AppState, data: dict[str, Any], trigger_id: Any) -> dict[str, Any]:
+    key = await action_key(st.bus)
+    state_tok = sign(key, {"a": "confirm_bot", "changes": data["changes"]}, 600)
+    await st.bus.redis.set(f"{st.bus.prefix}mm:pending:bot", state_tok, ex=600)
+    text = ", ".join(f"{k.replace('_', ' ')} {v}" for k, v in data["changes"].items())
+    dialog = {
+        "callback_id": "bot",
+        "title": "Change the bot",
+        "introduction_text": f"Set the bot: {text}.",
+        "elements": [
+            {
+                "display_name": "Authenticator code",
+                "name": "code",
+                "type": "text",
+                "subtype": "number",
+                "min_length": 6,
+                "max_length": 6,
+            }
+        ],
+        "submit_label": "Confirm",
+        "state": state_tok,
+    }
+    try:
+        async with httpx.AsyncClient(timeout=3) as http:
+            resp = await http.post(
+                f"{st.settings.mattermost_internal_url}/api/v4/actions/dialogs/open",
+                json={
+                    "trigger_id": trigger_id,
+                    "dialog": dialog,
+                    "url": f"{st.settings.api_internal_url}/integrations/mattermost/dialog",
+                },
+            )
+            resp.raise_for_status()
+        return {}
+    except Exception as e:
+        log.warning("dialog open failed", extra={"error": type(e).__name__})
+        return {"ephemeral_text": "Type `/bot confirm <code>` with your authenticator code."}

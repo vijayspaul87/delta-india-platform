@@ -36,6 +36,8 @@ ICON = {
     "auth.new_device": ":key:",
     "setup.order": ":clipboard:",
     "guard.protect": ":shield:",
+    "bot.open": ":robot_face:",
+    "bot.close": ":robot_face:",
     "recon.mismatch": ":warning:",
     "test": ":bell:",
 }
@@ -83,7 +85,10 @@ def color_for(kind: str, severity: str, payload: dict[str, Any]) -> str:
         return GREY if not ch else GREEN if ch > 0 else RED
     if kind == "news.major":
         return TOPIC_COLOR.get(str(payload.get("topic")), GREY)
-    if kind in ("fill", "position.opened"):
+    if kind == "bot.close":
+        pnl = num(payload.get("pnl"))
+        return GREY if not pnl else GREEN if pnl > 0 else RED
+    if kind in ("fill", "position.opened", "bot.open"):
         side = str(payload.get("side") or "").lower()
         size = num(payload.get("size"))
         long = side == "buy" or (not side and size is not None and size > 0)

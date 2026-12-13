@@ -1,0 +1,302 @@
+"""Auto-trading bot: takes the setups agent's READY entries by itself, within the owner's caps.
+
+Modes (bot_config, changed from Mattermost `/bot`; going live or raising a cap needs the
+authenticator code):
+  off    nothing
+  paper  simulated on live prices: a virtual market fill at the setup's entry, then SL / TP
+         checked on 1m candles (stop first when one candle touches both); fees counted (taker
+         entry and stop, maker take-profit). No orders are sent.
+  live   a market order with the setup's bracket SL / TP as an intent (origin "bot") that goes
+         Risk -> Execution like every order; Risk's limits (daily loss, size, leverage...) and
+         the kill switch apply as always.
+
+Caps: risk_usd per trade (size = risk / (stop points x $ per point per lot), never above the
+Risk page's max order size), max_trades_day (UTC), one open bot trade per symbol, the Risk
+page's max daily loss also for paper trades, nothing while the kill switch is on.
+Every open and close is posted to the ALERTS stream (Mattermost).
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from typing import Any
+
+from engine.analysis.entry import Setup
+from engine.common.bus import RedisBus
+from engine.common.trading.killswitch import get_kill_state
+from engine.common.trading.limits import LimitStore
+from engine.common.trading.models import Action, OrderIntent, OrderKind
+from engine.common.trading.streams import ALERTS, submit_intent
+
+log = logging.getLogger("bot")
+D = Decimal
+
+
+def bot_size(risk_usd: D, stop_points: D, usd_per_point_per_lot: D, max_size: int) -> int:
+    """Lots so that the stop loses about risk_usd (rounded down), capped by max order size."""
+    if stop_points <= 0 or usd_per_point_per_lot <= 0:
+        return 0
+    return min(int(risk_usd / (stop_points * usd_per_point_per_lot)), max_size)
+
+
+def paper_exit(side: str, sl: D, tp: D, bars: list[tuple[D, D]]) -> tuple[str, D] | None:
+    """First (result, price) hit by 1m bars (high, low) after the entry; the stop wins when a
+    bar touches both (we cannot know which came first)."""
+    long = side == "buy"
+    for high, low in bars:
+        if (low <= sl) if long else (high >= sl):
+            return "sl", sl
+        if (high >= tp) if long else (low <= tp):
+            return "tp", tp
+    return None
+
+
+def trade_pnl(
+    side: str, entry: D, exit_: D, size: int, cv: D, maker: D, taker: D, result: str
+) -> tuple[D, D]:
+    """(net PnL, fees) in USD for a linear contract."""
+    d = 1 if side == "buy" else -1
+    coins = D(size) * cv
+    gross = (exit_ - entry) * d * coins
+    fees = coins * entry * taker + coins * exit_ * (maker if result == "tp" else taker)
+    return (gross - fees).quantize(D("0.0001")), fees.quantize(D("0.0001"))
+
+
+class Bot:
+    def __init__(self, pool: Any, bus: RedisBus) -> None:
+        self.pool = pool
+        self.bus = bus
+
+    async def config(self) -> dict[str, Any]:
+        r = await self.pool.fetchrow("SELECT * FROM bot_config WHERE id = 1")
+        return dict(r) if r else {"mode": "off"}
+
+    async def _product(self, symbol: str) -> tuple[D, D, D]:
+        r = await self.pool.fetchrow(
+            "SELECT contract_value, raw FROM products WHERE symbol = $1", symbol
+        )
+        raw: dict[str, Any] = {}
+        if r and r["raw"]:
+            raw = json.loads(r["raw"]) if isinstance(r["raw"], str) else dict(r["raw"])
+        cv = D(r["contract_value"]) if r and r["contract_value"] else D(1)
+        return (
+            cv,
+            D(str(raw.get("maker_commission_rate") or "0.0002")),
+            D(str(raw.get("taker_commission_rate") or "0.0005")),
+        )
+
+    async def _today(self, mode: str) -> tuple[int, D]:
+        start = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+        r = await self.pool.fetchrow(
+            "SELECT count(*) AS n, coalesce(sum(pnl_usd), 0) AS pnl FROM bot_trades"
+            " WHERE mode = $1 AND opened_at >= $2 AND result IS DISTINCT FROM 'refused'",
+            mode,
+            start,
+        )
+        return int(r["n"]), D(r["pnl"])
+
+    async def consider(self, s: Setup) -> dict[str, Any] | None:
+        """Take this setup if the caps allow; the trade row, or None."""
+        cfg = await self.config()
+        mode = cfg["mode"]
+        if mode == "off" or s.status != "ready" or not s.entry:
+            return None
+        if (await get_kill_state(self.pool)).active:
+            return None
+        if await self.pool.fetchval(
+            "SELECT 1 FROM bot_trades WHERE symbol = $1 AND mode = $2 AND closed_at IS NULL",
+            s.symbol,
+            mode,
+        ):
+            return None
+        n, pnl = await self._today(mode)
+        lim = await LimitStore(self.pool).load(s.symbol)
+        if n >= int(cfg["max_trades_day"]) or pnl <= -lim.max_daily_loss:
+            return None
+        if mode == "live" and await self.pool.fetchval(
+            "SELECT 1 FROM positions WHERE symbol = $1 AND size <> 0", s.symbol
+        ):
+            return None  # never pile onto a position (manual or otherwise)
+        cv, _, _ = await self._product(s.symbol)
+        entry, sl, tp = D(str(s.entry)), D(str(s.stop_loss)), D(str(s.take_profit))
+        size = bot_size(D(cfg["risk_usd"]), abs(entry - sl), cv, lim.max_order_size)
+        if size < 1:
+            return None
+        intent_id = None
+        if mode == "live":
+            intent = OrderIntent.create(
+                "bot",
+                Action.PLACE,
+                s.symbol,
+                idempotency_key=f"bot:{s.id}",
+                side=s.side,
+                size=size,
+                kind=OrderKind.MARKET,
+                bracket_stop_loss_price=sl,
+                bracket_take_profit_price=tp,
+            )
+            await submit_intent(self.pool, self.bus, intent, actor="agent:bot")
+            intent_id = intent.id
+        risk = (abs(entry - sl) * size * cv).quantize(D("0.01"))
+        row = await self.pool.fetchrow(
+            "INSERT INTO bot_trades (mode, symbol, side, size, entry, stop_loss, take_profit,"
+            " risk_usd, setup_id, intent_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)"
+            " ON CONFLICT DO NOTHING RETURNING *",
+            mode,
+            s.symbol,
+            s.side,
+            size,
+            entry,
+            sl,
+            tp,
+            risk,
+            s.id,
+            intent_id,
+        )
+        if row is None:
+            return None
+        await self.bus.publish_json(
+            ALERTS,
+            "bot.open",
+            {
+                "severity": "important",
+                "agent": f"bot:{row['id']}",
+                "title": f"{'PAPER ' if mode == 'paper' else ''}"
+                f"{'LONG' if s.side == 'buy' else 'SHORT'} {size} {s.symbol} @ {entry}",
+                "side": s.side,
+                "mode": mode,
+                "stop_loss": str(sl),
+                "take_profit": str(tp),
+                "risk": f"${risk}",
+                "today": f"{n + 1} of {cfg['max_trades_day']}",
+            },
+        )
+        return dict(row)
+
+    async def manage(self) -> list[dict[str, Any]]:
+        """Close open trades that hit SL / TP (paper) or whose position is gone (live)."""
+        closed = []
+        for t in await self.pool.fetch("SELECT * FROM bot_trades WHERE closed_at IS NULL"):
+            res = await (self._manage_paper(t) if t["mode"] == "paper" else self._manage_live(t))
+            if res:
+                closed.append(res)
+        return closed
+
+    async def _manage_paper(self, t: Any) -> dict[str, Any] | None:
+        start = t["opened_at"].replace(second=0, microsecond=0) + timedelta(minutes=1)
+        bars = [
+            (D(r["high"]), D(r["low"]))
+            for r in await self.pool.fetch(
+                "SELECT high, low FROM candles WHERE symbol = $1 AND resolution = '1m'"
+                " AND NOT is_mark AND ts >= $2 ORDER BY ts",
+                t["symbol"],
+                start,
+            )
+        ]
+        hit = paper_exit(t["side"], D(t["stop_loss"]), D(t["take_profit"]), bars)
+        if hit is None:
+            return None
+        return await self._close(t, hit[0], hit[1])
+
+    async def _manage_live(self, t: Any) -> dict[str, Any] | None:
+        st = await self.pool.fetchrow(
+            "SELECT status, reject_reason, error FROM order_intents WHERE id = $1", t["intent_id"]
+        )
+        if st and st["status"] in ("rejected", "failed"):
+            return await self._close(
+                t, "refused", None, note=str(st["reject_reason"] or st["error"] or "")[:300]
+            )
+        if not st or st["status"] != "done":
+            return None
+        if datetime.now(UTC) - t["opened_at"] < timedelta(seconds=30):
+            return None
+        if await self.pool.fetchval(
+            "SELECT 1 FROM positions WHERE symbol = $1 AND size <> 0", t["symbol"]
+        ):
+            return None
+        exit_side = "sell" if t["side"] == "buy" else "buy"
+        px = await self.pool.fetchval(
+            "SELECT price FROM fills WHERE symbol = $1 AND side = $2 AND ts > $3"
+            " ORDER BY ts DESC LIMIT 1",
+            t["symbol"],
+            exit_side,
+            t["opened_at"],
+        )
+        if px is None:
+            return None
+        px = D(px)
+        sl, tp = D(t["stop_loss"]), D(t["take_profit"])
+        result = "tp" if abs(px - tp) < abs(px - sl) else "sl"
+        if min(abs(px - tp), abs(px - sl)) > abs(tp - sl) * D("0.2"):
+            result = "closed"  # closed by hand / the guard / the kill switch
+        return await self._close(t, result, px)
+
+    async def _close(
+        self, t: Any, result: str, price: D | None, note: str | None = None
+    ) -> dict[str, Any]:
+        pnl = fees = None
+        if price is not None:
+            cv, maker, taker = await self._product(t["symbol"])
+            pnl, fees = trade_pnl(
+                t["side"], D(t["entry"]), price, int(t["size"]), cv, maker, taker, result
+            )
+        await self.pool.execute(
+            "UPDATE bot_trades SET closed_at = now(), exit_price = $2, result = $3,"
+            " pnl_usd = $4, fees_usd = $5, note = $6 WHERE id = $1",
+            t["id"],
+            price,
+            result,
+            pnl,
+            fees,
+            note,
+        )
+        label = {
+            "tp": "take-profit",
+            "sl": "stop-loss",
+            "closed": "closed",
+            "refused": "refused by Risk / exchange",
+        }[result]
+        await self.bus.publish_json(
+            ALERTS,
+            "bot.close",
+            {
+                "severity": "important",
+                "agent": f"bot:{t['id']}:close",
+                "title": f"{'PAPER ' if t['mode'] == 'paper' else ''}{t['symbol']} {label}"
+                + (f": {'+' if pnl >= 0 else '-'}${abs(pnl):.2f}" if pnl is not None else ""),
+                "pnl": str(pnl) if pnl is not None else None,
+                "exit": str(price) if price else None,
+                "fees": f"${fees:.2f}" if fees is not None else None,
+                "note": note,
+            },
+        )
+        return {"id": t["id"], "result": result, "pnl": pnl}
+
+    async def status(self) -> dict[str, Any]:
+        cfg = await self.config()
+        out: dict[str, Any] = {"config": cfg}
+        for mode in ("paper", "live"):
+            n, pnl = await self._today(mode)
+            tot = await self.pool.fetchrow(
+                "SELECT count(*) AS n, coalesce(sum(pnl_usd), 0) AS pnl,"
+                " count(*) FILTER (WHERE pnl_usd > 0) AS wins FROM bot_trades"
+                " WHERE mode = $1 AND closed_at IS NOT NULL AND result <> 'refused'",
+                mode,
+            )
+            out[mode] = {
+                "today": n,
+                "today_pnl": pnl,
+                "closed": int(tot["n"]),
+                "wins": int(tot["wins"]),
+                "total_pnl": D(tot["pnl"]),
+            }
+        out["open"] = [
+            dict(r)
+            for r in await self.pool.fetch(
+                "SELECT * FROM bot_trades WHERE closed_at IS NULL ORDER BY opened_at"
+            )
+        ]
+        return out

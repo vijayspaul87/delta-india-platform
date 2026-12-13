@@ -14,6 +14,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
+from engine.agents.setups.bot import Bot
 from engine.analysis.entry import VALID_S, Setup, load_setup
 from engine.common.bus import RedisBus
 from engine.common.mmactions import action_key, button, sign
@@ -55,10 +56,14 @@ class SetupsAgent:
     _posted: list[float] = field(default_factory=list)
     _last: dict[str, float] = field(default_factory=dict)
     _stop: bool = False
+    bot: Bot | None = None
 
     async def check(self, symbol: str) -> Setup | None:
         s, size = await load_setup(self.pool, symbol)
         self.stats[s.status] = self.stats.get(s.status, 0) + 1
+        if self.bot is not None and await self.bot.consider(s):
+            self.stats["bot_taken"] = self.stats.get("bot_taken", 0) + 1
+            return s  # the bot took it: its own message replaces the setup card
         if not s.tradable:
             return None
         now = time.time()
@@ -86,6 +91,14 @@ class SetupsAgent:
     async def run(self) -> None:
         while not self._stop:
             self.stats["cycles"] += 1
+            if self.bot is not None:
+                try:
+                    for c in await self.bot.manage():
+                        self.stats["bot_closed"] = self.stats.get("bot_closed", 0) + 1
+                        log.info("bot trade closed", extra=c)
+                except Exception:
+                    self.stats["errors"] += 1
+                    log.exception("bot manage failed")
             for sym in self.symbols:
                 try:
                     await self.check(sym)

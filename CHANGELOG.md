@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Added (auto-trading bot)
+- The setups agent can trade by itself (`engine/agents/setups/bot.py`, migration 0014
+  `bot_config`, `bot_trades`). **Paper** by default: READY setups become virtual market
+  fills on live prices, closed at SL / TP from 1m candles (stop first if a candle hits both),
+  with fees; no orders. **Live** after `/bot live` + authenticator code: market order with the
+  setup's bracket as an intent (origin `bot`) through Risk -> Execution.
+- Caps: $5 risk per trade (size from the stop and the symbol's $ per point, never above the
+  max order size), 3 trades per UTC day, one open bot trade per symbol, never on top of an
+  open position (live), the Risk page's daily loss also for paper, nothing under the kill
+  switch. Opens and closes are posted to Mattermost (robot cards, PnL coloured).
+- `/bot` in Mattermost: mode, caps, today's and all-time results (trades, win rate, PnL),
+  open trades; `/bot off`, `/bot paper` at once; `/bot live`, `/bot risk N`, `/bot trades N`
+  (raising) with the authenticator code (dialog or `/bot confirm <code>`); audited.
+
 ### Added (deploy from Mattermost)
 - `/deploy` in Mattermost: running commit, deployer state, last deploy, new commits (with
   CI), **Deploy latest** / **Deploy when flat** buttons; the button asks for the

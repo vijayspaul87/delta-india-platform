@@ -251,6 +251,14 @@ Alerts are read in a self-hosted Mattermost (compose profile `chat`) on the phon
 
 ---
 
+- **Auto-trading bot** (owner's decision, 2026-12-13): the setups agent may take READY
+  entries by itself. It starts in **paper** (simulated on live prices, no orders); **live**
+  (market order + bracket as an intent, origin `bot`, through Risk -> Execution) only after
+  the owner's authenticator code (`/bot live`). Caps: $ risk per trade (default 5) sizing
+  the trade from the stop, max trades per UTC day (default 3), one open bot trade per
+  symbol, never adding to an open position, the Risk page's daily loss (paper too), nothing
+  under the kill switch. Lowering caps or switching off / to paper needs no code; raising a
+  cap or going live does. Every change and trade is audited and posted to Mattermost.
 - **Position guard** (2026-12-12): every open position, however it was opened (also by hand
   on Delta), must have a stop-loss and take-profit. The reconciliation agent adds a Delta
   position bracket after a 30 s grace period through Risk -> Execution (origin `guard`) and

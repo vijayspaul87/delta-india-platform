@@ -5,6 +5,12 @@ owner's decisions), docs/ROADMAP.md (what is left), PLAN.md (the spec) and CHANG
 
 ## Start here (end of the 2026-12-12 session)
 
+**2026-12-13: server set up (deployer online, /deploy works). Built: auto-trading bot**
+(paper by default; owner chose paper first, $5 risk / trade, 3 trades / day, READY only).
+To do on the server: `/deploy` it, add the `/bot` slash command (runbook §9 step 10), watch
+paper results for a while, then `/bot live` with the code. Next ideas: a bot card on the
+app Dashboard, resting-limit (WAIT) entries.
+
 **Morning, owner (one-time, as root on the VPS):** get the new code, install the deployer
 timer, restart (asks for LIVE):
 `sudo -iu tradearena bash -c 'cd /opt/tradearena/delta-india-platform && git pull --ff-only' && bash /opt/tradearena/delta-india-platform/infra/vps/provision.sh && sudo -iu tradearena bash -c 'cd /opt/tradearena/delta-india-platform && bash scripts/server.sh up && bash scripts/server.sh status'`

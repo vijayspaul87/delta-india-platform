@@ -203,6 +203,10 @@ Access application**: Mattermost's own login protects it (turn on MFA, no open s
    its token to `MATTERMOST_COMMAND_TOKEN`. It shows the server version and new commits;
    **Deploy latest** asks for your authenticator code and queues the deploy (needs the
    deployer timer from "Deploying from the app").
+10. `/bot` (auto-trading bot): one more slash command, trigger `bot`, same Request URL; add
+   its token to `MATTERMOST_COMMAND_TOKEN`. The bot starts in **paper** ($5 risk per trade,
+   3 trades a day, READY entries only) and posts every trade. `/bot` shows the results;
+   `/bot live` (authenticator code) switches it to real orders; `/bot off` stops it.
 
 ### Market news
 
