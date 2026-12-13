@@ -136,3 +136,32 @@ async def test_bot_api(api):
     j = r.json()
     assert j["config"]["mode"] == "paper" and j["open"][0]["symbol"] == "BTCUSD"
     assert j["trades"][0]["mode"] == "paper" and j["paper"]["today"] == 1
+
+
+async def test_bot_config_from_the_app(api):
+    await api.create_user()
+    await api.login()
+    j = (await api.req("GET", "/bot")).json()
+    assert j["config"]["params"]["trend_tfs"] == ["1h", "4h"] and j["param_defaults"]
+    await api.expire_stepup()
+    put = lambda body: api.req("PUT", "/bot/config", json=body)  # noqa: E731
+    # paper strategy changes and lowering caps: at once
+    p = {**j["param_defaults"], "direction": "long", "zone_atr": 0.8}
+    assert (await put({"params": p, "risk_usd": "3"})).status_code == 200
+    assert (await put({"mode": "off"})).status_code == 200
+    assert (await put({"params": {**p, "zone_atr": 9}})).status_code == 422  # out of range
+    # going live and raising a cap: step-up
+    assert (await put({"mode": "live"})).status_code == 403
+    assert (await put({"risk_usd": "10"})).status_code == 403
+    await api.step_up()
+    assert (await put({"mode": "live", "risk_usd": "10"})).status_code == 200
+    await api.expire_stepup()
+    # changing the strategy of a live bot: step-up
+    assert (await put({"params": {**p, "touch_bars": 3}})).status_code == 403
+    assert (await put({"mode": "paper"})).status_code == 200  # back to paper: at once
+    cfg = (await api.req("GET", "/bot")).json()["config"]
+    assert cfg["mode"] == "paper" and cfg["params"]["direction"] == "long"
+    assert float(cfg["risk_usd"]) == 10
+    assert (
+        await api.pool.fetchval("SELECT count(*) FROM audit_log WHERE action = 'bot.config'") == 4
+    )

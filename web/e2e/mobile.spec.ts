@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { login, markPrice, nav, watchErrors } from "./helpers";
+import { answerStepUp, expireStepUp, login, markPrice, nav, watchErrors } from "./helpers";
 
 test("phone layout: login, dashboard, trade ticket, no sideways scrolling", async ({ page }) => {
   const errs = watchErrors(page);
@@ -115,5 +115,32 @@ test("bot page: PAPER / LIVE is unmistakable", async ({ page }) => {
   await expect(page.getByText("No orders are sent").first()).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(1);
+  errs.check();
+});
+
+test("bot: mode buttons, strategy settings, going live needs the code", async ({ page }) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await expireStepUp(page.request);
+  await nav(page, "Bot");
+  const modes = page.getByRole("group", { name: "Bot mode" });
+  await modes.getByRole("button", { name: "OFF" }).click();
+  await expect(page.locator(".bot-banner.big")).toContainText("OFF");
+  await modes.getByRole("button", { name: "PAPER" }).click();
+  await expect(page.locator(".bot-banner.big")).toContainText("PAPER");
+  // strategy: change the pullback zone depth and save (paper: no code needed)
+  await page.getByRole("tab", { name: "Strategy" }).click();
+  const zone = page.getByLabel("Pullback zone depth (x 5m ATR)");
+  await zone.fill((await zone.inputValue()) === "0.8" ? "0.9" : "0.8"); // a real change
+  await page.getByRole("button", { name: "Save settings" }).click();
+  await expect(page.getByText("Strategy settings saved").first()).toBeVisible();
+  // live: confirm, then the passkey / code check
+  await page.getByRole("tab", { name: "Overview" }).click();
+  await modes.getByRole("button", { name: "LIVE" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Go live" }).click();
+  await answerStepUp(page);
+  await expect(page.locator(".bot-banner.big")).toContainText("LIVE");
+  await modes.getByRole("button", { name: "PAPER" }).click();
+  await expect(page.locator(".bot-banner.big")).toContainText("PAPER");
   errs.check();
 });

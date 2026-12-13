@@ -13,10 +13,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import time
 from dataclasses import asdict, dataclass, field
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Any
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
 
 from engine.analysis.trend import Report, load_report
 from engine.common.trading.brackets import load_preset
@@ -24,6 +27,7 @@ from engine.common.trading.limits import LimitStore
 from engine.strategies.ta import Bar, atr, ema, resample
 
 VALID_S = 15 * 60
+log = logging.getLogger("entry")
 
 
 @dataclass
@@ -63,11 +67,41 @@ def _tick(v: float, tick: float | None) -> float:
     return float((Decimal(str(v)) / t).quantize(Decimal(1), ROUND_HALF_UP) * t)
 
 
-def htf_direction(report: Report | None) -> int:
-    """+1 / -1 when the 1h and 4h trends agree, else 0."""
+TrendTf = Literal["15m", "1h", "4h", "1d"]
+DEFAULT_TFS: tuple[TrendTf, ...] = ("1h", "4h")
+
+
+class StrategyParams(BaseModel):
+    """The pullback strategy's settings (Bot page -> Strategy), with safe ranges."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    trend_tfs: list[TrendTf] = Field(default_factory=lambda: list(DEFAULT_TFS), min_length=1)
+    direction: Literal["both", "long", "short"] = "both"
+    filter_ema_5m: int = Field(default=20, ge=5, le=200)
+    entry_ema_3m: int = Field(default=20, ge=5, le=200)
+    zone_atr: float = Field(default=0.5, ge=0.1, le=3)
+    touch_bars: int = Field(default=5, ge=1, le=30)
+    min_rr_after_fees: float = Field(default=1.0, ge=0.5, le=5)
+    valid_min: int = Field(default=15, ge=5, le=60)
+    symbols: list[str] = Field(default_factory=list)  # empty = every recorded symbol
+
+
+async def load_params(pool: Any) -> StrategyParams:
+    raw = await pool.fetchval("SELECT params FROM bot_config WHERE id = 1")
+    data = json.loads(raw) if isinstance(raw, str) else (raw or {})
+    try:
+        return StrategyParams.model_validate(data)
+    except ValueError:
+        log.warning("invalid strategy params in bot_config: using the defaults")
+        return StrategyParams()
+
+
+def htf_direction(report: Report | None, tfs: tuple[str, ...] = ("1h", "4h")) -> int:
+    """+1 / -1 when the trend timeframes agree (default 1h and 4h), else 0."""
     if report is None:
         return 0
-    trends = [f.trend for f in report.frames if f.tf in ("1h", "4h")]
+    trends = [f.trend for f in report.frames if f.tf in tfs]
     if trends and all(t == 1 for t in trends):
         return 1
     if trends and all(t == -1 for t in trends):
@@ -87,26 +121,31 @@ def build(
     tick: float | None = None,
     now: int | None = None,
     preset: tuple[float, float] | None = None,
+    params: StrategyParams | None = None,
 ) -> Setup:
+    sp = params or StrategyParams()
     now = now if now is not None else (m1[-1].time + 60 if m1 else 0)
-    base = Setup(symbol, "no_trade", created=now, valid_until=now + VALID_S)
+    base = Setup(symbol, "no_trade", created=now, valid_until=now + sp.valid_min * 60)
     if len(m1) < 150:
         base.reason = "not enough 1m candles yet"
         return base
     base.price = price = m1[-1].close
-    d = htf_direction(report)
+    d = htf_direction(report, tuple(sp.trend_tfs))
     if d == 0:
-        base.reason = "1h and 4h trends disagree: no trade"
+        base.reason = f"{' and '.join(sp.trend_tfs)} trends disagree: no trade"
+        return base
+    if (sp.direction == "long" and d < 0) or (sp.direction == "short" and d > 0):
+        base.reason = f"{'shorts' if d < 0 else 'longs'} are switched off (Strategy settings)"
         return base
     m5, m3 = resample(m1, 5), resample(m1, 3)
     c5 = [b.close for b in m5]
-    if (c5[-1] - ema(c5, 20)[-1]) * d < 0:
+    if (c5[-1] - ema(c5, sp.filter_ema_5m)[-1]) * d < 0:
         base.reason = f"5m is against the {'up' if d > 0 else 'down'}trend: wait for it to turn"
         return base
-    e3 = ema([b.close for b in m3], 20)[-1]
+    e3 = ema([b.close for b in m3], sp.entry_ema_3m)[-1]
     a5 = atr(m5, 14)[-1]
-    far = e3 - d * 0.5 * a5  # deep edge of the pullback zone
-    recent = m1[-5:]
+    far = e3 - d * sp.zone_atr * a5  # deep edge of the pullback zone
+    recent = m1[-sp.touch_bars :]
     touched = (min(b.low for b in recent) <= e3) if d > 0 else (max(b.high for b in recent) >= e3)
     reclaimed = (m1[-1].close - e3) * d > 0 and (m1[-2].close - e3) * d <= 0
     s = base
@@ -117,12 +156,14 @@ def build(
     if touched and reclaimed:
         s.status, s.entry = "ready", price
         s.trigger = (
-            "triggered: 1m closed back " + ("above" if d > 0 else "below") + " the 3m EMA 20"
+            "triggered: 1m closed back "
+            + ("above" if d > 0 else "below")
+            + f" the 3m EMA {sp.entry_ema_3m}"
         )
     elif (price - e3) * d > 0:
         s.status, s.entry = "wait", e3
         s.trigger = (
-            f"limit at the 3m EMA 20; best if a 1m candle then closes back "
+            f"limit at the 3m EMA {sp.entry_ema_3m}; best if a 1m candle then closes back "
             f"{'above' if d > 0 else 'below'} it"
         )
     else:
@@ -145,7 +186,7 @@ def build(
         s.notes.append(f"SL sits inside the last 15 min range ({edge:,.1f}): noise can hit it")
     if a5 and dist < a5:
         s.notes.append(f"SL distance {dist:,.1f} is under one 5m ATR ({a5:,.1f})")
-    if s.rr_after_fees < 1:
+    if s.rr_after_fees < sp.min_rr_after_fees:
         s.status = "skip"
         s.reason = f"fees leave R:R {s.rr_after_fees:.2f}: widen the stop on the Risk page"
     return s
@@ -185,5 +226,6 @@ async def load_setup(pool: Any, symbol: str) -> tuple[Setup, int]:
         tick=float(p["tick_size"]) if p and p["tick_size"] else None,
         now=int(time.time()),
         preset=(float(pr[0]), float(pr[1])) if (pr := await load_preset(pool, symbol)) else None,
+        params=await load_params(pool),
     )
     return s, lim.default_order_size

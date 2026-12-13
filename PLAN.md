@@ -258,7 +258,9 @@ Alerts are read in a self-hosted Mattermost (compose profile `chat`) on the phon
   the trade from the stop, max trades per UTC day (default 3), one open bot trade per
   symbol, never adding to an open position, the Risk page's daily loss (paper too), nothing
   under the kill switch. Lowering caps or switching off / to paper needs no code; raising a
-  cap or going live does. Every change and trade is audited and posted to Mattermost.
+  cap or going live does (the app's Bot page follows the same rules with step-up; changing
+  the strategy of a live bot also needs it). Every change and trade is audited and posted
+  to Mattermost.
 - **Position guard** (2026-12-12): every open position, however it was opened (also by hand
   on Delta), must have a stop-loss and take-profit. The reconciliation agent adds a Delta
   position bracket after a 30 s grace period through Risk -> Execution (origin `guard`) and

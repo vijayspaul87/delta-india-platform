@@ -67,3 +67,25 @@ def test_points_preset_overrides_percent() -> None:
     s = build("BTCUSD", m1(1), report(1), stop_pct=0.5, rr=2, preset=(100.0, 300.0))
     assert round(s.entry - s.stop_loss) == 100 and round(s.take_profit - s.entry) == 300
     assert round(s.rr, 2) == 3.0
+
+
+def test_strategy_settings_change_the_setup() -> None:
+    from engine.analysis.entry import StrategyParams
+
+    s = build(
+        "ETHUSD", m1(-1), report(-1), stop_pct=0.5, rr=2, params=StrategyParams(direction="long")
+    )
+    assert s.status == "no_trade" and "shorts are switched off" in s.reason
+    s = build(
+        "BTCUSD",
+        m1(1),
+        report(1),
+        stop_pct=0.5,
+        rr=2,
+        params=StrategyParams(entry_ema_3m=50, valid_min=30),
+    )
+    assert s.tradable and "EMA 50" in s.trigger and s.valid_until - s.created == 1800
+    strict = build(
+        "BTCUSD", m1(1), report(1), stop_pct=0.5, rr=2, params=StrategyParams(min_rr_after_fees=5)
+    )
+    assert strict.status == "skip"

@@ -2615,3 +2615,40 @@ nav.nav .nav-theme {
     flex-direction: column-reverse;
   }
 }
+
+/* Bot page: mode buttons, caps, strategy settings */
+.bot-modes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin: 8px 0;
+}
+.bot-modes button {
+  padding: 10px;
+  font-weight: 600;
+}
+.bot-modes button.on.paper {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.bot-modes button.on.live {
+  background: var(--neg);
+  border-color: var(--neg);
+  color: #fff;
+}
+.bot-modes button.on.off {
+  background: var(--panel2);
+}
+.bot-caps label,
+.bot-params label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.bot-params {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+  margin: 8px 0;
+}

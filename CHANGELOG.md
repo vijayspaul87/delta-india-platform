@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Added (bot controls and strategy settings in the app)
+- Bot page tabs Overview / Strategy / Trades. Overview: **OFF / PAPER / LIVE** buttons
+  (LIVE: a "real money" confirmation, then passkey / code) and the caps (risk per trade,
+  trades per day). Strategy: the pullback strategy's settings - trend timeframes (15m / 1h /
+  4h / 1d), direction (both / long / short), symbols, 5m filter EMA, 3m entry EMA, pullback
+  zone depth, touch window, minimum R:R after fees, setup validity - with ranges, Undo and
+  Defaults. They drive the bot and the setups (`/entry`, posted setups) alike.
+- `PUT /bot/config` (migration 0015 `bot_config.params`): Off / Paper and lowering caps at
+  once; going live, raising a cap, or changing a live bot's strategy needs step-up; audited
+  and alerted. `StrategyParams` in `engine/analysis/entry.py` validates the settings.
+
 ### Added (trade monitor)
 - Rule-based monitor (`engine/agents/setups/monitor.py`, in the setups agent, every minute;
   no AI) for every open position (any origin) and resting order, posting to Mattermost only

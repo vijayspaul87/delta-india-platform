@@ -3,7 +3,7 @@ import { pct, ratioText, usdFor } from "./components/BracketPresets";
 import { newsPath, safeLink } from "./components/MarketNews";
 import { toUrgent } from "./components/UrgentPopups";
 import { sheetCalc } from "./pages/QuickTrade";
-import { winRate } from "./pages/Bot";
+import { paramErrors, winRate } from "./pages/Bot";
 import { fixesFor, leverageChoices, maxAllowedSize } from "./components/RiskFixes";
 import { shouldLock } from "./lock";
 import { includedCommits } from "./pages/Deployments";
@@ -285,5 +285,15 @@ describe("bot", () => {
   it("win rate", () => {
     expect(winRate({ closed: 0, wins: 0 })).toBe("—");
     expect(winRate({ closed: 3, wins: 2 })).toBe("67%");
+  });
+});
+
+describe("bot strategy settings", () => {
+  const ok = { trend_tfs: ["1h", "4h"], direction: "both", filter_ema_5m: 20, entry_ema_3m: 20, zone_atr: 0.5,
+    touch_bars: 5, min_rr_after_fees: 1, valid_min: 15, symbols: [] } as const;
+  it("checks the ranges like the server", () => {
+    expect(paramErrors({ ...ok, trend_tfs: [...ok.trend_tfs], symbols: [] })).toEqual([]);
+    expect(paramErrors({ ...ok, trend_tfs: [], symbols: [] })).toContain("Pick at least one trend timeframe");
+    expect(paramErrors({ ...ok, trend_tfs: ["1h"], symbols: [], zone_atr: 9 })[0]).toContain("Pullback zone depth");
   });
 });

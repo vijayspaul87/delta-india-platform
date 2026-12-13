@@ -16,7 +16,7 @@ from typing import Any
 
 from engine.agents.setups.bot import Bot
 from engine.agents.setups.monitor import TradeMonitor
-from engine.analysis.entry import VALID_S, Setup, load_setup
+from engine.analysis.entry import VALID_S, Setup, load_params, load_setup
 from engine.common.bus import RedisBus
 from engine.common.mmactions import action_key, button, sign
 from engine.common.trading.streams import ALERTS
@@ -107,7 +107,11 @@ class SetupsAgent:
                 except Exception:
                     self.stats["errors"] += 1
                     log.exception("trade monitor failed")
-            for sym in self.symbols:
+            try:
+                chosen = (await load_params(self.pool)).symbols
+            except Exception:
+                chosen = []
+            for sym in [x for x in self.symbols if not chosen or x in chosen]:
                 try:
                     await self.check(sym)
                 except Exception:

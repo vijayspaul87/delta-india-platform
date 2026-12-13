@@ -1,16 +1,32 @@
-"""Auto-trading bot for the app: mode, caps, results and trades (read-only here; the mode and
-caps are changed from Mattermost `/bot`, going live with the authenticator code)."""
+"""Auto-trading bot for the app: mode, caps, strategy settings, results and trades.
+
+Off / Paper and lowering a cap take effect at once; going Live, raising a cap, or changing
+the strategy while Live needs a fresh step-up (passkey / authenticator code). The same rules
+as Mattermost `/bot`. Every change is audited and posted to the alerts.
+"""
 
 from __future__ import annotations
 
-from typing import Any
+import json
+from decimal import Decimal
+from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
 
-from api.deps import Ctx, ctx
+from api.deps import Ctx, ctx, jload
 from engine.agents.setups.bot import Bot
+from engine.analysis.entry import StrategyParams
+from engine.common.trading.streams import ALERTS
 
 router = APIRouter(tags=["bot"])
+
+
+class BotConfigBody(BaseModel):
+    mode: Literal["off", "paper", "live"] | None = None
+    risk_usd: Decimal | None = Field(default=None, gt=0, le=Decimal(100_000))
+    max_trades_day: int | None = Field(default=None, ge=0, le=100)
+    params: StrategyParams | None = None
 
 
 @router.get("/bot")
@@ -20,4 +36,72 @@ async def bot_status(
 ) -> dict[str, Any]:
     status = await Bot(c.st.pool, c.st.bus).status()
     trades = await c.st.pool.fetch("SELECT * FROM bot_trades ORDER BY id DESC LIMIT $1", limit)
-    return {**status, "trades": [dict(r) for r in trades]}
+    cfg = status["config"]
+    try:
+        params = StrategyParams.model_validate(jload(cfg.get("params")) or {})
+    except ValueError:
+        params = StrategyParams()
+    cfg["params"] = params.model_dump()
+    return {
+        **status,
+        "trades": [dict(r) for r in trades],
+        "param_defaults": StrategyParams().model_dump(),
+        "symbols_available": c.st.settings.md_symbol_list,
+    }
+
+
+@router.put("/bot/config")
+async def set_bot_config(body: BotConfigBody, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
+    cur = await c.st.pool.fetchrow("SELECT * FROM bot_config WHERE id = 1")
+    if cur is None:
+        raise HTTPException(409, {"error": "not_ready", "detail": "bot_config is missing"})
+    live_now = cur["mode"] == "live"
+    old_params = jload(cur["params"]) or {}
+    changes: dict[str, Any] = {}
+    riskier = []
+    if body.mode is not None and body.mode != cur["mode"]:
+        changes["mode"] = body.mode
+        if body.mode == "live":
+            riskier.append("going live")
+    if body.risk_usd is not None and body.risk_usd != cur["risk_usd"]:
+        changes["risk_usd"] = body.risk_usd
+        if body.risk_usd > cur["risk_usd"]:
+            riskier.append("raising the risk per trade")
+    if body.max_trades_day is not None and body.max_trades_day != cur["max_trades_day"]:
+        changes["max_trades_day"] = body.max_trades_day
+        if body.max_trades_day > cur["max_trades_day"]:
+            riskier.append("raising the trades per day")
+    if body.params is not None:
+        new_params = body.params.model_dump()
+        if new_params != StrategyParams.model_validate(old_params or {}).model_dump():
+            changes["params"] = new_params
+            if live_now or changes.get("mode") == "live":
+                riskier.append("changing the strategy of a live bot")
+    if not changes:
+        return {"changed": {}}
+    if riskier:
+        c.require_stepup(" and ".join(riskier))
+    sets, vals = [], []
+    for k, v in changes.items():
+        vals.append(json.dumps(v) if k == "params" else v)
+        sets.append(f"{k} = ${len(vals)}{'::jsonb' if k == 'params' else ''}")
+    vals.append(c.actor)
+    await c.st.pool.execute(
+        f"UPDATE bot_config SET {', '.join(sets)}, updated_by = ${len(vals)},"  # noqa: S608
+        " updated_at = now() WHERE id = 1",
+        *vals,
+    )
+    await c.audit("bot.config", None, changes=json.loads(json.dumps(changes, default=str)))
+    summary = ", ".join(k.replace("_", " ") for k in changes)
+    await c.st.bus.publish_json(
+        ALERTS,
+        "bot.config",
+        {
+            "severity": "critical" if changes.get("mode") == "live" else "important",
+            "agent": "bot.config",
+            "title": f"Bot changed in the app: {summary}"
+            + (f" (mode {changes['mode']})" if "mode" in changes else ""),
+            "by": c.actor,
+        },
+    )
+    return {"changed": json.loads(json.dumps(changes, default=str))}
