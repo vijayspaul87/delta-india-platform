@@ -1,10 +1,11 @@
 import { BracketPresets } from "../components/BracketPresets";
+import { RiskTiers } from "../components/RiskTiers";
 import { useState } from "react";
 import { put, qs, type Json } from "../api";
 import { Card, ErrorText, toast } from "../components/ui";
 import { useAction, useQuery } from "../hooks";
 
-const LABELS: Record<string, string> = {
+export const LABELS: Record<string, string> = {
   max_order_size: "Max order size (contracts)",
   auto_protect_positions: "Add a stop-loss / take-profit to any position without one (also positions opened on Delta)",
   default_order_size: "Default order size (contracts; ticket start, Mattermost orders; 0 = off)",
@@ -177,6 +178,10 @@ export function Risk() {
     });
   return (
     <>
+    <RiskTiers onApplied={() => {
+      setEdits({});
+      q.reload();
+    }} />
     <Card title="Risk limits">
       <p className="muted">
         Tightening a limit applies immediately. Raising (loosening) one asks you

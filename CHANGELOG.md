@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+### Added (Risk page: order size tiers)
+- **Order size tiers** at the top of the Risk page: 500, 1,000 ... 5,000 contracts. Pick one
+  and press Apply: its limits become the risk limits for every future order (open orders are
+  not changed). Each tier has its own values for max order size and notional, position
+  notional, total exposure, leverage, daily loss, PnL asset, open orders, liquidation
+  distance, price band, mark age and orders per minute; editable and saved per tier (editing
+  the applied tier applies at once). Unedited tiers come from the size at today's BTC price
+  (order notional 1.05x, position 1.25x, exposure and the BTC+ETH group cap 1.5x, daily loss
+  1 % of one order, 100x with a 0.25 % liquidation-distance minimum). Moving to a bigger tier
+  asks for your code; a smaller one applies at once. The page warns when a limit was changed
+  by hand after applying. Audited, Mattermost alert. Migration 0021.
+
+### Fixed
+- Lowering a correlated group's cap (e.g. BTC+ETH) on the Risk page asked for step-up as if
+  it raised risk; only raising a cap, removing a group or changing its symbols does now.
+
 ### Fixed (VJ_Bayesian + OB indicator: filtered entries and their alerts never fired)
 - With "hysteresis + debounce" on and "bars to confirm hold" >= 2 (the defaults) a ▲ / ▼ (and
   its TradingView alert) could never fire: the hold was required on the raw-cross bar itself,

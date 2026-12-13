@@ -334,6 +334,62 @@ test("amounts in rupees: rate in Settings, shown next to dollars", async ({
   errs.check();
 });
 
+test("risk: order size tiers, pick one, edit, apply (code for a bigger tier)", async ({
+  page,
+}) => {
+  const errs = watchErrors(page);
+  await login(page);
+  const origin = new URL(page.url()).origin;
+  const before = await (await page.request.get("/risk-limits")).json();
+  await page.goto("/app/risk");
+  const card = page.locator(".card", { hasText: "Order size tiers" });
+  const picker = card.getByRole("radiogroup", { name: "Order size tier" });
+  await expect(picker.getByRole("radio")).toHaveCount(10);
+  // edit a tier that is not applied: stored only
+  await picker.getByRole("radio", { name: "1,500" }).click();
+  await card.getByLabel("Max daily loss (PnL asset)").fill("123");
+  await card.getByRole("button", { name: "Save values" }).click();
+  await expect(
+    page.getByText("1,500-contract tier saved").first(),
+  ).toBeVisible();
+  await expect(card).toContainText("edited");
+  // apply the 500 tier: it raises testnet's small limits (100x), so the code is asked
+  await expireStepUp(page.request);
+  await picker.getByRole("radio", { name: "500", exact: true }).click();
+  await card.getByRole("button", { name: "Apply 500 contracts" }).click();
+  await answerStepUp(page);
+  await expect(
+    page.getByText("500-contract tier applied").first(),
+  ).toBeVisible();
+  await expect(
+    card.getByRole("button", { name: "500 contracts applied" }),
+  ).toBeDisabled();
+  await expect(page.getByLabel("Max leverage").last()).toHaveValue("100");
+  // put the original limits back for the other tests (lowering: no code needed)
+  const keep = [
+    "max_order_size",
+    "max_order_notional",
+    "max_position_notional",
+    "max_total_exposure",
+    "max_leverage",
+    "max_daily_loss",
+    "max_open_orders",
+    "min_liq_distance_pct",
+    "price_band_pct",
+    "max_mark_age_s",
+    "max_orders_per_minute",
+    "correlation_groups",
+  ];
+  const r = await page.request.put("/risk-limits", {
+    data: Object.fromEntries(keep.map((k) => [k, before[k]])),
+    headers: { origin, "idempotency-key": `e2e-tier-${Date.now()}` },
+  });
+  expect(r.ok()).toBeTruthy();
+  await page.reload();
+  await expect(page.getByTestId("tier-drift")).toBeVisible(); // limits no longer the tier's
+  errs.check();
+});
+
 /** Replace navigator.vibrate with a recorder (window.__vib). */
 async function recordVibrations(page: Page): Promise<void> {
   await page.addInitScript(() => {

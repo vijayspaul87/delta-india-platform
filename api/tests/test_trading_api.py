@@ -152,3 +152,72 @@ async def test_strategy_state_needs_stepup_and_backtests_501(ready):
     await api.step_up()
     r = await api.req("PUT", "/strategies/s1/state", json={"state": "paper"})
     assert r.status_code == 200 and r.json()["state"] == "paper"
+
+
+async def test_size_tiers_apply_edit_and_stepup(ready):
+    """Risk page size tiers (500-5,000 contracts): one applied; its values become the global
+    limits (and the correlated-group cap). Raising limits needs step-up; lowering does not."""
+    api = ready
+    j = (await api.req("GET", "/risk-profiles")).json()
+    assert [t["contracts"] for t in j["tiers"]] == list(range(500, 5001, 500))
+    assert j["active"] is None and j["matches"] is False
+    assert j["usd_per_contract"] == 50  # no BTC price in this test: the fallback
+    t500 = j["tiers"][0]["limits"]
+    assert t500["max_order_size"] == 500 and t500["max_order_notional"] == 27000  # 25k x 1.05
+    assert t500["max_total_exposure"] == 38000 and t500["max_daily_loss"] == 250
+    assert t500["max_leverage"] == 100
+    await api.expire_stepup()
+    # larger than the testnet defaults (e.g. 100x): step-up first
+    assert (await api.req("POST", "/risk-profiles/500/apply")).status_code == 403
+    await api.step_up()
+    r = await api.req("POST", "/risk-profiles/500/apply")
+    assert r.status_code == 200 and r.json()["active"] == 500 and r.json()["matches"] is True
+    lim = (await api.req("GET", "/risk-limits")).json()
+    assert lim["max_order_size"] == 500 and float(lim["max_order_notional"]) == 27000
+    groups = lim["correlation_groups"]
+    assert groups and all(g["max_notional"] == 38000 for g in groups.values())
+    # a bigger tier raises limits: step-up again
+    await api.expire_stepup()
+    assert (await api.req("POST", "/risk-profiles/1000/apply")).status_code == 403
+    await api.step_up()
+    assert (await api.req("POST", "/risk-profiles/1000/apply")).json()["active"] == 1000
+    # editing the applied tier takes effect at once (lowering: no step-up)
+    await api.expire_stepup()
+    r = await api.req("PUT", "/risk-profiles/1000", json={"limits": {"max_daily_loss": 300}})
+    assert r.status_code == 200 and r.json()["tiers"][1]["edited"] is True
+    assert float((await api.req("GET", "/risk-limits")).json()["max_daily_loss"]) == 300
+    # editing another tier only stores it
+    r = await api.req("PUT", "/risk-profiles/5000", json={"limits": {"max_leverage": 50}})
+    assert r.status_code == 200 and r.json()["tiers"][9]["limits"]["max_leverage"] == 50
+    assert float((await api.req("GET", "/risk-limits")).json()["max_leverage"]) == 100
+    # back down to 500: only lowers, so no step-up
+    r = await api.req("POST", "/risk-profiles/500/apply")
+    assert r.status_code == 200 and r.json()["active"] == 500
+    assert (await api.req("GET", "/risk-limits")).json()["max_order_size"] == 500
+    bad = {"limits": {"max_leverage": 5}}
+    assert (await api.req("PUT", "/risk-profiles/700", json=bad)).status_code == 422
+    bogus = {"limits": {"bogus": 1}}
+    assert (await api.req("PUT", "/risk-profiles/1000", json=bogus)).status_code == 422
+    # a limit changed by hand: the tier is still marked, but no longer matches
+    await api.req("PUT", "/risk-limits", json={"max_open_orders": 3})
+    j = (await api.req("GET", "/risk-profiles")).json()
+    assert j["active"] == 500 and j["matches"] is False
+    n = await api.pool.fetchval(
+        "SELECT count(*) FROM audit_log WHERE action = 'risk_profile.apply'"
+    )
+    assert n >= 4
+
+
+def test_correlated_group_changes_loosen_only_when_riskier():
+    from api.routes.trading import _is_loosening
+
+    old = {"crypto_majors": {"symbols": ["BTCUSD", "ETHUSD"], "max_notional": 5000}}
+    lower = {"crypto_majors": {"symbols": ["ETHUSD", "BTCUSD"], "max_notional": 4000}}
+    higher = {"crypto_majors": {"symbols": ["BTCUSD", "ETHUSD"], "max_notional": 9000}}
+    fewer = {"crypto_majors": {"symbols": ["BTCUSD"], "max_notional": 4000}}
+    added = {**old, "alts": {"symbols": ["SOLUSD"], "max_notional": 100}}
+    assert _is_loosening("correlation_groups", old, lower) is False
+    assert _is_loosening("correlation_groups", old, added) is False
+    assert _is_loosening("correlation_groups", old, higher) is True
+    assert _is_loosening("correlation_groups", old, fewer) is True
+    assert _is_loosening("correlation_groups", old, {}) is True

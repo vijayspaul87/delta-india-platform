@@ -2901,3 +2901,26 @@ span.inr.inline,
   display: inline;
   margin-left: 6px;
 }
+.tier-picker {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  margin: 10px 0;
+}
+.tier-picker button {
+  font-variant-numeric: tabular-nums;
+}
+.tier-picker button.on {
+  border-color: var(--accent);
+  background: var(--panel2);
+  font-weight: 600;
+}
+.tier-picker button.applied {
+  color: var(--pos);
+}
+.tier-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 4px 14px;
+  margin: 8px 0;
+}

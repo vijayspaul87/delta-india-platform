@@ -208,7 +208,13 @@ Alerts are read in a self-hosted Mattermost (compose profile `chat`) on the phon
 - **Journal**: one card per trade (first fill that opens a position to the fill that makes it flat), derived from fills, orders, intents, webhook deliveries, strategy events and 1m candles: what opened it (manual / TradingView alert / strategy / outside the app), entry fill vs the mark at the request, best and worst price while open, what closed it (stop-loss / take-profit / alert / manual / kill switch / liquidation), gross and net PnL (fees estimated from product rates), ROE at the leverage then, R when a stop was set, and factual observations. The owner adds a note, tags and a 1–5 rating (`journal_notes`, audited; no step-up: it changes no trading state). API: `GET /journal`, `PUT /journal/{key}/note`.
 - **Charts**: TradingView Lightweight Charts with entry/exit markers and order lines (drag-to-modify in a later phase).
 - **Strategies**: lifecycle board, per-strategy PnL, start/pause, backtest runner + report (equity curve, drawdown, trade list, metrics).
-- **Risk**: view/edit limits (step-up auth).
+- **Risk**: view/edit limits (step-up auth). *Order size tiers* (owner's request, 2026-12-13): 500 to 5,000 contracts in
+  steps of 500, each with its own core limits (order size and notional, position notional,
+  total exposure, leverage, daily loss, open orders, liquidation distance, price band, mark
+  age, orders per minute); unedited tiers are derived from the size at the BTCUSD price.
+  Applying one writes its values into the global limits (and caps correlated groups at its
+  exposure); Risk enforces them as before; the same rule applies: raising needs step-up,
+  lowering does not. Per-symbol overrides still win. Audited, alert to Mattermost.
 - **Audit log** view. **Settings**: devices, passkeys, alert preferences, TradingView webhooks.
 - PWA: installable, Web Push (iOS 16.4+ when added to home screen), biometric/passkey unlock, tokens never in localStorage, lock-screen notifications show summaries only.
 - Phase 2 option: Expo (React Native) app reusing the typed API client.

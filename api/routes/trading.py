@@ -7,6 +7,7 @@ API never calls Delta's order endpoints and holds no API keys.
 from __future__ import annotations
 
 import asyncio
+import json
 import re
 import time
 from decimal import Decimal
@@ -18,6 +19,7 @@ from pydantic import BaseModel, Field
 
 from api.deps import Ctx, ctx, jload, rate_limit_orders
 from api.routes.market import current_leverage, dec, get_product
+from engine.common.trading import profiles
 from engine.common.trading.intents import IntentRecord, IntentStore
 from engine.common.trading.killswitch import get_kill_state, set_kill_state
 from engine.common.trading.limits import FIELDS, LimitStore, RiskLimits
@@ -359,11 +361,30 @@ def _is_loosening(name: str, old: Any, new: Any) -> bool:
         return False
     if name == "auto_bracket_alerts":  # only switching it off loosens
         return bool(old) and str(new).strip().lower() in ("false", "0", "no", "off", "")
+    if name == "correlation_groups" and isinstance(old, dict) and isinstance(new, dict):
+        return _groups_loosen(old, new)
     if name in ("require_stop_loss", "auto_protect_positions"):  # switching off loosens
         return bool(old) and str(new).strip().lower() in ("false", "0", "no", "off", "")
     if isinstance(old, int | float | Decimal) or (isinstance(old, str) and _num(old)):
         return Decimal(str(new)) > Decimal(str(old))
     return bool(new != old)
+
+
+def _groups_loosen(old: dict[str, Any], new: dict[str, Any]) -> bool:
+    """Correlated groups: lowering a group's cap is tightening; raising it, removing a group or
+    changing its symbols loosens. A new group only adds a limit."""
+    for name, g in old.items():
+        n = new.get(name)
+        if not isinstance(n, dict) or not isinstance(g, dict):
+            return True
+        if sorted(n.get("symbols") or []) != sorted(g.get("symbols") or []):
+            return True
+        try:
+            if Decimal(str(n.get("max_notional"))) > Decimal(str(g.get("max_notional"))):
+                return True
+        except ArithmeticError:
+            return True
+    return False
 
 
 def _num(v: str) -> bool:
@@ -395,6 +416,112 @@ async def put_limits(
         await store.set(k, v, actor=c.actor, scope=symbol)
     await c.audit("api.risk_limits", symbol, changes=changes)
     return (await store.load(None if symbol == "*" else symbol)).model_dump(mode="json")
+
+
+# ------------------------------------------------------------------ size tiers
+
+
+@router.get("/risk-profiles")
+async def get_profiles(c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
+    """The size tiers (500 to 5,000 contracts), which one is applied, and whether the global
+    limits still match it (they don't after a limit was changed by hand)."""
+    tiers, active, usd = await profiles.load_tiers(c.st.pool)
+    current = (await LimitStore(c.st.pool).load(None)).model_dump(mode="json")
+    tier = next((t for t in tiers if t["contracts"] == active), None)
+    matches = tier is not None and all(_same(current[k], v) for k, v in tier["limits"].items())
+    return {
+        "active": active,
+        "matches": matches,
+        "usd_per_contract": round(float(usd), 2),
+        "fields": profiles.FIELDS,
+        "tiers": tiers,
+    }
+
+
+class ProfileBody(BaseModel):
+    limits: dict[str, Any]
+
+
+@router.put("/risk-profiles/{contracts}")
+async def put_profile(
+    contracts: int,
+    body: ProfileBody,
+    c: Ctx = Depends(ctx),  # noqa: B008
+) -> dict[str, Any]:
+    """Edit a tier. The applied tier's new values take effect at once (raising one asks for
+    step-up, like any limit); other tiers only store them."""
+    usd = await profiles.usd_per_contract(c.st.pool)
+    try:
+        limits = profiles.check(contracts, body.limits, usd)
+    except ValueError as e:
+        raise HTTPException(422, {"error": "invalid_tier", "detail": str(e)}) from None
+    active = await c.st.pool.fetchval("SELECT contracts FROM risk_profile_active WHERE id = 1")
+    if active == contracts:
+        await _apply_tier(c, contracts, limits)
+    await c.st.pool.execute(
+        "INSERT INTO risk_profiles (contracts, limits, updated_by) VALUES ($1, $2::jsonb, $3)"
+        " ON CONFLICT (contracts) DO UPDATE SET limits = $2::jsonb, updated_by = $3,"
+        " updated_at = now()",
+        contracts,
+        json.dumps(limits),
+        c.actor,
+    )
+    await c.audit("risk_profile.edit", str(contracts), limits=limits)
+    return await get_profiles(c)
+
+
+@router.post("/risk-profiles/{contracts}/apply")
+async def apply_profile(contracts: int, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
+    """Use this tier for every future order: its values become the global risk limits."""
+    tiers, _, _ = await profiles.load_tiers(c.st.pool)
+    tier = next((t for t in tiers if t["contracts"] == contracts), None)
+    if tier is None:
+        raise HTTPException(404, {"error": "no_such_tier", "detail": "500 to 5000, steps of 500"})
+    await _apply_tier(c, contracts, tier["limits"])
+    return await get_profiles(c)
+
+
+def _same(a: Any, b: Any) -> bool:
+    try:
+        return Decimal(str(a)) == Decimal(str(b))
+    except ArithmeticError:
+        return str(a) == str(b)
+
+
+async def _apply_tier(c: Ctx, contracts: int, limits: dict[str, Any]) -> None:
+    store = LimitStore(c.st.pool)
+    current = (await store.load(None)).model_dump(mode="json")
+    changes: dict[str, Any] = {k: v for k, v in limits.items() if not _same(current.get(k), v)}
+    # correlated groups (BTC + ETH) share the tier's total exposure, or they would refuse its
+    # orders on their own smaller cap
+    groups = current.get("correlation_groups") or {}
+    capped = {
+        name: {**g, "max_notional": limits["max_total_exposure"]} for name, g in groups.items()
+    }
+    if capped != groups:
+        changes["correlation_groups"] = capped
+    if any(_is_loosening(k, current[k], v) for k, v in changes.items()):
+        c.require_stepup(f"switching to the {contracts:,}-contract risk tier (raises limits)")
+    for k, v in changes.items():
+        await store.set(k, v, actor=c.actor)
+    await c.st.pool.execute(
+        "UPDATE risk_profile_active SET contracts = $1, applied_by = $2, applied_at = now()"
+        " WHERE id = 1",
+        contracts,
+        c.actor,
+    )
+    await c.audit("risk_profile.apply", str(contracts), changes=changes)
+    await c.st.bus.publish_json(
+        ALERTS,
+        "risk.tier",
+        {
+            "severity": "important",
+            "agent": "risk.tier",
+            "title": f"Risk tier {contracts:,} contracts applied: future orders use its limits",
+            "by": c.actor,
+            "changed": ", ".join(sorted(changes)) or "nothing (already these limits)",
+        },
+    )
 
 
 # ------------------------------------------------------------------ strategies (Phase 6)
