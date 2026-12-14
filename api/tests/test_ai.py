@@ -117,3 +117,47 @@ async def test_delayed_reply_goes_only_to_the_internal_mattermost(api, settings)
     assert mm._response_url(st, good) == "http://mattermost:8065/hooks/commands/abc123"
     assert mm._response_url(st, "https://evil.example/steal") is None
     assert mm._response_url(st, "https://chat.tradearena.co.in/api/v4/users") is None
+
+
+async def seed_paper(pool):
+    for i, (pnl, res) in enumerate([("20", "tp"), ("-10", "sl"), ("30", "tp")]):
+        await pool.execute(
+            "INSERT INTO bot_trades (mode, symbol, side, size, entry, stop_loss, take_profit,"
+            " risk_usd, setup_id, opened_at, closed_at, exit_price, result, pnl_usd, strategy)"
+            " VALUES ('paper','BTCUSD','buy',100,47000,46900,47300,10,$1,"
+            " now() - make_interval(hours => $2), now() - make_interval(hours => $2 - 1),"
+            " 47100,$3,$4,'ob_zones_7m')",
+            f"s{i}", 10 - i, res, pnl,
+        )  # fmt: skip
+    await pool.execute(
+        "INSERT INTO backtests (id, user_id, strategy, request, params, status, summary,"
+        " finished_at) VALUES (gen_random_uuid(), (SELECT min(id) FROM users), 'ob_zones_7m',"
+        " '{\"symbol\": \"BTCUSD\", \"days\": 180}', '{}', 'done',"
+        ' \'{"all": {"trades": 45, "win_rate": 40, "avg_r": 0.82, "profit_factor": 2.14,'
+        ' "return_pct": 9, "max_dd_pct": 3}}\', now())'
+    )
+
+
+async def test_bot_analysis_api_and_ask_paper(api, settings, monkeypatch):
+    await api.create_user()
+    await api.login()
+    await seed_paper(api.pool)
+    r = await api.req("GET", "/bot/analysis?mode=paper&days=30")
+    assert r.status_code == 200
+    a = r.json()
+    [s] = a["strategies"]
+    assert s["strategy"] == "ob_zones_7m" and s["trades"] == 3 and s["avg_r"] == 1.333
+    assert s["backtest"]["avg_r"] == 0.82 and s["backtest"]["days"] == 180
+    assert s["verdict"] == "wait" and len(s["curve"]) == 3
+    assert (await api.req("GET", "/bot/analysis?mode=live&days=0")).json()["strategies"] == []
+    assert (await api.req("GET", "/bot/analysis?mode=x")).status_code == 422
+
+    fake = FakeClaude(text="ob_zones_7m: too early.")
+    monkeypatch.setattr(ai, "make_client", lambda s: fake)
+    await api.c.post(f"{URL}/command", **slash("paper"))
+    content = fake.calls[0]["messages"][0]["content"]
+    assert content.endswith(mm.ASK_PAPER)
+    assert "Bot paper results (last 30 days)" in content
+    assert "Bot paper results (all time)" in content
+    assert "ob_zones_7m: 3 trades" in content and "backtest +0.82R/trade" in content
+    assert "judge each strategy on R per trade" in fake.calls[0]["system"]

@@ -165,6 +165,8 @@ Dashboard; new major ones to the ALERTS stream (rate-limited). No keys; never tr
 Alerts are read in a self-hosted Mattermost (compose profile `chat`) on the phone app.
 
 ### 4.8 (Optional, later) LLM analyst agent
+- Bot analysis (engine/analysis/paper.py): per-strategy results of closed bot trades in R,
+  splits and the gap to the latest backtest; Bot -> Analysis and the AI analyst's snapshot.
 - Economic calendar (engine/agents/news/calendar.py): key US releases in `econ_events`;
   alerts 30 min / 5 min before and at release; BTC fast-move alerts. Optional own Mattermost
   channel (MATTERMOST_BTC_WEBHOOK_URL). Read-only.

@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 
 from api.deps import Ctx, ctx, jload
 from engine.agents.setups.bot import Bot
+from engine.analysis import paper
 from engine.analysis.entry import StrategyParams
 from engine.common.trading.streams import ALERTS
 
@@ -51,6 +52,17 @@ async def bot_status(
         "param_defaults": StrategyParams().model_dump(),
         "symbols_available": c.st.settings.md_symbol_list,
     }
+
+
+@router.get("/bot/analysis")
+async def bot_analysis(
+    mode: Literal["paper", "live"] = "paper",
+    days: int = Query(30, ge=0, le=3650),  # 0 = all time
+    strategy: str | None = Query(None, max_length=64),
+    c: Ctx = Depends(ctx),  # noqa: B008
+) -> dict[str, Any]:
+    """Per-strategy results of the bot's closed trades, splits, and the latest backtest."""
+    return await paper.load(c.st.pool, mode, days or None, strategy)
 
 
 @router.put("/bot/config")

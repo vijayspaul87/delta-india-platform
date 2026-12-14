@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { pct, ratioText, usdFor } from "./components/BracketPresets";
 import { countdown, newsPath, safeLink } from "./components/MarketNews";
 import { toUrgent } from "./components/UrgentPopups";
+import { curvePoints, r as rText } from "./components/BotAnalysis";
 import { sheetCalc } from "./pages/QuickTrade";
 import { bytes } from "./pages/Server";
 import { heartbeatAge, paramErrors, runnerMode, winRate } from "./pages/Bot";
@@ -334,5 +335,16 @@ describe("server page", () => {
     expect(bytes(512)).toBe("512 B");
     expect(bytes(1536)).toBe("1.5 KB");
     expect(bytes(3.2 * 1024 ** 3)).toBe("3.2 GB");
+  });
+});
+
+describe("bot analysis", () => {
+  it("formats R and draws the curve with a zero line", () => {
+    expect(rText(1.234)).toBe("+1.23R");
+    expect(rText(-0.5)).toBe("−0.50R");
+    expect(rText(null)).toBe("—");
+    const c = curvePoints([["a", 2], ["b", -2]], 100, 40);
+    expect(c.points).toBe("0,20 50,0 100,40");
+    expect(c.zeroY).toBe(20);
   });
 });

@@ -823,6 +823,27 @@ test("bot library opens a strategy's settings; its symbol is saved", async ({
   errs.check();
 });
 
+test("bot analysis tab: results by strategy and period switch", async ({
+  page,
+}) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await nav(page, "Bot");
+  await page.getByRole("tab", { name: "Analysis" }).click();
+  const card = page.locator("section.card", { hasText: "Results by strategy" });
+  await expect(card).toBeVisible();
+  await expect(
+    card.getByText(/closed trades|No closed paper bot trades/).first(),
+  ).toBeVisible();
+  await card.getByRole("tab", { name: "All time" }).click();
+  await card.getByRole("tab", { name: "Live" }).click();
+  await expect(
+    card.getByText(/closed trades|No closed live bot trades/).first(),
+  ).toBeVisible();
+  await expect(card.getByText("/ask paper")).toBeVisible();
+  errs.check();
+});
+
 test("chart: drag a limit order's line to modify the order", async ({
   page,
 }) => {

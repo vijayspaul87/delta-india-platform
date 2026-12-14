@@ -170,7 +170,7 @@ class Calendar:
     btc_window_min: int = 15
     btc_cooldown_s: float = 1800
     _next_refresh: float = 0.0
-    _last_move: float = 0.0
+    _last_move: float = float("-inf")  # monotonic time starts near 0 at boot
 
     async def refresh(self) -> int:
         r = await self.http.get(self.url, headers={"User-Agent": "TradeArena calendar reader"})

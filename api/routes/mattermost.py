@@ -57,6 +57,7 @@ HELP = (
     "**/trend** [btc|eth] chart read · **/entry** [btc|eth] entry setup with buttons ·"
     " **/close** [btc|eth] close that position · **/deploy** update the server ·"
     " **/bot** auto-trading bot · **/ask** <question> AI analyst (read-only) ·"
+    " **/ask paper** review of the bot's paper results ·"
     " **/entry confirm** <id> <code> place a setup when the code dialog does not open.\n"
     "Rule-based, not advice. Orders always go through Risk; placing one needs your"
     " authenticator code."
@@ -290,6 +291,12 @@ async def command(request: Request, st: AppState = Depends(state)) -> JSONRespon
 
 _ASK_TASKS: set[asyncio.Task[None]] = set()
 ASK_DEFAULT = "Give me a short market read and the best setup to watch now, if any."
+# /ask paper: review of the bot's paper results (Bot page -> Analysis has the numbers)
+ASK_PAPER = (
+    "Review my bot's paper-trading results per strategy: which are working, which are not and"
+    " why (side, time of day, entry kind), how they compare with their backtests, and which,"
+    " if any, is ready for live_small. Be specific and short."
+)
 
 
 def _response_url(st: AppState, url: str) -> str | None:
@@ -309,6 +316,8 @@ async def _ask_command(st: AppState, question: str, who: str, response_url: str)
             "The AI analyst is off: put ANTHROPIC_API_KEY in the server's .env and run"
             " `bash scripts/server.sh up`."
         )
+    if question.strip().lower() in ("paper", "bot", "results", "review"):
+        question = ASK_PAPER
     question = (question or ASK_DEFAULT)[:1000]
     day = datetime.now(UTC).strftime("%Y%m%d")
     key = f"{st.bus.prefix}ai:count:{day}"

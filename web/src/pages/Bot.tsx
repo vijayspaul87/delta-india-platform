@@ -9,6 +9,7 @@ import {
   Tabs,
   toast,
 } from "../components/ui";
+import { BotAnalysis } from "../components/BotAnalysis";
 import { Inr } from "../components/Inr";
 import { RangeBar, rMultiple, rangeProgress } from "../components/RangeBar";
 import { ago, fmt, time } from "../format";
@@ -932,6 +933,7 @@ const BOT_TABS = [
   ["overview", "Overview"],
   ["strategies", "Strategies"],
   ["trades", "Trades"],
+  ["analysis", "Analysis"],
 ] as const;
 
 export function BotPage() {
@@ -988,6 +990,7 @@ export function BotPage() {
             )}
           </Card>
         )}
+        {tab === "analysis" && <BotAnalysis />}
         {tab === "trades" && (
           <Card title="Trades">
             {b?.trades.length ? (

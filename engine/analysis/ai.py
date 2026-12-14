@@ -19,6 +19,7 @@ from typing import Any, cast
 import anthropic
 from anthropic.types.beta import BetaOutputConfigParam, BetaTextBlock, BetaUserMessageParam
 
+from engine.analysis import paper
 from engine.analysis.trend import load_report
 from engine.common.config import Settings
 from engine.common.trading.limits import LimitStore
@@ -45,6 +46,10 @@ order-block zones, stop beyond the zone, trail winners; risk 0.5-1 % of equity p
 Point out clearly when a position or idea breaks these (size, leverage, no stop, against the \
 trend).
 - Say plainly when the data is not enough to judge.
+- For questions about the bot / paper results: judge each strategy on R per trade (fees in), \
+its sample size (under 20 closed trades is too early), drawdown, the last 10 trades and the gap \
+to its backtest. Recommend live_small only for strategies that are profitable over enough \
+trades and close to their backtest; say which to pause and why.
 - Keep it under about 250 words unless the question asks for more. Use short Mattermost \
 markdown (bold, bullets); no tables wider than 4 columns."""
 
@@ -183,6 +188,11 @@ async def build_context(pool: Any, symbol: str, now: datetime | None = None) -> 
             f"Bot trade open ({t['mode']}, {t['strategy']}): {t['side']} {t['size']} {t['symbol']}"
             f" @ {_f(t['entry'])}, SL {_f(t['stop_loss'])}, TP {_f(t['take_profit'])}"
         )
+    for mode in ("paper", "live"):
+        for days in (30, None):
+            a = await paper.load(pool, mode, days)
+            if a["strategies"]:
+                out.extend(paper.summary_lines(a))
     return "\n".join(out)
 
 

@@ -2957,3 +2957,19 @@ span.inr.inline,
   border-radius: 8px;
   background: var(--panel2);
 }
+
+/* Bot -> Analysis */
+.split-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px 20px;
+}
+.split-grid h4 {
+  margin: 0 0 4px;
+}
+.split-grid table {
+  width: 100%;
+}
+tr.selected td {
+  background: color-mix(in srgb, currentColor 6%, transparent);
+}

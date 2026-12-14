@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+### Added (Bot -> Analysis: paper / live results per strategy; /ask paper)
+- New **Analysis** tab on the Bot page (`GET /bot/analysis?mode=paper|live&days=7|30|90|0`):
+  per strategy trades, win rate, R per trade (P&L / planned risk, fees in), total R and USD,
+  profit factor, max drawdown in R, worst losing run, last 10 trades, refused / unfilled
+  counts, a cumulative-R curve, the latest finished backtest of that strategy and a verdict
+  (too early under 20 trades / losing / watch / on track for live_small).
+- "Where it wins and loses": long vs short, IST time of day, symbol, entry kind, exit, for all
+  strategies or the one you click.
+- The AI analyst's snapshot now includes these results (paper and live, 30 days and all time),
+  and `/ask paper` asks for a review: what works, what doesn't and why, against the backtest,
+  and what is ready for live_small. Still read-only.
+
+### Fixed
+- BTC fast-move alerts were held back for the first 30 minutes after a server restart.
+
 ### Added (economic calendar alerts and BTC fast-move alerts)
 - The news agent reads the public economic calendar (ForexFactory weekly JSON, hourly) and keeps
   high-impact and key US releases (CPI, PPI, PCE, FOMC / Fed rate, NFP, unemployment, claims,
