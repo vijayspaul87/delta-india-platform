@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Fixed (Mattermost setup card: what Place order does, what the bot did)
+- The setup card now says where **Place order** goes: "LIVE · real money on Delta · N
+  contracts (Risk page default) · asks for your code" (testnet: demo money), or that it is
+  **off** when the Risk page's Default order size is 0 (it used to say "Risk page default").
+- New "Auto-trading bot" line: what the bot did with this setup and why it skipped, e.g.
+  "PAPER: skipped: WAIT setup and limit entries are off (Bot page -> Overview)", "OFF",
+  "today's 3 trades are used", "a BTCUSD position is open".
+- "Valid until" shows a real time (UTC and IST) instead of `<t:...:t>`; the green circle emoji
+  uses Mattermost's name (it showed as `:green_circle:`).
+
 ### Added (AI analyst in Mattermost: /ask, read-only)
 - `/ask <question>` in Mattermost: Claude (Opus 5.5, medium effort) answers with a snapshot
   of the market (trend report 15m-1d, 4h EMA 50/200 trend, newest 30m order-block zones,

@@ -361,3 +361,16 @@ async def test_usd_inr_rate_shown_in_bot_messages(api):
     # cleared: no rupees anywhere
     r = await api.req("PUT", "/display/usd-inr", json={"usd_inr": None})
     assert r.status_code == 200 and (await api.req("GET", "/app-config")).json()["usd_inr"] is None
+
+
+async def test_bot_says_why_it_skipped_a_setup(api):
+    await add_products(api.pool, BTC)
+    bot = Bot(api.pool, api.app.state.core.bus)
+    w = setup("why1")
+    w.status, w.price = "wait", w.entry + 200  # a WAIT setup above the entry: a limit wait
+    assert await bot.consider(w) is None
+    assert bot.last_mode == "paper" and "limit entries are off" in bot.last_skip
+    await api.pool.execute("UPDATE bot_config SET mode = 'off'")
+    assert await bot.consider(setup("why2")) is None and "bot is off" in bot.last_skip
+    await api.pool.execute("UPDATE bot_config SET mode = 'paper', max_trades_day = 0")
+    assert await bot.consider(setup("why3")) is None and "trades are used" in bot.last_skip

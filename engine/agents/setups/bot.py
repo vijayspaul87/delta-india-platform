@@ -93,6 +93,8 @@ class Bot:
     def __init__(self, pool: Any, bus: RedisBus) -> None:
         self.pool = pool
         self.bus = bus
+        self.last_skip = ""
+        self.last_mode = "off"
 
     async def config(self) -> dict[str, Any]:
         r = await self.pool.fetchrow("SELECT * FROM bot_config WHERE id = 1")
@@ -124,19 +126,33 @@ class Bot:
         return int(r["n"]), D(r["pnl"])
 
     async def consider(self, s: Setup) -> dict[str, Any] | None:
-        """Take this setup if the caps allow; the trade row, or None."""
+        """Take this setup if the caps allow; the trade row, or None. When it does not,
+        `self.last_skip` says why (shown on the setup card)."""
         cfg = await self.config()
         mode = cfg["mode"]
-        if mode == "off" or not s.entry:
+        self.last_mode = mode
+        self.last_skip = ""
+        if mode == "off":
+            self.last_skip = "the bot is off (Bot page or /bot paper)"
+            return None
+        if not s.entry:
+            self.last_skip = "no entry price"
             return None
         limit = bool(cfg.get("limit_entries")) and is_limit_wait(s)
         if s.status != "ready" and not limit:
+            self.last_skip = (
+                "WAIT setup and limit entries are off (Bot page -> Overview)"
+                if is_limit_wait(s)
+                else "not READY yet (waits for the 1m close back across the EMA)"
+            )
             return None
         if (await get_kill_state(self.pool)).active:
+            self.last_skip = "the kill switch is on"
             return None
         if await self.pool.fetchval(
             "SELECT 1 FROM bot_trades WHERE setup_id = $1 AND mode = $2", s.id, mode
         ):
+            self.last_skip = "already taken"
             return None  # each setup once (an expired limit is not placed again)
         if await self.pool.fetchval(
             "SELECT 1 FROM bot_trades WHERE symbol = $1 AND mode = $2 AND closed_at IS NULL"
@@ -144,19 +160,26 @@ class Bot:
             s.symbol,
             mode,
         ):
+            self.last_skip = f"it already has an open {s.symbol} trade"
             return None
         n, pnl = await self._today(mode)
         lim = await LimitStore(self.pool).load(s.symbol)
-        if n >= int(cfg["max_trades_day"]) or pnl <= -lim.max_daily_loss:
+        if n >= int(cfg["max_trades_day"]):
+            self.last_skip = f"today's {cfg['max_trades_day']} trades are used"
+            return None
+        if pnl <= -lim.max_daily_loss:
+            self.last_skip = "today's loss limit is reached"
             return None
         if mode == "live" and await self.pool.fetchval(
             "SELECT 1 FROM positions WHERE symbol = $1 AND size <> 0", s.symbol
         ):
+            self.last_skip = f"a {s.symbol} position is open (never adds to it)"
             return None  # never pile onto a position (manual or otherwise)
         cv, _, _ = await self._product(s.symbol)
         entry, sl, tp = D(str(s.entry)), D(str(s.stop_loss)), D(str(s.take_profit))
         size = bot_size(D(cfg["risk_usd"]), abs(entry - sl), cv, lim.max_order_size)
         if size < 1:
+            self.last_skip = "the risk per trade is too small for 1 contract at this stop"
             return None
         intent_id = None
         wait_min = int(cfg.get("limit_wait_min") or 15)

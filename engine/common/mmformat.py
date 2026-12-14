@@ -6,6 +6,7 @@ coloured text, so colour comes from the bar and green / red dots in the text.
 from __future__ import annotations
 
 import re
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -143,7 +144,13 @@ def alert_message(
     severity: str, kind: str, title: str, body: str, payload: dict[str, Any]
 ) -> dict[str, Any]:
     if kind == "setup" and isinstance(payload.get("setup"), dict):
-        return setup_message(payload["setup"], payload.get("mm_actions"), payload.get("size"))
+        return setup_message(
+            payload["setup"],
+            payload.get("mm_actions"),
+            payload.get("size"),
+            live=payload.get("live"),
+            bot_note=payload.get("bot_note"),
+        )
     icon = ICON.get(kind.split(":")[0], ":information_source:")
     color = color_for(kind, severity, payload)
     att: dict[str, Any] = {"fallback": f"{title}\n{body}"[:1000], "color": color}
@@ -316,15 +323,22 @@ def trend_message(r: Any) -> dict[str, Any]:
 
 
 def setup_message(
-    s: dict[str, Any], actions: list[dict[str, Any]] | None = None, size: int | None = None
+    s: dict[str, Any],
+    actions: list[dict[str, Any]] | None = None,
+    size: int | None = None,
+    *,
+    live: bool | None = None,
+    bot_note: str | None = None,
 ) -> dict[str, Any]:
-    """An entry setup card (engine.analysis.entry.Setup.to_dict()) with optional buttons."""
+    """An entry setup card (engine.analysis.entry.Setup.to_dict()) with optional buttons.
+    `live`: what Place order sends (real money or testnet); `bot_note`: what the auto-trading
+    bot did with this setup."""
     long = s.get("side") == "buy"
     head = {"ready": "READY", "wait": "SETUP", "skip": "SKIP", "no_trade": "NO TRADE"}.get(
         s.get("status", ""), "SETUP"
     )
     if s.get("status") in ("ready", "wait"):
-        color, icon = (GREEN, ":green_circle:") if long else (RED, ":red_circle:")
+        color, icon = (GREEN, ":large_green_circle:") if long else (RED, ":red_circle:")
         title = f"{icon} {head} · {'LONG' if long else 'SHORT'} {s['symbol']}"
     else:
         color, icon = GREY, ":pause_button:"
@@ -339,19 +353,34 @@ def setup_message(
         att["fields"] = [
             {"short": True, "title": "Entry (limit)", "value": f"**{s['entry']:,.1f}**"},
             {"short": True, "title": "Now", "value": f"{s.get('price', 0):,.1f}"},
-            {"short": True, "title": ":red_circle: Stop-loss", "value": f"{s['stop_loss']:,.1f}"},
-            {
-                "short": True,
-                "title": ":green_circle: Take-profit",
-                "value": f"{s['take_profit']:,.1f}",
-            },
+            {"short": True, "title": "Stop-loss", "value": f"{s['stop_loss']:,.1f}"},
+            {"short": True, "title": "Take-profit", "value": f"{s['take_profit']:,.1f}"},
             {"short": True, "title": "R:R (after fees)", "value": f"1:{rr:.1f} (1:{rrf:.2f})"},
             {
                 "short": True,
                 "title": "Size",
-                "value": f"{size} contracts" if size else "Risk page default",
+                "value": f"{size} contracts" if size else "**0: Place order is off**",
             },
         ]
+        if actions:
+            where = (
+                "**LIVE · real money** on Delta"
+                if live
+                else "testnet (demo money)"
+                if live is False
+                else "your Delta account"
+            )
+            att["fields"].append(
+                {
+                    "short": False,
+                    "title": "Place order",
+                    "value": f"{where} · {size} contracts (Risk page default) · asks for your code"
+                    if size
+                    else "off: set **Default order size** for this symbol on the Risk page",
+                }
+            )
+        if bot_note:
+            att["fields"].append({"short": False, "title": "Auto-trading bot", "value": bot_note})
     lines = []
     if s.get("trigger"):
         lines.append(f"**Trigger:** {s['trigger']}")
@@ -359,9 +388,11 @@ def setup_message(
         lines.append(f"**Why not:** {s['reason']}")
     lines += [f"- {n}" for n in s.get("notes", [])]
     if s.get("valid_until"):
-        lines.append(f"_Valid until <t:{s['valid_until']}:t> UTC · id `{s.get('id', '')}`_")
+        vu = datetime.fromtimestamp(int(s["valid_until"]), UTC)
+        ist = vu + timedelta(hours=5, minutes=30)
+        lines.append(f"_Valid until {vu:%H:%M} UTC ({ist:%H:%M} IST) · id `{s.get('id', '')}`_")
     att["text"] = "\n".join(lines)
-    att["footer"] = "Rule-based setup, not advice. Place order asks for your authenticator code."
+    att["footer"] = "Rule-based setup, not advice."
     if actions:
         att["actions"] = actions
     return {"attachments": [att]}

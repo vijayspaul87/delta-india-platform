@@ -46,7 +46,7 @@ from engine.common.mmactions import action_key, button, sign, verify
 from engine.common.mmformat import alert_message, setup_message, trend_message
 from engine.common.trading.audit import audit
 from engine.common.trading.intents import IntentStore
-from engine.common.trading.limits import LimitStore
+from engine.common.trading.limits import LimitStore, live_environment
 from engine.common.trading.models import Action, OrderIntent, OrderKind
 from engine.common.trading.streams import ALERTS, submit_intent
 
@@ -275,7 +275,10 @@ async def command(request: Request, st: AppState = Depends(state)) -> JSONRespon
         s, size = await load_setup(st.pool, symbol)
         actions = await setup_buttons(st.bus, s, _action_url(st)) if s.tradable else None
         return JSONResponse(
-            {"response_type": "in_channel", **setup_message(s.to_dict(), actions, size)}
+            {
+                "response_type": "in_channel",
+                **setup_message(s.to_dict(), actions, size, live=live_environment()),
+            }
         )
     report = await load_report(st.pool, symbol)
     if report is None:

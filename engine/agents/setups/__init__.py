@@ -19,6 +19,7 @@ from engine.agents.setups.monitor import TradeMonitor
 from engine.analysis.entry import VALID_S, Setup, load_params, load_setup
 from engine.common.bus import RedisBus
 from engine.common.mmactions import action_key, button, sign
+from engine.common.trading.limits import live_environment
 from engine.common.trading.streams import ALERTS
 
 log = logging.getLogger("setups")
@@ -63,9 +64,17 @@ class SetupsAgent:
     async def check(self, symbol: str) -> Setup | None:
         s, size = await load_setup(self.pool, symbol)
         self.stats[s.status] = self.stats.get(s.status, 0) + 1
-        if self.bot is not None and await self.bot.consider(s):
-            self.stats["bot_taken"] = self.stats.get("bot_taken", 0) + 1
-            return s  # the bot took it: its own message replaces the setup card
+        bot_note = None
+        if self.bot is not None:
+            if await self.bot.consider(s):
+                self.stats["bot_taken"] = self.stats.get("bot_taken", 0) + 1
+                return s  # the bot took it: its own message replaces the setup card
+            mode = self.bot.last_mode.upper()
+            bot_note = (
+                f"{mode}: skipped: {self.bot.last_skip}"
+                if self.bot.last_mode != "off"
+                else f"OFF: {self.bot.last_skip}"
+            )
         if not s.tradable:
             return None
         now = time.time()
@@ -85,6 +94,8 @@ class SetupsAgent:
                 "title": f"{s.status.upper()} {'long' if s.side == 'buy' else 'short'} {symbol}",
                 "setup": s.to_dict(),
                 "size": size,
+                "live": live_environment(),
+                "bot_note": bot_note,
                 "mm_actions": await setup_buttons(self.bus, s, self.action_url),
             },
         )
