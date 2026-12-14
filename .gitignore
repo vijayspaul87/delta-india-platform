@@ -31,3 +31,9 @@ web/playwright-report/
 # local data
 data/
 *.log
+
+# tsc -b output (sources are .ts/.tsx; Vite would pick these up first)
+web/src/**/*.js
+web/e2e/*.js
+web/*.config.js
+web/tsconfig.tsbuildinfo
