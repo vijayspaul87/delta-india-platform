@@ -19,6 +19,7 @@ dependencies = [
   "pyotp>=2.9",
   "pywebpush>=2.0",
   "defusedxml>=0.7.1",
+  "anthropic>=2.20.0",
 ]
 
 [project.optional-dependencies]

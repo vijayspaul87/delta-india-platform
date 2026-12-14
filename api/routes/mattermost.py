@@ -28,7 +28,7 @@ import time
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, urlsplit
 
 import httpx
 from fastapi import APIRouter, Depends, Request
@@ -39,6 +39,7 @@ from api.routes.deploy import STALE, DeployRefused, queue_deploy
 from engine.agents.alerts.weekly import build_weekly
 from engine.agents.setups import setup_buttons
 from engine.agents.setups.bot import Bot
+from engine.analysis import ai
 from engine.analysis.entry import load_setup
 from engine.analysis.trend import load_report
 from engine.common.mmactions import action_key, button, sign, verify
@@ -55,7 +56,7 @@ SYMBOLS = {"btc": "BTCUSD", "btcusd": "BTCUSD", "eth": "ETHUSD", "ethusd": "ETHU
 HELP = (
     "**/trend** [btc|eth] chart read · **/entry** [btc|eth] entry setup with buttons ·"
     " **/close** [btc|eth] close that position · **/deploy** update the server ·"
-    " **/bot** auto-trading bot ·"
+    " **/bot** auto-trading bot · **/ask** <question> AI analyst (read-only) ·"
     " **/entry confirm** <id> <code> place a setup when the code dialog does not open.\n"
     "Rule-based, not advice. Orders always go through Risk; placing one needs your"
     " authenticator code."
@@ -236,8 +237,13 @@ async def command(request: Request, st: AppState = Depends(state)) -> JSONRespon
         return JSONResponse(_private("Not allowed."), status_code=401)
     if not await _rate_ok(st, "command"):
         return JSONResponse(_private("Too many requests, try again in a minute."))
-    args = form.get("text", "").strip().lower().split()
+    raw_text = form.get("text", "").strip()
+    args = raw_text.lower().split()
     cmd = form.get("command", "/trend").strip().lower().lstrip("/") or "trend"
+    if cmd == "ask" or (cmd == "trend" and args[:1] == ["ask"]):
+        question = raw_text[3:].strip() if cmd == "trend" else raw_text
+        who_ = form.get("user_name") or form.get("user_id") or "unknown"
+        return JSONResponse(await _ask_command(st, question, who_, form.get("response_url", "")))
     if cmd == "trend" and args and args[0] in ("entry", "close", "deploy", "bot"):
         cmd, args = args[0], args[1:]
     who = form.get("user_name") or form.get("user_id") or "unknown"
@@ -275,6 +281,62 @@ async def command(request: Request, st: AppState = Depends(state)) -> JSONRespon
     if report is None:
         return JSONResponse(_private(f"Not enough {symbol} candles stored yet."))
     return JSONResponse(trend_message(report))
+
+
+# ------------------------------------------------------------------ AI analyst (/ask)
+
+_ASK_TASKS: set[asyncio.Task[None]] = set()
+ASK_DEFAULT = "Give me a short market read and the best setup to watch now, if any."
+
+
+def _response_url(st: AppState, url: str) -> str | None:
+    """Mattermost's delayed-reply URL, sent to the internal Mattermost (never elsewhere)."""
+    try:
+        u = urlsplit(url)
+    except ValueError:
+        return None
+    if not u.path.startswith("/hooks/commands/") or not st.settings.mattermost_internal_url:
+        return None
+    return st.settings.mattermost_internal_url.rstrip("/") + u.path
+
+
+async def _ask_command(st: AppState, question: str, who: str, response_url: str) -> dict[str, Any]:
+    if not st.settings.anthropic_api_key:
+        return _private(
+            "The AI analyst is off: put ANTHROPIC_API_KEY in the server's .env and run"
+            " `bash scripts/server.sh up`."
+        )
+    question = (question or ASK_DEFAULT)[:1000]
+    day = datetime.now(UTC).strftime("%Y%m%d")
+    key = f"{st.bus.prefix}ai:count:{day}"
+    n = await st.bus.redis.incr(key)
+    await st.bus.redis.expire(key, 2 * 86400)
+    if n > st.settings.ai_daily_limit:
+        return _private(f"Daily limit of {st.settings.ai_daily_limit} AI questions reached.")
+    await audit(st.pool, f"mattermost:{who}", "ai.ask", None, details={"question": question})
+
+    async def answer() -> dict[str, Any]:
+        a = await ai.ask(st.settings, st.pool, question)
+        head = f":brain: **{who} asked:** {question}\n\n"
+        foot = "\n\n_AI analysis, read-only: it never places orders._"
+        return {"response_type": "in_channel", "text": head + a.text + foot}
+
+    url = _response_url(st, response_url)
+    if url is None:  # no delayed reply possible: answer in this request
+        return await answer()
+
+    async def later() -> None:
+        try:
+            body = await answer()
+            async with httpx.AsyncClient(timeout=10) as http:
+                await http.post(url, json=body)
+        except Exception:
+            log.exception("ai answer failed")
+
+    t = asyncio.create_task(later())
+    _ASK_TASKS.add(t)
+    t.add_done_callback(_ASK_TASKS.discard)
+    return {"response_type": "ephemeral", "text": ":hourglass: Thinking (about 10-30 s)…"}
 
 
 # ------------------------------------------------------------------ buttons and dialog

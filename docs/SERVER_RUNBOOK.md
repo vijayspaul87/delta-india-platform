@@ -209,6 +209,14 @@ Access application**: Mattermost's own login protects it (turn on MFA, no open s
    `/bot live` (authenticator code) switches it to real orders; `/bot off` stops it.
    `/bot week` shows the weekly performance report now; it is also posted every Sunday at the
    daily summary's time (`ALERT_WEEKLY_REPORT_DAY`, empty = off).
+11. `/ask` (AI analyst, read-only): create an API key at console.anthropic.com (billed per
+   use by Anthropic, separate from a Claude plan). As `tradearena`, add it to `.env` as
+   `ANTHROPIC_API_KEY=...` (never paste it in chat), then `bash scripts/server.sh up`. One more
+   slash command, trigger `ask`, same Request URL, autocomplete hint `<question>`; add its token
+   to `MATTERMOST_COMMAND_TOKEN`. Ask anything: `/ask is my BTC long safe?`, `/ask eth setup?`,
+   `/ask` alone for a market read. It sees prices, the 4h trend, 30m zones, your positions,
+   orders, risk limits and running strategies; it cannot place or change orders. Only the API
+   container gets the key. `AI_DAILY_LIMIT` (default 40 questions a day) caps the bill.
 
 ### Market news
 

@@ -182,6 +182,9 @@ Alerts are read in a self-hosted Mattermost (compose profile `chat`) on the phon
 ## 6. Control API (FastAPI)
 
 - Auth: passkeys (WebAuthn) primary, TOTP fallback; short sessions (≈15 min idle); refresh tokens in httpOnly secure cookies.
+- **AI analyst** (owner's request, 2026-12-14): Mattermost `/ask` sends a read-only snapshot
+  to the Claude API and posts the answer. No tools, no order path: the LLM can only produce
+  text; the key is in the API container only. No LLM ever sits between a signal and an order.
 - **Step-up re-auth** for: going live, raising limits, changing strategy state, orders above a configurable size, leverage changes. **Kill switch never requires step-up.**
 - Endpoints (all audited):
   - `GET /positions`, `GET /orders/open`, `GET /orders/history`, `GET /fills`, `GET /positions/closed`, `GET /pnl?period=`

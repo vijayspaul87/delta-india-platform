@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Added (AI analyst in Mattermost: /ask, read-only)
+- `/ask <question>` in Mattermost: Claude (Opus 5.5, medium effort) answers with a snapshot
+  of the market (trend report 15m-1d, 4h EMA 50/200 trend, newest 30m order-block zones,
+  headlines) and the account (equity, positions, open orders, risk limits, running strategies,
+  open bot trades). One API call per question, **no tools**: it cannot place, change or cancel
+  anything; data is wrapped as data and headlines can't instruct it. Replies in the channel
+  after a "Thinking" note (Mattermost's delayed reply, posted only to the internal
+  Mattermost). Audited; `AI_DAILY_LIMIT` per day (default 40); refusals and API errors come
+  back as plain messages. Needs `ANTHROPIC_API_KEY` in the server's `.env`, passed to the API
+  container only (blanked for every trading agent). Runbook §9 step 11.
+
 ### Added (chart: SL / TP lines you can drag to modify the order)
 - The chart labels protective orders: red **SL** and green **TP** lines (stop-loss / take-profit
   orders), limit orders by side, and the SL / TP a pending entry gets when it fills ("on fill").

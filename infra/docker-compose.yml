@@ -34,6 +34,7 @@ x-engine-env: &engine-env
   GRAFANA_ADMIN_PASSWORD: ""
   MATTERMOST_DB_PASSWORD: ""
   MATTERMOST_COMMAND_TOKEN: ""
+  ANTHROPIC_API_KEY: ""
 
 services:
   postgres:
@@ -155,6 +156,7 @@ services:
       DELTA_TRADE_API_KEY: ""
       DELTA_TRADE_API_SECRET: ""
       MATTERMOST_COMMAND_TOKEN: ${MATTERMOST_COMMAND_TOKEN:-}   # slash commands
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}   # /ask analyst (read-only; empty = off)
       MATTERMOST_TRADER: ${MATTERMOST_TRADER:-}   # whose authenticator code confirms orders
     healthcheck:
       test: ["CMD", "python", "-c",

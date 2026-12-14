@@ -143,6 +143,12 @@ class Settings(BaseSettings):
     alert_agent_down_s: int = Field(default=60, ge=15)
     # Daily summary to the phone at this UTC time (HH:MM; "" = off). 15:30 UTC = 21:00 IST.
     alert_daily_summary_utc: str = "15:30"
+    # AI analyst (Mattermost /ask): read-only market and account analysis by Claude. The key
+    # lives only in the API container; empty = off. Daily cap guards the API bill.
+    anthropic_api_key: str = ""
+    ai_model: str = "claude-opus-5-5"
+    ai_effort: str = "medium"
+    ai_daily_limit: int = 40
     # Weekly performance report: day (mon..sun, "" = off), sent at the daily summary's time.
     alert_weekly_report_day: str = "sun"
 
