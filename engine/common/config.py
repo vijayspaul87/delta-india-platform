@@ -165,6 +165,9 @@ class Settings(BaseSettings):
     btc_move_minutes: int = Field(default=15, ge=1, le=240)
     # Optional own Mattermost channel for BTC alerts (econ.event, btc.move); "" = main channel.
     mattermost_btc_webhook_url: str = ""
+    # Or just a channel name (its URL name, e.g. "btcupdates") for the same alerts, sent through
+    # the main webhook; the webhook must not be locked to its channel.
+    mattermost_btc_channel: str = ""
 
     redis_url: str = "redis://localhost:6379/0"
     postgres_dsn: str = "postgresql://delta@localhost:5432/delta"

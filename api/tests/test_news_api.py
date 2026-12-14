@@ -1,5 +1,6 @@
 """News agent cycle (feeds faked) -> news_items -> GET /news; major items alert once."""
 
+import json
 from datetime import UTC, datetime, timedelta
 from email.utils import format_datetime
 
@@ -126,3 +127,23 @@ async def test_btc_alerts_use_own_channel() -> None:
         for kind in ("btc.move", "econ.event", "fill"):
             assert await mm.send(Alert("important", kind, "t", "", {})) == "sent"
     assert seen == ["https://mm.test/btc", "https://mm.test/btc", "https://mm.test/main"]
+
+
+async def test_btc_alerts_to_channel_by_name() -> None:
+    from engine.agents.alerts.channels import Alert, Mattermost
+    from engine.common.config import Settings
+
+    sent: list[tuple[str, object]] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        sent.append((str(req.url), json.loads(req.content).get("channel")))
+        return httpx.Response(200)
+
+    s = Settings(
+        mattermost_webhook_url="https://mm.test/main", mattermost_btc_channel="~btcupdates"
+    )
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+        mm = Mattermost(s, http)
+        await mm.send(Alert("important", "btc.move", "t", "", {}))
+        await mm.send(Alert("important", "fill", "t", "", {}))
+    assert sent == [("https://mm.test/main", "btcupdates"), ("https://mm.test/main", None)]

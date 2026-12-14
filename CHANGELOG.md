@@ -11,7 +11,8 @@
   pop-up in the app. The feed has no "actual" value; the figures follow in the news headlines.
 - **BTC fast-move alert**: BTC moves at least `BTC_MOVE_PCT` (1%) within `BTC_MOVE_MINUTES`
   (15), with a 30-minute cooldown. Pop-up plus Mattermost.
-- Optional `MATTERMOST_BTC_WEBHOOK_URL`: calendar and BTC alerts go to their own channel.
+- Optional own channel for calendar and BTC alerts: `MATTERMOST_BTC_CHANNEL` (a channel name,
+  through the main webhook) or `MATTERMOST_BTC_WEBHOOK_URL` (a second webhook).
 - News page and Dashboard: "Economic calendar (US)" with IST times and countdowns.
   `GET /news/calendar`.
 

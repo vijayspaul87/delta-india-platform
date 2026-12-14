@@ -45,13 +45,17 @@ class Mattermost:
     def __init__(self, s: Settings, http: httpx.AsyncClient) -> None:
         self.url, self.http = s.mattermost_webhook_url, http
         self.btc_url = s.mattermost_btc_webhook_url
+        self.btc_channel = s.mattermost_btc_channel.strip().lstrip("~")
 
     async def send(self, a: Alert) -> str:
         # BTC / macro calendar alerts go to their own channel when one is set
-        url = self.btc_url if self.btc_url and a.kind in BTC_KINDS else self.url
+        btc = a.kind in BTC_KINDS
+        url = self.btc_url if self.btc_url and btc else self.url
         if not url:
             return NOT_CONFIGURED
         msg = alert_message(a.severity, a.kind, a.title, a.body, a.payload)
+        if btc and self.btc_channel and url == self.url:
+            msg["channel"] = self.btc_channel
         try:
             r = await self.http.post(url, json=msg)
             r.raise_for_status()
