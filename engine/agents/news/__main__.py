@@ -8,6 +8,7 @@ import signal
 import httpx
 
 from engine.agents.news import DEFAULT_FEEDS, NewsAgent, parse_feeds
+from engine.agents.news.calendar import Calendar
 from engine.common.bus import RedisBus
 from engine.common.config import AgentRole, get_settings
 from engine.common.db import connect_pool, migrate
@@ -29,6 +30,14 @@ async def main() -> None:
             poll_s=s.news_poll_s,
             alert_max_per_hour=s.news_alerts_per_hour,
             critical_score=s.news_critical_score,
+            calendar=Calendar(
+                pool,
+                bus,
+                http,
+                url=s.econ_calendar_url,
+                btc_move_pct=s.btc_move_pct,
+                btc_window_min=s.btc_move_minutes,
+            ),
         )
         loop = asyncio.get_running_loop()
         for sig in (signal.SIGINT, signal.SIGTERM):

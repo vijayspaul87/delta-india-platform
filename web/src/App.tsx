@@ -16,7 +16,7 @@ import { useIdleLock } from "./lock";
 import { Audit } from "./pages/Audit";
 import { Dashboard } from "./pages/Dashboard";
 import { Journal } from "./pages/Journal";
-import { MarketNews } from "./components/MarketNews";
+import { EconCalendar, MarketNews } from "./components/MarketNews";
 import { UrgentPopups } from "./components/UrgentPopups";
 import { soundsFor } from "./sounds";
 import { setUsdInr } from "./inr";
@@ -135,7 +135,13 @@ function Routes({
   if (path === "/orders") return <Orders />;
   if ((m = match("/history/:tab?", path))) return <History tab={m.tab} />;
   if (match("/journal", path)) return <Journal cfg={cfg} />;
-  if (path === "/news") return <MarketNews />;
+  if (path === "/news")
+    return (
+      <>
+        <EconCalendar />
+        <MarketNews />
+      </>
+    );
   if (path === "/bot") return <BotPage />;
   if (path === "/server") return <Server />;
   // the chart lives on the Trade screen now; old /charts links still work

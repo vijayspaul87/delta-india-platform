@@ -55,3 +55,74 @@ async def test_cycle_and_api(api):
     crit = (await api.req("GET", "/news?critical_only=true")).json()
     assert [x["link"] for x in crit] == ["https://c.test/1"] and crit[0]["critical"] is True
     assert got[1]["critical"] is False
+
+
+async def test_calendar_alerts_and_api(api):
+    from engine.agents.news.calendar import Calendar
+
+    now = datetime.now(UTC).replace(second=0, microsecond=0)
+    at = now + timedelta(minutes=30)
+    feed = (
+        f'[{{"title":"CPI m/m","country":"USD","date":"{at.isoformat()}","impact":"High",'
+        f'"forecast":"0.3%","previous":"0.2%"}}]'
+    ).encode()
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=feed)
+
+    bus = api.app.state.core.bus
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+        cal = Calendar(api.pool, bus, http, url="https://cal.test/w.json", btc_move_pct=0)
+        assert await cal.refresh() == 1
+        assert await cal.refresh() == 1  # upsert, no duplicate
+        assert await cal.send_due(now) == 1
+        assert await cal.send_due(now) == 0  # each stage once
+        assert await cal.send_due(at - timedelta(minutes=5)) == 1
+        assert await cal.send_due(at + timedelta(seconds=5)) == 1
+        assert await cal.send_due(at + timedelta(minutes=1)) == 0
+    got = [d for _, k, d in await bus.read(ALERTS) if k == "econ.event"]
+    assert [d["stage"] for d in got] == ["30m", "5m", "now"]
+    assert "CPI m/m" in got[0]["title"] and "forecast 0.3%" in got[0]["events"]
+
+    await api.create_user()
+    await api.login()
+    r = await api.req("GET", "/news/calendar")
+    assert r.status_code == 200 and [e["title"] for e in r.json()] == ["CPI m/m"]
+
+
+async def test_btc_move_alert(api):
+    from engine.agents.news.calendar import Calendar
+
+    now = datetime.now(UTC).replace(second=0, microsecond=0)
+    for i, px in enumerate(("100000", "100400", "101300")):
+        await api.pool.execute(
+            "INSERT INTO candles (symbol, resolution, is_mark, ts, open, high, low, close, source)"
+            " VALUES ('BTCUSD','1m',false,$1,$2,$2,$2,$2,'test')",
+            now - timedelta(minutes=10 - i * 5),
+            px,
+        )
+    bus = api.app.state.core.bus
+    cal = Calendar(api.pool, bus, None, url="", btc_move_pct=1.0)
+    assert round(await cal.check_btc() or 0, 2) == 1.3
+    assert await cal.check_btc() is None  # cooldown
+    [d] = [d for _, k, d in await bus.read(ALERTS) if k == "btc.move"]
+    assert d["title"].startswith("BTC up +1.30% in 15 min")
+
+
+async def test_btc_alerts_use_own_channel() -> None:
+    from engine.agents.alerts.channels import Alert, Mattermost
+    from engine.common.config import Settings
+
+    seen: list[str] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        seen.append(str(req.url))
+        return httpx.Response(200)
+
+    s = Settings(mattermost_webhook_url="https://mm.test/main",
+                 mattermost_btc_webhook_url="https://mm.test/btc")  # fmt: skip
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+        mm = Mattermost(s, http)
+        for kind in ("btc.move", "econ.event", "fill"):
+            assert await mm.send(Alert("important", kind, "t", "", {})) == "sent"
+    assert seen == ["https://mm.test/btc", "https://mm.test/btc", "https://mm.test/main"]

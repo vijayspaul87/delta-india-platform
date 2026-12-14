@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { NewsItem, NewsTopic } from "../api";
+import type { EconEvent, NewsItem, NewsTopic } from "../api";
 import { ago } from "../format";
 import { useNow, useQuery } from "../hooks";
 import { Link } from "../router";
@@ -51,6 +51,51 @@ export function CriticalNews() {
         </ul>
       ) : (
         <Empty>{q.loading ? "Loading…" : "Nothing critical in the last 24 hours."}</Empty>
+      )}
+    </Card>
+  );
+}
+
+/** "in 2h 05m" / "in 4m" / "released 12m ago". */
+export function countdown(at: string, now: number): string {
+  const m = Math.round((Date.parse(at) - now) / 60_000);
+  if (m < 0) return `released ${-m}m ago`;
+  if (m === 0) return "now";
+  const d = Math.floor(m / 1440);
+  const h = Math.floor((m % 1440) / 60);
+  if (d) return `in ${d}d ${h}h`;
+  return h ? `in ${h}h ${String(m % 60).padStart(2, "0")}m` : `in ${m}m`;
+}
+
+function ist(at: string): string {
+  return new Date(Date.parse(at) + 330 * 60_000).toISOString().slice(5, 16).replace("T", " ") + " IST";
+}
+
+/** US macro releases (CPI, FOMC, NFP ...): alerts and pop-ups 30 min / 5 min before and at release. */
+export function EconCalendar({ limit = 20 }: { limit?: number }) {
+  const q = useQuery<EconEvent[]>("/news/calendar?days=7", { pollMs: 300_000 });
+  const now = useNow(30_000);
+  const rows = (q.data ?? []).slice(0, limit);
+  return (
+    <Card title="Economic calendar (US)" actions={limit < 20 ? <Link to="/news">All →</Link> : undefined}>
+      <ErrorText error={q.error} />
+      {rows.length ? (
+        <ul className="list news">
+          {rows.map((e) => {
+            const soon = Date.parse(e.at) - now < 3600_000 && Date.parse(e.at) > now - 600_000;
+            return (
+              <li key={e.id} className={soon ? "major" : undefined}>
+                <Badge kind={e.impact === "High" ? "critical" : "important"}>{e.impact.toUpperCase()}</Badge> <b>{e.title}</b>{" "}
+                <span className={soon ? "" : "muted"}>{countdown(e.at, now)}</span>
+                <div className="muted small">
+                  {ist(e.at)} · forecast {e.forecast || "–"} · previous {e.previous || "–"}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <Empty>{q.loading ? "Loading…" : "No key US releases in the next 7 days (refreshed hourly)."}</Empty>
       )}
     </Card>
   );

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { pct, ratioText, usdFor } from "./components/BracketPresets";
-import { newsPath, safeLink } from "./components/MarketNews";
+import { countdown, newsPath, safeLink } from "./components/MarketNews";
 import { toUrgent } from "./components/UrgentPopups";
 import { sheetCalc } from "./pages/QuickTrade";
 import { bytes } from "./pages/Server";
@@ -220,6 +220,19 @@ describe("urgent pop-ups", () => {
     expect(n?.title).toBe("News: Fed cuts");
     expect(n?.link).toBe("https://x.test/a");
     expect(toUrgent(ev("news.major", { critical: true, title: "t", link: "javascript:x" }))?.link).toBeUndefined();
+  });
+  it("pops economic calendar and BTC move alerts", () => {
+    const c = toUrgent(ev("econ.event", { severity: "important", title: "US CPI m/m in 5 min", events: "CPI m/m: forecast 0.3%", note: "Spreads widen." }));
+    expect(c?.title).toBe("US CPI m/m in 5 min");
+    expect(c?.body).toBe("CPI m/m: forecast 0.3% Spreads widen.");
+    expect(toUrgent(ev("btc.move", { severity: "important", title: "BTC down -1.20% in 15 min", from: "100", price: "98.8" }))?.body).toBe("From 100 to 98.8");
+  });
+  it("calendar countdown", () => {
+    const now = Date.parse("2026-12-15T12:00:00Z");
+    expect(countdown("2026-12-15T13:30:00Z", now)).toBe("in 1h 30m");
+    expect(countdown("2026-12-15T12:04:00Z", now)).toBe("in 4m");
+    expect(countdown("2026-12-17T13:00:00Z", now)).toBe("in 2d 1h");
+    expect(countdown("2026-12-15T11:50:00Z", now)).toBe("released 10m ago");
   });
 });
 

@@ -13,15 +13,23 @@ export interface Urgent {
 
 const MAX = 4;
 
-/** Which live alerts interrupt you: every critical alert, and critical news. */
+/** Alerts that always pop up: macro releases (CPI, FOMC ...) and BTC fast moves. */
+const POP_KINDS = ["econ.event", "btc.move"];
+
+/** Which live alerts interrupt you: every critical alert, critical news, calendar and BTC moves. */
 export function toUrgent(e: LiveEvent, now = Date.now()): Urgent | null {
   if (e.stream !== "alerts") return null;
   const d = e.data;
-  const critical = d.severity === "critical" || (e.kind === "news.major" && d.critical === true);
+  const critical =
+    d.severity === "critical" || (e.kind === "news.major" && d.critical === true) || POP_KINDS.includes(e.kind);
   if (!critical) return null;
   const title = String(d.title ?? e.kind).replace(/^(Crypto|Forex|World): /, "");
   const body =
-    e.kind === "news.major"
+    e.kind === "econ.event"
+      ? `${String(d.events ?? "")} ${String(d.note ?? "")}`.trim()
+      : e.kind === "btc.move"
+        ? `From ${String(d.from ?? "?")} to ${String(d.price ?? "?")}`
+        : e.kind === "news.major"
       ? `${String(d.source ?? "")} · ${String(d.topic ?? "")} · why: ${String(d.why ?? "")}`
       : Object.entries(d)
           .filter(([k, v]) => !["severity", "title", "agent", "mm_actions", "link"].includes(k) && v != null && typeof v !== "object")

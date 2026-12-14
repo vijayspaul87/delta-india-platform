@@ -19,6 +19,7 @@ from engine.common.mmformat import alert_message
 log = logging.getLogger(__name__)
 
 NOT_CONFIGURED = "skipped: not configured"
+BTC_KINDS = ("econ.event", "btc.move")
 
 
 @dataclass(frozen=True)
@@ -43,13 +44,16 @@ class Mattermost:
 
     def __init__(self, s: Settings, http: httpx.AsyncClient) -> None:
         self.url, self.http = s.mattermost_webhook_url, http
+        self.btc_url = s.mattermost_btc_webhook_url
 
     async def send(self, a: Alert) -> str:
-        if not self.url:
+        # BTC / macro calendar alerts go to their own channel when one is set
+        url = self.btc_url if self.btc_url and a.kind in BTC_KINDS else self.url
+        if not url:
             return NOT_CONFIGURED
         msg = alert_message(a.severity, a.kind, a.title, a.body, a.payload)
         try:
-            r = await self.http.post(self.url, json=msg)
+            r = await self.http.post(url, json=msg)
             r.raise_for_status()
         except Exception as e:
             return _err(e)

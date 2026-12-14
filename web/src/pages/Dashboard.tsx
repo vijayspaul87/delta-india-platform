@@ -4,7 +4,7 @@ import { deadmanStatus } from "../deadman";
 import type { AlertRow, Dec, Intent, Pnl, Position, Product } from "../api";
 import { unrealizedPnl } from "../calc";
 import { Inr } from "../components/Inr";
-import { CriticalNews } from "../components/MarketNews";
+import { CriticalNews, EconCalendar } from "../components/MarketNews";
 import { Badge, Card, Empty, ErrorText, Tabs } from "../components/ui";
 import { ago, fmt, pnlClass, price, signed, time } from "../format";
 import { useNow, useQuery } from "../hooks";
@@ -86,6 +86,7 @@ export function Dashboard() {
         <p className="muted small">{p?.note}</p>
       </Card>
 
+      <EconCalendar limit={4} />
       <CriticalNews />
       <BotCard />
       <Card

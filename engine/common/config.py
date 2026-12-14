@@ -158,6 +158,13 @@ class Settings(BaseSettings):
     news_alerts_per_hour: int = Field(default=6, ge=0)  # 0 = Dashboard only, no alerts
     # headlines scoring at least this are critical: Dashboard, Mattermost, app pop-up
     news_critical_score: int = Field(default=8, ge=1)
+    # Economic calendar (US CPI, FOMC, NFP ...): alerts 30 min / 5 min before and at release.
+    econ_calendar_url: str = "https://nfs.faireconomy.media/ff_calendar_thisweek.json"  # "" = off
+    # BTC fast-move alert: |change| >= this % within btc_move_minutes (0 = off).
+    btc_move_pct: float = Field(default=1.0, ge=0)
+    btc_move_minutes: int = Field(default=15, ge=1, le=240)
+    # Optional own Mattermost channel for BTC alerts (econ.event, btc.move); "" = main channel.
+    mattermost_btc_webhook_url: str = ""
 
     redis_url: str = "redis://localhost:6379/0"
     postgres_dsn: str = "postgresql://delta@localhost:5432/delta"

@@ -32,6 +32,8 @@ ICON = {
     "agent.down": ":red_circle:",
     "agent.recovered": ":large_green_circle:",
     "news.major": ":newspaper:",
+    "econ.event": ":calendar:",
+    "btc.move": ":zap:",
     "deploy.done": ":rocket:",
     "deploy.failed": ":boom:",
     "deploy.requested": ":package:",
@@ -97,6 +99,10 @@ def color_for(kind: str, severity: str, payload: dict[str, Any]) -> str:
     if kind == "summary.weekly":
         net = num(payload.get("net")) if payload.get("trades") else num(payload.get("change_7d"))
         return GREY if not net else GREEN if net > 0 else RED
+    if kind == "btc.move":
+        return GREEN if (num(payload.get("change_pct")) or 0) > 0 else RED
+    if kind == "econ.event":
+        return SEVERITY_COLOR.get("critical" if payload.get("stage") != "30m" else severity, GREY)
     if kind == "news.major":
         return TOPIC_COLOR.get(str(payload.get("topic")), GREY)
     if kind == "watch.progress":
@@ -232,6 +238,13 @@ def alert_message(
         att["text"] = "\n".join(
             ln for ln in body.splitlines() if not ln.startswith(("Equity", "Your trades:"))
         )
+    elif kind == "econ.event":
+        att["author_name"] = f"Economic calendar · {payload.get('impact', '')} impact"
+        att["title"] = f"{icon} {title}"
+        att["text"] = f"{payload.get('events', '')}\n_{payload.get('note', '')}_".strip()
+    elif kind == "btc.move":
+        att["title"] = f"{icon} {title}"
+        att["text"] = f"From {payload.get('from', '?')} to {payload.get('price', '?')}."
     elif kind == "news.major":
         att["author_name"] = f"{payload.get('source', '')} · {payload.get('topic', '')}".strip(" ·")
         att["title"] = f"{icon} {title.split(': ', 1)[-1]}"

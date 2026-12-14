@@ -27,6 +27,7 @@ x-engine-env: &engine-env
   # sets it again (alert tokens: alerts; tunnel token: cloudflared, which has no .env).
   TUNNEL_TOKEN: ""
   MATTERMOST_WEBHOOK_URL: ""
+  MATTERMOST_BTC_WEBHOOK_URL: ""
   NTFY_TOPIC: ""
   NTFY_TOKEN: ""
   VAPID_PRIVATE_KEY: ""
@@ -177,6 +178,7 @@ services:
       DELTA_TRADE_API_KEY: ""
       DELTA_TRADE_API_SECRET: ""
       MATTERMOST_WEBHOOK_URL: ${MATTERMOST_WEBHOOK_URL:-}
+      MATTERMOST_BTC_WEBHOOK_URL: ${MATTERMOST_BTC_WEBHOOK_URL:-}
       NTFY_TOPIC: ${NTFY_TOPIC:-}
       NTFY_TOKEN: ${NTFY_TOKEN:-}
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
@@ -200,7 +202,9 @@ services:
     command: ["python", "-m", "engine.agents.news"]
     environment:
       <<: *engine-env
-      AGENT_ROLE: news            # public RSS feeds only, no keys; writes news_items + ALERTS
+      AGENT_ROLE: news            # public RSS feeds + economic calendar, no keys; writes news_items, econ_events + ALERTS
+      BTC_MOVE_PCT: ${BTC_MOVE_PCT:-1.0}
+      BTC_MOVE_MINUTES: ${BTC_MOVE_MINUTES:-15}
       DELTA_READ_API_KEY: ""
       DELTA_READ_API_SECRET: ""
       DELTA_TRADE_API_KEY: ""

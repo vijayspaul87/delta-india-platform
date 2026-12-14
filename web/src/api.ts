@@ -488,6 +488,16 @@ export interface DeployStatus {
 
 export type NewsTopic = "crypto" | "forex" | "world";
 
+export interface EconEvent {
+  id: string;
+  title: string;
+  country: string;
+  at: string;
+  impact: string;
+  forecast: string;
+  previous: string;
+}
+
 export interface NewsItem {
   id: string;
   source: string;

@@ -33,3 +33,18 @@ async def news(
         crit if critical_only else 0,
     )
     return [{**dict(r), "terms": list(r["terms"]), "critical": r["score"] >= crit} for r in rows]
+
+
+@router.get("/news/calendar")
+async def calendar(
+    days: int = Query(7, ge=1, le=14),
+    c: Ctx = Depends(ctx),  # noqa: B008
+) -> list[dict[str, Any]]:
+    """Upcoming economic releases (US CPI, FOMC, NFP ...), from 2 hours ago onwards."""
+    rows = await c.st.pool.fetch(
+        "SELECT id, title, country, at, impact, forecast, previous FROM econ_events"
+        " WHERE at > now() - interval '2 hours' AND at < now() + make_interval(days => $1)"
+        " ORDER BY at, title LIMIT 100",
+        days,
+    )
+    return [dict(r) for r in rows]

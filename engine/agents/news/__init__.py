@@ -248,6 +248,7 @@ class NewsAgent:
     )
     _alerted: list[float] = field(default_factory=list)
     _stop: bool = False
+    calendar: Any = None  # engine.agents.news.calendar.Calendar (economic calendar, BTC moves)
 
     async def fetch(self, name: str, topic: str, url: str) -> list[Item]:
         r = await self.http.get(url, headers={"User-Agent": "TradeArena news reader"})
@@ -342,6 +343,12 @@ class NewsAgent:
                 except Exception:
                     self.stats["errors"] += 1
                     log.exception("news cycle failed")
+            if self.calendar is not None:
+                try:
+                    await self.calendar.tick()
+                except Exception:
+                    self.stats["errors"] += 1
+                    log.exception("calendar check failed")
             await self.bus.heartbeat(AGENT, self.health(), ttl_s=90)
             await asyncio.sleep(20)
 

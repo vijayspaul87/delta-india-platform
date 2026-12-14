@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### Added (economic calendar alerts and BTC fast-move alerts)
+- The news agent reads the public economic calendar (ForexFactory weekly JSON, hourly) and keeps
+  high-impact and key US releases (CPI, PPI, PCE, FOMC / Fed rate, NFP, unemployment, claims,
+  GDP, retail sales, ISM, JOLTS) in `econ_events` (migration 0023).
+- Alerts **30 min before, 5 min before and at release** (events at the same minute are grouped),
+  each sent once and only while fresh: a Mattermost card with forecast / previous plus a
+  pop-up in the app. The feed has no "actual" value; the figures follow in the news headlines.
+- **BTC fast-move alert**: BTC moves at least `BTC_MOVE_PCT` (1%) within `BTC_MOVE_MINUTES`
+  (15), with a 30-minute cooldown. Pop-up plus Mattermost.
+- Optional `MATTERMOST_BTC_WEBHOOK_URL`: calendar and BTC alerts go to their own channel.
+- News page and Dashboard: "Economic calendar (US)" with IST times and countdowns.
+  `GET /news/calendar`.
+
 ### Fixed (Mattermost setup card: what Place order does, what the bot did)
 - The setup card now says where **Place order** goes: "LIVE · real money on Delta · N
   contracts (Risk page default) · asks for your code" (testnet: demo money), or that it is
