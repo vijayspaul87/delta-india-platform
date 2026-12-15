@@ -847,6 +847,24 @@ test("bot library opens a strategy's settings; a setting is saved", async ({
   errs.check();
 });
 
+test("multi-chart: 2 then 4 charts, each with its own symbol", async ({
+  page,
+}) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await nav(page, "Multi-chart");
+  const grid = page.getByTestId("multichart");
+  await expect(grid.getByTestId("chart")).toHaveCount(2);
+  await page.getByRole("tab", { name: "2 × 2" }).click();
+  await expect(grid.getByTestId("chart")).toHaveCount(4);
+  await page.getByTestId("panel-1").getByLabel("Symbol").selectOption("ETHUSD");
+  await expect(page.getByTestId("panel-1")).toContainText("Chart · ETHUSD");
+  await expect(page.getByTestId("panel-0")).toContainText("Chart · BTCUSD");
+  await page.reload();
+  await expect(page.getByTestId("panel-1")).toContainText("Chart · ETHUSD");
+  errs.check();
+});
+
 test("commands page: every slash command, searchable", async ({ page }) => {
   const errs = watchErrors(page);
   await login(page);

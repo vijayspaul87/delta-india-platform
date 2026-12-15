@@ -112,6 +112,14 @@ export const ICONS: Record<string, ReactNode> = {
       <path d="m21 21-2.4-2.4" />
     </I>
   ),
+  "/multichart": (
+    <I>
+      <rect x="3" y="3" width="8" height="8" rx="1" />
+      <rect x="13" y="3" width="8" height="8" rx="1" />
+      <rect x="3" y="13" width="8" height="8" rx="1" />
+      <rect x="13" y="13" width="8" height="8" rx="1" />
+    </I>
+  ),
   "/commands": (
     <I>
       <rect x="3" y="4" width="18" height="16" rx="2" />

@@ -16,6 +16,7 @@ import { useIdleLock } from "./lock";
 import { Audit } from "./pages/Audit";
 import { Dashboard } from "./pages/Dashboard";
 import { Journal } from "./pages/Journal";
+import { MultiChart } from "./pages/MultiChart";
 import { Commands } from "./pages/Commands";
 import { EconCalendar, MarketNews } from "./components/MarketNews";
 import { UrgentPopups } from "./components/UrgentPopups";
@@ -30,7 +31,8 @@ import { Risk } from "./pages/Risk";
 import { Settings } from "./pages/Settings";
 import { Strategies } from "./pages/Strategies";
 import { Trade } from "./pages/Trade";
-import { match, usePath } from "./router";
+import { BASE, match, usePath } from "./router";
+import { Charts } from "./pages/Charts";
 import { live } from "./stream";
 
 type Boot =
@@ -107,6 +109,22 @@ export function App() {
         <Toasts />
       </>
     );
+  const tab = match("/chart/:symbol", pathNow());
+  if (tab)
+    // the chart in its own browser tab ("⤢ Full screen"): the whole window, no app menu
+    return (
+      <>
+        <Charts
+          cfg={boot.cfg}
+          symbol={tab.symbol}
+          standalone
+          initialRes={new URLSearchParams(window.location.search).get("res") ?? undefined}
+        />
+        <StepUpDialog />
+        <UrgentPopups />
+        <Toasts />
+      </>
+    );
   return (
     <>
       <Layout env={boot.cfg.env} user={boot.me.user}>
@@ -146,6 +164,7 @@ function Routes({
   if (path === "/bot") return <BotPage />;
   if (path === "/server") return <Server />;
   if (path === "/commands") return <Commands />;
+  if (path === "/multichart") return <MultiChart cfg={cfg} />;
   // the chart lives on the Trade screen now; old /charts links still work
   if ((m = match("/charts/:symbol?", path)))
     return <Trade cfg={cfg} symbol={m.symbol} />;
@@ -162,4 +181,11 @@ function Routes({
 function OrderSounds() {
   useEffect(() => soundsFor((cb) => live.onEvent(cb)), []);
   return null;
+}
+
+/** The app path now (without /app), for the top-level choice of the chart tab. */
+function pathNow(): string {
+  const p = window.location.pathname;
+  const rest = p.startsWith(BASE) ? p.slice(BASE.length) : p;
+  return rest.replace(/\/+$/, "") || "/";
 }

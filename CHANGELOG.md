@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Changed / Added (chart in a new tab; multi-chart)
+- Chart **⤢ Full screen** opens the chart in its own browser tab (`/app/chart/<symbol>?res=`):
+  the whole window, no app menu, its own symbol and timeframe pickers (kept in the address).
+- New page **Multi-chart** (menu): 1, 2 side by side or 2 × 2 charts, each with its own symbol
+  and timeframe (default 7m, 30m, 4h, 3m: the strategies' timeframes), remembered on the
+  device; one column on phones.
+
 ### Added (calendar links)
 - Economic calendar entries have **Details** (that day on ForexFactory's calendar: release notes,
   the actual number once out) and **Headlines** (the app's News page); the Mattermost calendar

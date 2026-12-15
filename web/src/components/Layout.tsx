@@ -25,6 +25,7 @@ export const NAV: [string, string][] = [
   ["/strategies", "Strategies"],
   ["/risk", "Risk"],
   ["/audit", "Audit"],
+  ["/multichart", "Multi-chart"],
   ["/server", "Server"],
   ["/commands", "Commands"],
   ["/settings", "Settings"],

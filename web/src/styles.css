@@ -2994,3 +2994,35 @@ tr.selected td {
   cursor: pointer;
   font-weight: 600;
 }
+
+/* Multi-chart: 1, 2 or 2 x 2 charts; one column on phones */
+.multi-grid {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: 1fr;
+}
+.multi-grid.n2,
+.multi-grid.n4 {
+  grid-template-columns: 1fr 1fr;
+}
+.multi-panel {
+  min-width: 0;
+}
+.multi-panel > div > .card {
+  margin: 0;
+}
+.multi-grid.n4 .multi-panel .chart {
+  height: 340px;
+}
+.multi-grid.n2 .multi-panel .chart {
+  height: 480px;
+}
+.multi-panel .chart-about {
+  display: none;
+}
+@media (max-width: 900px) {
+  .multi-grid.n2,
+  .multi-grid.n4 {
+    grid-template-columns: 1fr;
+  }
+}

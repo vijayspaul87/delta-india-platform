@@ -406,12 +406,20 @@ test("trade chart: taller on phones, full screen and back", async ({
   expect((await chart.boundingBox())!.height).toBeGreaterThanOrEqual(
     Math.min(380, vh * 0.6),
   );
-  await page.getByRole("button", { name: "Full screen chart" }).click();
-  await expect(page.locator(".chart-full")).toBeVisible();
-  const full = (await chart.boundingBox())!;
-  expect(full.height).toBeGreaterThan(vh * 0.75);
-  await page.getByRole("button", { name: "Close full screen" }).click();
-  await expect(page.locator(".chart-full")).toHaveCount(0);
+  // "Full screen" opens the chart in its own tab: the whole window, no app menu
+  const link = page.getByRole("link", { name: "Full screen chart (new tab)" });
+  await expect(link).toHaveAttribute("target", "_blank");
+  const [tab] = await Promise.all([
+    page.context().waitForEvent("page"),
+    link.click(),
+  ]);
+  await tab.waitForLoadState();
+  expect(tab.url()).toMatch(/\/app\/chart\/BTCUSD\?res=/);
+  await expect(tab.locator(".chart-full")).toBeVisible();
+  const full = (await tab.getByTestId("chart").boundingBox())!;
+  expect(full.height).toBeGreaterThan(tab.viewportSize()!.height * 0.7);
+  await expect(tab.getByRole("navigation")).toHaveCount(0);
+  await tab.close();
   errs.check();
 });
 

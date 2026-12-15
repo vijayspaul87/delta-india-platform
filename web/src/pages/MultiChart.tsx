@@ -1,0 +1,113 @@
+import { useState } from "react";
+import type { AppConfig } from "../api";
+import { Card, Tabs } from "../components/ui";
+import { Charts } from "./Charts";
+
+export interface Panel {
+  symbol: string;
+  res: string;
+}
+
+const KEY = "ta.multichart";
+const LAYOUTS = [
+  ["1", "1 chart"],
+  ["2", "2 side by side"],
+  ["4", "2 × 2"],
+] as const;
+type LayoutN = (typeof LAYOUTS)[number][0];
+
+/** Four panels by default: the trade timeframes of the strategies, BTC first. */
+export function defaultPanels(
+  symbols: string[],
+  resolutions: string[],
+): Panel[] {
+  const sym = symbols[0] ?? "BTCUSD";
+  const pick = (r: string, fallback: string) =>
+    resolutions.includes(r) ? r : fallback;
+  const any = resolutions[0] ?? "1m";
+  return [
+    { symbol: sym, res: pick("7m", any) },
+    { symbol: sym, res: pick("30m", any) },
+    { symbol: sym, res: pick("4h", pick("1h", any)) },
+    { symbol: sym, res: pick("3m", any) },
+  ];
+}
+
+function load(cfg: AppConfig): { n: LayoutN; panels: Panel[] } {
+  const base = defaultPanels(cfg.symbols, cfg.resolutions);
+  try {
+    const v = JSON.parse(localStorage.getItem(KEY) ?? "null") as {
+      n?: string;
+      panels?: Panel[];
+    } | null;
+    const n = (["1", "2", "4"].includes(v?.n ?? "") ? v!.n : "2") as LayoutN;
+    const panels = base.map((p, i) => {
+      const s = v?.panels?.[i];
+      return s &&
+        cfg.symbols.includes(s.symbol) &&
+        cfg.resolutions.includes(s.res)
+        ? s
+        : p;
+    });
+    return { n, panels };
+  } catch {
+    return { n: "2", panels: base };
+  }
+}
+
+/** Several charts at once (like Delta's multi-chart): 1, 2 or 4, each with its own symbol and
+ * timeframe; the layout is remembered on this device. */
+export function MultiChart({ cfg }: { cfg: AppConfig }) {
+  const [state, setState] = useState(() => load(cfg));
+  const save = (s: { n: LayoutN; panels: Panel[] }) => {
+    setState(s);
+    try {
+      localStorage.setItem(KEY, JSON.stringify(s));
+    } catch {
+      /* storage blocked */
+    }
+  };
+  const shown = state.panels.slice(0, Number(state.n));
+  return (
+    <>
+      <Card
+        title="Multi-chart"
+        actions={
+          <Tabs
+            tabs={LAYOUTS}
+            value={state.n}
+            onChange={(n) => save({ ...state, n })}
+          />
+        }
+      >
+        <p className="muted small">
+          Each chart has its own symbol and timeframe (and its own ⤢ Full screen
+          tab). Indicators and drawings are shared settings.
+        </p>
+      </Card>
+      <div className={`multi-grid n${state.n}`} data-testid="multichart">
+        {shown.map((p, i) => (
+          <div
+            key={`${i}-${p.symbol}`}
+            className="multi-panel"
+            data-testid={`panel-${i}`}
+          >
+            <Charts
+              cfg={cfg}
+              symbol={p.symbol}
+              initialRes={p.res}
+              onSymbol={(symbol) =>
+                save({
+                  ...state,
+                  panels: state.panels.map((x, j) =>
+                    j === i ? { ...x, symbol } : x,
+                  ),
+                })
+              }
+            />
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}

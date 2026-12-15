@@ -6,6 +6,7 @@ import { curvePoints, r as rText } from "./components/BotAnalysis";
 import { leader } from "./components/BotLeaderboard";
 import { COMMANDS, filterCommands } from "./pages/Commands";
 import { obLines, obMarkers } from "./obSignals";
+import { defaultPanels } from "./pages/MultiChart";
 import { sheetCalc } from "./pages/QuickTrade";
 import { bytes } from "./pages/Server";
 import { heartbeatAge, paramErrors, runnerMode, winRate } from "./pages/Bot";
@@ -15,7 +16,7 @@ import { includedCommits } from "./pages/Deployments";
 import { bounds } from "./pages/History";
 import { diffLimits } from "./pages/Risk";
 import { match } from "./router";
-import { fillMarkers, mergeBars } from "./pages/Charts";
+import { chartTabUrl, fillMarkers, mergeBars } from "./pages/Charts";
 import type { Candle } from "./api";
 import type { Fill } from "./api";
 
@@ -389,5 +390,16 @@ describe("OB ideas on the chart", () => {
     expect(obLines(d, true, true, now).map((l) => l.price)).toEqual([46000, 45000, 44000, 45100, 45500, 44300, 43500]);
     expect(obLines(d, false, true, now + 7 * 3600)).toEqual([]); // the idea is stale after 6 h
     expect(obLines(undefined, true, true, now)).toEqual([]);
+  });
+});
+
+describe("chart tab and multi-chart", () => {
+  it("opens the chart in its own tab with the timeframe", () => {
+    expect(chartTabUrl("BTCUSD", "7m")).toBe("/app/chart/BTCUSD?res=7m");
+  });
+  it("starts the panels on the strategies' timeframes", () => {
+    const p = defaultPanels(["BTCUSD", "ETHUSD"], ["1m", "3m", "7m", "30m", "1h"]);
+    expect(p.map((x) => x.res)).toEqual(["7m", "30m", "1h", "3m"]);
+    expect(p.every((x) => x.symbol === "BTCUSD")).toBe(true);
   });
 });

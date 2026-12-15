@@ -74,7 +74,7 @@ import {
   type BayesResult,
   type BayesSettings,
 } from "../indicator/bayes";
-import { navigate } from "../router";
+import { BASE, navigate } from "../router";
 import {
   lineAt,
   orderLines,
@@ -126,6 +126,11 @@ function saveFlag(key: string, on: boolean): void {
   } catch {
     /* storage blocked */
   }
+}
+
+/** The chart in its own tab: /app/chart/<symbol>?res=<timeframe>. */
+export function chartTabUrl(symbol: string, res: string): string {
+  return `${BASE}/chart/${encodeURIComponent(symbol)}?res=${encodeURIComponent(res)}`;
 }
 
 type OwnMode = "trades" | "fills" | "off";
@@ -325,23 +330,33 @@ export function Charts({
   cfg,
   symbol,
   embedded = false,
+  standalone = false,
+  initialRes,
+  onSymbol,
 }: {
   cfg: AppConfig;
   symbol?: string;
   embedded?: boolean;
+  /** the chart's own browser tab (/app/chart/<symbol>): the whole window, no app menu */
+  standalone?: boolean;
+  initialRes?: string;
+  /** a picked symbol goes here (multi-chart panels) instead of the page address */
+  onSymbol?: (symbol: string) => void;
 }) {
   const sym = symbol ?? cfg.symbols[0] ?? "BTCUSD";
-  // full-screen chart (phones: the chart gets the whole screen; Escape or ✕ closes)
-  const [full, setFull] = useState(false);
-  useEffect(() => {
-    if (!full) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setFull(false);
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [full]);
-  const [res, setRes] = useState(
-    cfg.resolutions.includes("7m") ? "7m" : (cfg.resolutions[0] ?? "1m"),
+  // "⤢ Full screen" opens the chart in its own browser tab (standalone)
+  const full = standalone;
+  const [res, setResState] = useState(
+    initialRes && cfg.resolutions.includes(initialRes)
+      ? initialRes
+      : cfg.resolutions.includes("7m")
+        ? "7m"
+        : (cfg.resolutions[0] ?? "1m"),
   );
+  const setRes = (r: string) => {
+    setResState(r);
+    if (standalone) window.history.replaceState(null, "", chartTabUrl(sym, r));
+  };
   const [mark, setMark] = useState(false);
   const [showInd, setShowInd] = useState(true);
   // value area (VAH / POC / VAL) and OB zones buy / sell ideas on 7m candles
@@ -1041,21 +1056,27 @@ export function Charts({
     <div className={full ? "chart-full" : undefined}>
     <Card title={embedded ? undefined : `Chart · ${sym}`}>
       <div className="row wrap">
-        <button
-          type="button"
-          className="small chart-full-btn"
-          aria-label={full ? "Close full screen" : "Full screen chart"}
-          onClick={() => setFull(!full)}
-        >
-          {full ? "✕ Close" : "⤢ Full screen"}
-        </button>
-        {!embedded && (
+        {!standalone && (
+          <a
+            className="button small chart-full-btn"
+            aria-label="Full screen chart (new tab)"
+            href={chartTabUrl(sym, res)}
+            target="_blank"
+            rel="noopener"
+          >
+            ⤢ Full screen
+          </a>
+        )}
+        {(!embedded || standalone) && (
           <select
             aria-label="Symbol"
             value={sym}
-            onChange={(e) =>
-              navigate(`/charts/${encodeURIComponent(e.target.value)}`)
-            }
+            onChange={(e) => {
+              const s = e.target.value;
+              if (onSymbol) onSymbol(s);
+              else if (standalone) window.location.assign(chartTabUrl(s, res));
+              else navigate(`/charts/${encodeURIComponent(s)}`);
+            }}
           >
             {[...new Set([sym, ...cfg.symbols])].map((s) => (
               <option key={s}>{s}</option>
