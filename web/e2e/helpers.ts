@@ -17,7 +17,12 @@ export function watchErrors(page: Page) {
     const t = m.text();
     // expected API refusals (403 step-up, 401 before login) are logged by the browser as
     // failed resources; everything else is a real error
-    if (m.type() === "error" && !/Failed to load resource: the server responded with a status of (401|403|422)/.test(t))
+    if (
+      m.type() === "error" &&
+      !/Failed to load resource: the server responded with a status of (401|403|422)/.test(
+        t,
+      )
+    )
       errors.push(t);
   });
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
@@ -27,6 +32,14 @@ export function watchErrors(page: Page) {
 }
 
 export async function login(page: Page): Promise<void> {
+  // the tests were written for critical-only pop-ups (important ones would cover buttons)
+  await page.addInitScript(() => {
+    if (!localStorage.getItem("ta.sounds"))
+      localStorage.setItem(
+        "ta.sounds",
+        JSON.stringify({ sound: true, vibrate: true, popups: "critical" }),
+      );
+  });
   await page.goto("/app/");
   await page.getByLabel("Username").fill("e2e");
   await page.getByLabel("Authenticator code").fill(await totp(page.request));
@@ -51,6 +64,7 @@ export async function markPrice(page: Page): Promise<number> {
 
 export async function nav(page: Page, name: string): Promise<void> {
   const link = page.locator("nav.nav").getByRole("link", { name, exact: true });
-  if (!(await link.isVisible())) await page.locator("nav.nav .nav-more").click();
+  if (!(await link.isVisible()))
+    await page.locator("nav.nav .nav-more").click();
   await link.click();
 }

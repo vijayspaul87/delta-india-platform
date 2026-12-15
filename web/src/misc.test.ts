@@ -226,6 +226,15 @@ describe("urgent pop-ups", () => {
     expect(n?.link).toBe("https://x.test/a");
     expect(toUrgent(ev("news.major", { critical: true, title: "t", link: "javascript:x" }))?.link).toBeUndefined();
   });
+  it("pop-up level: critical only, important (default in the app), every alert", () => {
+    const imp = ev("bot.open", { severity: "important", title: "PAPER SHORT 1000 BTCUSD" });
+    const info = ev("setup", { severity: "info", title: "SETUP short BTCUSD" });
+    expect(toUrgent(imp, 0, "critical")).toBeNull();
+    expect(toUrgent(imp, 0, "important")?.title).toBe("PAPER SHORT 1000 BTCUSD");
+    expect(toUrgent(info, 0, "important")).toBeNull();
+    expect(toUrgent(info, 0, "all")?.title).toBe("SETUP short BTCUSD");
+    expect(toUrgent(ev("kill.manual", { severity: "critical", title: "KILL" }), 0, "critical")?.critical).toBe(true);
+  });
   it("pops economic calendar and BTC move alerts", () => {
     const c = toUrgent(ev("econ.event", { severity: "important", title: "US CPI m/m in 5 min", events: "CPI m/m: forecast 0.3%", note: "Spreads widen." }));
     expect(c?.title).toBe("US CPI m/m in 5 min");

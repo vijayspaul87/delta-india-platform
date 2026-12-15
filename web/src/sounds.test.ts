@@ -114,9 +114,9 @@ describe("playing", () => {
   });
 
   it("prefs default on and persist per device", () => {
-    expect(loadPrefs()).toEqual({ sound: true, vibrate: true });
-    savePrefs({ sound: false, vibrate: true });
-    expect(loadPrefs()).toEqual({ sound: false, vibrate: true });
+    expect(loadPrefs()).toEqual({ sound: true, vibrate: true, popups: "important" });
+    savePrefs({ sound: false, vibrate: true, popups: "all" });
+    expect(loadPrefs()).toEqual({ sound: false, vibrate: true, popups: "all" });
   });
 
   it("vibrates with the pattern unless turned off", () => {

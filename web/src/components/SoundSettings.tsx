@@ -4,6 +4,7 @@ import {
   loadPrefs,
   play,
   savePrefs,
+  type PopupLevel,
   type SoundKind,
   type SoundPrefs,
 } from "../sounds";
@@ -19,12 +20,28 @@ export function SoundSettings() {
   };
   const canVibrate = typeof navigator !== "undefined" && "vibrate" in navigator;
   return (
-    <Card title="Sounds & vibration (this device)">
+    <Card title="Pop-ups, sounds & vibration (this device)">
       <p className="small muted">
         While TradeArena is open: orders placed, changed, cancelled and filled,
         positions closed (in profit or at a loss), rejected orders and the kill
         switch. Also for orders from the bot, Mattermost, TradingView and
         Delta's own app.
+      </p>
+      <label className="inline">
+        Pop-ups in the app for
+        <select
+          aria-label="Pop-ups for"
+          value={prefs.popups}
+          onChange={(e) => change({ popups: e.target.value as PopupLevel })}
+        >
+          <option value="critical">critical alerts only</option>
+          <option value="important">important and critical alerts</option>
+          <option value="all">every alert (also info, like setups)</option>
+        </select>
+      </label>
+      <p className="small muted">
+        Each pop-up chimes and vibrates (with the settings below); critical ones
+        louder. Calendar, BTC moves and OB ideas always pop up.
       </p>
       <div className="row">
         <label className="check">

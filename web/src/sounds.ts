@@ -17,7 +17,9 @@ export type SoundKind =
   | "loss"
   | "closed"
   | "rejected"
-  | "kill";
+  | "kill"
+  | "alert"
+  | "urgent";
 
 export const SOUND_LABELS: Record<SoundKind, string> = {
   placed: "Order placed",
@@ -29,11 +31,15 @@ export const SOUND_LABELS: Record<SoundKind, string> = {
   closed: "Position closed",
   rejected: "Order rejected / failed",
   kill: "Kill switch",
+  alert: "Alert pop-up",
+  urgent: "Critical alert pop-up",
 };
 
 /** Higher wins when several events arrive together (a bracket order is three orders). */
 const PRIORITY: Record<SoundKind, number> = {
   kill: 9,
+  urgent: 9,
+  alert: 1,
   rejected: 8,
   loss: 7,
   profit: 7,
@@ -54,6 +60,8 @@ const VIBRATION: Record<SoundKind, number[]> = {
   closed: [80, 50, 80],
   rejected: [250, 80, 250],
   kill: [400, 100, 400, 100, 400],
+  alert: [120, 80, 120],
+  urgent: [300, 100, 300, 100, 300],
 };
 
 type Note = [freq: number, ms: number];
@@ -121,6 +129,25 @@ const TONES: Record<
     ],
     gain: 0.12,
   },
+  alert: {
+    wave: "sine",
+    notes: [
+      [880, 110],
+      [1175, 160],
+    ],
+    gain: 0.3,
+  },
+  urgent: {
+    wave: "triangle",
+    notes: [
+      [988, 140],
+      [0, 60],
+      [988, 140],
+      [0, 60],
+      [1319, 260],
+    ],
+    gain: 0.35,
+  },
   kill: {
     wave: "square",
     notes: [
@@ -134,9 +161,14 @@ const TONES: Record<
   },
 };
 
+/** Which alerts pop up in the app (with a sound / vibration): critical only, important and
+ * critical (default), or every alert. */
+export type PopupLevel = "critical" | "important" | "all";
+
 export interface SoundPrefs {
   sound: boolean;
   vibrate: boolean;
+  popups?: PopupLevel; // default "important"
 }
 const KEY = "ta.sounds";
 
@@ -145,9 +177,11 @@ export function loadPrefs(): SoundPrefs {
     const p = JSON.parse(
       localStorage.getItem(KEY) ?? "{}",
     ) as Partial<SoundPrefs>;
-    return { sound: p.sound ?? true, vibrate: p.vibrate ?? true };
+    const popups: PopupLevel =
+      p.popups === "critical" || p.popups === "all" ? p.popups : "important";
+    return { sound: p.sound ?? true, vibrate: p.vibrate ?? true, popups };
   } catch {
-    return { sound: true, vibrate: true };
+    return { sound: true, vibrate: true, popups: "important" };
   }
 }
 

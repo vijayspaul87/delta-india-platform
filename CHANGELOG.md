@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Added (pop-ups with sound and vibration for alerts)
+- Settings → Alerts → **Pop-ups in the app for**: critical only / important and critical
+  (default) / every alert. Each pop-up chimes and vibrates (louder for critical); order events
+  keep their own sounds (no double chime). Non-critical pop-ups hide after 10 s; critical ones
+  stay until dismissed. Calendar, BTC moves and OB ideas always pop up. Per device.
+
 ### Fixed (/deploy hid a GitHub problem)
 - `/deploy` in Mattermost said "The server runs the latest commit" also when the deployer could
   not read GitHub (git fetch failing): it now shows the fetch error and when GitHub was last
