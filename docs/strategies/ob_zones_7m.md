@@ -17,6 +17,13 @@ For trading from a 7m chart; on BTC alone `trend_zones.md` (all on 30m) tested s
 Settings behind it (any OB strategy can use them): Zones from timeframe, Stops and trail sized
 by the zone timeframe's ATR, Strong rejection close.
 
+## Example trade
+![A real OB zones short from the backtest](ob_zones_example.png)
+
+A short in the 4h down-trend: a 3m candle pokes into the 30m supply zone (64,450-64,932) and
+closes back below it near its low; sell limit at the close 64,231, stop above the zone 65,075
+(1R = 843 points); no target; the stop trails 10 x the 30m ATR once +1R; out at 60,474: +4.39R.
+
 ## How it was found (180 days of testnet mark price, fees and slippage in)
 | BTC + ETH, avg R per trade | |
 |---|---|
