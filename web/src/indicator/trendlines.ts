@@ -1,16 +1,18 @@
-/** Probable trend lines from 30m swing points, worked out live from the chart's candles:
- * a falling resistance line through two swing highs (the second lower) and a rising support
- * line through two swing lows (the second higher), each the newest one that no 30m close has
- * broken since its first point. Drawn dashed and extended a few hours to the right. Ideas to
- * read the chart with: nothing trades on them. */
+/** Probable trend lines from 30m swing points, worked out live (the same on every chart
+ * timeframe): an upper line through the two newest swing highs (LH: lower highs, a falling
+ * line; HH: higher highs) and a lower line through the two newest swing lows (HL: higher lows,
+ * a rising line; LL: lower lows), each the newest pair that no 30m close has broken since.
+ * Blue, dashed, drawn as a ray to the price axis and labelled. Ideas to read the chart with:
+ * nothing trades on them. */
 import type { Drawing } from "./drawings";
 import type { OHLCV } from "./frvp";
 
 export const TL_BUCKET = 1800; // 30m
-const SWING_K = 5; // a swing high / low beats this many 30m candles on each side
-const LOOKBACK = 240; // first point within the last 5 days of 30m candles
-const EXTEND = 6; // 30m candles past the last one
+const LEFT_K = 4; // a swing high / low beats this many 30m candles before it...
+const RIGHT_K = 2; // ...and this many after (confirmed 1 hour later)
+const LOOKBACK = 240; // points within the last 5 days of 30m candles
 const TOLERANCE = 0.0005; // a close this far (0.05 %) past the line doesn't break it yet
+export const TL_COLOR = "#2563eb";
 
 interface Bucket {
   t: number; // start
@@ -50,20 +52,20 @@ export function buckets(bars: OHLCV[], span = TL_BUCKET): Bucket[] {
   return out;
 }
 
-function swings(bk: Bucket[], high: boolean, k = SWING_K): number[] {
+function swings(bk: Bucket[], high: boolean): number[] {
   const v = (i: number) => (high ? bk[i]!.high : -bk[i]!.low);
   const out: number[] = [];
-  for (let i = k; i < bk.length - k; i++) {
+  for (let i = LEFT_K; i < bk.length - RIGHT_K; i++) {
     let ok = true;
-    for (let j = i - k; j <= i + k && ok; j++)
+    for (let j = i - LEFT_K; j <= i + RIGHT_K && ok; j++)
       if (j !== i && (v(j) > v(i) || (j < i && v(j) === v(i)))) ok = false;
     if (ok) out.push(i);
   }
   return out;
 }
 
-/** The newest unbroken line through two swing points: falling highs (resistance) or rising
- * lows (support). [first index, second index] into the buckets, or null. */
+/** The newest unbroken line through two swing highs (above price) or lows (below):
+ * [first index, second index] into the buckets, or null. */
 export function findLine(bk: Bucket[], high: boolean): [number, number] | null {
   const piv = swings(bk, high);
   const px = (i: number) => (high ? bk[i]!.high : bk[i]!.low);
@@ -74,7 +76,6 @@ export function findLine(bk: Bucket[], high: boolean): [number, number] | null {
     for (let ii = jj - 1; ii >= 0; ii--) {
       const i = piv[ii]!;
       if (i < first) break;
-      if (high ? px(i) <= px(j) : px(i) >= px(j)) continue; // falling highs / rising lows
       const slope = (px(j) - px(i)) / (tm(j) - tm(i));
       let ok = true;
       for (let m = i + 1; m < bk.length && ok; m++) {
@@ -92,25 +93,24 @@ export function findLine(bk: Bucket[], high: boolean): [number, number] | null {
 /** The two lines as chart drawings (ids "auto-tl-res" / "auto-tl-sup", not saved). */
 export function autoTrendLines(bars: OHLCV[]): Drawing[] {
   const bk = buckets(bars);
-  if (bk.length < 2 * SWING_K + 2) return [];
-  const end = bk[bk.length - 1]!.t + EXTEND * TL_BUCKET;
+  if (bk.length < LEFT_K + RIGHT_K + 3) return [];
   const out: Drawing[] = [];
   for (const high of [true, false]) {
     const line = findLine(bk, high);
     if (!line) continue;
     const [i, j] = line;
-    const ta = high ? bk[i]!.highT : bk[i]!.lowT;
-    const tb = high ? bk[j]!.highT : bk[j]!.lowT;
     const pa = high ? bk[i]!.high : bk[i]!.low;
     const pb = high ? bk[j]!.high : bk[j]!.low;
-    const slope = (pb - pa) / (tb - ta);
+    const kind = high ? (pb < pa ? "LH" : "HH") : pb > pa ? "HL" : "LL";
     out.push({
       id: high ? "auto-tl-res" : "auto-tl-sup",
       kind: "trend",
-      a: { t: ta, p: pa },
-      b: { t: end, p: pa + slope * (end - ta) },
-      color: high ? "#ef4444" : "#16a34a",
+      a: { t: high ? bk[i]!.highT : bk[i]!.lowT, p: pa },
+      b: { t: high ? bk[j]!.highT : bk[j]!.lowT, p: pb },
+      color: TL_COLOR,
       dashed: true,
+      ray: true,
+      label: `${kind} trend line`,
     });
   }
   return out;

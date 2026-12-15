@@ -28,6 +28,10 @@ export interface Drawing {
   auto?: "pdh-tdl";
   /** a dashed line (the automatic 30m trend lines) */
   dashed?: boolean;
+  /** a trend line that carries on past its second point to the price axis */
+  ray?: boolean;
+  /** a label by the line near the price axis */
+  label?: string;
 }
 
 export const DRAW_COLORS = [
@@ -227,12 +231,21 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
   toPoint(a: Anchor): Pt | null {
     if (!this.chart || !this.series) return null;
     const l = timeToLogical(a.t, this.times, this.step);
-    const x =
-      l === null
-        ? null
-        : this.chart.timeScale().logicalToCoordinate(l as Logical);
+    const x = l === null ? null : this.logicalX(l);
     const y = this.series.priceToCoordinate(a.p);
     return x === null || y === null ? null : { x, y };
+  }
+
+  /** Bar position -> x. The chart answers 0 for a position between two bars (a 30m point on
+   * a 7m chart), so fractions are interpolated between the bars either side. */
+  logicalX(l: number): number | null {
+    const ts = this.chart?.timeScale();
+    if (!ts) return null;
+    const lo = Math.floor(l);
+    const x0 = ts.logicalToCoordinate(lo as Logical);
+    if (l === lo || x0 === null) return x0;
+    const x1 = ts.logicalToCoordinate((lo + 1) as Logical);
+    return x1 === null ? null : x0 + (x1 - x0) * (l - lo);
   }
 
   /** Pixel (CSS px) -> anchor. */
@@ -306,12 +319,29 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
           ctx.fillText(label, W - w, a.y * vr + 4 * vr);
         } else if (b) {
           if (d.kind === "trend") {
+            let [ex, ey] = [b.x * hr, b.y * vr];
+            if (d.ray && b.x !== a.x) {
+              // on to the right edge (the price axis), at the same slope
+              ex = W;
+              ey = (a.y + ((b.y - a.y) * (W / hr - a.x)) / (b.x - a.x)) * vr;
+            }
             ctx.beginPath();
             if (d.dashed) ctx.setLineDash([6 * hr, 4 * hr]);
             ctx.moveTo(a.x * hr, a.y * vr);
-            ctx.lineTo(b.x * hr, b.y * vr);
+            ctx.lineTo(ex, ey);
             ctx.stroke();
             ctx.setLineDash([]);
+            if (d.label) {
+              ctx.font = `bold ${Math.round(11 * vr)}px system-ui, sans-serif`;
+              const tw = ctx.measureText(d.label).width;
+              const lx = Math.min(ex, W) - tw - 96 * hr; // clear of the EMA tags
+              const ly =
+                a.x === b.x
+                  ? ey
+                  : (a.y + ((b.y - a.y) * (lx / hr - a.x)) / (b.x - a.x)) * vr;
+              ctx.fillStyle = d.color;
+              ctx.fillText(d.label, lx, ly - 6 * vr);
+            }
           } else {
             const x = Math.min(a.x, b.x) * hr;
             const y = Math.min(a.y, b.y) * vr;

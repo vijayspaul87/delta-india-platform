@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { autoTrendLines, buckets, findLine } from "./trendlines";
+import { TL_COLOR, autoTrendLines, buckets, findLine } from "./trendlines";
 
 /** 30m candles from a list of closes; highs / lows 10 either side. */
 const bars = (closes: number[], t0 = 1_800_000_000) =>
@@ -26,14 +26,23 @@ function waves(n: number, step: number, lift: number): number[] {
 }
 
 describe("auto trend lines (30m swings)", () => {
-  it("draws a falling resistance through two lower highs and a rising support", () => {
+  it("an upper line through lower highs (LH) and a lower one through higher lows (HL)", () => {
     const lines = autoTrendLines(bars(waves(60, 20, 15)));
     const res = lines.find((l) => l.id === "auto-tl-res")!;
     const sup = lines.find((l) => l.id === "auto-tl-sup")!;
     expect(res.b!.p).toBeLessThan(res.a.p); // falling
     expect(sup.b!.p).toBeGreaterThan(sup.a.p); // rising
-    expect(res.dashed && sup.dashed).toBe(true);
-    expect(res.b!.t).toBeGreaterThan(1_800_000_000 + 59 * 1800); // extends to the right
+    expect([res.label, sup.label]).toEqual(["LH trend line", "HL trend line"]);
+    expect(res.color).toBe(TL_COLOR);
+    expect(res.dashed && res.ray && sup.ray).toBe(true); // on to the price axis
+  });
+  it("labels higher highs and lower lows too (whatever the direction)", () => {
+    const up = autoTrendLines(bars(waves(60, -20, 15)));
+    expect(up.find((l) => l.id === "auto-tl-res")!.label).toBe("HH trend line");
+    const down = autoTrendLines(bars(waves(60, 20, -15)));
+    expect(down.find((l) => l.id === "auto-tl-sup")!.label).toBe(
+      "LL trend line",
+    );
   });
   it("skips a line that a close has broken", () => {
     const c = waves(60, 20, 15);

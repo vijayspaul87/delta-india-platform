@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Fixed / changed (chart: trend lines on every timeframe, readable trades)
+- Fixed: lines whose points fall between two candles (a 30m swing on a 7m chart, or a drawing
+  made on another timeframe) were drawn at the left edge: the chart library answers 0 for a
+  position between bars, so positions are now interpolated. The auto trend line was missing
+  on 7m because of this.
+- Auto trend: two blue dashed lines, one above price through the two newest 30m swing highs
+  (labelled "LH trend line" when the highs fall, "HH" when they rise) and one below through
+  the two newest swing lows ("HL" rising / "LL" falling); swings confirmed 1 hour later
+  (4 candles before, 2 after); each the newest pair no 30m close has broken. Drawn as rays
+  to the price axis, so they stay visible when zoomed out.
+- Trades on the chart: a thicker dashed line from the entry price to the exit price, solid
+  dots at both, and the net result in a bold coloured label at the exit (it was a small
+  marker text above the bar).
+
 ### Changed (chart: one-tap layers, readable on every timeframe)
 - "Show:" chips above the chart switch layers at a tap, remembered per device: Trades,
   Signals (the indicator's TP / L / S markers; off by default, they cluttered the chart),

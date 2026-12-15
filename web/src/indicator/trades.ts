@@ -1,6 +1,6 @@
-/** Journal trades on the chart: an entry arrow, an exit dot labelled with the net result, and
- * a thin dashed line between them (green win, red loss). Two markers per trade instead of
- * one per fill, so busy periods stay readable. */
+/** Journal trades on the chart: an entry arrow (L / S and the size), then a dashed line from
+ * the entry price to the exit price with solid dots at both and the net result in a bold
+ * label at the exit (green win, red loss). Readable at a glance, also on busy periods. */
 import type {
   IChartApi,
   IPrimitivePaneRenderer,
@@ -33,6 +33,8 @@ export interface Segment {
   p1: number;
   p2: number;
   color: string;
+  /** the net result, shown bold at the exit */
+  label: string;
 }
 
 const WIN = "#2ec4a0";
@@ -67,18 +69,21 @@ export function tradeOverlay(
     const net = n(t.net);
     const color = net !== null && net < 0 ? LOSS : WIN;
     const t1 = bucket(t.closed_at, minutes);
-    markers.push({
-      time: t1 as UTCTimestamp,
-      position: long ? "aboveBar" : "belowBar",
-      shape: "circle",
-      color,
-      size: 0.8,
-      text: net === null ? "exit" : `${net >= 0 ? "+" : ""}${net.toFixed(2)}`,
-    });
+    const label =
+      net === null ? "exit" : `${net >= 0 ? "+" : ""}${net.toFixed(2)}`;
     const p1 = n(t.entry_price);
     const p2 = n(t.exit_price);
     if (p1 !== null && p2 !== null)
-      segments.push({ from: t0, to: t1, p1, p2, color });
+      segments.push({ from: t0, to: t1, p1, p2, color, label });
+    // without prices, a marker on the exit bar instead
+    else
+      markers.push({
+        time: t1 as UTCTimestamp,
+        position: long ? "aboveBar" : "belowBar",
+        shape: "circle",
+        color,
+        text: label,
+      });
   }
   markers.sort((a, b) => (a.time as number) - (b.time as number));
   return { markers, segments };
@@ -127,23 +132,42 @@ export class TradeLinesPrimitive implements ISeriesPrimitive<Time> {
       const ctx = scope.context;
       const hr = scope.horizontalPixelRatio;
       const vr = scope.verticalPixelRatio;
-      ctx.lineWidth = Math.max(1, Math.round(1.5 * hr));
-      ctx.setLineDash([4 * hr, 3 * hr]);
+      ctx.font = `bold ${Math.round(12 * vr)}px system-ui, sans-serif`;
+      ctx.textBaseline = "middle";
       for (const s of this.segments) {
         const x1 = ts.timeToCoordinate(s.from as Time);
         const x2 = ts.timeToCoordinate(s.to as Time);
         const y1 = series.priceToCoordinate(s.p1);
         const y2 = series.priceToCoordinate(s.p2);
         if (x1 === null || x2 === null || y1 === null || y2 === null) continue;
+        const [ax, ay, bx, by] = [x1 * hr, y1 * vr, x2 * hr, y2 * vr];
         ctx.strokeStyle = s.color;
-        ctx.globalAlpha = 0.85;
+        ctx.fillStyle = s.color;
+        ctx.lineWidth = Math.max(1, Math.round(2 * hr));
+        ctx.setLineDash([5 * hr, 3 * hr]);
         ctx.beginPath();
-        ctx.moveTo(x1 * hr, y1 * vr);
-        ctx.lineTo(x2 * hr, y2 * vr);
+        ctx.moveTo(ax, ay);
+        ctx.lineTo(bx, by);
         ctx.stroke();
+        ctx.setLineDash([]);
+        for (const [x, y] of [
+          [ax, ay],
+          [bx, by],
+        ] as const) {
+          ctx.beginPath();
+          ctx.arc(x, y, 4 * hr, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // the result in a pill right of the exit dot
+        const w = ctx.measureText(s.label).width + 10 * hr;
+        const h = 18 * vr;
+        const lx = bx + 7 * hr;
+        ctx.globalAlpha = 0.92;
+        ctx.fillRect(lx, by - h / 2, w, h);
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = "#ffffff";
+        ctx.fillText(s.label, lx + 5 * hr, by + 1 * vr);
       }
-      ctx.setLineDash([]);
-      ctx.globalAlpha = 1;
     });
   }
 }
