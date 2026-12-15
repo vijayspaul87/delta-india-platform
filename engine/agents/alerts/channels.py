@@ -20,7 +20,8 @@ log = logging.getLogger(__name__)
 
 NOT_CONFIGURED = "skipped: not configured"
 BTC_KINDS = ("econ.event", "btc.move", "signal.ob")
-IDEA_KINDS = ("signal.near",)  # near-miss ideas ("own risk"): their own channel when set
+# own-risk ideas (near misses, trend reversals): their own channel when set
+IDEA_KINDS = ("signal.near", "signal.reversal")
 
 
 @dataclass(frozen=True)

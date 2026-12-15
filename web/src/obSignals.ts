@@ -12,7 +12,7 @@ export interface ObSignal {
   target_4r: number;
   trend: string;
   /** "idea": every rule met; "filtered": a zone rejection the strategy skipped (near miss) */
-  status?: "idea" | "filtered";
+  status?: "idea" | "filtered" | "reversal";
   why?: string | null;
   /** the 30m order block price was rejected from */
   zone?: { top: number; btm: number; since: number } | null;
@@ -51,6 +51,15 @@ export function obMarkers(
   return signals.map((s) => {
     const buy = s.side === "buy";
     const time = (Math.floor(s.time / span) * span) as UTCTimestamp;
+    if (s.status === "reversal")
+      // a possible 30m trend reversal (a change of character): blue, own risk
+      return {
+        time,
+        position: buy ? "belowBar" : "aboveBar",
+        shape: buy ? "arrowUp" : "arrowDown",
+        color: "#2563eb",
+        text: `REVERSAL ${buy ? "↑ BUY?" : "↓ SELL?"} ${fmtPx(s.entry)}`,
+      };
     if (s.status === "filtered")
       // a near miss: every rule but the value area; grey, with the reason
       return {
@@ -106,7 +115,7 @@ export function obLines(
       },
     );
   }
-  const ideas = d.signals.filter((s) => s.status !== "filtered");
+  const ideas = d.signals.filter((s) => !s.status || s.status === "idea");
   const last = ideas[ideas.length - 1]; // entry / stop / target lines: full ideas only
   if (showOB && last && now - last.close_time <= freshS) {
     const tag = last.side === "buy" ? "BUY" : "SELL";

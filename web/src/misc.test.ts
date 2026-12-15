@@ -417,6 +417,14 @@ describe("OB ideas on the chart", () => {
     const d = { minutes: 7, trend: "down" as const, value_area: null, signals: [near], last_bar: null };
     expect(obLines(d, false, true, near.close_time + 60)).toEqual([]);
   });
+  it("marks a possible trend reversal blue, without levels", () => {
+    const rev = { ...sig, side: "buy" as const, status: "reversal" as const, why: "x" };
+    const [m] = obMarkers([rev], 30);
+    expect(m!.text).toBe("REVERSAL ↑ BUY? 45,100");
+    expect(m!.color).toBe("#2563eb");
+    const d = { minutes: 7, trend: "down" as const, value_area: null, signals: [rev], last_bar: null };
+    expect(obLines(d, false, true, rev.close_time + 60)).toEqual([]);
+  });
   it("names the first reason a zone rejection was skipped", () => {
     const counter = { ...sig, side: "buy" as const, status: "filtered" as const, why: "against the 4h trend, weak close (not in the candle's last 40 %)" };
     expect(obMarkers([counter], 7)[0]!.text).toBe("BUY? 45,100 · against 4h trend");

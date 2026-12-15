@@ -16,6 +16,7 @@ VAH and the POC (the most visited price).
 
 from __future__ import annotations
 
+import bisect
 import time
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -128,6 +129,78 @@ def _skipped_because(
     return ", ".join(why) or "another strategy rule (zone already traded or limits)"
 
 
+REV_LEFT, REV_RIGHT = 4, 2  # a 30m swing: beats 4 candles before it, 2 after (1 h later)
+
+
+def reversals(z30: list[Bar], since: float) -> list[dict[str, Any]]:
+    """30m trend reversals (a change of character): in a downtrend (the last two confirmed
+    swing highs and the last two swing lows both lower) a 30m candle closes above the last
+    lower high: a possible reversal up; in an uptrend a close below the last higher low: a
+    possible reversal down. Entry the close, stop beyond the extreme since that swing, 2R / 4R
+    targets. Once per swing. Closed candles only."""
+    n = len(z30)
+    highs: list[int] = []
+    lows: list[int] = []
+    used: set[int] = set()
+    out = []
+
+    def pivot(p: int, high: bool) -> bool:
+        v = z30[p].high if high else -z30[p].low
+        for q in range(p - REV_LEFT, p + REV_RIGHT + 1):
+            w = z30[q].high if high else -z30[q].low
+            if q != p and (w > v or (q < p and w == v)):
+                return False
+        return True
+
+    for m in range(REV_LEFT + REV_RIGHT, n):
+        p = m - REV_RIGHT  # confirmed as of candle m
+        if p >= REV_LEFT:
+            if pivot(p, True):
+                highs.append(p)
+            if pivot(p, False):
+                lows.append(p)
+        if len(highs) < 2 or len(lows) < 2:
+            continue
+        h1, h2, l1, l2 = highs[-2], highs[-1], lows[-2], lows[-1]
+        b = z30[m]
+        down = z30[h2].high < z30[h1].high and z30[l2].low < z30[l1].low
+        up = z30[h2].high > z30[h1].high and z30[l2].low > z30[l1].low
+        side = 0
+        if down and h2 not in used and b.close > z30[h2].high:
+            side, key = 1, h2
+            stop = min(x.low for x in z30[h2 : m + 1])
+        elif up and l2 not in used and b.close < z30[l2].low:
+            side, key = -1, l2
+            stop = max(x.high for x in z30[l2 : m + 1])
+        if not side:
+            continue
+        used.add(key)
+        if b.time < since:
+            continue
+        r = abs(b.close - stop)
+        if r <= 0:
+            continue
+        lvl = z30[key].high if side == 1 else z30[key].low
+        out.append({
+            "time": b.time, "close_time": b.time + 1800,
+            "side": "buy" if side == 1 else "sell", "entry": round(b.close, 1),
+            "stop": round(stop, 1), "risk_points": round(r, 1),
+            "target_2r": round(b.close + side * 2 * r, 1),
+            "target_4r": round(b.close + side * 4 * r, 1),
+            "status": "reversal",
+            "why": (
+                f"30m downtrend (lower highs, lower lows) broken: closed above the last lower"
+                f" high {lvl:,.1f}"
+                if side == 1
+                else f"30m uptrend (higher highs, higher lows) broken: closed below the last"
+                f" higher low {lvl:,.1f}"
+            ),
+            "level": round(lvl, 1),
+            "zone": None,
+        })  # fmt: skip
+    return out
+
+
 def signals_from(one: list[Bar], minutes: int, days: float) -> dict[str, Any]:
     p = replace(OB_ZONES_7M_DEFAULTS, ltf_minutes=minutes)
     ltf = resample(one, minutes)
@@ -159,7 +232,7 @@ def signals_from(one: list[Bar], minutes: int, days: float) -> dict[str, Any]:
             continue
         reason = _skipped_because(ltf[i], side, ev.htf_trend[i], stop, av, va_then(i), p)
         picks[i] = (side, stop, zt, reason)
-    out = []
+    out: list[dict[str, Any]] = []
     for i in sorted(picks):
         side, stop, ob, why = picks[i]
         entry = ltf[i].close
@@ -180,7 +253,17 @@ def signals_from(one: list[Bar], minutes: int, days: float) -> dict[str, Any]:
             if ob else None,
             "value_area_then": va_then(i),
         })  # fmt: skip
-    z30 = [b for b in zone if b.time + 1800 <= one[-1].time + 60][-144:]
+    closed30 = [b for b in zone if b.time + 1800 <= one[-1].time + 60]
+    for rv in reversals(closed30[-400:], since):
+        i = bisect.bisect_right([b.time for b in ltf], rv["close_time"] - minutes * 60) - 1
+        t = ev.htf_trend[i] if 0 <= i < len(ev.htf_trend) else 0
+        rv["trend"] = "up" if t == 1 else "down" if t == -1 else "none"
+        rv["value_area_then"] = value_area_levels(
+            [b for b in zone if b.time + 1800 <= rv["close_time"]][-144:]
+        )
+        out.append(rv)
+    out.sort(key=lambda x: int(x["close_time"]))
+    z30 = closed30[-144:]
     trend = ev.htf_trend[-1] if ev.htf_trend else 0
     return {
         "minutes": minutes,

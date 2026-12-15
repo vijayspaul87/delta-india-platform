@@ -165,10 +165,11 @@ async def test_trade_ideas_use_their_own_channel() -> None:
                  mattermost_ideas_channel="btc-missed-ideas")  # fmt: skip
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
         mm = Mattermost(s, http)
-        for kind in ("signal.near", "signal.ob", "btc.move", "fill"):
+        for kind in ("signal.near", "signal.reversal", "signal.ob", "btc.move", "fill"):
             await mm.send(Alert("info", kind, "t", "", {}))
     assert seen == [
         ("https://mm.test/ideas", "btc-missed-ideas"),  # near misses: their own channel
+        ("https://mm.test/ideas", "btc-missed-ideas"),  # trend reversals too
         ("https://mm.test/btc", None),  # full OB ideas: with the BTC alerts
         ("https://mm.test/btc", None),
         ("https://mm.test/main", None),

@@ -122,8 +122,10 @@ class SetupsAgent:
             for s in res["signals"]:
                 if now - s["close_time"] > 2 * self.ob_minutes * 60:
                     continue  # only fresh signals
-                near = s.get("status", "idea") != "idea"  # all rules but the value area
-                kind = "signal.near" if near else "signal.ob"
+                status = s.get("status", "idea")
+                rev = status == "reversal"  # a 30m change of character
+                near = status != "idea"  # a zone rejection the strategy skipped, or a reversal
+                kind = "signal.reversal" if rev else "signal.near" if near else "signal.ob"
                 sid = f"{sym}:{self.ob_minutes}:{s['time']}"
                 if await self.pool.fetchval(
                     "SELECT 1 FROM alert_log WHERE kind = $2 AND payload->>'id' = $1",
@@ -133,6 +135,12 @@ class SetupsAgent:
                     continue
                 long = s["side"] == "buy"
                 tag = ("BUY" if long else "SELL") + ("? near miss" if near else " idea")
+                title = f"{tag} {sym} ({self.ob_minutes}m OB zones): rejected at {s['entry']:,.1f}"
+                if rev:
+                    title = (
+                        f"Trend reversal {'UP' if long else 'DOWN'}? {sym} (30m):"
+                        f" {'BUY' if long else 'SELL'} idea at {s['entry']:,.1f}"
+                    )
                 await self.bus.publish_json(
                     ALERTS,
                     kind,
@@ -140,8 +148,7 @@ class SetupsAgent:
                         "severity": "info" if near else "important",
                         "agent": f"obsignal:{sid}",
                         "id": sid,
-                        "title": f"{tag} {sym} ({self.ob_minutes}m OB zones):"
-                        f" rejected at {s['entry']:,.1f}",
+                        "title": title,
                         "zone": s.get("zone"),
                         "why": s.get("why"),
                         "value_area_then": s.get("value_area_then"),
@@ -155,8 +162,12 @@ class SetupsAgent:
                         "trend": res["trend"],
                         "value_area": res["value_area"],
                         "note": (
-                            "Enter at your own risk: not a strategy signal (the strategy skipped"
-                            " it). Not placed by the bot."
+                            "Enter at your own risk: a possible trend reversal, not a strategy"
+                            " signal. Reversals fail often: wait for a retest, keep the stop."
+                            " Not placed by the bot."
+                            if rev
+                            else "Enter at your own risk: not a strategy signal (the strategy"
+                            " skipped it). Not placed by the bot."
                             if near
                             else "Manual idea from the OB zones rules: not placed by the bot."
                         ),

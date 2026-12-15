@@ -566,6 +566,11 @@ test("full-screen chart held sideways: controls hidden, chart fills it; FRVP on 
   await expect(chip).toHaveAttribute("aria-pressed", "false"); // off by default (clutter)
   await chip.click();
   await expect(chip).toHaveAttribute("aria-pressed", "true");
+  // switching a layer on explains it; every chip has the note on hover too
+  await expect(page.getByText(/TP = take profit/)).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Zones", exact: true }),
+  ).toHaveAttribute("title", /SELL when price rallies into a supply zone/);
   await page.reload();
   await page.getByRole("button", { name: "Show chart controls" }).click();
   await expect(

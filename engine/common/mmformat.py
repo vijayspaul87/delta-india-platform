@@ -49,6 +49,7 @@ ICON = {
     "strategy.paused": ":octagonal_sign:",
     "signal.ob": ":dart:",
     "signal.near": ":warning:",
+    "signal.reversal": ":arrows_counterclockwise:",
     "bot.open": ":robot_face:",
     "bot.close": ":robot_face:",
     "watch.progress": ":eyes:",
@@ -108,6 +109,8 @@ def color_for(kind: str, severity: str, payload: dict[str, Any]) -> str:
         return GREEN if payload.get("side") == "buy" else RED
     if kind == "signal.near":
         return "#f59e0b"  # amber: a near miss, your call
+    if kind == "signal.reversal":
+        return "#2563eb"  # blue: a possible trend reversal
     if kind == "bot.report":
         rows = payload.get("rows") or []
         best = num(rows[0].get("total_r")) if rows else None
@@ -251,7 +254,7 @@ def alert_message(
         att["text"] = "\n".join(
             ln for ln in body.splitlines() if not ln.startswith(("Equity", "Your trades:"))
         )
-    elif kind in ("signal.ob", "signal.near"):
+    elif kind in ("signal.ob", "signal.near", "signal.reversal"):
         att["title"] = f"{icon} {title}"
         e, sl = num(payload.get("entry")), num(payload.get("stop"))
         t2, t4 = num(payload.get("target_2r")), num(payload.get("target_4r"))
@@ -270,7 +273,11 @@ def alert_message(
         ]
         zone = payload.get("zone") or {}
         story = ""
-        if zone:
+        if kind == "signal.reversal":
+            story = (
+                f":arrows_counterclockwise: **Possible trend reversal**: {payload.get('why', '')}."
+            )
+        elif zone:
             kind_z = "demand" if payload.get("side") == "buy" else "supply"
             formed = ""
             if zone.get("since"):
@@ -285,6 +292,13 @@ def alert_message(
         if va:
             info += f" · value area {va.get('val'):,} to {va.get('vah'):,} (POC {va.get('poc'):,})"
         why = ""
+        if kind == "signal.reversal":
+            why = (
+                f":warning: Against the 4h trend ({payload.get('trend', '?')}): early. "
+                "**Enter at your own risk.**"
+                if (payload.get("side") == "buy") != (payload.get("trend") == "up")
+                else ":white_check_mark: With the 4h trend. **Enter at your own risk.**"
+            )
         if kind == "signal.near":
             vt = payload.get("value_area_then") or {}
             why = (

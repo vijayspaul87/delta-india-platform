@@ -119,6 +119,7 @@ const VA_KEY = "ta.chart.va";
 const OB_KEY = "ta.chart.ob";
 const LIVE_FRVP_KEY = "ta.chart.livefrvp";
 const TL_KEY = "ta.chart.trendlines";
+const ZONES_KEY = "ta.chart.zones"; // supply / demand order-block zones
 const SIG_KEY = "ta.chart.signals"; // the indicator's TP / L / S markers
 const DRAWN_KEY = "ta.chart.drawings"; // your own saved drawings
 const TABLE_KEY = "ta.chart.table"; // the indicator's MA table (the probability line stays)
@@ -188,6 +189,26 @@ function showRecent(c: IChartApi | null, n: number): void {
   if (!c || n === 0) return;
   c.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - VIEW_BARS), to: n + 3 });
 }
+
+/** What each "Show:" chip draws and what to do with it: on hover, and as a note when it is
+ * switched on. */
+export const LAYER_NOTE: Record<string, string> = {
+  Trades:
+    "Your trades: arrow = entry (L long / S short, size), dashed line to the exit, bold result (green win, red loss).",
+  Signals:
+    "The Bayesian indicator's markers: L / S = its long / short signals, TP = take profit. Context, not orders.",
+  Ideas:
+    "OB ideas (7m): green ▲ BUY / red ▼ SELL = every strategy rule met, with entry, stop and 2R / 4R lines. Grey ● = a zone rejection the strategy skipped (reason shown). Blue REVERSAL = a 30m trend change. Ideas only: your call, your risk.",
+  Zones:
+    "Supply (orange) and demand (blue) zones. Up trend: BUY when price dips into a demand zone and closes back above it. Down trend: SELL when price rallies into a supply zone and closes back below it. A zone price closed through flips (broken demand acts as supply, broken supply as demand). Against the trend, wait for a reversal first.",
+  "Value area":
+    "Where price spent 70 % of the last 3 days (30m): the range the strategies trade in. Down trend: look for sells near VAH; up trend: buys near VAL. POC is the most visited price, a magnet.",
+  FRVP: "Volume profiles: yesterday's high → today's low, and today's low → now after a bounce. Orange POC = most traded price (support / resistance); yellow = thin-volume gaps price tends to move through fast.",
+  "Auto trend":
+    "Blue dashed lines through the last two 30m swing highs (above) and lows (below). LH (falling) = down trend: sell near the line. HL (rising) = up trend: buy near it. A 30m close through a line: the trend may be turning.",
+  Drawings: "Your own lines, levels and boxes (Draw menu).",
+  Table: "The Bayesian indicator's moving-average table.",
+};
 
 /** Switch a chart layer on / off and remember it on this device. */
 function flag(key: string, set: (on: boolean) => void, on: boolean): void {
@@ -446,6 +467,7 @@ export function Charts({
   const [showVA, setShowVA] = useState(() => loadFlag(VA_KEY));
   const [showOB, setShowOB] = useState(() => loadFlag(OB_KEY));
   const [showSig, setShowSig] = useState(() => loadFlag(SIG_KEY, false));
+  const [showZones, setShowZones] = useState(() => loadFlag(ZONES_KEY));
   const [showDrawn, setShowDrawn] = useState(() => loadFlag(DRAWN_KEY));
   const [showTable, setShowTable] = useState(() => loadFlag(TABLE_KEY, false));
   // zoomed far out: markers keep their shapes but lose their text (it piles up)
@@ -890,7 +912,7 @@ export function Charts({
   // order-block zones as filled bands from the OB candle to the right edge
   useEffect(() => {
     bands.current.setBands(
-      (result?.zones ?? [])
+      (showZones ? (result?.zones ?? []) : [])
         .filter(
           (z) =>
             Number.isFinite(z.loc) &&
@@ -899,7 +921,7 @@ export function Charts({
         )
         .map(bandFor),
     );
-  }, [result]);
+  }, [result, showZones]);
 
   // order lines, entry and liquidation price
   useEffect(() => {
@@ -1561,6 +1583,7 @@ export function Charts({
             ["Trades", own !== "off", (on: boolean) => setOwn(on ? "trades" : "off")],
             ["Signals", showSig, (on: boolean) => flag(SIG_KEY, setShowSig, on)],
             ["Ideas", showOB, (on: boolean) => flag(OB_KEY, setShowOB, on)],
+            ["Zones", showZones, (on: boolean) => flag(ZONES_KEY, setShowZones, on)],
             ["Value area", showVA, (on: boolean) => flag(VA_KEY, setShowVA, on)],
             ["FRVP", liveFrvp, (on: boolean) => flag(LIVE_FRVP_KEY, setLiveFrvp, on)],
             ["Auto trend", showTL, (on: boolean) => flag(TL_KEY, setShowTL, on)],
@@ -1573,7 +1596,11 @@ export function Charts({
             type="button"
             className={`layer-chip ${on ? "on" : ""}`}
             aria-pressed={on}
-            onClick={() => set(!on)}
+            title={LAYER_NOTE[label]}
+            onClick={() => {
+              set(!on);
+              if (!on) toast("ok", `${label}: ${LAYER_NOTE[label] ?? ""}`, 12_000);
+            }}
           >
             {label}
           </button>

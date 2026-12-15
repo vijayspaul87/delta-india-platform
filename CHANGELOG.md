@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+### Added (trend-reversal alerts; zones chip; chip notes)
+- Trend-reversal ideas (`signal.reversal`, blue card, info level, missed-ideas channel): a
+  30m change of character. In a downtrend (the last two confirmed swing highs and lows both
+  lower; a swing beats 4 candles before it, 2 after) a 30m close above the last lower high
+  = possible reversal up; in an uptrend a close below the last higher low = possible reversal
+  down. Entry the close, stop beyond the extreme since that swing, 2R / 4R; once per swing.
+  The card says whether it is with or against the 4h trend. Last 5 days of testnet data: two
+  (14 Dec 05:00 IST sell at 47,577 before the drop to 43,700; 13 Dec 10:30 buy).
+- Chart: blue "REVERSAL ↑ BUY? / ↓ SELL?" markers (with the Ideas chip).
+- "Zones" chip: the supply / demand order-block zones on their own switch, each labelled on
+  the chart (Demand zone, Supply zone, Broken demand → now supply, Broken supply → now
+  demand).
+- Every "Show:" chip explains itself: on hover, and as a note when switched on (what it
+  shows and where to look for a buy or a sell, by trend).
+
 ### Changed (chart look)
 - Both live FRVP boxes in the same colour (the bounce box takes the first box's colour).
 - Auto trend lines a little thicker (2.5 px).

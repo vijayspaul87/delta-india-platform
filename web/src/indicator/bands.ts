@@ -18,6 +18,8 @@ export interface Band {
   btm: number;
   fill: string;
   line: string;
+  /** what the zone is, written on it near the price axis */
+  label?: string;
 }
 
 type Target = Parameters<IPrimitivePaneRenderer["draw"]>[0];
@@ -77,10 +79,25 @@ export class BandsPrimitive implements ISeriesPrimitive<Time> {
         ctx.fillStyle = b.line;
         ctx.fillRect(left, top, right - left, Math.max(1, Math.round(vr)));
         ctx.fillRect(left, top + height - Math.max(1, Math.round(vr)), right - left, Math.max(1, Math.round(vr)));
+        if (b.label) {
+          ctx.font = `bold ${Math.round(10 * vr)}px system-ui, sans-serif`;
+          const w = ctx.measureText(b.label).width;
+          const lx = Math.max(left + 4 * hr, right - w - 100 * hr); // clear of the EMA tags
+          ctx.fillStyle = b.line;
+          ctx.fillText(b.label, lx, top + Math.min(height - 2 * vr, 11 * vr));
+        }
       }
     });
   }
 }
+
+/** A broken zone flips: broken demand acts as supply, broken supply as demand. */
+export const ZONE_LABEL = {
+  bull: "Demand zone",
+  bullBreak: "Broken demand → now supply",
+  bear: "Supply zone",
+  bearBreak: "Broken supply → now demand",
+} as const;
 
 const COLORS = {
   bull: [33, 87, 243], // #2157f3 bullish OB (demand)
@@ -98,5 +115,6 @@ export function bandFor(z: { side: "bull" | "bear"; breaker: boolean; loc: numbe
     btm: z.btm,
     fill: `rgba(${r}, ${g}, ${b}, 0.22)`,
     line: `rgba(${r}, ${g}, ${b}, 0.85)`,
+    label: ZONE_LABEL[`${z.side}${z.breaker ? "Break" : ""}` as keyof typeof ZONE_LABEL],
   };
 }

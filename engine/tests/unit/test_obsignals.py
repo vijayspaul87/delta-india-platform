@@ -91,3 +91,32 @@ def test_near_miss_card_tells_the_story() -> None:
     assert "Skipped by the strategy:** entry outside the 3-day value area" in t
     assert "(value area then 46,246.0 to 47,900.0)" in t and "**Enter at your own risk.**" in t
     assert att["color"] == "#f59e0b"
+
+
+def test_reversal_up_after_lower_highs_and_lows() -> None:
+    """A 30m downtrend (two lower highs, two lower lows), then a close above the last lower
+    high: one reversal up, entry the close, stop the low since that high; once per swing."""
+    from engine.analysis.obsignals import reversals
+
+    # zig-zag down: highs 110, 106; lows 100, 96; then a rally closing at 108 (> 106)
+    path = [101, 102, 103, 105, 107, 110, 107, 104, 101, 100, 102, 104, 106, 103, 99, 96,
+            98, 100, 103, 105, 108, 109, 110, 109, 111]  # fmt: skip
+    z = [Bar(i * 1800, p, p + 0.2, p - 0.2, p, 1) for i, p in enumerate(path)]
+    [r] = reversals(z, 0)
+    assert r["side"] == "buy" and r["status"] == "reversal"
+    assert r["entry"] == 108 and r["level"] == 106.2  # the last lower high
+    assert r["stop"] == 95.8 and r["target_2r"] == round(108 + 2 * (108 - 95.8), 1)
+    assert "closed above the last lower high" in r["why"]
+    assert reversals(z, z[-1].time + 1) == []  # older than `since`: not returned
+
+
+def test_reversal_card() -> None:
+    p = {"side": "buy", "entry": 45900.0, "stop": 45300.0, "target_2r": 47100.0,
+         "target_4r": 48300.0, "trend": "down",
+         "why": "30m downtrend broken: closed above the last lower high 45,800.0",
+         "note": "Enter at your own risk: a possible trend reversal"}  # fmt: skip
+    att = alert_message("info", "signal.reversal", "Trend reversal UP?", "", p)["attachments"][0]
+    t = att["text"]
+    assert "**Possible trend reversal**: 30m downtrend broken" in t
+    assert "Against the 4h trend (down)" in t and "| :dart: **Entry** (limit) | **45,900.0** |" in t
+    assert att["color"] == "#2563eb"
