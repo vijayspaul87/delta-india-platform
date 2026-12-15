@@ -34,8 +34,10 @@ export interface Profile {
 }
 
 export const VA_SHARE = 0.7;
-export const GAP_SHARE = 0.2; // a row with under 20 % of the average row volume is "thin"
-export const GAP_MIN_ROWS = 3; // ... and a gap is at least 3 thin rows in a row
+export const GAP_SHARE = 0.35; // a row with under 35 % of the average row volume is "thin"
+export const GAP_MIN_ROWS = 3; // ... and a gap is at least 3 thin rows in a row (one thicker
+// row inside doesn't split it)
+export const GAP_EDGE = 0.6; // a gap widens over its rows under 60 % of the average
 
 export function computeProfile(
   bars: OHLCV[],
@@ -93,9 +95,12 @@ export function computeProfile(
     if (up >= dn) acc += tot[++hi]!;
     else acc += tot[--lo]!;
   }
-  // gaps: runs of thin rows with heavier rows on both sides (inside the range, not its edges)
+  // gaps: runs of thin rows (one thicker row inside is bridged), at least GAP_MIN_ROWS,
+  // widened up and down over the rows still under GAP_EDGE: the whole thin area, edges of
+  // the range included (the thin tail where a move turned)
   const mean = all / nRows; // not the median: a big gap makes most rows thin
   const thin = tot.map((v) => v < GAP_SHARE * mean);
+  const light = tot.map((v) => v < GAP_EDGE * mean);
   const gaps: { lo: number; hi: number }[] = [];
   let i = 0;
   while (i < nRows) {
@@ -104,9 +109,21 @@ export function computeProfile(
       continue;
     }
     let j = i;
-    while (j + 1 < nRows && thin[j + 1]) j++;
-    if (i > 0 && j < nRows - 1 && j - i + 1 >= GAP_MIN_ROWS)
-      gaps.push({ lo: rows[i]!.lo, hi: rows[j]!.hi });
+    let n = 1;
+    while (j + 1 < nRows && (thin[j + 1] || (j + 2 < nRows && thin[j + 2]))) {
+      j++;
+      if (thin[j]) n++;
+    }
+    if (n >= GAP_MIN_ROWS) {
+      let a = i;
+      let b = j;
+      while (a > 0 && light[a - 1]) a--;
+      while (b < nRows - 1 && light[b + 1]) b++;
+      const last = gaps[gaps.length - 1];
+      if (last && rows[a]!.lo <= last.hi)
+        last.hi = rows[b]!.hi; // touching: one box
+      else gaps.push({ lo: rows[a]!.lo, hi: rows[b]!.hi });
+    }
     i = j + 1;
   }
   gaps.sort((a, b) => b.hi - b.lo - (a.hi - a.lo));

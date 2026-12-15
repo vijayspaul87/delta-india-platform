@@ -888,6 +888,28 @@ legend {
   color: var(--muted);
   min-height: 0;
 }
+.zone-guide {
+  margin-top: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-size: 12px;
+  overflow-x: auto;
+}
+.zone-guide th,
+.zone-guide td {
+  padding: 3px 8px 3px 0;
+  text-align: left;
+  vertical-align: top;
+}
+.zone-guide .zone-supply {
+  color: #ff5d00;
+  font-weight: 600;
+}
+.zone-guide .zone-demand {
+  color: #4f7cff;
+  font-weight: 600;
+}
 .layer-chip.on {
   background: color-mix(in srgb, var(--accent) 16%, transparent);
   border-color: var(--accent);

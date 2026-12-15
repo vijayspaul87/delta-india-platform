@@ -570,7 +570,7 @@ test("full-screen chart held sideways: controls hidden, chart fills it; FRVP on 
   await expect(page.getByText(/TP = take profit/)).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Zones", exact: true }),
-  ).toHaveAttribute("title", /SELL when price rallies into a supply zone/);
+  ).toHaveAttribute("title", /Down trend → supply rejects price → SELL/);
   // one note at a time: switching another layer on replaces it
   await page.getByRole("button", { name: "Table", exact: true }).click();
   await expect(page.getByText(/TP = take profit/)).toHaveCount(0);
@@ -578,6 +578,12 @@ test("full-screen chart held sideways: controls hidden, chart fills it; FRVP on 
   await expect(
     page.getByRole("button", { name: "Labels", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
+  // the zones cheat sheet: every trend / zone / move, with what to do
+  await page.getByRole("button", { name: "Zones guide" }).click();
+  await expect(page.getByTestId("zone-guide")).toContainText("SELL ✅");
+  await expect(page.getByTestId("zone-guide").locator("tbody tr")).toHaveCount(
+    8,
+  );
   await page.reload();
   await page.getByRole("button", { name: "Show chart controls" }).click();
   await expect(

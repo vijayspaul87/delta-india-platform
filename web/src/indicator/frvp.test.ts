@@ -27,6 +27,37 @@ describe("FRVP", () => {
       bar((21 + i) * 60, 140, 150, 60, false),
     ),
   ];
+  it("gap boxes: widened over the thin area, a lower one too, 3 thin rows at least", () => {
+    // volume by price row (70 rows from 0 to 70): heavy, a thin dip with light shoulders,
+    // heavy, then a second thin run near the bottom; one thicker row inside is bridged
+    const vol = (r: number) =>
+      r >= 40 && r < 46
+        ? 1
+        : r === 39 || r === 46
+          ? 6
+          : r >= 10 && r < 14
+            ? r === 12
+              ? 8
+              : 1
+            : 20;
+    const bars: OHLCV[] = [];
+    for (let r = 0; r < 70; r++)
+      bars.push({
+        time: 1000 + r,
+        open: r + 0.5,
+        high: r + 0.99,
+        low: r + 0.01,
+        close: r + 0.5,
+        volume: vol(r),
+      });
+    const p = computeProfile(bars, 1000, 1069)!;
+    const g = [...p.gaps].sort((a, b) => b.lo - a.lo);
+    expect(g).toHaveLength(2);
+    expect(g[0]!.lo).toBeLessThanOrEqual(39.1); // widened over the light shoulder rows
+    expect(g[0]!.hi).toBeGreaterThanOrEqual(46.9);
+    expect(g[1]!.lo).toBeLessThanOrEqual(10.1); // the lower thin area, one box
+    expect(g[1]!.hi).toBeGreaterThanOrEqual(13.9);
+  });
   it("finds the POC, the value area and the low-volume gap", () => {
     const p = computeProfile(bars, 0, 41 * 60, 50)!;
     expect(p.byVolume).toBe(true);

@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Changed (FRVP gap boxes; zones guide)
+- FRVP yellow gap boxes: a thin row is now under 35 % of the average row (was 20 %), a box
+  needs 3 thin rows (one thicker row inside doesn't split it) and widens over the light rows
+  around it (under 60 %); range edges count. On 15 Dec: 45,686-46,460 (was 45,815-46,202)
+  and a second box 44,848-45,106.
+- "? Guide" chip: the zones cheat sheet, 8 cases (down / up trend x supply / demand x
+  rejected / closed through) with what it means and what to do; the Zones note is shorter.
+
 ### Changed (chart: Labels chip, one FRVP again, one note at a time)
 - "Labels" chip: hides the text tags (VAH / POC / VAL and EMA names on the price axis, the
   FRVP's POC and title, zone and trend-line names); the lines stay.

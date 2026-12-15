@@ -194,7 +194,7 @@ export const LAYER_NOTE: Record<string, string> = {
   Ideas:
     "OB ideas (7m): green ▲ BUY / red ▼ SELL = every strategy rule met, with entry, stop and 2R / 4R lines. Grey ● = a zone rejection the strategy skipped (reason shown). Blue REVERSAL = a 30m trend change. Ideas only: your call, your risk.",
   Zones:
-    "Supply (orange) and demand (blue) zones. Up trend: BUY when price dips into a demand zone and closes back above it. Down trend: SELL when price rallies into a supply zone and closes back below it. A zone price closed through flips (broken demand acts as supply, broken supply as demand). Against the trend, wait for a reversal first.",
+    "Supply (orange) and demand (blue) zones. Down trend → supply rejects price → SELL. Up trend → demand holds price → BUY. Closed through → the zone flips. All 8 cases: ? Guide.",
   "Value area":
     "Where price spent 70 % of the last 3 days (30m): the range the strategies trade in. Down trend: look for sells near VAH; up trend: buys near VAL. POC is the most visited price, a magnet.",
   FRVP: "Volume profile from yesterday's high to today's low (live). Orange POC = most traded price (support / resistance); yellow = thin-volume gaps price tends to move through fast.",
@@ -205,6 +205,18 @@ export const LAYER_NOTE: Record<string, string> = {
   Labels:
     "Text tags: VAH / POC / VAL and EMA names on the price axis, zone and trend-line names. Off: the lines stay, the text goes.",
 };
+
+/** What to do at a zone, by trend: [trend, zone, what price does, what it means, action]. */
+export const ZONE_GUIDE: [string, string, string, string, string][] = [
+  ["down", "supply", "tests it and is rejected (closes back below)", "the trend holds", "SELL ✅ (the best trade)"],
+  ["down", "supply", "closes through it (above)", "supply broken → now demand; the down trend may be turning", "no sell; wait: a retest from above that holds → BUY? (reversal, own risk)"],
+  ["down", "demand", "tests it and bounces (closes back above)", "a bounce against the trend", "no buy; wait to SELL the bounce at supply or the LH line"],
+  ["down", "demand", "closes through it (below)", "demand broken → now supply; the trend goes on", "SELL on a retest from below that is rejected"],
+  ["up", "demand", "tests it and holds (closes back above)", "the trend holds", "BUY ✅ (the best trade)"],
+  ["up", "demand", "closes through it (below)", "demand broken → now supply; the up trend may be turning", "no buy; wait: a retest from below that is rejected → SELL? (reversal, own risk)"],
+  ["up", "supply", "tests it and is rejected (closes back below)", "a pullback against the trend", "no sell; wait to BUY the dip at demand or the HL line"],
+  ["up", "supply", "closes through it (above)", "supply broken → now demand; the trend goes on", "BUY on a retest from above that holds"],
+];
 
 /** Switch a chart layer on / off and remember it on this device. */
 function flag(key: string, set: (on: boolean) => void, on: boolean): void {
@@ -467,6 +479,7 @@ export function Charts({
   const [showDrawn, setShowDrawn] = useState(() => loadFlag(DRAWN_KEY));
   const [showTable, setShowTable] = useState(() => loadFlag(TABLE_KEY, false));
   const [showLabels, setShowLabels] = useState(() => loadFlag(LABELS_KEY));
+  const [guide, setGuide] = useState(false); // the zones cheat sheet
   // zoomed far out: markers keep their shapes but lose their text (it piles up)
   const [wide, setWide] = useState(false);
   const obq = useQuery<ObSignals>(
@@ -1607,7 +1620,50 @@ export function Charts({
             {label}
           </button>
         ))}
+        <button
+          type="button"
+          className={`layer-chip ${guide ? "on" : ""}`}
+          aria-pressed={guide}
+          aria-label="Zones guide"
+          onClick={() => setGuide(!guide)}
+        >
+          ? Guide
+        </button>
       </div>
+      {guide && (
+        <div className="zone-guide chart-controls" data-testid="zone-guide">
+          <table>
+            <thead>
+              <tr>
+                <th>Trend</th>
+                <th>Zone</th>
+                <th>Price</th>
+                <th>Means</th>
+                <th>Do</th>
+              </tr>
+            </thead>
+            <tbody>
+              {ZONE_GUIDE.map(([trend, zone, price, means, act]) => (
+                <tr key={`${trend}${zone}${price}`}>
+                  <td>{trend === "down" ? "↓ down" : "↑ up"}</td>
+                  <td className={zone === "supply" ? "zone-supply" : "zone-demand"}>
+                    {zone}
+                  </td>
+                  <td>→ {price}</td>
+                  <td>→ {means}</td>
+                  <td>
+                    <b>→ {act}</b>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="muted small">
+            Trend = the 4h trend (Ideas cards say it) or the Auto trend lines (LH falling = down, HL
+            rising = up). Ideas, not orders: your call, your risk.
+          </p>
+        </div>
+      )}
       {showInd && !bare && (
         <IndicatorPanel
           value={settings}
