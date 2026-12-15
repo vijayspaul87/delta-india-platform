@@ -18,7 +18,12 @@ async def main() -> None:
     pool = await connect_pool(settings.postgres_dsn)
     await migrate(pool)
     bus = RedisBus.from_url(settings.redis_url)
-    agent = StrategyRunner(pool, bus, symbols=settings.trade_symbol_list)
+    agent = StrategyRunner(
+        pool,
+        bus,
+        symbols=settings.trade_symbol_list,
+        paper_contracts=settings.paper_contracts,
+    )
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(sig, agent.stop)

@@ -30,6 +30,8 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
+import orjson
+
 from engine.analysis.entry import Setup
 from engine.common.bus import RedisBus
 from engine.common.fx import inr, usd_inr
@@ -61,6 +63,37 @@ def paper_exit(side: str, sl: D, tp: D, bars: list[tuple[D, D]]) -> tuple[str, D
     return None
 
 
+def paper_exit_trail(
+    side: str, entry: D, tp: D, trail: dict[str, Any], bars: list[tuple[D, D]]
+) -> tuple[str | None, D | None, D]:
+    """Replay a strategy's exits on 1m bars (high, low): stop (original, then break-even and
+    the trailing stop, ATR fixed at entry), target. Returns (result, price, current stop);
+    result None while open. A bar is checked against the stop before it can move it, and the
+    stop wins when a bar touches both (as in the backtester)."""
+    long = side == "buy"
+    d = 1 if long else -1
+    stop = D(str(trail["stop0"]))
+    r_dist = abs(entry - stop)
+    atr, mult = D(str(trail.get("atr") or 0)), D(str(trail.get("mult") or 0))
+    after_r, be_r = D(str(trail.get("after_r") or 0)), D(str(trail.get("be_r") or 0))
+    best = entry
+    for high, low in bars:
+        if (low <= stop) if long else (high >= stop):
+            moved = (stop - D(str(trail["stop0"]))) * d > 0
+            return ("trail" if moved else "sl"), stop, stop
+        if (high >= tp) if long else (low <= tp):
+            return "tp", tp, stop
+        best = max(best, high) if long else min(best, low)
+        gain = (best - entry) * d
+        if be_r > 0 and gain >= be_r * r_dist and (entry - stop) * d > 0:
+            stop = entry
+        if mult > 0 and atr > 0 and gain >= after_r * r_dist:
+            t = best - d * mult * atr
+            if (t - stop) * d > 0:
+                stop = t
+    return None, None, stop
+
+
 def paper_fill(side: str, entry: D, bars: list[tuple[D, D]]) -> int | None:
     """Index of the first 1m bar (high, low) that reaches a resting limit at `entry`."""
     for i, (high, low) in enumerate(bars):
@@ -90,10 +123,17 @@ def trade_pnl(
 
 
 class Bot:
-    def __init__(self, pool: Any, bus: RedisBus, symbols: list[str] | None = None) -> None:
+    def __init__(
+        self,
+        pool: Any,
+        bus: RedisBus,
+        symbols: list[str] | None = None,
+        paper_contracts: int = 0,
+    ) -> None:
         self.pool = pool
         self.bus = bus
         self.symbols = symbols or []  # empty = any symbol
+        self.paper_contracts = paper_contracts  # paper trades: this many contracts (0 = by risk)
         self.last_skip = ""
         self.last_mode = "off"
 
@@ -181,7 +221,10 @@ class Bot:
             return None  # never pile onto a position (manual or otherwise)
         cv, _, _ = await self._product(s.symbol)
         entry, sl, tp = D(str(s.entry)), D(str(s.stop_loss)), D(str(s.take_profit))
-        size = bot_size(D(cfg["risk_usd"]), abs(entry - sl), cv, lim.max_order_size)
+        if mode == "paper" and self.paper_contracts > 0:
+            size = self.paper_contracts  # fixed paper size (PAPER_CONTRACTS)
+        else:
+            size = bot_size(D(cfg["risk_usd"]), abs(entry - sl), cv, lim.max_order_size)
         if size < 1:
             self.last_skip = "the risk per trade is too small for 1 contract at this stop"
             return None
@@ -378,6 +421,23 @@ class Bot:
                 start,
             )
         ]
+        trail = t.get("trail")
+        if trail:
+            trail = orjson.loads(trail) if isinstance(trail, str | bytes) else trail
+            res, price, stop = paper_exit_trail(
+                t["side"], D(t["entry"]), D(t["take_profit"]), trail, bars
+            )
+            if res is None:
+                if stop != D(t["stop_loss"]):  # show the trailed stop (app, SL -> TP bar)
+                    await self.pool.execute(
+                        "UPDATE bot_trades SET stop_loss = $2 WHERE id = $1", t["id"], stop
+                    )
+                return None
+            if stop != D(t["stop_loss"]):
+                await self.pool.execute(
+                    "UPDATE bot_trades SET stop_loss = $2 WHERE id = $1", t["id"], stop
+                )
+            return await self._close(t, res, price)
         hit = paper_exit(t["side"], D(t["stop_loss"]), D(t["take_profit"]), bars)
         if hit is None:
             return None
@@ -439,6 +499,7 @@ class Bot:
         label = {
             "tp": "take-profit",
             "sl": "stop-loss",
+            "trail": "trailing stop",
             "closed": "closed",
             "refused": "refused by Risk / exchange",
             "cancelled": "limit not filled, cancelled",
@@ -521,6 +582,7 @@ async def open_paper_trade(
     stop: D,
     target: D,
     ref: str,
+    trail: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     """Record a simulated (paper) trade for a strategy: no order is sent. The setups agent's
     bot closes it at the stop-loss or take-profit from 1m candles, with fees."""
@@ -528,8 +590,8 @@ async def open_paper_trade(
     risk = (abs(entry - stop) * size * (D(cv) if cv else D(1))).quantize(D("0.01"))
     row = await pool.fetchrow(
         "INSERT INTO bot_trades (mode, strategy, symbol, side, size, entry, stop_loss,"
-        " take_profit, risk_usd, setup_id, filled_at)"
-        " VALUES ('paper',$1,$2,$3,$4,$5,$6,$7,$8,$9, now())"
+        " take_profit, risk_usd, setup_id, filled_at, trail)"
+        " VALUES ('paper',$1,$2,$3,$4,$5,$6,$7,$8,$9, now(), $10::jsonb)"
         " ON CONFLICT DO NOTHING RETURNING *",
         strategy,
         symbol,
@@ -540,6 +602,7 @@ async def open_paper_trade(
         target,
         risk,
         ref,
+        orjson.dumps(trail).decode() if trail else None,
     )
     if row is None:
         return None  # this strategy already has an open paper trade on that symbol

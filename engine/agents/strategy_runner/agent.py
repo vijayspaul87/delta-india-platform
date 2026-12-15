@@ -111,8 +111,10 @@ class StrategyRunner:
         health_interval_s: float = 5.0,
         clock: Any = time.time,
         symbols: list[str] | None = None,
+        paper_contracts: int = 0,
     ) -> None:
         self.symbols = symbols or []  # symbols strategies may open trades on (empty = any)
+        self.paper_contracts = paper_contracts  # simulated paper trades: fixed size (0 = by risk)
         # On a live server "paper" means simulated (no orders); on testnet it trades testnet.
         self.paper_is_simulated = live_environment()
         self.pool = pool
@@ -396,10 +398,21 @@ class StrategyRunner:
         side = "buy" if sig.side == 1 else "sell"
         if self.paper_is_simulated and await self.state_of(name) == "paper":
             # a live server: Paper never sends orders; the trade is simulated (bot ledger)
-            target = sig.target or sig.price + 2 * (sig.price - sig.stop)
+            # with the strategy's own exits: its target, or none and the trailing stop
+            if self.paper_contracts > 0:
+                size = self.paper_contracts
+            if sig.target:
+                target = sig.target
+            elif p.trail_atr > 0 or p.breakeven_r > 0:
+                target = sig.price + 100 * (sig.price - sig.stop)  # no target: trail only
+            else:
+                target = sig.price + 2 * (sig.price - sig.stop)
+            trail = {"stop0": sig.stop, "atr": atr if atr == atr else 0.0, "mult": p.trail_atr,
+                     "after_r": p.trail_after_r, "be_r": p.breakeven_r}  # fmt: skip
             t = await open_paper_trade(
                 self.pool, self.bus, name, p.symbol, side, size, Decimal(str(sig.price)),
                 Decimal(str(sig.stop)), Decimal(str(target)), f"{name}:{bar}",
+                trail if (p.trail_atr > 0 or p.breakeven_r > 0) else None,
             )  # fmt: skip
             self.reset(st)
             await self.event(name, "paper", {"setup": sig.setup, "side": side, "size": size,

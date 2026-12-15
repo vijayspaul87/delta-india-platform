@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Changed (paper testing: 1000 contracts; strategies' paper trades now trail)
+- `PAPER_CONTRACTS` (default 1000): paper trades (bot paper mode and simulated strategy paper
+  trades) use this size instead of sizing by risk; 0 = by risk. Live is never affected. R
+  stays honest: risk_usd is worked out from the real size and stop.
+- Fixed: on a live server a strategy's paper trade was closed at a fixed stop and a 2R target,
+  not with the strategy's own exits. It now replays them on 1m candles: break-even, the
+  trailing stop (ATR fixed at entry) and the strategy's target, or no target when it trails
+  (migration 0025: `bot_trades.trail`, result `trail`). The trailed stop shows as the trade's
+  stop-loss. Not simulated: the exit on a 4h trend flip.
+
 ### Changed (BTC only for the bot and strategies; trail 10 for OB zones 7m)
 - New `TRADE_SYMBOLS` (default `BTCUSD`): the auto-trading bot and the strategies (paper or
   live) trade only these. ETH setups still show on cards and charts; the card says the bot

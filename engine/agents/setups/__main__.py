@@ -25,7 +25,7 @@ async def main() -> None:
         s.md_symbol_list,
         f"{s.api_internal_url}/integrations/mattermost/action",
         per_hour=s.setups_per_hour,  # 0 = no setup posts (the bot still runs)
-        bot=Bot(pool, bus, s.trade_symbol_list),
+        bot=Bot(pool, bus, s.trade_symbol_list, s.paper_contracts),
     )
     if s.watch_enabled:
         agent.monitor = TradeMonitor(pool, bus, agent.action_url, status_min=s.watch_status_min)

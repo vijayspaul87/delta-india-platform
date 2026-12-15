@@ -87,6 +87,9 @@ class Settings(BaseSettings):
     # Symbols the auto-trading bot and the strategies trade (paper or live); charts, alerts and
     # manual orders still cover every MD_SYMBOLS symbol.
     trade_symbols: str = "BTCUSD"
+    # Paper trades (bot paper mode, simulated strategy paper trades) use this many contracts
+    # instead of sizing by risk; 0 = size by risk like live. Live trades are never affected.
+    paper_contracts: int = Field(default=1000, ge=0, le=100_000)
     md_candle_resolutions: str = "1m,5m,1h"
     md_mark_candles: bool = True
     md_book_snapshot_interval_s: float = Field(default=10.0, gt=0)

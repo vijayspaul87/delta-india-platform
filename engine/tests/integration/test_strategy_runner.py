@@ -283,6 +283,20 @@ async def test_paper_on_a_live_server_is_simulated(world):
     assert (t["mode"], t["strategy"], t["symbol"], t["side"]) == ("paper", "mtf_trend",
                                                                 "ETHUSD", "buy")  # fmt: skip
     assert t["size"] == 50 and t["stop_loss"] == 2970 and t["take_profit"] == 3060
+    assert orjson.loads(t["trail"]) == {"stop0": 2970.0, "atr": 10.0, "mult": 2.0,
+                                        "after_r": 1.0, "be_r": 0.0}  # fmt: skip
     st = await state(pool)
     assert st.phase == "flat"  # the runner does not manage a simulated trade
     assert "paper" in await events(pool)
+
+
+async def test_paper_simulated_fixed_size_and_trailing_without_target(world):
+    r, pool, script, _ = world
+    r.paper_is_simulated, r.paper_contracts = True, 1000
+    # a signal without a target: the trade is left to the trailing stop
+    script.by_bar[int(DAY.timestamp())] = ((1, "ob_retest", 2970.0, 0.0, 3000.0), 1, 10.0)
+    await add_minutes(pool, DAY, 17)
+    await r.cycle()
+    t = await pool.fetchrow("SELECT * FROM bot_trades")
+    assert t["size"] == 1000 and float(t["risk_usd"]) == 300  # 30 x 1000 x 0.01
+    assert t["take_profit"] == 3000 + 100 * 30 and orjson.loads(t["trail"])["mult"] == 2.0

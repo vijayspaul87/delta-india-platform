@@ -19,6 +19,7 @@ from decimal import Decimal
 from typing import Any
 
 IST = timedelta(hours=5, minutes=30)
+EXITS = {"tp": "take-profit", "sl": "stop-loss", "trail": "trailing stop"}
 MIN_TRADES = 20  # fewer than this: too early to judge
 # IST time-of-day buckets (crypto sessions for an Indian trader)
 HOURS = (
@@ -148,7 +149,7 @@ def analyse(
         "symbol": lambda t: t["symbol"],
         "entry": lambda t: t.get("entry_kind") or "market",
         "hour_ist": lambda t: ist_bucket(t["opened_at"]),
-        "exit": lambda t: {"tp": "take-profit", "sl": "stop-loss"}.get(t["result"], "other"),
+        "exit": lambda t: EXITS.get(t["result"], "other"),
     }
     for split, key in keys.items():
         groups: dict[str, list[dict[str, Any]]] = defaultdict(list)

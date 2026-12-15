@@ -384,3 +384,34 @@ async def test_bot_trades_only_trade_symbols(api):
     assert await bot.consider(eth) is None
     assert bot.last_skip == "the bot trades only BTCUSD (TRADE_SYMBOLS)"
     assert await bot.consider(setup("b1"))  # BTC still trades
+
+
+async def test_paper_strategy_trade_trails_and_closes(api):
+    from decimal import Decimal as D
+
+    from engine.agents.setups.bot import open_paper_trade
+
+    await add_products(api.pool, BTC)
+    bus = api.app.state.core.bus
+    trail = {"stop0": 49700, "atr": 100, "mult": 2, "after_r": 1, "be_r": 0}  # R = 300
+    t = await open_paper_trade(api.pool, bus, "ob_zones_7m", "BTCUSD", "buy", 1000, D(50000),
+                               D(49700), D(80000), "ref1", trail)  # fmt: skip
+    bot = Bot(api.pool, bus)
+    start = t["opened_at"].replace(second=0, microsecond=0)
+
+    async def bar(i, high, low):
+        await api.pool.execute(
+            "INSERT INTO candles (symbol, resolution, ts, open, high, low, close, volume, source)"
+            " VALUES ('BTCUSD','1m',$1,$2,$2,$3,$3,1,'t')",
+            start + timedelta(minutes=i),
+            high,
+            low,
+        )
+
+    await bar(1, 50500, 50100)  # +500 = 1.67R: stop trails to 50500 - 200
+    assert await bot.manage() == []
+    assert await api.pool.fetchval("SELECT stop_loss FROM bot_trades") == 50300
+    await bar(2, 50400, 50250)  # back through the trailed stop
+    (_closed,) = await bot.manage()
+    row = await api.pool.fetchrow("SELECT result, exit_price, pnl_usd FROM bot_trades")
+    assert row["result"] == "trail" and row["exit_price"] == 50300 and row["pnl_usd"] > 0

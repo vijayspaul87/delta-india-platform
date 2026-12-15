@@ -109,7 +109,7 @@ export interface BotTrade {
   opened_at: string;
   closed_at: string | null;
   exit_price: Dec;
-  result: "tp" | "sl" | "closed" | "refused" | "cancelled" | null;
+  result: "tp" | "sl" | "trail" | "closed" | "refused" | "cancelled" | null;
   entry_kind?: "market" | "limit";
   filled_at?: string | null;
   expires_at?: string | null;
@@ -1036,6 +1036,7 @@ export function BotPage() {
                             : {
                                 tp: "take-profit",
                                 sl: "stop-loss",
+                                trail: "trailing stop",
                                 closed: "closed",
                                 refused: "refused",
                                 cancelled: "limit not filled",
