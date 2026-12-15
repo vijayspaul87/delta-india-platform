@@ -59,6 +59,7 @@ def test_stage_alert_and_card() -> None:
     msg = alert_message("important", "econ.event", a["title"], "", a)
     att = msg["attachments"][0]
     assert ":calendar:" in att["title"] and "Core CPI" in att["text"]
+    assert att["title_link"] == "https://www.forexfactory.com/calendar?day=dec15.2026"
 
 
 def test_btc_move() -> None:

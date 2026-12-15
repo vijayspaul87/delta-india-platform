@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { pct, ratioText, usdFor } from "./components/BracketPresets";
-import { countdown, newsPath, safeLink } from "./components/MarketNews";
+import { countdown, ffDayLink, newsPath, safeLink } from "./components/MarketNews";
 import { toUrgent } from "./components/UrgentPopups";
 import { curvePoints, r as rText } from "./components/BotAnalysis";
 import { leader } from "./components/BotLeaderboard";
@@ -230,6 +230,10 @@ describe("urgent pop-ups", () => {
     expect(c?.title).toBe("US CPI m/m in 5 min");
     expect(c?.body).toBe("CPI m/m: forecast 0.3% Spreads widen.");
     expect(toUrgent(ev("btc.move", { severity: "important", title: "BTC down -1.20% in 15 min", from: "100", price: "98.8" }))?.body).toBe("From 100 to 98.8");
+  });
+  it("calendar details link: the US day on ForexFactory", () => {
+    expect(ffDayLink("2026-12-15T13:30:00Z")).toBe("https://www.forexfactory.com/calendar?day=dec15.2026");
+    expect(ffDayLink("2026-12-16T02:00:00Z")).toBe("https://www.forexfactory.com/calendar?day=dec15.2026"); // 21:00 in New York
   });
   it("calendar countdown", () => {
     const now = Date.parse("2026-12-15T12:00:00Z");

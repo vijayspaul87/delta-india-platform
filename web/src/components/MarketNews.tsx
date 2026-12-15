@@ -71,6 +71,15 @@ function ist(at: string): string {
   return new Date(Date.parse(at) + 330 * 60_000).toISOString().slice(5, 16).replace("T", " ") + " IST";
 }
 
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+
+/** ForexFactory's calendar for the event's US day (New York time, UTC-5): release details,
+ * the actual number once out, history. The free feed carries no per-event links. */
+export function ffDayLink(at: string): string {
+  const d = new Date(Date.parse(at) - 5 * 3600_000);
+  return `https://www.forexfactory.com/calendar?day=${MONTHS[d.getUTCMonth()]}${d.getUTCDate()}.${d.getUTCFullYear()}`;
+}
+
 /** US macro releases (CPI, FOMC, NFP ...): alerts and pop-ups 30 min / 5 min before and at release. */
 export function EconCalendar({ limit = 20 }: { limit?: number }) {
   const q = useQuery<EconEvent[]>("/news/calendar?days=7", { pollMs: 300_000 });
@@ -88,7 +97,11 @@ export function EconCalendar({ limit = 20 }: { limit?: number }) {
                 <Badge kind={e.impact === "High" ? "critical" : "important"}>{e.impact.toUpperCase()}</Badge> <b>{e.title}</b>{" "}
                 <span className={soon ? "" : "muted"}>{countdown(e.at, now)}</span>
                 <div className="muted small">
-                  {ist(e.at)} · forecast {e.forecast || "–"} · previous {e.previous || "–"}
+                  {ist(e.at)} · forecast {e.forecast || "–"} · previous {e.previous || "–"} ·{" "}
+                  <a href={ffDayLink(e.at)} target="_blank" rel="noopener noreferrer">
+                    Details
+                  </a>{" "}
+                  · <Link to="/news">Headlines</Link>
                 </div>
               </li>
             );

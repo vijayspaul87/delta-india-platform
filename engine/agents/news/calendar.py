@@ -115,6 +115,16 @@ def due_stages(at: datetime, now: datetime, done: Iterable[str]) -> list[str]:
     return due[-1:]
 
 
+MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+
+
+def ff_day_link(at: datetime) -> str:
+    """ForexFactory's calendar for the event's US day (New York, UTC-5): release details and
+    the actual number once out (the free feed has no per-event links)."""
+    d = at.astimezone(UTC) - timedelta(hours=5)
+    return f"https://www.forexfactory.com/calendar?day={MONTHS[d.month - 1]}{d.day}.{d.year}"
+
+
 def _ist(t: datetime) -> str:
     return (t + timedelta(hours=5, minutes=30)).strftime("%H:%M IST")
 
@@ -145,6 +155,7 @@ def stage_alert(stage: str, events: list[Event]) -> dict[str, Any]:
         "impact": "High" if any(e.impact == "High" for e in events) else events[0].impact,
         "events": "\n".join(lines),
         "note": tip,
+        "link": ff_day_link(at),
     }
 
 

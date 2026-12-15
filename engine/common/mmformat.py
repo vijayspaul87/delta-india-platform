@@ -281,6 +281,8 @@ def alert_message(
     elif kind == "econ.event":
         att["author_name"] = f"Economic calendar · {payload.get('impact', '')} impact"
         att["title"] = f"{icon} {title}"
+        if str(payload.get("link", "")).startswith("https://"):
+            att["title_link"] = payload["link"]
         att["text"] = f"{payload.get('events', '')}\n_{payload.get('note', '')}_".strip()
     elif kind == "btc.move":
         att["title"] = f"{icon} {title}"
