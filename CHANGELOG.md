@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Changed (missed ideas: every zone rejection; one FRVP)
+- Near misses are now every first rejection from a 30m order block, buy or sell, whatever the
+  4h trend (a wick into the zone, at most 1 ATR past it, and a close back outside), not only
+  setups the value-area filter removed. Each says why the strategy skipped it: against the
+  4h trend, no clear trend, a weak candle, a wide stop, outside the value area. One per zone;
+  a zone the strategy traded isn't repeated. Alerts go to the missed-ideas channel as before.
+- Chart: the grey near-miss marker names the first reason ("BUY? 44,100 · against 4h trend").
+- Adding the live FRVP replaces older FRVP drawings on that chart.
+
 ### Added (near-miss alerts; trade-ideas channel)
 - Near misses (every OB rule but the value area) are posted too (`signal.near`, amber, info
   level, no phone push): the 30m order block price came back to (zone and when it formed),

@@ -6,6 +6,10 @@ evaluated on `minutes` candles (7 by default: the owner's manual chart). Each si
 its entry (the candle's close), the strategy's stop and two probable targets, 2R and 4R. These
 are ideas for placing orders by hand: nothing here trades.
 
+Near misses: every other first rejection from a 30m order block, buy or sell, whatever the 4h
+trend, with the reason the strategy skipped it (against the trend, a weak close, outside the
+value area, a wide stop). Shown grey on the chart and sent to the missed-ideas channel.
+
 The value area: where price spent 70 % of its time over the last 3 days (30m profile): VAL,
 VAH and the POC (the most visited price).
 """
@@ -17,11 +21,11 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from engine.strategies.bayes import BayesSettings, compute_bayes
+from engine.strategies.bayes import BayesSettings, OrderBlock, compute_bayes
 from engine.strategies.data import load_1m
-from engine.strategies.mtf import VA_SHARE, VA_STEP, evaluate, zone_at
+from engine.strategies.mtf import VA_SHARE, VA_STEP, MtfParams, evaluate, zone_at
 from engine.strategies.registry import OB_ZONES_7M_DEFAULTS
-from engine.strategies.ta import Bar, resample
+from engine.strategies.ta import Bar, atr, isna, resample
 
 WARMUP_DAYS = 36  # the 4h EMA 200 needs ~33 days
 _CACHE: dict[tuple[str, int], tuple[float, int, dict[str, Any]]] = {}
@@ -62,6 +66,68 @@ async def has_mark(pool: Any, symbol: str) -> bool:
     )
 
 
+def zone_touches(
+    ltf: list[Bar], zone: list[Bar], p: MtfParams, minutes: int
+) -> list[tuple[int, int, float, OrderBlock, float]]:
+    """Every first rejection from a 30m order block, either side and whatever the trend: the
+    candle reaches into the zone (a wick at most 1 ATR past it) and closes back outside, on the
+    rejection side. (bar index, side, stop, zone, ATR); one per zone."""
+    zb = compute_bayes(zone, BayesSettings(ob_len=p.ob_len))
+    zat = zone_at(ltf, zone, minutes, p.zone_minutes)
+    za = atr(zone, p.atr_len)
+    seen: set[tuple[int, int]] = set()
+    out = []
+    for i, b in enumerate(ltf):
+        k = zat[i]
+        if k < 0 or isna(za[k]) or za[k] <= 0:
+            continue
+        av, c = za[k], b.close
+        for side in (1, -1):
+            z = (zb.demand if side == 1 else zb.supply)[k]
+            if z is None or (side, z.loc) in seen:
+                continue
+            if not 0 < (b.time - z.loc) // (p.zone_minutes * 60) <= p.ob_max_age_bars:
+                continue
+            if side == 1:
+                tapped = b.low <= z.top and c > z.top and b.low >= z.btm - av
+            else:
+                tapped = b.high >= z.btm and c < z.btm and b.high <= z.top + av
+            if not tapped:
+                continue
+            seen.add((side, z.loc))
+            stop = (z.btm if side == 1 else z.top) - side * p.stop_atr * av
+            floor = max(p.min_stop_atr * av, c * p.min_stop_pct / 100)
+            if (c - stop) * side < floor:
+                stop = c - side * floor
+            out.append((i, side, stop, z, av))
+    return out
+
+
+def _skipped_because(
+    b: Bar,
+    side: int,
+    trend: int,
+    stop: float,
+    av: float,
+    va: dict[str, float] | None,
+    p: MtfParams,
+) -> str:
+    """Why the OB zones strategy didn't take this rejection (its filters, in plain words)."""
+    why = []
+    if trend != side:
+        why.append("against the 4h trend" if trend else "no clear 4h trend")
+    rng = b.high - b.low
+    if (b.close <= b.open) if side == 1 else (b.close >= b.open):
+        why.append("the candle closed the wrong colour")
+    elif rng <= 0 or ((b.close - b.low) if side == 1 else (b.high - b.close)) < 0.6 * rng:
+        why.append("weak close (not in the candle's last 40 %)")
+    if abs(b.close - stop) > p.max_stop_atr * av:
+        why.append("stop too wide")
+    if va is None or not va["val"] <= b.close <= va["vah"]:
+        why.append("entry outside the 3-day value area")
+    return ", ".join(why) or "another strategy rule (zone already traded or limits)"
+
+
 def signals_from(one: list[Bar], minutes: int, days: float) -> dict[str, Any]:
     p = replace(OB_ZONES_7M_DEFAULTS, ltf_minutes=minutes)
     ltf = resample(one, minutes)
@@ -70,36 +136,49 @@ def signals_from(one: list[Bar], minutes: int, days: float) -> dict[str, Any]:
     htf = resample(one, p.htf_minutes)
     zone = resample(one, p.zone_minutes)
     ev = evaluate(ltf, htf, p, zone)
-    # the same rules without the value-area filter: setups it removed are shown as near misses
-    raw = evaluate(ltf, htf, replace(p, value_area_days=0), zone)
     since = one[-1].time - days * 86400
     zb = compute_bayes(zone, BayesSettings(ob_len=p.ob_len))
     zat = zone_at(ltf, zone, minutes, p.zone_minutes)
-    out = []
-    for i, (s, near) in enumerate(zip(ev.signals, raw.signals, strict=True)):
-        if (s is None and near is None) or ltf[i].time < since:
-            continue
-        sig = s or near
-        assert sig is not None
-        r = abs(sig.price - sig.stop)
-        k = zat[i]
-        ob = (zb.demand if sig.side == 1 else zb.supply)[k] if k >= 0 else None
+
+    def va_then(i: int) -> dict[str, float] | None:
         close_t = ltf[i].time + minutes * 60
-        va = value_area_levels([b for b in zone if b.time + 1800 <= close_t][-144:])
+        return value_area_levels([b for b in zone if b.time + 1800 <= close_t][-144:])
+
+    # (bar, side, stop, zone, why): the strategy's ideas, then every other zone rejection
+    picks: dict[int, tuple[int, float, OrderBlock | None, str | None]] = {}
+    idea_zones: set[tuple[int, int]] = set()
+    for i, s in enumerate(ev.signals):
+        if s is not None and ltf[i].time >= since:
+            k = zat[i]
+            ob = (zb.demand if s.side == 1 else zb.supply)[k] if k >= 0 else None
+            picks[i] = (s.side, s.stop, ob, None)
+            if ob:
+                idea_zones.add((s.side, ob.loc))
+    for i, side, stop, zt, av in zone_touches(ltf, zone, p, minutes):
+        if i in picks or ltf[i].time < since or (side, zt.loc) in idea_zones:
+            continue
+        reason = _skipped_because(ltf[i], side, ev.htf_trend[i], stop, av, va_then(i), p)
+        picks[i] = (side, stop, zt, reason)
+    out = []
+    for i in sorted(picks):
+        side, stop, ob, why = picks[i]
+        entry = ltf[i].close
+        r = abs(entry - stop)
         out.append({
             "time": ltf[i].time, "close_time": ltf[i].time + minutes * 60,
-            "side": "buy" if sig.side == 1 else "sell", "entry": round(sig.price, 1),
-            "stop": round(sig.stop, 1), "risk_points": round(r, 1),
-            "target_2r": round(sig.price + sig.side * 2 * r, 1),
-            "target_4r": round(sig.price + sig.side * 4 * r, 1),
+            "side": "buy" if side == 1 else "sell", "entry": round(entry, 1),
+            "stop": round(stop, 1), "risk_points": round(r, 1),
+            "target_2r": round(entry + side * 2 * r, 1),
+            "target_4r": round(entry + side * 4 * r, 1),
             "trend": "up" if ev.htf_trend[i] == 1 else "down" if ev.htf_trend[i] == -1 else "none",
-            # "idea": every rule met; "filtered": all but the value area (not traded, no alert)
-            "status": "idea" if s is not None else "filtered",
-            "why": None if s is not None else "entry outside the 3-day value area",
+            # "idea": every rule met; "filtered": price rejected from a zone but the strategy
+            # skipped it (counter-trend, weak close, value area...): a near miss, own risk
+            "status": "idea" if why is None else "filtered",
+            "why": why,
             # the 30m order block price came back to and was rejected from
             "zone": {"top": round(ob.top, 1), "btm": round(ob.btm, 1), "since": ob.loc}
             if ob else None,
-            "value_area_then": va,
+            "value_area_then": va_then(i),
         })  # fmt: skip
     z30 = [b for b in zone if b.time + 1800 <= one[-1].time + 60][-144:]
     trend = ev.htf_trend[-1] if ev.htf_trend else 0

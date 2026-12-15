@@ -5,7 +5,7 @@ import { toUrgent } from "./components/UrgentPopups";
 import { curvePoints, r as rText } from "./components/BotAnalysis";
 import { leader } from "./components/BotLeaderboard";
 import { COMMANDS, filterCommands } from "./pages/Commands";
-import { obLines, obMarkers } from "./obSignals";
+import { obLines, obMarkers, shortWhy } from "./obSignals";
 import { defaultPanels } from "./pages/MultiChart";
 import { sheetCalc } from "./pages/QuickTrade";
 import { bytes } from "./pages/Server";
@@ -414,6 +414,11 @@ describe("OB ideas on the chart", () => {
     expect(m!.shape).toBe("circle");
     const d = { minutes: 7, trend: "down" as const, value_area: null, signals: [near], last_bar: null };
     expect(obLines(d, false, true, near.close_time + 60)).toEqual([]);
+  });
+  it("names the first reason a zone rejection was skipped", () => {
+    const counter = { ...sig, side: "buy" as const, status: "filtered" as const, why: "against the 4h trend, weak close (not in the candle's last 40 %)" };
+    expect(obMarkers([counter], 7)[0]!.text).toBe("BUY? 45,100 · against 4h trend");
+    expect(shortWhy(null)).toBe("skipped");
   });
 });
 

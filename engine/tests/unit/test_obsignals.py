@@ -24,27 +24,57 @@ def test_signal_card() -> None:
     assert "value area 44,000 to 46,000 (POC 45,000)" in t and att["color"] != ""
 
 
-def test_near_misses_are_flagged_not_alerted(monkeypatch) -> None:
-    """A setup removed only by the value-area filter comes back as status "filtered"."""
+def test_zone_rejections_either_side_are_near_misses(monkeypatch) -> None:
+    """A rejection from a zone the strategy didn't take (here: no signal at all) comes back as
+    a near miss with the reasons, buy or sell, whatever the trend."""
     import engine.analysis.obsignals as mod
-    from engine.strategies.mtf import Evaluation, Signal
+    from engine.strategies.bayes import OrderBlock
+    from engine.strategies.mtf import Evaluation
 
     bars = [Bar(i * 60, 100, 101, 99, 100, 1) for i in range(60 * 24 * 2)]
-    calls = []
+    z = OrderBlock("bear", 102.0, 101.0, 0)
 
     def fake_eval(ltf, htf, p, zone):
-        calls.append(p.value_area_days)
         n = len(ltf)
-        sig = [None] * n
-        if p.value_area_days == 0:  # without the filter: a signal on the last two bars
-            sig[-1] = Signal(n - 1, -1, "ob_retest", 102.0, 0.0, 100.0)
-        return Evaluation([-1] * n, sig, [1.0] * n)
+        return Evaluation([-1] * n, [None] * n, [1.0] * n)
+
+    def fake_touches(ltf, zone, p, minutes):
+        return [(len(ltf) - 1, 1, 98.0, OrderBlock("bull", 99.5, 99.0, 0), 1.0),
+                (len(ltf) - 2, -1, 102.5, z, 1.0)]  # fmt: skip
 
     monkeypatch.setattr(mod, "evaluate", fake_eval)
+    monkeypatch.setattr(mod, "zone_touches", fake_touches)
     res = mod.signals_from(bars, 7, 1)
-    assert calls == [3, 0]
-    [s] = res["signals"]
-    assert s["status"] == "filtered" and "value area" in s["why"] and s["side"] == "sell"
+    sell, buy = res["signals"]
+    assert sell["status"] == buy["status"] == "filtered"
+    assert buy["side"] == "buy" and "against the 4h trend" in buy["why"]
+    assert sell["side"] == "sell" and "against" not in sell["why"]
+    assert buy["zone"] == {"top": 99.5, "btm": 99.0, "since": 0}
+
+
+def test_zone_touches_finds_rejection(monkeypatch) -> None:
+    """The detector: a wick into a supply zone and a close back below it, once per zone; a
+    close inside the zone or a wick far past it is no rejection."""
+    from types import SimpleNamespace
+
+    import engine.analysis.obsignals as mod
+    from engine.strategies.bayes import OrderBlock
+    from engine.strategies.registry import OB_ZONES_7M_DEFAULTS
+
+    z = OrderBlock("bear", 105.0, 104.0, 0)
+    zone = [Bar(i * 1800, 100, 100.5, 99.5, 100, 1) for i in range(40)]  # ATR about 1
+    monkeypatch.setattr(
+        mod, "compute_bayes", lambda bars, s: SimpleNamespace(demand=[None] * 40, supply=[z] * 40)
+    )
+    t0 = 30 * 1800  # entries after 15 zone bars (ATR warmed up)
+    ltf = [
+        Bar(t0, 103.0, 104.5, 102.8, 104.2, 1),  # closes inside the zone: no
+        Bar(t0 + 420, 103.0, 107.0, 102.8, 103.0, 1),  # wick 2 past the top: no
+        Bar(t0 + 840, 103.5, 104.6, 103.0, 103.2, 1),  # into it, closed below: yes
+        Bar(t0 + 1260, 103.5, 104.6, 103.0, 103.2, 1),  # the same zone again: no
+    ]
+    [(i, side, stop, hit, _av)] = mod.zone_touches(ltf, zone, OB_ZONES_7M_DEFAULTS, 7)
+    assert (i, side, hit) == (2, -1, z) and stop > z.top
 
 
 def test_near_miss_card_tells_the_story() -> None:

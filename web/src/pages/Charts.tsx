@@ -949,8 +949,10 @@ export function Charts({
   // live FRVP: previous UTC day's high -> today's low, follows new lows; shown on 30m
   const addLiveFrvp = () => {
     const id = newDrawingId();
+    // one FRVP at a time: the live one replaces older profiles on this chart
+    const older = drawings.filter((d) => d.kind === "frvp").length;
     setDrawings([
-      ...drawings,
+      ...drawings.filter((d) => d.kind !== "frvp"),
       {
         id,
         kind: "frvp",
@@ -962,7 +964,11 @@ export function Charts({
     ]);
     setSelected(id);
     if (cfg.resolutions.includes("30m")) setRes("30m");
-    toast("ok", "FRVP from yesterday's high to today's low: it follows new lows live.");
+    toast(
+      "ok",
+      "FRVP from yesterday's high to today's low: it follows new lows live." +
+        (older ? ` Replaced ${older} older FRVP.` : ""),
+    );
   };
 
   const need = warmupBars(settings);

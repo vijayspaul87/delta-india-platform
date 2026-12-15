@@ -11,9 +11,11 @@ export interface ObSignal {
   target_2r: number;
   target_4r: number;
   trend: string;
-  /** "idea": every rule met; "filtered": all but the value-area filter (shown, not alerted) */
+  /** "idea": every rule met; "filtered": a zone rejection the strategy skipped (near miss) */
   status?: "idea" | "filtered";
   why?: string | null;
+  /** the 30m order block price was rejected from */
+  zone?: { top: number; btm: number; since: number } | null;
 }
 
 export interface ObSignals {
@@ -27,6 +29,18 @@ export interface ObSignals {
 
 export const fmtPx = (v: number) =>
   v.toLocaleString("en-US", { maximumFractionDigits: 1 });
+
+/** The first reason a near miss was skipped, short enough for a chart marker. */
+export function shortWhy(why: string | null | undefined): string {
+  const first = (why ?? "").split(",")[0]?.trim() ?? "";
+  if (first.startsWith("against")) return "against 4h trend";
+  if (first.startsWith("no clear")) return "no 4h trend";
+  if (first.includes("value area")) return "outside value area";
+  if (first.startsWith("weak") || first.includes("colour"))
+    return "weak candle";
+  if (first.startsWith("stop")) return "wide stop";
+  return "skipped";
+}
 
 /** BUY / SELL markers on the chart's own bars (signal time floored to the chart timeframe). */
 export function obMarkers(
@@ -44,7 +58,7 @@ export function obMarkers(
         position: buy ? "belowBar" : "aboveBar",
         shape: "circle",
         color: "#9ca3af",
-        text: `${buy ? "BUY?" : "SELL?"} ${fmtPx(s.entry)} · outside value area`,
+        text: `${buy ? "BUY?" : "SELL?"} ${fmtPx(s.entry)} · ${shortWhy(s.why)}`,
       };
     return {
       time,
