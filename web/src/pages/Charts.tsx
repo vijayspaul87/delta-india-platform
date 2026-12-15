@@ -62,6 +62,7 @@ import {
   type StudyPrefs,
 } from "../indicator/studies";
 import { obLines, obMarkers, type ObSignals } from "../obSignals";
+import { prevDaySwing } from "../indicator/frvp";
 import { Card, Dropdown, ErrorText } from "../components/ui";
 import { decimalsOf, num } from "../format";
 import { useQuery } from "../hooks";
@@ -128,6 +129,11 @@ function saveFlag(key: string, on: boolean): void {
   } catch {
     /* storage blocked */
   }
+}
+
+/** A fresh id for a drawing. */
+function newDrawingId(): string {
+  return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 }
 
 /** The multi-chart in its own tab (the whole window). */
@@ -941,6 +947,56 @@ export function Charts({
     };
   }, [tool, move, moving, product?.tick_size]);
 
+  // FRVP over the previous UTC day's swing (its high candle to its low candle), on 30m
+  const [frvpDay, setFrvpDay] = useState(() =>
+    new Date().toISOString().slice(0, 10),
+  );
+  const addPrevDayFrvp = async () => {
+    const dayStart = Date.parse(`${frvpDay}T00:00:00Z`) / 1000;
+    if (!Number.isFinite(dayStart)) return;
+    try {
+      const c = await get<Candle[]>(
+        // 1m candles of the two days before: the exact high and low; anchors snap to 30m
+        `/market/candles${qs({ symbol: sym, resolution: "1m", limit: 2900, before: new Date(dayStart * 1000).toISOString() })}`,
+      );
+      const swing = prevDaySwing(
+        c.map((b) => ({
+          time: b.time,
+          open: Number(b.open),
+          high: Number(b.high),
+          low: Number(b.low),
+          close: Number(b.close),
+          volume: Number(b.volume ?? 0),
+        })),
+        dayStart,
+      );
+      if (!swing) {
+        toast("error", `No candles stored for the day before ${frvpDay}.`);
+        return;
+      }
+      const snap = (t: number) => Math.floor(t / 1800) * 1800; // the 30m candle it is in
+      const id = newDrawingId();
+      setDrawings([
+        ...drawings,
+        {
+          id,
+          kind: "frvp",
+          a: { t: snap(swing.from), p: swing.high },
+          b: { t: snap(swing.to), p: swing.low },
+          color: drawColor,
+        },
+      ]);
+      setSelected(id);
+      if (cfg.resolutions.includes("30m")) setRes("30m");
+      toast(
+        "ok",
+        `FRVP: ${new Date((dayStart - 86400) * 1000).toISOString().slice(0, 10)} high ${swing.high.toFixed(1)} → low ${swing.low.toFixed(1)}`,
+      );
+    } catch (e) {
+      toast("error", `FRVP: ${String(e)}`);
+    }
+  };
+
   const need = warmupBars(settings);
   const have = bars?.length ?? 0;
   const t = result?.table;
@@ -1209,6 +1265,31 @@ export function Charts({
         >
           {(close) => (
             <div className="menu-col">
+              <div className="draw-auto">
+                <label className="inline small">
+                  Day (UTC)
+                  <input
+                    type="date"
+                    aria-label="FRVP day"
+                    value={frvpDay}
+                    onChange={(e) => setFrvpDay(e.target.value)}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="menu-item"
+                  aria-label="FRVP of the previous day, high to low (30m)"
+                  onClick={() => {
+                    void addPrevDayFrvp();
+                    close();
+                  }}
+                >
+                  <span className="glyph" aria-hidden="true">
+                    ▤
+                  </span>
+                  FRVP: previous day high → low (30m)
+                </button>
+              </div>
               {(["cursor", "trend", "hline", "box", "frvp"] as const).map((t) => (
                 <button
                   type="button"

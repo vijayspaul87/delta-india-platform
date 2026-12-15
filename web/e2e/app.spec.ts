@@ -940,6 +940,23 @@ test("chart: FRVP volume profile drawing over a range, kept after reload", async
   expect(
     await page.evaluate(() => localStorage.getItem("ta.draw.BTCUSD")),
   ).toContain('"kind":"frvp"');
+  // the automatic one: the previous day's high-to-low swing, on 30m. "Tomorrow" makes the
+  // previous day today, which this test server has candles for.
+  await page.evaluate(() => localStorage.removeItem("ta.draw.BTCUSD"));
+  await page.reload();
+  await page.getByTestId("draw-menu").click();
+  const tomorrow = new Date(Date.now() + 86400_000).toISOString().slice(0, 10);
+  await page.getByLabel("FRVP day").fill(tomorrow);
+  await page
+    .getByRole("button", {
+      name: "FRVP of the previous day, high to low (30m)",
+    })
+    .click();
+  await expect(page.getByText(/FRVP: .* high .* → low/)).toBeVisible();
+  await expect(page.getByLabel("Resolution")).toHaveValue("30m");
+  expect(
+    await page.evaluate(() => localStorage.getItem("ta.draw.BTCUSD")),
+  ).toContain('"kind":"frvp"');
   errs.check();
 });
 

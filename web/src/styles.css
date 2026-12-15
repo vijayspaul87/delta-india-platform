@@ -3045,3 +3045,12 @@ tr.selected td {
   height: calc(50dvh - 140px);
   min-height: 260px;
 }
+/* Draw menu: the automatic FRVP (previous day) row */
+.draw-auto {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: 6px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--border, rgba(127, 127, 127, 0.25));
+}

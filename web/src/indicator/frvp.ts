@@ -122,3 +122,28 @@ export function computeProfile(
     byVolume,
   };
 }
+
+/** The previous day's swing for an FRVP: the candles (of any timeframe) of the UTC day
+ * before `dayStart` (epoch s, 00:00 UTC), and the start times of the candle with that day's
+ * high and of the one with its low, earliest first. */
+export function prevDaySwing(
+  bars: OHLCV[],
+  dayStart: number,
+): { from: number; to: number; high: number; low: number } | null {
+  const day = bars.filter(
+    (b) => b.time >= dayStart - 86400 && b.time < dayStart,
+  );
+  if (day.length < 2) return null;
+  let hi = day[0]!;
+  let lo = day[0]!;
+  for (const b of day) {
+    if (b.high > hi.high) hi = b;
+    if (b.low < lo.low) lo = b;
+  }
+  return {
+    from: Math.min(hi.time, lo.time),
+    to: Math.max(hi.time, lo.time),
+    high: hi.high,
+    low: lo.low,
+  };
+}

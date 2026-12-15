@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeProfile, type OHLCV } from "./frvp";
+import { computeProfile, prevDaySwing, type OHLCV } from "./frvp";
 
 const bar = (
   time: number,
@@ -52,5 +52,34 @@ describe("FRVP", () => {
       41 * 60,
     )!;
     expect(tpo.byVolume).toBe(false);
+  });
+});
+
+describe("previous day swing for FRVP", () => {
+  const D = 1_797_206_400; // 2026-12-14 00:00 UTC
+  const b = (time: number, low: number, high: number) => ({
+    time,
+    open: low,
+    high,
+    low,
+    close: high,
+    volume: 1,
+  });
+  it("finds the previous UTC day's high and low candles, earliest first", () => {
+    const bars = [
+      b(D - 86400 - 1800, 0, 999), // the day before that: ignored
+      b(D - 86400, 100, 110),
+      b(D - 60000, 95, 130), // the high
+      b(D - 30000, 80, 100), // the low
+      b(D - 1800, 90, 105),
+      b(D, 50, 200), // the chosen day itself: ignored
+    ];
+    expect(prevDaySwing(bars, D)).toEqual({
+      from: D - 60000,
+      to: D - 30000,
+      high: 130,
+      low: 80,
+    });
+    expect(prevDaySwing(bars.slice(0, 1), D)).toBeNull();
   });
 });
