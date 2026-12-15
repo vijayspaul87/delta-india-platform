@@ -69,19 +69,26 @@ def signals_from(one: list[Bar], minutes: int, days: float) -> dict[str, Any]:
     htf = resample(one, p.htf_minutes)
     zone = resample(one, p.zone_minutes)
     ev = evaluate(ltf, htf, p, zone)
+    # the same rules without the value-area filter: setups it removed are shown as near misses
+    raw = evaluate(ltf, htf, replace(p, value_area_days=0), zone)
     since = one[-1].time - days * 86400
     out = []
-    for i, s in enumerate(ev.signals):
-        if s is None or ltf[i].time < since:
+    for i, (s, near) in enumerate(zip(ev.signals, raw.signals, strict=True)):
+        if (s is None and near is None) or ltf[i].time < since:
             continue
-        r = abs(s.price - s.stop)
+        sig = s or near
+        assert sig is not None
+        r = abs(sig.price - sig.stop)
         out.append({
             "time": ltf[i].time, "close_time": ltf[i].time + minutes * 60,
-            "side": "buy" if s.side == 1 else "sell", "entry": round(s.price, 1),
-            "stop": round(s.stop, 1), "risk_points": round(r, 1),
-            "target_2r": round(s.price + s.side * 2 * r, 1),
-            "target_4r": round(s.price + s.side * 4 * r, 1),
+            "side": "buy" if sig.side == 1 else "sell", "entry": round(sig.price, 1),
+            "stop": round(sig.stop, 1), "risk_points": round(r, 1),
+            "target_2r": round(sig.price + sig.side * 2 * r, 1),
+            "target_4r": round(sig.price + sig.side * 4 * r, 1),
             "trend": "up" if ev.htf_trend[i] == 1 else "down" if ev.htf_trend[i] == -1 else "none",
+            # "idea": every rule met; "filtered": all but the value area (not traded, no alert)
+            "status": "idea" if s is not None else "filtered",
+            "why": None if s is not None else "entry outside the 3-day value area",
         })  # fmt: skip
     z30 = [b for b in zone if b.time + 1800 <= one[-1].time + 60][-144:]
     trend = ev.htf_trend[-1] if ev.htf_trend else 0

@@ -407,6 +407,14 @@ describe("OB ideas on the chart", () => {
     expect(obLines(d, false, true, now + 7 * 3600)).toEqual([]); // the idea is stale after 6 h
     expect(obLines(undefined, true, true, now)).toEqual([]);
   });
+  it("shows near misses (value-area filter) grey, without levels", () => {
+    const near = { ...sig, status: "filtered" as const, why: "entry outside the 3-day value area" };
+    const [m] = obMarkers([near], 7);
+    expect(m!.text).toBe("SELL? 45,100 · outside value area");
+    expect(m!.shape).toBe("circle");
+    const d = { minutes: 7, trend: "down" as const, value_area: null, signals: [near], last_bar: null };
+    expect(obLines(d, false, true, near.close_time + 60)).toEqual([]);
+  });
 });
 
 describe("chart tab and multi-chart", () => {

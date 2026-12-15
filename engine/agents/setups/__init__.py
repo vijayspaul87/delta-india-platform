@@ -120,6 +120,8 @@ class SetupsAgent:
         for sym in self.ob_symbols:
             res = await ob_signals(self.pool, sym, self.ob_minutes, days=0.05, now=now)
             for s in res["signals"]:
+                if s.get("status", "idea") != "idea":
+                    continue  # near misses (value-area filter) show on the chart only
                 if now - s["close_time"] > 2 * self.ob_minutes * 60:
                     continue  # only fresh signals
                 sid = f"{sym}:{self.ob_minutes}:{s['time']}"

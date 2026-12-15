@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Added (near-miss OB ideas)
+- The 7m OB ideas on the chart also show **near misses**: setups that met every OB rule but the
+  value-area filter, as a grey circle "SELL? 45,900 · outside value area", so a filtered setup
+  is visible with its reason. Not traded, not alerted, no entry / stop lines (the backtested
+  rules are unchanged).
+
 ### Added (FRVP drawing tool)
 - Chart → Draw → **Volume profile (FRVP)**: click where a range starts and where it ends; it
   draws the volume traded at each price in that range (rising-candle volume teal, falling red,

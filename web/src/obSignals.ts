@@ -11,6 +11,9 @@ export interface ObSignal {
   target_2r: number;
   target_4r: number;
   trend: string;
+  /** "idea": every rule met; "filtered": all but the value-area filter (shown, not alerted) */
+  status?: "idea" | "filtered";
+  why?: string | null;
 }
 
 export interface ObSignals {
@@ -33,8 +36,18 @@ export function obMarkers(
   const span = chartMinutes * 60;
   return signals.map((s) => {
     const buy = s.side === "buy";
+    const time = (Math.floor(s.time / span) * span) as UTCTimestamp;
+    if (s.status === "filtered")
+      // a near miss: every rule but the value area; grey, with the reason
+      return {
+        time,
+        position: buy ? "belowBar" : "aboveBar",
+        shape: "circle",
+        color: "#9ca3af",
+        text: `${buy ? "BUY?" : "SELL?"} ${fmtPx(s.entry)} · outside value area`,
+      };
     return {
-      time: (Math.floor(s.time / span) * span) as UTCTimestamp,
+      time,
       position: buy ? "belowBar" : "aboveBar",
       shape: buy ? "arrowUp" : "arrowDown",
       color: buy ? "#16a34a" : "#dc2626",
@@ -79,7 +92,8 @@ export function obLines(
       },
     );
   }
-  const last = d.signals[d.signals.length - 1];
+  const ideas = d.signals.filter((s) => s.status !== "filtered");
+  const last = ideas[ideas.length - 1]; // entry / stop / target lines: full ideas only
   if (showOB && last && now - last.close_time <= freshS) {
     const tag = last.side === "buy" ? "BUY" : "SELL";
     out.push(
