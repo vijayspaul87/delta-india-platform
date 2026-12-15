@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Changed (phone full-screen chart; chart switches on by default)
+- Full-screen chart: ☰ / "▴ Hide" hides the controls so the chart fills the screen; on a short
+  screen (a phone held sideways) it starts hidden. The indicator box shrinks to one line.
+- "Fit" on the chart puts the price scale back on auto (after zooming or dragging it) and
+  scrolls to the latest candle.
+- Value area, OB ideas and the live FRVP are on by default on every device (they were
+  saved per browser, so a phone never had them). Turning one off is remembered; deleting the
+  live FRVP turns it off. Indicators menu: "FRVP live" switch.
+
 ### Changed (chart time axis)
 - Chart x-axis in local time (IST) like Delta's: hours on intraday ticks, "15 Dec" where a
   day starts, month and year further out; the crosshair shows "Tue 15 Dec '26 14:35".

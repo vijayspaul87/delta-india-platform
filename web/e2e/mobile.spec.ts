@@ -535,3 +535,27 @@ test("every page fits the phone screen (wide tables become cards)", async ({
   await expect(page.getByRole("button", { name: "Delete" })).toHaveCount(0);
   errs.check();
 });
+
+test("full-screen chart held sideways: controls hidden, chart fills it; FRVP on by default", async ({
+  page,
+}) => {
+  const errs = watchErrors(page);
+  await login(page);
+  // a new device: nothing set (runs after the login helper's own init script)
+  await page.addInitScript(() => localStorage.removeItem("ta.chart.livefrvp"));
+  await page.setViewportSize({ width: 915, height: 412 });
+  await page.goto("/app/chart/BTCUSD?res=7m");
+  const chart = page.getByTestId("chart");
+  await expect(chart).toBeVisible();
+  await expect(page.getByLabel("Symbol")).toBeHidden();
+  expect((await chart.boundingBox())!.height).toBeGreaterThan(412 * 0.9);
+  await page.getByRole("button", { name: "Show chart controls" }).click();
+  await expect(page.getByLabel("Symbol")).toBeVisible();
+  // the live FRVP and the OB ideas are on without setting them up on this device
+  await expect(page.getByTestId("draw-hint")).toContainText("1 drawing");
+  await page.getByRole("button", { name: /Indicators/ }).click();
+  await expect(page.getByLabel(/FRVP live/)).toBeChecked();
+  await expect(page.getByLabel(/OB buy \/ sell ideas/)).toBeChecked();
+  await page.getByRole("button", { name: "Fit candles to the screen" }).click();
+  errs.check();
+});

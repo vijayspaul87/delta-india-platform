@@ -116,12 +116,15 @@ const TOOL_GLYPH: Record<Tool, string> = {
 
 const VA_KEY = "ta.chart.va";
 const OB_KEY = "ta.chart.ob";
+const LIVE_FRVP_KEY = "ta.chart.livefrvp";
 const OB_MINUTES = 7;
-function loadFlag(key: string): boolean {
+/** A per-device chart switch; on until turned off (so a new phone shows the same). */
+function loadFlag(key: string, dflt = true): boolean {
   try {
-    return localStorage.getItem(key) === "1";
+    const v = localStorage.getItem(key);
+    return v === null ? dflt : v === "1";
   } catch {
-    return false;
+    return dflt;
   }
 }
 function saveFlag(key: string, on: boolean): void {
@@ -131,6 +134,20 @@ function saveFlag(key: string, on: boolean): void {
     /* storage blocked */
   }
 }
+
+/** The live FRVP: previous UTC day's high -> today's low, worked out from the candles. */
+function liveFrvpDrawing(id: string, color: string): Drawing {
+  return {
+    id,
+    kind: "frvp",
+    auto: "pdh-tdl",
+    a: { t: 0, p: 0 }, // worked out live from the candles (DrawingsPrimitive.resolve)
+    b: { t: 0, p: 0 },
+    color,
+  };
+}
+
+const isLive = (d: Drawing) => d.kind === "frvp" && d.auto === "pdh-tdl";
 
 /** A fresh id for a drawing. */
 function newDrawingId(): string {
@@ -358,6 +375,10 @@ export function Charts({
   const sym = symbol ?? cfg.symbols[0] ?? "BTCUSD";
   // "⤢ Full screen" opens the chart in its own browser tab (standalone)
   const full = standalone;
+  // full screen on a phone held sideways: the controls start hidden, the chart gets the room
+  const [bare, setBare] = useState(
+    () => standalone && typeof window !== "undefined" && window.innerHeight < 600,
+  );
   const [res, setResState] = useState(
     initialRes && cfg.resolutions.includes(initialRes)
       ? initialRes
@@ -486,13 +507,22 @@ export function Charts({
       items: loadDrawings(sym),
     }),
   );
-  const drawings = useMemo(
-    () => (drawState.sym === sym ? drawState.items : loadDrawings(sym)),
-    [drawState, sym],
-  );
+  const [liveFrvp, setLiveFrvp] = useState(() => loadFlag(LIVE_FRVP_KEY));
+  const drawings = useMemo(() => {
+    const items = drawState.sym === sym ? drawState.items : loadDrawings(sym);
+    // the live FRVP is on by default: a chart that hasn't got it (a new device) shows it
+    return liveFrvp && !items.some(isLive)
+      ? [...items, liveFrvpDrawing("live-frvp", DRAW_COLORS[0]!)]
+      : items;
+  }, [drawState, sym, liveFrvp]);
   const setDrawings = (items: Drawing[]) => {
     setDrawState({ sym, items });
     saveDrawings(sym, items);
+    // deleting the live FRVP turns it off on this device (it isn't added back)
+    if (drawings.some(isLive) && !items.some(isLive)) {
+      setLiveFrvp(false);
+      saveFlag(LIVE_FRVP_KEY, false);
+    }
   };
   const [selected, setSelected] = useState<string | null>(null);
   const [pending, setPending] = useState<Anchor | null>(null);
@@ -956,17 +986,14 @@ export function Charts({
     const id = newDrawingId();
     // one FRVP at a time: the live one replaces older profiles on this chart
     const older = drawings.filter((d) => d.kind === "frvp").length;
-    setDrawings([
+    const items = [
       ...drawings.filter((d) => d.kind !== "frvp"),
-      {
-        id,
-        kind: "frvp",
-        auto: "pdh-tdl",
-        a: { t: 0, p: 0 }, // worked out live from the candles (DrawingsPrimitive.resolve)
-        b: { t: 0, p: 0 },
-        color: drawColor,
-      },
-    ]);
+      liveFrvpDrawing(id, drawColor),
+    ];
+    setDrawState({ sym, items });
+    saveDrawings(sym, items);
+    setLiveFrvp(true);
+    saveFlag(LIVE_FRVP_KEY, true);
     setSelected(id);
     if (cfg.resolutions.includes("30m")) setRes("30m");
     toast(
@@ -1103,9 +1130,20 @@ export function Charts({
   };
 
   return (
-    <div className={full ? "chart-full" : undefined}>
-    <Card title={embedded ? undefined : `Chart · ${sym}`}>
-      <div className="row wrap">
+    <div className={full ? `chart-full${bare ? " bare" : ""}` : undefined}>
+    <Card title={embedded || bare ? undefined : `Chart · ${sym}`}>
+      {standalone && (
+        <button
+          type="button"
+          className="small-btn chart-bare-btn"
+          aria-label={bare ? "Show chart controls" : "Hide chart controls"}
+          aria-pressed={bare}
+          onClick={() => setBare(!bare)}
+        >
+          {bare ? "☰" : "▴ Hide"}
+        </button>
+      )}
+      <div className="row wrap chart-controls">
         {!standalone && (
           <a
             className="button small chart-full-btn"
@@ -1209,6 +1247,23 @@ export function Charts({
                 }}
               />{" "}
               OB buy / sell ideas ({OB_MINUTES}m)
+            </label>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={liveFrvp}
+                onChange={(e) => {
+                  if (e.target.checked) {
+                    setLiveFrvp(true);
+                    saveFlag(LIVE_FRVP_KEY, true);
+                  } else {
+                    setDrawings(drawings.filter((d) => !isLive(d)));
+                    setLiveFrvp(false);
+                    saveFlag(LIVE_FRVP_KEY, false);
+                  }
+                }}
+              />{" "}
+              FRVP live (yesterday's high → today's low)
             </label>
             {EMAS.map((e) => (
               <label key={e.len} className="check">
@@ -1347,7 +1402,7 @@ export function Charts({
           </span>
         )}
       </div>
-      {showInd && (
+      {showInd && !bare && (
         <IndicatorPanel
           value={settings}
           saved={saved}
@@ -1368,7 +1423,7 @@ export function Charts({
           More history: backfill 1m candles (README, "Market Data agent").
         </p>
       )}
-      <div className={`draw-hint-row ${tool === "cursor" && !selected ? "idle" : ""}`}>
+      <div className={`draw-hint-row chart-controls ${tool === "cursor" && !selected ? "idle" : ""}`}>
         <span className="muted small" data-testid="draw-hint">
           {tool === "hline"
             ? "Click a price to place the line."
@@ -1416,6 +1471,19 @@ export function Charts({
           </div>
         )}
         <div className="chart" ref={box} data-testid="chart" />
+        <button
+          type="button"
+          className="small-btn chart-fit-btn"
+          aria-label="Fit candles to the screen"
+          title="Fit the price scale to the candles (after zooming or dragging the scale)"
+          onClick={() => {
+            const c = chart.current;
+            c?.priceScale("right").applyOptions({ autoScale: true });
+            c?.timeScale().scrollToRealTime();
+          }}
+        >
+          Fit
+        </button>
         {showInd && t && (
           <div className="indicator-table" data-testid="indicator-table">
             <div>

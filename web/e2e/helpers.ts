@@ -39,6 +39,9 @@ export async function login(page: Page): Promise<void> {
         "ta.sounds",
         JSON.stringify({ sound: true, vibrate: true, popups: "critical" }),
       );
+    // ...and for charts without the live FRVP (on by default now; its own test turns it on)
+    if (localStorage.getItem("ta.chart.livefrvp") === null)
+      localStorage.setItem("ta.chart.livefrvp", "0");
   });
   await page.goto("/app/");
   await page.getByLabel("Username").fill("e2e");

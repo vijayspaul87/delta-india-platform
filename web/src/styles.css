@@ -869,6 +869,14 @@ legend {
 .chart-wrap {
   position: relative;
 }
+/* "Fit": the price scale back on auto after zooming or dragging it (like TradingView's A) */
+.chart-fit-btn {
+  position: absolute;
+  top: 6px;
+  right: 76px;
+  z-index: 3;
+  opacity: 0.85;
+}
 .indicator-table {
   position: absolute;
   left: 8px;
@@ -2945,6 +2953,45 @@ span.inr.inline,
 }
 .chart-full .chart-about {
   display: none;
+}
+/* full screen with the controls hidden (☰ brings them back) */
+.chart-bare-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 5;
+}
+.chart-full > .card {
+  position: relative;
+}
+.chart-full.bare {
+  padding: 0;
+}
+.chart-full.bare > .card {
+  padding: 2px;
+  border: 0;
+}
+.chart-full.bare .chart-controls,
+.chart-full.bare .chart-warmup,
+.chart-full.bare .chart-credit,
+.chart-full.bare .indicator-table table {
+  display: none;
+}
+.chart-full.bare .chart-bare-btn {
+  top: 4px;
+  left: 4px;
+  right: auto;
+  opacity: 0.8;
+}
+.chart-full.bare .indicator-table {
+  left: 44px;
+  top: 4px;
+  padding: 2px 6px;
+}
+.chart-full.bare .chart,
+.ts-chart .chart-full.bare .chart,
+.trade-screen[data-mtab] .ts-chart .chart-full.bare .chart {
+  height: calc(100dvh - 12px);
 }
 .move-bar {
   display: flex;
