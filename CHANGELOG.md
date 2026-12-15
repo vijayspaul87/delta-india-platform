@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### Added (retests of missed ideas: probable BUY / SELL)
+- `signal.retest` (important: phone push, app pop-up; missed-ideas channel; green / red card):
+  after a missed idea (a near miss from a zone, or a trend reversal) price moves away from the
+  level, comes back to it, and a 7m candle closes back on the idea's side in the idea's colour
+  (green for a buy, red for a sell). The level: the order-block zone, or the broken swing
+  level (within 0.1 %). Cancelled by a close through the far side first. Any time within 24 h
+  of the idea, checked at every 7m close; once per idea. Stop just beyond the retest's low /
+  high (at least 0.3 % away), 2R / 4R targets. The card says which idea it confirms and
+  whether it is with the 4h trend.
+- Chart: a bold "PROBABLE BUY / SELL … (retest)" marker, with entry / stop / target lines.
+- The OB alert check reads a day back (a retest can come up to 24 h after its idea); only
+  fresh signals are sent.
+
 ### Added (trend-reversal alerts; zones chip; chip notes)
 - Trend-reversal ideas (`signal.reversal`, blue card, info level, missed-ideas channel): a
   30m change of character. In a downtrend (the last two confirmed swing highs and lows both

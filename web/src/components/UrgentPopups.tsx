@@ -27,7 +27,7 @@ const MAX = 4;
 const AUTO_HIDE_MS = 10_000;
 
 /** Alerts that always pop up: macro releases (CPI, FOMC ...) and BTC fast moves. */
-const POP_KINDS = ["econ.event", "btc.move", "signal.ob"];
+const POP_KINDS = ["econ.event", "btc.move", "signal.ob", "signal.retest"];
 
 /** Which live alerts interrupt you: every critical alert, critical news, calendar and BTC moves. */
 export function toUrgent(
@@ -53,7 +53,7 @@ export function toUrgent(
   const body =
     e.kind === "econ.event"
       ? `${String(d.events ?? "")} ${String(d.note ?? "")}`.trim()
-      : e.kind === "signal.ob"
+      : e.kind === "signal.ob" || e.kind === "signal.retest"
         ? `entry ${String(d.entry)} · stop ${String(d.stop)} · targets ${String(d.target_2r)} (2R) / ${String(d.target_4r)} (4R)`
         : e.kind === "btc.move"
           ? `From ${String(d.from ?? "?")} to ${String(d.price ?? "?")}`

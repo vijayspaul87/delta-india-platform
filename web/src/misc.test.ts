@@ -417,6 +417,14 @@ describe("OB ideas on the chart", () => {
     const d = { minutes: 7, trend: "down" as const, value_area: null, signals: [near], last_bar: null };
     expect(obLines(d, false, true, near.close_time + 60)).toEqual([]);
   });
+  it("a retest is a bold probable BUY / SELL with its levels", () => {
+    const rt = { ...sig, status: "retest" as const, why: "held" };
+    const [m] = obMarkers([rt], 7);
+    expect(m!.text).toBe("PROBABLE SELL 45,100 (retest)");
+    expect(m!.size).toBe(2);
+    const d = { minutes: 7, trend: "down" as const, value_area: null, signals: [rt], last_bar: null };
+    expect(obLines(d, false, true, rt.close_time + 60)[0]!.title).toBe("PROBABLE SELL idea entry");
+  });
   it("marks a possible trend reversal blue, without levels", () => {
     const rev = { ...sig, side: "buy" as const, status: "reversal" as const, why: "x" };
     const [m] = obMarkers([rev], 30);

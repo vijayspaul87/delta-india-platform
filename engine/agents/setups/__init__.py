@@ -118,14 +118,25 @@ class SetupsAgent:
         self._ob_bucket = bucket
         sent = 0
         for sym in self.ob_symbols:
-            res = await ob_signals(self.pool, sym, self.ob_minutes, days=0.05, now=now)
+            # a day back: a missed idea's retest comes up to 24 h after it (only fresh ones
+            # are sent, below)
+            res = await ob_signals(self.pool, sym, self.ob_minutes, days=1.05, now=now)
             for s in res["signals"]:
                 if now - s["close_time"] > 2 * self.ob_minutes * 60:
                     continue  # only fresh signals
                 status = s.get("status", "idea")
                 rev = status == "reversal"  # a 30m change of character
-                near = status != "idea"  # a zone rejection the strategy skipped, or a reversal
-                kind = "signal.reversal" if rev else "signal.near" if near else "signal.ob"
+                retest = status == "retest"  # a missed idea's level retested and held
+                near = status in ("filtered", "reversal")  # skipped by the strategy / reversal
+                kind = (
+                    "signal.retest"
+                    if retest
+                    else "signal.reversal"
+                    if rev
+                    else "signal.near"
+                    if near
+                    else "signal.ob"
+                )
                 sid = f"{sym}:{self.ob_minutes}:{s['time']}"
                 if await self.pool.fetchval(
                     "SELECT 1 FROM alert_log WHERE kind = $2 AND payload->>'id' = $1",
@@ -136,7 +147,12 @@ class SetupsAgent:
                 long = s["side"] == "buy"
                 tag = ("BUY" if long else "SELL") + ("? near miss" if near else " idea")
                 title = f"{tag} {sym} ({self.ob_minutes}m OB zones): rejected at {s['entry']:,.1f}"
-                if rev:
+                if retest:
+                    title = (
+                        f"PROBABLE {'BUY' if long else 'SELL'} {sym}: retest held at"
+                        f" {s['entry']:,.1f} (after the {s.get('after', 'missed idea')})"
+                    )
+                elif rev:
                     title = (
                         f"Trend reversal {'UP' if long else 'DOWN'}? {sym} (30m):"
                         f" {'BUY' if long else 'SELL'} idea at {s['entry']:,.1f}"
@@ -161,8 +177,13 @@ class SetupsAgent:
                         "risk_points": s["risk_points"],
                         "trend": res["trend"],
                         "value_area": res["value_area"],
+                        "after": s.get("after"),
                         "note": (
-                            "Enter at your own risk: a possible trend reversal, not a strategy"
+                            "Retest confirmed: price came back to the level and held. Stronger"
+                            " than the first touch, still not a strategy signal: your call, your"
+                            " risk. Not placed by the bot."
+                            if retest
+                            else "Enter at your own risk: a possible trend reversal, not a strategy"
                             " signal. Reversals fail often: wait for a retest, keep the stop."
                             " Not placed by the bot."
                             if rev

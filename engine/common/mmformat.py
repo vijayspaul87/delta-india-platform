@@ -50,6 +50,7 @@ ICON = {
     "signal.ob": ":dart:",
     "signal.near": ":warning:",
     "signal.reversal": ":arrows_counterclockwise:",
+    "signal.retest": ":rotating_light:",
     "bot.open": ":robot_face:",
     "bot.close": ":robot_face:",
     "watch.progress": ":eyes:",
@@ -105,7 +106,7 @@ def color_for(kind: str, severity: str, payload: dict[str, Any]) -> str:
     if kind == "summary.weekly":
         net = num(payload.get("net")) if payload.get("trades") else num(payload.get("change_7d"))
         return GREY if not net else GREEN if net > 0 else RED
-    if kind == "signal.ob":
+    if kind in ("signal.ob", "signal.retest"):
         return GREEN if payload.get("side") == "buy" else RED
     if kind == "signal.near":
         return "#f59e0b"  # amber: a near miss, your call
@@ -254,7 +255,7 @@ def alert_message(
         att["text"] = "\n".join(
             ln for ln in body.splitlines() if not ln.startswith(("Equity", "Your trades:"))
         )
-    elif kind in ("signal.ob", "signal.near", "signal.reversal"):
+    elif kind in ("signal.ob", "signal.near", "signal.reversal", "signal.retest"):
         att["title"] = f"{icon} {title}"
         e, sl = num(payload.get("entry")), num(payload.get("stop"))
         t2, t4 = num(payload.get("target_2r")), num(payload.get("target_4r"))
@@ -273,7 +274,13 @@ def alert_message(
         ]
         zone = payload.get("zone") or {}
         story = ""
-        if kind == "signal.reversal":
+        if kind == "signal.retest":
+            side = "BUY" if payload.get("side") == "buy" else "SELL"
+            story = (
+                f":rotating_light: **Probable {side}**: the {payload.get('after', 'missed idea')}"
+                f" was retested and held: {payload.get('why', '')}."
+            )
+        elif kind == "signal.reversal":
             story = (
                 f":arrows_counterclockwise: **Possible trend reversal**: {payload.get('why', '')}."
             )
@@ -292,7 +299,7 @@ def alert_message(
         if va:
             info += f" · value area {va.get('val'):,} to {va.get('vah'):,} (POC {va.get('poc'):,})"
         why = ""
-        if kind == "signal.reversal":
+        if kind in ("signal.reversal", "signal.retest"):
             why = (
                 f":warning: Against the 4h trend ({payload.get('trend', '?')}): early. "
                 "**Enter at your own risk.**"

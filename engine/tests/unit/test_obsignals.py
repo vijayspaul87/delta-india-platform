@@ -120,3 +120,58 @@ def test_reversal_card() -> None:
     assert "**Possible trend reversal**: 30m downtrend broken" in t
     assert "Against the 4h trend (down)" in t and "| :dart: **Entry** (limit) | **45,900.0** |" in t
     assert att["color"] == "#2563eb"
+
+
+def _b(i: int, o: float, h: float, lo: float, c: float) -> Bar:
+    return Bar(i * 420, o, h, lo, c, 1)
+
+
+def test_retest_of_a_supply_zone_near_miss_is_a_probable_sell() -> None:
+    """After a near-miss sell from a supply zone: price moves away below it, comes back into
+    it and a red candle closes back below: one probable SELL, stop above the retest high."""
+    from engine.analysis.obsignals import retests
+
+    parent = {"time": 0, "close_time": 420, "side": "sell", "status": "filtered",
+              "zone": {"top": 101.0, "btm": 100.0, "since": 0}, "trend": "down"}  # fmt: skip
+    ltf = [
+        _b(1, 99.5, 99.8, 98.5, 98.8),  # away: high below the zone
+        _b(2, 98.8, 100.4, 98.7, 100.2),  # back into it (closes inside: not yet)
+        _b(3, 100.2, 100.6, 99.0, 99.2),  # red, closed back below: the retest held
+        _b(4, 99.2, 100.5, 99.0, 99.6),  # (a second one is not sent)
+    ]
+    [r] = retests(ltf, [parent], 7)
+    assert r["status"] == "retest" and r["side"] == "sell" and r["entry"] == 99.2
+    assert r["stop"] == round(100.6 * 1.001, 1) and r["after"] == "near miss"
+    assert "retest of the supply zone 100.0 to 101.0 held: closed back below" in r["why"]
+    # a close above the zone first: the zone failed, no retest
+    broken = [ltf[0], _b(2, 99.0, 101.5, 98.9, 101.4), ltf[2]]
+    assert retests(broken, [parent], 7) == []
+    # straight back without moving away first: no retest
+    assert retests(ltf[1:], [parent], 7) == []
+
+
+def test_retest_of_a_reversal_level_is_a_probable_buy() -> None:
+    from engine.analysis.obsignals import retests
+
+    parent = {"time": 0, "close_time": 420, "side": "buy", "status": "reversal",
+              "level": 100.0, "zone": None, "trend": "down"}  # fmt: skip
+    ltf = [
+        _b(1, 100.5, 101.5, 100.4, 101.2),  # away above the broken high
+        _b(2, 101.2, 101.3, 99.95, 100.0),  # back to it
+        _b(3, 100.0, 100.9, 99.9, 100.8),  # green, closed above: held
+    ]
+    [r] = retests(ltf, [parent], 7)
+    assert r["side"] == "buy" and r["entry"] == 100.8 and r["after"] == "trend reversal"
+    assert r["stop"] == round(99.9 * (1 - 0.001), 1)  # just under the retest low
+    assert "broken lower high 100.0 held: closed back above" in r["why"]
+
+
+def test_retest_card() -> None:
+    p = {"side": "sell", "entry": 45700.0, "stop": 45950.0, "target_2r": 45200.0,
+         "target_4r": 44700.0, "trend": "down", "after": "near miss",
+         "why": "retest of the supply zone 45,800.0 to 45,950.0 held: closed back below it",
+         "note": "Retest confirmed"}  # fmt: skip
+    att = alert_message("important", "signal.retest", "PROBABLE SELL", "", p)["attachments"][0]
+    t = att["text"]
+    assert ":rotating_light: **Probable SELL**: the near miss was retested and held" in t
+    assert "With the 4h trend" in t and att["color"] not in ("", "#f59e0b")

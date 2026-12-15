@@ -12,7 +12,7 @@ export interface ObSignal {
   target_4r: number;
   trend: string;
   /** "idea": every rule met; "filtered": a zone rejection the strategy skipped (near miss) */
-  status?: "idea" | "filtered" | "reversal";
+  status?: "idea" | "filtered" | "reversal" | "retest";
   why?: string | null;
   /** the 30m order block price was rejected from */
   zone?: { top: number; btm: number; since: number } | null;
@@ -51,6 +51,16 @@ export function obMarkers(
   return signals.map((s) => {
     const buy = s.side === "buy";
     const time = (Math.floor(s.time / span) * span) as UTCTimestamp;
+    if (s.status === "retest")
+      // a missed idea's level retested and held: a probable BUY / SELL, bold colours
+      return {
+        time,
+        position: buy ? "belowBar" : "aboveBar",
+        shape: buy ? "arrowUp" : "arrowDown",
+        color: buy ? "#15803d" : "#b91c1c",
+        size: 2,
+        text: `PROBABLE ${buy ? "BUY" : "SELL"} ${fmtPx(s.entry)} (retest)`,
+      };
     if (s.status === "reversal")
       // a possible 30m trend reversal (a change of character): blue, own risk
       return {
@@ -115,10 +125,14 @@ export function obLines(
       },
     );
   }
-  const ideas = d.signals.filter((s) => !s.status || s.status === "idea");
-  const last = ideas[ideas.length - 1]; // entry / stop / target lines: full ideas only
+  const ideas = d.signals.filter(
+    (s) => !s.status || s.status === "idea" || s.status === "retest",
+  );
+  const last = ideas[ideas.length - 1]; // entry / stop / target lines: ideas and retests
   if (showOB && last && now - last.close_time <= freshS) {
-    const tag = last.side === "buy" ? "BUY" : "SELL";
+    const tag =
+      (last.status === "retest" ? "PROBABLE " : "") +
+      (last.side === "buy" ? "BUY" : "SELL");
     out.push(
       { price: last.entry, title: `${tag} idea entry`, color: "#2563eb" },
       { price: last.stop, title: "idea stop (1R)", color: "#dc2626" },

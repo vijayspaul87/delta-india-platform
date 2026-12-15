@@ -201,6 +201,84 @@ def reversals(z30: list[Bar], since: float) -> list[dict[str, Any]]:
     return out
 
 
+RETEST_HOURS = 24  # a missed idea's retest counts this long after it
+RETEST_TOL = 0.001  # "at the level": within 0.1 %
+MIN_STOP_PCT = 0.003  # a retest stop at least 0.3 % away (noise)
+
+
+def retests(ltf: list[Bar], parents: list[dict[str, Any]], minutes: int) -> list[dict[str, Any]]:
+    """The retest of each missed idea (a near miss from a zone, or a trend reversal): price
+    moves away from the level, comes back to it and a candle closes back on the idea's side,
+    in the idea's colour: a probable BUY / SELL, stronger than the first touch. The zone (near
+    miss) or the broken swing level (reversal) is the level; a close through its far side
+    first cancels it. Stop beyond the retest's extreme, 2R / 4R. One per idea, within 24 h."""
+    times = [b.time for b in ltf]
+    out = []
+    for p in parents:
+        side = 1 if p["side"] == "buy" else -1
+        if p.get("status") == "reversal":
+            lvl = float(p["level"])
+            top, btm = lvl * (1 + RETEST_TOL), lvl * (1 - RETEST_TOL)
+            what = f"the broken {'lower high' if side == 1 else 'higher low'} {lvl:,.1f}"
+        elif p.get("zone"):
+            top, btm = float(p["zone"]["top"]), float(p["zone"]["btm"])
+            what = f"the {'demand' if side == 1 else 'supply'} zone {btm:,.1f} to {top:,.1f}"
+        else:
+            continue
+        start = bisect.bisect_left(times, p["close_time"])
+        end = p["close_time"] + RETEST_HOURS * 3600
+        away = False
+        extreme = None
+        for k in range(start, len(ltf)):
+            b = ltf[k]
+            if b.time + minutes * 60 > end:
+                break
+            # through the far side: the level failed
+            if (
+                (b.close < btm * (1 - RETEST_TOL))
+                if side == 1
+                else (b.close > top * (1 + RETEST_TOL))
+            ):
+                break
+            if not away:
+                away = b.low > top if side == 1 else b.high < btm
+                continue
+            touched = b.low <= top if side == 1 else b.high >= btm
+            if touched:  # the retest's low (buy) / high (sell) so far: the stop goes beyond it
+                v = b.low if side == 1 else b.high
+                if extreme is None or (v - extreme) * side < 0:
+                    extreme = v
+            if extreme is None:
+                continue
+            held = (
+                (b.close > top and b.close > b.open)
+                if side == 1
+                else (b.close < btm and b.close < b.open)
+            )
+            if not held:
+                continue
+            entry = b.close
+            stop = extreme * (1 - RETEST_TOL) if side == 1 else extreme * (1 + RETEST_TOL)
+            if abs(entry - stop) < entry * MIN_STOP_PCT:
+                stop = entry - side * entry * MIN_STOP_PCT
+            r = abs(entry - stop)
+            after = "trend reversal" if p.get("status") == "reversal" else "near miss"
+            out.append({
+                "time": b.time, "close_time": b.time + minutes * 60,
+                "side": p["side"], "entry": round(entry, 1), "stop": round(stop, 1),
+                "risk_points": round(r, 1),
+                "target_2r": round(entry + side * 2 * r, 1),
+                "target_4r": round(entry + side * 4 * r, 1),
+                "trend": p.get("trend", "none"), "status": "retest",
+                "why": f"retest of {what} held: closed back {'above' if side == 1 else 'below'}"
+                f" it at {entry:,.1f}",
+                "after": after, "parent_time": p["time"], "zone": p.get("zone"),
+                "level": p.get("level"), "value_area_then": None,
+            })  # fmt: skip
+            break
+    return out
+
+
 def signals_from(one: list[Bar], minutes: int, days: float) -> dict[str, Any]:
     p = replace(OB_ZONES_7M_DEFAULTS, ltf_minutes=minutes)
     ltf = resample(one, minutes)
@@ -262,6 +340,8 @@ def signals_from(one: list[Bar], minutes: int, days: float) -> dict[str, Any]:
             [b for b in zone if b.time + 1800 <= rv["close_time"]][-144:]
         )
         out.append(rv)
+    # the retest of a missed idea: a stronger, probable BUY / SELL
+    out += retests(ltf, [x for x in out if x["status"] in ("filtered", "reversal")], minutes)
     out.sort(key=lambda x: int(x["close_time"]))
     z30 = closed30[-144:]
     trend = ev.htf_trend[-1] if ev.htf_trend else 0
