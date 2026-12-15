@@ -424,8 +424,8 @@ class Bot:
             )
         ]
         trail = t.get("trail")
-        if trail:
-            trail = orjson.loads(trail) if isinstance(trail, str | bytes) else trail
+        trail = orjson.loads(trail) if isinstance(trail, str | bytes) else trail
+        if trail and "atr" in trail:  # older strategy paper trades: replayed with a fixed ATR
             res, price, stop = paper_exit_trail(
                 t["side"], D(t["entry"]), D(t["take_profit"]), trail, bars
             )
@@ -440,10 +440,51 @@ class Bot:
                     "UPDATE bot_trades SET stop_loss = $2 WHERE id = $1", t["id"], stop
                 )
             return await self._close(t, res, price)
+        lim = await LimitStore(self.pool).load(t["symbol"])
+        if lim.trailing_stop:
+            return await self._paper_trailing(t, lim)
         hit = paper_exit(t["side"], D(t["stop_loss"]), D(t["take_profit"]), bars)
         if hit is None:
             return None
         return await self._close(t, hit[0], hit[1])
+
+    async def _paper_trailing(self, t: Any, lim: Any) -> dict[str, Any] | None:
+        """The global trailing stop on a paper bot trade: exactly what TrailManager does to a
+        live one. Each cycle: closed 1m candles not seen yet hit the current stop (or the
+        target), the best price moves; then the stop trails by the current ATR."""
+        from engine.common.trading.trail import candles, current_atr, trail_stop
+
+        long = t["side"] == "buy"
+        entry, tp, stop = D(t["entry"]), D(t["take_profit"]), D(t["stop_loss"])
+        st = t["trail"]
+        st = orjson.loads(st) if isinstance(st, str | bytes) else dict(st or {})
+        if "seen" not in st:
+            since = (t["filled_at"] or t["opened_at"]).replace(second=0, microsecond=0)
+            st = {"stop0": str(stop), "best": str(entry),
+                  "seen": int((since + timedelta(minutes=1)).timestamp())}  # fmt: skip
+        stop0, best = D(st["stop0"]), D(st["best"])
+        for b in await candles(self.pool, t["symbol"], datetime.fromtimestamp(st["seen"], UTC)):
+            st["seen"] = b.time + 60
+            hi, lo = D(str(b.high)), D(str(b.low))
+            if (lo <= stop) if long else (hi >= stop):
+                await self._save_trail(t, st | {"best": str(best)}, stop)
+                return await self._close(t, "trail" if stop != stop0 else "sl", stop)
+            if (hi >= tp) if long else (lo <= tp):
+                await self._save_trail(t, st | {"best": str(best)}, stop)
+                return await self._close(t, "tp", tp)
+            best = max(best, hi) if long else min(best, lo)
+        a = await current_atr(self.pool, t["symbol"], lim.trail_minutes)
+        new = trail_stop(long, entry, stop0, best, stop, a, lim.trail_atr, lim.trail_after_r)
+        await self._save_trail(t, st | {"best": str(best)}, new if new is not None else stop)
+        return None
+
+    async def _save_trail(self, t: Any, st: dict[str, Any], stop: D) -> None:
+        await self.pool.execute(
+            "UPDATE bot_trades SET trail = $2::jsonb, stop_loss = $3 WHERE id = $1",
+            t["id"],
+            orjson.dumps(st).decode(),
+            stop,
+        )
 
     async def _manage_live(self, t: Any) -> dict[str, Any] | None:
         st = await self.pool.fetchrow(

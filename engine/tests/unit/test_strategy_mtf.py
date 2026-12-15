@@ -210,7 +210,7 @@ def test_ob_zones_7m_defaults_and_filters() -> None:
     from engine.strategies.registry import OB_ZONES_7M_DEFAULTS, SCHEMAS
 
     p = OB_ZONES_7M_DEFAULTS
-    assert (p.ltf_minutes, p.zone_minutes, p.htf_minutes, p.trend_source) == (7, 30, 240, "htf")
+    assert (p.ltf_minutes, p.zone_minutes, p.htf_minutes, p.trend_source) == (3, 30, 240, "htf")
     assert p.zone_atr and p.strong_close and p.trail_atr == 10 and p.setups == ["ob_retest"]
     assert "ob_zones_7m" in SCHEMAS
     # a trending series with pullbacks: zone ATR feeds the stops (ev.atr is the 30m ATR)

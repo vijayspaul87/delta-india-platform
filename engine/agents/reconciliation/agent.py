@@ -44,6 +44,7 @@ from engine.common.trading.state import (
     upsert_order,
 )
 from engine.common.trading.streams import ALERTS, CONTROL
+from engine.common.trading.trail import TrailManager
 
 log = logging.getLogger(__name__)
 AGENT = "reconciliation"
@@ -83,6 +84,7 @@ class ReconciliationAgent:
         self.health_interval_s = health_interval_s
         self.intents = IntentStore(pool)
         self.guard = PositionGuard(pool, bus)
+        self.trail = TrailManager(pool, bus)
         self._stop = asyncio.Event()
         self.mismatch_streak = 0
         self.last_mismatch: dict[str, Any] | None = None
@@ -178,6 +180,11 @@ class ReconciliationAgent:
         except Exception:
             self.stats["errors"] += 1
             log.exception("position guard failed")
+        try:
+            report["trail"] = await self.trail.check()  # global trailing switch (Risk page)
+        except Exception:
+            self.stats["errors"] += 1
+            log.exception("trailing stop failed")
         if self.stats["cycles"] % self.fill_every == 0:
             try:
                 report["fills_backfilled"] = await self.backfill_fills()

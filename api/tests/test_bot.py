@@ -63,9 +63,10 @@ async def test_paper_trade_and_caps(api):
     ts = t["opened_at"].replace(second=0, microsecond=0) + timedelta(minutes=2)
     await api.pool.execute(
         "INSERT INTO candles (symbol, resolution, ts, open, high, low, close, volume, source)"
-        " VALUES ('BTCUSD','1m',$1,50100,50700,50050,50650,1,'t')",
+        " VALUES ('BTCUSD','1m',$1,50100,50700,50050,50650,1,'t'),"
+        " ('BTCUSD','1m',$1 + interval '1 minute',50650,50660,50640,50650,1,'t')",
         ts,
-    )
+    )  # the second candle is still forming: only closed candles count
     (c,) = await bot.manage()
     assert c["result"] == "tp" and c["pnl"] > 0
     kinds = [k for _, k, _ in await bus.read(ALERTS)]
@@ -210,6 +211,7 @@ async def test_paper_limit_entry_fills_then_take_profit(api):
     )
     assert row["filled_at"] == m0 + timedelta(minutes=2) and row["closed_at"] is None
     await candle(api, m0 + timedelta(minutes=3), 50_650, 50_000)  # take-profit 50,600
+    await candle(api, m0 + timedelta(minutes=4), 50_600, 50_590)  # forming: not used yet
     (c,) = await bot.manage()
     assert c["result"] == "tp" and c["pnl"] > 0
     titles = [d.get("title", "") for _, k, d in await bus.read(ALERTS) if k == "bot.open"]
@@ -352,7 +354,8 @@ async def test_usd_inr_rate_shown_in_bot_messages(api):
     ts = t["opened_at"].replace(second=0, microsecond=0) + timedelta(minutes=2)
     await api.pool.execute(
         "INSERT INTO candles (symbol, resolution, ts, open, high, low, close, volume, source)"
-        " VALUES ('BTCUSD','1m',$1,50100,50700,50050,50650,1,'t')",
+        " VALUES ('BTCUSD','1m',$1,50100,50700,50050,50650,1,'t'),"
+        " ('BTCUSD','1m',$1 + interval '1 minute',50650,50660,50640,50650,1,'t')",
         ts,
     )
     assert len(await bot.manage()) == 1
@@ -415,3 +418,34 @@ async def test_paper_strategy_trade_trails_and_closes(api):
     (_closed,) = await bot.manage()
     row = await api.pool.fetchrow("SELECT result, exit_price, pnl_usd FROM bot_trades")
     assert row["result"] == "trail" and row["exit_price"] == 50300 and row["pnl_usd"] > 0
+
+
+async def test_paper_bot_trade_trails_by_the_global_rule(api):
+    """Global trailing switch on (default): a paper bot trade trails exactly as TrailManager
+    trails a live one: 10 x ATR(30m) behind the best price once 1R in profit."""
+    await add_products(api.pool, BTC)
+    bot = Bot(api.pool, api.app.state.core.bus)
+    s = setup("trail1")
+    s.take_profit = 60_000  # far away: the trail does the exit
+    t = await bot.consider(s)
+    m0 = t["opened_at"].replace(second=0, microsecond=0)
+    hist = [(m0 - timedelta(minutes=600 - i), 50_000) for i in range(600)]  # ATR(30m) ~ 100
+    run = [(m0 + timedelta(minutes=i), 51_000) for i in (1, 2)]  # +1000 = 3.3R
+    await api.pool.executemany(
+        "INSERT INTO candles (symbol, resolution, ts, open, high, low, close, volume, source)"
+        " VALUES ('BTCUSD','1m',$1,$2::numeric,$2::numeric + 50,$2::numeric - 50,$2::numeric,"
+        " 1,'t') ON CONFLICT DO NOTHING",
+        hist + run,
+    )
+    assert await bot.manage() == []
+    stop = await api.pool.fetchval("SELECT stop_loss FROM bot_trades WHERE id = $1", t["id"])
+    assert 50_000 < stop < 51_050  # best 51,050 minus 10 x ATR, above the entry
+    await api.pool.executemany(
+        "INSERT INTO candles (symbol, resolution, ts, open, high, low, close, volume, source)"
+        " VALUES ('BTCUSD','1m',$1,$2::numeric,$2::numeric + 50,$2::numeric - 50,$2::numeric,"
+        " 1,'t')",
+        [(m0 + timedelta(minutes=3), 49_900), (m0 + timedelta(minutes=4), 49_900)],
+    )
+    (c,) = await bot.manage()
+    row = await api.pool.fetchrow("SELECT result, exit_price FROM bot_trades WHERE id=$1", t["id"])
+    assert row["result"] == "trail" and row["exit_price"] == stop and c["result"] == "trail"

@@ -444,7 +444,8 @@ class StrategyRunner:
         if p.breakeven_r > 0 and not st.be_done and gain >= p.breakeven_r * st.r_dist:
             new_stop = max(new_stop, st.entry_price) if side == 1 else min(new_stop, st.entry_price)
             st.be_done = True
-        if p.trail_atr > 0 and gain >= p.trail_after_r * st.r_dist and atr == atr:
+        trail_on = (await LimitStore(self.pool).load(st.symbol)).trailing_stop  # global switch
+        if trail_on and p.trail_atr > 0 and gain >= p.trail_after_r * st.r_dist and atr == atr:
             trail = st.best - side * p.trail_atr * atr
             new_stop = max(new_stop, trail) if side == 1 else min(new_stop, trail)
         exit_why = None

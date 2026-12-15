@@ -57,6 +57,14 @@ class RiskLimits(BaseModel):
     # Position guard: any open position (also ones opened by hand on Delta) without a
     # stop-loss / take-profit gets them added (engine/common/trading/guard.py).
     auto_protect_positions: bool = True
+    # Trailing stop, one global switch (engine/common/trading/trail.py): manual and bot
+    # positions (live and paper) trail their stop trail_atr x the ATR of trail_minutes candles
+    # behind the best price once trail_after_r R in profit; strategies trail (with their own
+    # settings) only while it is on. Switching it off needs step-up.
+    trailing_stop: bool = True
+    trail_atr: Decimal = Field(default=Decimal(10), gt=0, le=50)
+    trail_after_r: Decimal = Field(default=Decimal(1), ge=0, le=10)
+    trail_minutes: int = Field(default=30, ge=1, le=240)
     # name -> {"symbols": [...], "max_notional": n}: correlated products share a budget
     correlation_groups: dict[str, dict[str, Any]] = Field(
         default_factory=lambda: {

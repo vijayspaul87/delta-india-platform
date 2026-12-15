@@ -8,6 +8,11 @@ import { useAction, useQuery } from "../hooks";
 export const LABELS: Record<string, string> = {
   max_order_size: "Max order size (contracts)",
   auto_protect_positions: "Add a stop-loss / take-profit to any position without one (also positions opened on Delta)",
+  trailing_stop:
+    "Trailing stop (global): manual, bot and strategy trades, paper and live; once in profit the stop follows the price (off needs your code)",
+  trail_atr: "Trailing distance (x ATR)",
+  trail_after_r: "Start trailing after (R in profit)",
+  trail_minutes: "ATR candles for trailing (minutes)",
   default_order_size: "Default order size (contracts; ticket start, Mattermost orders; 0 = off)",
   max_order_notional: "Max order notional (USD)",
   max_position_notional: "Max position notional per symbol (USD)",

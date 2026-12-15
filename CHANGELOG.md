@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### Added (global trailing stop switch; OB zones on 3m)
+- Risk page -> **Trailing stop (global)**, on by default: manual positions (app, setup cards,
+  TradingView, Delta itself) and the bot's trades, live and paper, trail their stop
+  `trail_atr` (10) x the ATR(14) of `trail_minutes` (30) candles behind the best price once
+  `trail_after_r` (1) R in profit; the stop only moves in the position's favour. Live: the
+  new trail manager (reconciliation agent) moves the position's stop-loss order on Delta
+  through Risk -> Execution (origin `trail`, alert `trail.move`); paper bot trades use the same
+  rule on the same candles. Strategies keep their own trailing settings but trail only while
+  the switch is on. Switching it off needs step-up. Migration 0027 (`trail_state`).
+- OB zones (`ob_zones_7m`) now enters on 3m candles (backtest, 180 days of BTC: +1.19R per
+  trade with the trailing stop; a fixed 1:2 target made +0.19R, and lost on mtf_trend and
+  ob_bands). Its saved setting moves from 7 to 3 if unchanged.
+
 ### Changed (paper = live: strategy paper trades run the live steps on a simulated exchange)
 - On a live server a strategy in Paper now goes through exactly the steps of a live trade:
   limit or market entry, limit expiry after `limit_bars`, fill, protective stop, break-even

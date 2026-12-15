@@ -76,7 +76,7 @@ OB_BANDS_DEFAULTS = MtfParams(
 # candles in the 4h EMA trend, a strong rejection close, stops and a wide trail by the 30m ATR.
 OB_ZONES_7M_DEFAULTS = MtfParams(
     symbol="BTCUSD",
-    ltf_minutes=7,
+    ltf_minutes=3,  # 3m entries (was 7m; the name stays for continuity)
     htf_minutes=240,
     htf_mode="ema",
     trend_source="htf",
