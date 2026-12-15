@@ -165,6 +165,8 @@ Dashboard; new major ones to the ALERTS stream (rate-limited). No keys; never tr
 Alerts are read in a self-hosted Mattermost (compose profile `chat`) on the phone app.
 
 ### 4.8 (Optional, later) LLM analyst agent
+- Traded symbols: TRADE_SYMBOLS (default BTCUSD) limits the bot and the strategies; charts,
+  alerts and manual orders still cover every MD_SYMBOLS symbol.
 - Bot analysis (engine/analysis/paper.py): per-strategy results of closed bot trades in R,
   splits and the gap to the latest backtest; Bot -> Analysis and the AI analyst's snapshot.
 - Economic calendar (engine/agents/news/calendar.py): key US releases in `econ_events`;

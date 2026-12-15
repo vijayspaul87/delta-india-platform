@@ -84,11 +84,11 @@ OB_ZONES_7M_DEFAULTS = MtfParams(
     zone_minutes=30,
     zone_atr=True,
     strong_close=True,
-    trail_atr=8.0,
+    trail_atr=10.0,  # trail sweep (docs/strategies/ob_zones_7m.md): 10 beat 8 and held up lately
 )
 
 SCHEMAS: dict[str, tuple[list[Field], dict[str, Any]]] = {
-    "mtf_trend": (MTF_FIELDS, asdict(MtfParams())),
+    "mtf_trend": (MTF_FIELDS, asdict(MtfParams(symbol="BTCUSD"))),  # BTC only (TRADE_SYMBOLS)
     "ob_bands": (MTF_FIELDS, asdict(OB_BANDS_DEFAULTS)),
     "ob_zones_7m": (MTF_FIELDS, asdict(OB_ZONES_7M_DEFAULTS)),
 }
@@ -104,7 +104,7 @@ def schema(name: str, symbols: list[str]) -> dict[str, Any] | None:
     for f in fields:
         g = dict(f)
         if g["key"] == "symbol":
-            g["options"] = sorted(set(symbols) | {defaults["symbol"]})
+            g["options"] = sorted(set(symbols) or {defaults["symbol"]})
         out.append(g)
     return {"fields": out, "defaults": defaults}
 

@@ -538,7 +538,7 @@ async def strategies(c: Ctx = Depends(ctx)) -> list[dict[str, Any]]:  # noqa: B0
         "SELECT s.*, t.state AS run, t.updated_at AS run_updated_at FROM strategies s"
         " LEFT JOIN strategy_state t ON t.name = s.name ORDER BY s.name"
     )
-    symbols = c.st.settings.md_symbol_list
+    symbols = c.st.settings.trade_symbol_list  # strategies trade only these
     return [
         dict(r)
         | {
@@ -660,7 +660,7 @@ async def put_strategy_params(
         if isinstance(v, list) and (len(v) > 20 or any(len(x) > 40 for x in v)):
             raise HTTPException(422, {"error": "invalid_params", "detail": k[:40]})
     try:
-        params = validate_params(name, body.params, c.st.settings.md_symbol_list)
+        params = validate_params(name, body.params, c.st.settings.trade_symbol_list)
     except InvalidParams as e:
         raise HTTPException(422, {"error": "invalid_params", "detail": str(e)}) from None
     before = await c.st.pool.fetchrow("SELECT * FROM strategies WHERE name = $1", name)

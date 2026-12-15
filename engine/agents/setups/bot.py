@@ -90,9 +90,10 @@ def trade_pnl(
 
 
 class Bot:
-    def __init__(self, pool: Any, bus: RedisBus) -> None:
+    def __init__(self, pool: Any, bus: RedisBus, symbols: list[str] | None = None) -> None:
         self.pool = pool
         self.bus = bus
+        self.symbols = symbols or []  # empty = any symbol
         self.last_skip = ""
         self.last_mode = "off"
 
@@ -134,6 +135,9 @@ class Bot:
         self.last_skip = ""
         if mode == "off":
             self.last_skip = "the bot is off (Bot page or /bot paper)"
+            return None
+        if self.symbols and s.symbol not in self.symbols:
+            self.last_skip = f"the bot trades only {', '.join(self.symbols)} (TRADE_SYMBOLS)"
             return None
         if not s.entry:
             self.last_skip = "no entry price"

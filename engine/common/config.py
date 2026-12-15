@@ -84,6 +84,9 @@ class Settings(BaseSettings):
 
     # Market Data agent (comma-separated lists)
     md_symbols: str = "BTCUSD,ETHUSD"
+    # Symbols the auto-trading bot and the strategies trade (paper or live); charts, alerts and
+    # manual orders still cover every MD_SYMBOLS symbol.
+    trade_symbols: str = "BTCUSD"
     md_candle_resolutions: str = "1m,5m,1h"
     md_mark_candles: bool = True
     md_book_snapshot_interval_s: float = Field(default=10.0, gt=0)
@@ -188,6 +191,11 @@ class Settings(BaseSettings):
     @property
     def md_symbol_list(self) -> list[str]:
         return self._csv(self.md_symbols)
+
+    @property
+    def trade_symbol_list(self) -> list[str]:
+        """Symbols the bot and the strategies may trade (paper or live)."""
+        return self._csv(self.trade_symbols)
 
     @property
     def md_resolution_list(self) -> list[str]:

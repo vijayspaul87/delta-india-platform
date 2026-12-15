@@ -110,7 +110,9 @@ class StrategyRunner:
         interval_s: float = 15.0,
         health_interval_s: float = 5.0,
         clock: Any = time.time,
+        symbols: list[str] | None = None,
     ) -> None:
+        self.symbols = symbols or []  # symbols strategies may open trades on (empty = any)
         # On a live server "paper" means simulated (no orders); on testnet it trades testnet.
         self.paper_is_simulated = live_environment()
         self.pool = pool
@@ -183,7 +185,13 @@ class StrategyRunner:
             try:
                 params = r["params"]
                 saved = orjson.loads(params) if isinstance(params, str | bytes) else params
-                await self.step(r["name"], effective_params(r["name"], saved), st, active)
+                p = effective_params(r["name"], saved)
+                if self.symbols and p.symbol not in self.symbols:
+                    # not a traded symbol (TRADE_SYMBOLS): no new trades, still manage one open
+                    active = False
+                    if st.phase == "flat":
+                        continue
+                await self.step(r["name"], p, st, active)
             except Exception as e:
                 self.stats["errors"] += 1
                 log.exception("strategy step failed", extra={"strategy": r["name"]})

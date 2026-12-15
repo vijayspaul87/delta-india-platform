@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Changed (BTC only for the bot and strategies; trail 10 for OB zones 7m)
+- New `TRADE_SYMBOLS` (default `BTCUSD`): the auto-trading bot and the strategies (paper or
+  live) trade only these. ETH setups still show on cards and charts; the card says the bot
+  skipped them. A strategy's Symbol list offers only these; migration 0024 moves strategies
+  set to ETHUSD to BTCUSD (an open ETH strategy trade is still managed until it closes).
+  `mtf_trend` now defaults to BTCUSD.
+- OB zones 7m: trailing stop 10 x the 30m ATR (was 8) after a trail sweep on 180 days of BTC
+  (+1.13R vs +0.82R per trade; last 60 days +0.95R vs +0.06R). Fixed targets lost money.
+  Results in `docs/strategies/ob_zones_7m.md`.
+
+### Added
+- `docs/ai/kaggle-qwen.ipynb`: run a local Qwen model with Ollama on Kaggle and reach it
+  through a Cloudflare quick tunnel (outputs cleared).
+
 ### Added (Bot -> Analysis: paper / live results per strategy; /ask paper)
 - New **Analysis** tab on the Bot page (`GET /bot/analysis?mode=paper|live&days=7|30|90|0`):
   per strategy trades, win rate, R per trade (P&L / planned risk, fees in), total R and USD,

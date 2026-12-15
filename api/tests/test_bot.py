@@ -374,3 +374,13 @@ async def test_bot_says_why_it_skipped_a_setup(api):
     assert await bot.consider(setup("why2")) is None and "bot is off" in bot.last_skip
     await api.pool.execute("UPDATE bot_config SET mode = 'paper', max_trades_day = 0")
     assert await bot.consider(setup("why3")) is None and "trades are used" in bot.last_skip
+
+
+async def test_bot_trades_only_trade_symbols(api):
+    await add_products(api.pool, BTC)
+    bot = Bot(api.pool, api.app.state.core.bus, ["BTCUSD"])
+    eth = setup("e1")
+    eth.symbol = "ETHUSD"
+    assert await bot.consider(eth) is None
+    assert bot.last_skip == "the bot trades only BTCUSD (TRADE_SYMBOLS)"
+    assert await bot.consider(setup("b1"))  # BTC still trades

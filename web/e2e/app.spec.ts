@@ -796,7 +796,7 @@ test("theme picker: black by default, others remembered", async ({ page }) => {
   await page.getByLabel("Theme").selectOption("black");
 });
 
-test("bot library opens a strategy's settings; its symbol is saved", async ({
+test("bot library opens a strategy's settings; a setting is saved", async ({
   page,
 }) => {
   const errs = watchErrors(page);
@@ -809,16 +809,20 @@ test("bot library opens a strategy's settings; its symbol is saved", async ({
   await card.getByRole("button", { name: /Settings & backtest/ }).click();
   await expect(page).toHaveURL(/\/strategies\/ob_bands$/);
   const form = page.getByTestId("strategy-form-ob_bands");
-  const symbol = form.getByLabel("Symbol", { exact: true });
-  const next = (await symbol.inputValue()) === "BTCUSD" ? "ETHUSD" : "BTCUSD";
-  await symbol.selectOption(next);
+  // strategies trade only TRADE_SYMBOLS (BTCUSD by default)
+  await expect(
+    form.getByLabel("Symbol", { exact: true }).locator("option"),
+  ).toHaveText(["BTCUSD"]);
+  const bars = form.getByLabel("Limit order valid (bars)", { exact: true });
+  const next = (await bars.inputValue()) === "4" ? "5" : "4";
+  await bars.fill(next);
   await form.getByRole("button", { name: /Save 1 change/ }).click();
   await expect(page.getByText(/1 setting saved/).first()).toBeVisible();
   await page.reload();
   await expect(
     page
       .getByTestId("strategy-form-ob_bands")
-      .getByLabel("Symbol", { exact: true }),
+      .getByLabel("Limit order valid (bars)", { exact: true }),
   ).toHaveValue(next);
   errs.check();
 });

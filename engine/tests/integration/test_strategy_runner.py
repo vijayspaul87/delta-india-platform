@@ -239,6 +239,18 @@ async def test_no_entry_when_killed_paused_or_symbol_busy(world):
     assert await intents(pool) == []
 
 
+async def test_no_entry_on_a_symbol_outside_trade_symbols(world):
+    r, pool, script, _ = world
+    r.symbols = ["BTCUSD"]  # TRADE_SYMBOLS=BTCUSD; this strategy is set to ETHUSD
+    script.by_bar[int(DAY.timestamp())] = ((1, "pullback", 2970.0, 0.0, 3000.0), 1, 10.0)
+    await add_minutes(pool, DAY, 17)
+    await r.cycle()
+    assert await intents(pool) == [] and await events(pool) == []
+    r.symbols = ["BTCUSD", "ETHUSD"]
+    await r.cycle()
+    assert [a for _, a, _ in await intents(pool)] == ["place"]
+
+
 async def test_no_entries_without_enough_history(world, monkeypatch):
     r, pool, script, _ = world
     monkeypatch.setattr(runner_mod, "warmup_minutes", lambda p: 60 * 24 * 16)  # 16 days

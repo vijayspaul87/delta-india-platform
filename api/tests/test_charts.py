@@ -148,10 +148,10 @@ async def test_mtf_settings_form_and_validation(ready):
     keys = [f["key"] for f in mtf["schema"]["fields"]]
     assert keys[:5] == ["symbol", "risk_pct", "max_contracts", "htf_minutes", "ltf_minutes"]
     sym = next(f for f in mtf["schema"]["fields"] if f["key"] == "symbol")
-    assert set(sym["options"]) >= {"BTCUSD", "ETHUSD"}
+    assert sym["options"] == ["BTCUSD"]  # TRADE_SYMBOLS: strategies trade BTC only
     d = mtf["schema"]["defaults"]
     assert (d["symbol"], d["risk_pct"], d["htf_minutes"], d["ltf_minutes"]) == (
-        "ETHUSD",
+        "BTCUSD",
         0.5,
         240,
         7,
@@ -168,6 +168,7 @@ async def test_mtf_settings_form_and_validation(ready):
     for bad, why in [
         ({"risk_pct": 5}, "between"),
         ({"symbol": "DOGEUSD"}, "one of"),
+        ({"symbol": "ETHUSD"}, "one of"),
         ({"htf_minutes": 30}, "one of"),
         ({"setups": []}, "one or more"),
         ({"max_contracts": 1.5}, "whole number"),
@@ -189,15 +190,10 @@ async def test_runner_start_pause_and_one_strategy_per_symbol(ready):
     await api.step_up()
     r = await api.req("PUT", "/strategies/mtf_trend/state", json=start)
     assert r.status_code == 200 and r.json()["state"] == "paper" and not r.json()["paused"]
-    # ob_bands defaults to BTCUSD, mtf_trend to ETHUSD: both may run...
+    # both default to BTCUSD (TRADE_SYMBOLS): not two strategies on the same symbol
     r = await api.req("PUT", "/strategies/ob_bands/state", json={"state": "paper", "paused": False})
-    assert r.status_code == 200
-    # ...but not two on the same symbol
-    await api.req("PUT", "/strategies/ob_bands/state", json={"paused": True})
-    await api.req("PUT", "/strategies/ob_bands/params", json={"params": {"symbol": "ETHUSD"}})
-    r = await api.req("PUT", "/strategies/ob_bands/state", json={"paused": False})
     assert r.status_code == 409
-    assert "mtf_trend already trades ETHUSD" in r.json()["detail"]["detail"]
+    assert "mtf_trend already trades BTCUSD" in r.json()["detail"]["detail"]
     await api.expire_stepup()
     r = await api.req("PUT", "/strategies/mtf_trend/state", json={"paused": True})
     assert r.status_code == 200 and r.json()["paused"]

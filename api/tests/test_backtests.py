@@ -51,7 +51,7 @@ FAST = {"htf_minutes": 60, "ltf_minutes": 3, "htf_ema_fast": 5, "htf_ema_slow": 
 
 async def test_backtest_runs_on_stored_mark_candles(ready):
     api = ready
-    await add_1m(api.pool, "ETHUSD", 3 * 1440)
+    await add_1m(api.pool, "BTCUSD", 3 * 1440)
     r = await api.req(
         "POST", "/backtests", json={"strategy": "mtf_trend", "days": 5, "params": FAST}
     )
@@ -59,7 +59,7 @@ async def test_backtest_runs_on_stored_mark_candles(ready):
     bt = await wait_done(api, r.json()["id"])
     assert bt["status"] == "done", bt["error"]
     res = bt["result"]
-    assert res["config"]["symbol"] == "ETHUSD" and res["config"]["price"] == "mark"  # saved default
+    assert res["config"]["symbol"] == "BTCUSD" and res["config"]["price"] == "mark"  # saved default
     assert res["config"]["params"]["ltf_minutes"] == 3 and res["config"]["bars"] > 1000
     assert set(bt["summary"]) == {"all", "in_sample", "out_of_sample"}
     assert isinstance(res["trades"], list) and isinstance(res["equity"], list)
