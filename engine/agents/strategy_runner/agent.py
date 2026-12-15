@@ -6,9 +6,13 @@ timeframe closes it runs the same `evaluate()` the backtester uses and acts on t
 signal. Every order is an intent (origin `strategy:<name>`) that goes Risk -> Execution, so
 limits and the kill switch apply as for any other order.
 
-On a live server (DELTA_ENV=production) the "paper" state never sends orders: each signal
-becomes a simulated trade in the bot's ledger (bot_trades, closed at SL / TP by the setups
-agent). "live_small" / "live" trade for real. On testnet, "paper" trades testnet as before.
+On a live server (DELTA_ENV=production) the "paper" state never sends orders, but it runs the
+very same steps as a live trade below (entry, fill, stop, trailing, break-even, trend-flip /
+target / time exits, all on the same closed bars); only the exchange is simulated on 1m
+candles: a limit fills when a candle reaches it, the stop triggers when a candle crosses it,
+exits fill at the bar close like a market order. The trade is recorded in the bot ledger
+(bot_trades, runner_managed). So paper results show what live would do. "live_small" / "live"
+trade for real. On testnet, "paper" trades testnet as before.
 
 Life of a trade (one position per strategy, one strategy per symbol):
   flat    -> signal: entry order (limit at the signal price, or market), size from equity x
@@ -38,7 +42,7 @@ from typing import Any
 import asyncpg
 import orjson
 
-from engine.agents.setups.bot import open_paper_trade
+from engine.agents.setups.bot import Bot, open_paper_trade
 from engine.backtest.run import warmup_minutes
 from engine.common.bus import RedisBus
 from engine.common.products import ProductCache
@@ -78,6 +82,9 @@ class RunState:
     stop_order_id: int | None = None
     opened_bar: int = 0
     last_bar: int = 0  # start of the last closed entry-timeframe bar evaluated
+    paper: bool = False  # simulated trade (Paper on a live server)
+    paper_trade_id: int | None = None  # its bot_trades row
+    paper_seen: int = 0  # simulated exchange: 1m candles before this time are processed
     extra: dict[str, Any] = field(default_factory=dict)
 
     @classmethod
@@ -206,7 +213,10 @@ class StrategyRunner:
             st.symbol = p.symbol
         symbol = st.symbol or p.symbol
         pos = await self.position(symbol)
-        await self.follow_up(name, p, st, pos)
+        if st.paper:
+            await self.paper_follow_up(name, p, st)
+        else:
+            await self.follow_up(name, p, st, pos)
 
         last = await self.pool.fetchval(
             "SELECT max(ts) FROM candles WHERE symbol = $1 AND resolution = '1m'", symbol
@@ -397,27 +407,7 @@ class StrategyRunner:
         st.entry_deadline = self.clock() + p.limit_bars * span
         side = "buy" if sig.side == 1 else "sell"
         if self.paper_is_simulated and await self.state_of(name) == "paper":
-            # a live server: Paper never sends orders; the trade is simulated (bot ledger)
-            # with the strategy's own exits: its target, or none and the trailing stop
-            if self.paper_contracts > 0:
-                size = self.paper_contracts
-            if sig.target:
-                target = sig.target
-            elif p.trail_atr > 0 or p.breakeven_r > 0:
-                target = sig.price + 100 * (sig.price - sig.stop)  # no target: trail only
-            else:
-                target = sig.price + 2 * (sig.price - sig.stop)
-            trail = {"stop0": sig.stop, "atr": atr if atr == atr else 0.0, "mult": p.trail_atr,
-                     "after_r": p.trail_after_r, "be_r": p.breakeven_r}  # fmt: skip
-            t = await open_paper_trade(
-                self.pool, self.bus, name, p.symbol, side, size, Decimal(str(sig.price)),
-                Decimal(str(sig.stop)), Decimal(str(target)), f"{name}:{bar}",
-                trail if (p.trail_atr > 0 or p.breakeven_r > 0) else None,
-            )  # fmt: skip
-            self.reset(st)
-            await self.event(name, "paper", {"setup": sig.setup, "side": side, "size": size,
-                                             "price": sig.price, "stop": sig.stop,
-                                             "target": target, "taken": bool(t)})  # fmt: skip
+            await self.paper_entry(name, p, st, sig, bar, size, span)
             return
         key = f"strategy:{name}:{bar}:entry"
         params: dict[str, Any] = {"side": side, "size": size}
@@ -468,6 +458,12 @@ class StrategyRunner:
             exit_why = f"target {p.rr}R"
         elif (b.time - st.opened_bar) // (p.ltf_minutes * 60) >= p.max_hold_bars:
             exit_why = "time limit"
+        if exit_why and st.paper:
+            # simulated market close at this bar's close (live sends it right after the bar)
+            await self.paper_close(name, st, Decimal(str(b.close)),
+                                   "tp" if exit_why.startswith("target") else "closed",
+                                   exit_why, market=True)  # fmt: skip
+            return
         if exit_why:
             await self.submit(
                 name,
@@ -478,6 +474,15 @@ class StrategyRunner:
             )
             st.phase = "closing"
             await self.event(name, "exit", {"why": exit_why, "price": b.close})
+            return
+        if new_stop != st.stop and st.paper:
+            await self.pool.execute(
+                "UPDATE bot_trades SET stop_loss = $2 WHERE id = $1",
+                st.paper_trade_id,
+                Decimal(str(round(new_stop, 8))),
+            )
+            await self.event(name, "trail", {"from": st.stop, "to": new_stop, "paper": True})
+            st.stop = new_stop
             return
         if new_stop != st.stop and st.stop_order_id:
             await self.submit(
@@ -490,6 +495,92 @@ class StrategyRunner:
             )
             await self.event(name, "trail", {"from": st.stop, "to": new_stop})
             st.stop = new_stop
+
+    # ------------------------------------------------------------------ paper (simulated)
+
+    async def paper_entry(
+        self, name: str, p: MtfParams, st: RunState, sig: Any, bar: int, size: int, span: int
+    ) -> None:
+        """Paper on a live server: the same entry as live, against a simulated exchange."""
+        if self.paper_contracts > 0:
+            size = self.paper_contracts
+        st.size = size
+        limit = p.entry_mode == "limit"
+        side = "buy" if sig.side == 1 else "sell"
+        r = abs(sig.price - sig.stop)
+        # the strategy's own target, if it has one; else a far one (exits are the trail etc.)
+        far = sig.price + sig.side * (p.rr if p.rr > 0 else 100) * r
+        target = sig.target or far
+        t = await open_paper_trade(
+            self.pool, self.bus, name, p.symbol, side, size, Decimal(str(sig.price)),
+            Decimal(str(sig.stop)), Decimal(str(round(target, 8))), f"{name}:{bar}",
+            entry_kind="limit" if limit else "market", filled=not limit,
+            expires_at=datetime.fromtimestamp(st.entry_deadline, UTC) if limit else None,
+            runner_managed=True,
+        )  # fmt: skip
+        if t is None:
+            await self.event(name, "skip", {"why": "an open paper trade already exists"})
+            self.reset(st)
+            return
+        st.paper, st.paper_trade_id = True, int(t["id"])
+        st.paper_seen = bar + span  # candles after the signal bar
+        st.phase = "entry" if limit else "open"
+        await self.event(name, "paper", {"setup": sig.setup, "side": side, "size": size,
+                                         "price": sig.price, "stop": sig.stop, "mode":
+                                         p.entry_mode, "target": target})  # fmt: skip
+
+    async def paper_follow_up(self, name: str, p: MtfParams, st: RunState) -> None:
+        """Simulated exchange: fill the limit, trigger the stop, on 1m candles not yet seen
+        (the forming candle excluded). Stop wins when a candle touches the entry and the stop."""
+        t = await self.pool.fetchrow("SELECT * FROM bot_trades WHERE id = $1", st.paper_trade_id)
+        if t is None or t["closed_at"] is not None:
+            self.reset(st)  # closed elsewhere (e.g. by hand)
+            return
+        mark = await self.has_mark(st.symbol)
+        rows = await self.pool.fetch(
+            "SELECT ts, high, low FROM candles WHERE symbol = $1 AND resolution = '1m'"
+            " AND is_mark = $2 AND ts >= $3 ORDER BY ts",
+            st.symbol,
+            mark,
+            datetime.fromtimestamp(st.paper_seen, UTC),
+        )
+        bars = [(int(r["ts"].timestamp()), float(r["high"]), float(r["low"])) for r in rows][:-1]
+        long = st.side == 1
+        for ts, high, low in bars:
+            st.paper_seen = ts + 60
+            if st.phase == "entry":
+                if ts >= st.entry_deadline:
+                    break
+                if not ((low <= st.entry_price) if long else (high >= st.entry_price)):
+                    continue
+                st.phase = "open"
+                await self.pool.execute(
+                    "UPDATE bot_trades SET filled_at = $2 WHERE id = $1",
+                    st.paper_trade_id,
+                    datetime.fromtimestamp(ts, UTC),
+                )
+                await self.event(name, "filled", {"size": st.size, "side": st.side,
+                                                  "stop": st.stop, "paper": True})  # fmt: skip
+            if st.phase == "open" and ((low <= st.stop) if long else (high >= st.stop)):
+                moved = (st.stop - (st.entry_price - st.side * st.r_dist)) * st.side > 1e-9
+                await self.paper_close(name, st, Decimal(str(st.stop)),
+                                       "trail" if moved else "sl", "stop hit")  # fmt: skip
+                return
+        if st.phase == "entry" and self.clock() >= st.entry_deadline:
+            await Bot(self.pool, self.bus).close_trade(t, "cancelled", None,
+                                                        "limit not filled in time")  # fmt: skip
+            await self.event(name, "skip", {"why": f"entry not filled within {p.limit_bars}"
+                                            " bars", "paper": True})  # fmt: skip
+            self.reset(st)
+
+    async def paper_close(
+        self, name: str, st: RunState, price: Decimal, result: str, why: str, market: bool = False
+    ) -> None:
+        t = await self.pool.fetchrow("SELECT * FROM bot_trades WHERE id = $1", st.paper_trade_id)
+        if t is not None and t["closed_at"] is None:
+            await Bot(self.pool, self.bus).close_trade(t, result, price, why, market=market)
+        await self.event(name, "exit", {"why": why, "price": float(price), "paper": True})
+        self.reset(st)
 
     # ------------------------------------------------------------------ helpers
 

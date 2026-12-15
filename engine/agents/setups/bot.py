@@ -291,7 +291,9 @@ class Bot:
     async def manage(self) -> list[dict[str, Any]]:
         """Close open trades that hit SL / TP (paper) or whose position is gone (live)."""
         closed = []
-        for t in await self.pool.fetch("SELECT * FROM bot_trades WHERE closed_at IS NULL"):
+        for t in await self.pool.fetch(
+            "SELECT * FROM bot_trades WHERE closed_at IS NULL AND NOT runner_managed"
+        ):  # strategy paper trades are run by the strategy runner itself
             if t["entry_kind"] == "limit" and t["filled_at"] is None:
                 pend = self._pending_paper if t["mode"] == "paper" else self._pending_live
                 res = await pend(t)
@@ -477,15 +479,27 @@ class Bot:
             result = "closed"  # closed by hand / the guard / the kill switch
         return await self._close(t, result, px)
 
+    async def close_trade(
+        self, t: Any, result: str, price: D | None, note: str | None = None, *, market: bool = False
+    ) -> dict[str, Any]:
+        """Close a ledger trade (PnL with fees) and post it. `market`: the exit was a market
+        order (taker fee) whatever the result label (e.g. a target reached at a bar close)."""
+        return await self._close(t, result, price, note, market=market)
+
     async def _close(
-        self, t: Any, result: str, price: D | None, note: str | None = None
+        self,
+        t: Any,
+        result: str,
+        price: D | None,
+        note: str | None = None,
+        *,
+        market: bool = False,
     ) -> dict[str, Any]:
         pnl = fees = None
         if price is not None:
             cv, maker, taker = await self._product(t["symbol"])
-            pnl, fees = trade_pnl(
-                t["side"], D(t["entry"]), price, int(t["size"]), cv, maker, taker, result
-            )
+            pnl, fees = trade_pnl(t["side"], D(t["entry"]), price, int(t["size"]), cv, maker,
+                                  taker, "closed" if market else result)  # fmt: skip
         await self.pool.execute(
             "UPDATE bot_trades SET closed_at = now(), exit_price = $2, result = $3,"
             " pnl_usd = $4, fees_usd = $5, note = $6 WHERE id = $1",
@@ -583,6 +597,11 @@ async def open_paper_trade(
     target: D,
     ref: str,
     trail: dict[str, Any] | None = None,
+    *,
+    entry_kind: str = "market",
+    filled: bool = True,
+    expires_at: datetime | None = None,
+    runner_managed: bool = False,
 ) -> dict[str, Any] | None:
     """Record a simulated (paper) trade for a strategy: no order is sent. The setups agent's
     bot closes it at the stop-loss or take-profit from 1m candles, with fees."""
@@ -590,8 +609,10 @@ async def open_paper_trade(
     risk = (abs(entry - stop) * size * (D(cv) if cv else D(1))).quantize(D("0.01"))
     row = await pool.fetchrow(
         "INSERT INTO bot_trades (mode, strategy, symbol, side, size, entry, stop_loss,"
-        " take_profit, risk_usd, setup_id, filled_at, trail)"
-        " VALUES ('paper',$1,$2,$3,$4,$5,$6,$7,$8,$9, now(), $10::jsonb)"
+        " take_profit, risk_usd, setup_id, filled_at, trail, entry_kind, expires_at,"
+        " runner_managed)"
+        " VALUES ('paper',$1,$2,$3,$4,$5,$6,$7,$8,$9, CASE WHEN $11 THEN now() END,"
+        " $10::jsonb, $12, $13, $14)"
         " ON CONFLICT DO NOTHING RETURNING *",
         strategy,
         symbol,
@@ -603,6 +624,10 @@ async def open_paper_trade(
         risk,
         ref,
         orjson.dumps(trail).decode() if trail else None,
+        filled,
+        entry_kind,
+        expires_at,
+        runner_managed,
     )
     if row is None:
         return None  # this strategy already has an open paper trade on that symbol
@@ -612,8 +637,8 @@ async def open_paper_trade(
         {
             "severity": "important",
             "agent": f"bot:{row['id']}",
-            "title": f"PAPER {'LONG' if side == 'buy' else 'SHORT'} {size} {symbol} @ {entry}"
-            f" ({strategy})",
+            "title": f"PAPER {'LONG' if side == 'buy' else 'SHORT'} {size} {symbol}"
+            f" {'limit ' if not filled else ''}@ {entry} ({strategy})",
             "side": side,
             "mode": "paper",
             "stop_loss": str(stop),

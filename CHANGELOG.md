@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Changed (paper = live: strategy paper trades run the live steps on a simulated exchange)
+- On a live server a strategy in Paper now goes through exactly the steps of a live trade:
+  limit or market entry, limit expiry after `limit_bars`, fill, protective stop, break-even
+  and trailing stop recomputed on each closed bar with the current ATR, exits on the 4h trend
+  turning, the fixed target and the time limit. Only the exchange is simulated on 1m candles
+  (mark price when recorded, like the live stop trigger): a limit fills when a candle reaches
+  it, the stop triggers when a candle crosses it, bar-close exits fill at the close like the
+  live market order (taker fee). Trades stay in the bot ledger (`runner_managed`, migration
+  0026), so Bot -> Analysis shows what live would have done. Replaces the earlier replay.
+
 ### Changed (paper testing: 1000 contracts; strategies' paper trades now trail)
 - `PAPER_CONTRACTS` (default 1000): paper trades (bot paper mode and simulated strategy paper
   trades) use this size instead of sizing by risk; 0 = by risk. Live is never affected. R

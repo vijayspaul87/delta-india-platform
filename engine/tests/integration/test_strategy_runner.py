@@ -269,34 +269,69 @@ async def test_health_carries_a_timestamp(world):
     assert h["agent"] == "strategy_runner" and abs(h["ts"] - __import__("time").time()) < 5
 
 
-async def test_paper_on_a_live_server_is_simulated(world):
-    """DELTA_ENV=production: a strategy in Paper never sends an order; its signal becomes a
-    simulated trade in the bot ledger (closed later at SL / TP by the bot)."""
-    r, pool, script, _ = world
-    r.paper_is_simulated = True
-    bar0 = int(DAY.timestamp())
-    script.by_bar[bar0] = ((1, "pullback", 2970.0, 3060.0, 3000.0), 1, 10.0)
-    await add_minutes(pool, DAY, 17)
-    await r.cycle()
-    assert await intents(pool) == []  # no order at all
-    t = await pool.fetchrow("SELECT * FROM bot_trades")
-    assert (t["mode"], t["strategy"], t["symbol"], t["side"]) == ("paper", "mtf_trend",
-                                                                "ETHUSD", "buy")  # fmt: skip
-    assert t["size"] == 50 and t["stop_loss"] == 2970 and t["take_profit"] == 3060
-    assert orjson.loads(t["trail"]) == {"stop0": 2970.0, "atr": 10.0, "mult": 2.0,
-                                        "after_r": 1.0, "be_r": 0.0}  # fmt: skip
-    st = await state(pool)
-    assert st.phase == "flat"  # the runner does not manage a simulated trade
-    assert "paper" in await events(pool)
+async def paper_trade(pool):
+    return await pool.fetchrow("SELECT * FROM bot_trades")
 
 
-async def test_paper_simulated_fixed_size_and_trailing_without_target(world):
+async def test_paper_on_a_live_server_runs_the_live_steps_simulated(world):
+    """DELTA_ENV=production: a strategy in Paper never sends an order, but goes through the
+    same steps as live: limit entry, fill, trailing stop on closed bars, stop hit."""
     r, pool, script, _ = world
     r.paper_is_simulated, r.paper_contracts = True, 1000
-    # a signal without a target: the trade is left to the trailing stop
-    script.by_bar[int(DAY.timestamp())] = ((1, "ob_retest", 2970.0, 0.0, 3000.0), 1, 10.0)
-    await add_minutes(pool, DAY, 17)
+    script.by_bar[int(DAY.timestamp())] = ((1, "pullback", 2970.0, 0.0, 3000.0), 1, 10.0)
+    await add_minutes(pool, DAY, 17)  # 00:00-00:16, the 00:00 bar has closed: signal
     await r.cycle()
-    t = await pool.fetchrow("SELECT * FROM bot_trades")
-    assert t["size"] == 1000 and float(t["risk_usd"]) == 300  # 30 x 1000 x 0.01
-    assert t["take_profit"] == 3000 + 100 * 30 and orjson.loads(t["trail"])["mult"] == 2.0
+    t = await paper_trade(pool)
+    assert t["runner_managed"] and t["entry_kind"] == "limit" and t["filled_at"] is None
+    assert (t["mode"], t["strategy"], t["side"], t["size"]) == ("paper", "mtf_trend", "buy", 1000)
+    assert float(t["risk_usd"]) == 300  # 30 x 1000 x 0.01
+    assert (await state(pool)).phase == "entry"
+    await r.cycle()  # the 00:15 candle reaches 3000: filled
+    assert (await paper_trade(pool))["filled_at"] is not None
+    assert (await state(pool)).phase == "open"
+    # price runs to 3050: the 00:15 bar closes, best 3051 -> trail 3051 - 2 x 10 = 3031
+    await add_minutes(pool, DAY + timedelta(minutes=17), 15, price=3050.0)
+    await r.cycle()
+    assert float((await paper_trade(pool))["stop_loss"]) == 3031
+    assert (await state(pool)).stop == 3031
+    # back down through the trailed stop
+    await add_minutes(pool, DAY + timedelta(minutes=32), 2, price=3020.0)
+    await r.cycle()
+    t = await paper_trade(pool)
+    assert t["result"] == "trail" and float(t["exit_price"]) == 3031 and t["pnl_usd"] > 0
+    assert (await state(pool)).phase == "flat"
+    assert await intents(pool) == []  # no order at all, ever
+    ev = await events(pool)
+    assert ev[:3] == ["paper", "filled", "trail"] and ev[-1] == "exit"
+    # the bot ledger leaves runner-managed trades alone
+    from engine.agents.setups.bot import Bot
+
+    assert await Bot(pool, r.bus).manage() == []
+
+
+async def test_paper_limit_expires_and_trend_flip_exits_at_the_close(world):
+    r, pool, script, clock = world
+    r.paper_is_simulated = True
+    script.by_bar[int(DAY.timestamp())] = ((1, "pullback", 2970.0, 0.0, 2900.0), 1, 10.0)
+    await add_minutes(pool, DAY, 17)  # limit at 2900: never reached
+    await r.cycle()
+    clock["t"] += 3 * 900  # past limit_bars (2) x 15 min
+    await r.cycle()
+    t = await paper_trade(pool)
+    assert t["result"] == "cancelled" and (await state(pool)).phase == "flat"
+    # market entry, then the trend turns: closed at that bar's close (like a market order)
+    await pool.execute("DELETE FROM bot_trades")
+    await pool.execute(
+        'UPDATE strategies SET params = params || \'{"entry_mode": "market"}\'::jsonb'
+    )
+    script.by_bar[int(DAY.timestamp()) + 900] = ((1, "pullback", 2970.0, 0.0, 3000.0), 1, 10.0)
+    await add_minutes(pool, DAY + timedelta(minutes=17), 15)
+    await r.cycle()
+    t = await paper_trade(pool)
+    assert t["entry_kind"] == "market" and t["filled_at"] is not None
+    script.by_bar[int(DAY.timestamp()) + 1800] = (None, -1, 10.0)
+    await add_minutes(pool, DAY + timedelta(minutes=32), 15, price=3010.0)
+    await r.cycle()
+    t = await paper_trade(pool)
+    assert t["result"] == "closed" and float(t["exit_price"]) == 3010
+    assert "trend turned" in t["note"]
