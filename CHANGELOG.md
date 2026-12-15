@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed (/deploy hid a GitHub problem)
+- `/deploy` in Mattermost said "The server runs the latest commit" also when the deployer could
+  not read GitHub (git fetch failing): it now shows the fetch error and when GitHub was last
+  checked (the Deployments page already showed the error).
+
 ### Changed (calendar links)
 - Each calendar entry: **News** (Google News for that release, last 2 days), **Calendar**
   (that day on ForexFactory) and **Our headlines** (the News page filtered for the event).

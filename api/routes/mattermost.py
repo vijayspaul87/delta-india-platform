@@ -539,6 +539,7 @@ async def _deploy_command(st: AppState, args: list[str], who: str) -> dict[str, 
     from datetime import UTC, datetime
 
     alive = datetime.now(UTC) - row["checked_at"] < STALE
+    ago_min = int((datetime.now(UTC) - row["checked_at"]).total_seconds() // 60)
     pending = jload(row["pending"]) or []
     recent = jload(row["recent"]) or []
     last = await st.pool.fetchrow(
@@ -547,8 +548,16 @@ async def _deploy_command(st: AppState, args: list[str], who: str) -> dict[str, 
     )
     lines = [
         f"**Running:** `{row['head'][:7]}` {(recent[0]['subject'] if recent else '')}",
-        f"**Deployer:** {'online' if alive else ':red_circle: offline'}",
+        f"**Deployer:** {'online' if alive else ':red_circle: offline'}"
+        f" · last checked GitHub {ago_min} min ago",
     ]
+    if row["fetch_error"]:
+        # without this the card would say "latest commit" while it simply cannot see GitHub
+        lines.append(
+            ":warning: **Cannot read GitHub** (git fetch failed):"
+            f" `{str(row['fetch_error'])[:200]}` · so new commits are not shown."
+            " On the server: `bash scripts/server.sh deployer`."
+        )
     if last:
         lines.append(
             f"**Last:** {last['kind']} `{last['target'][:7]}` · {last['status']}"
@@ -561,7 +570,7 @@ async def _deploy_command(st: AppState, args: list[str], who: str) -> dict[str, 
             + (f" · CI {c.get('ci')}" if c.get("ci") not in (None, "unknown") else "")
             for c in pending[:6]
         ]
-    else:
+    elif not row["fetch_error"]:
         lines.append("The server runs the latest commit.")
     att: dict[str, Any] = {
         "color": "#3B82F6" if pending else "#2EA043",

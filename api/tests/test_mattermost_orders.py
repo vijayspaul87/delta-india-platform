@@ -144,6 +144,12 @@ async def test_deploy_from_mattermost(world):
     r = await api.c.post(f"{URL}/command", **slash("", command="/deploy"))
     att = r.json()["attachments"][0]
     assert "new things" in att["text"] and "online" in att["text"]
+    # GitHub cannot be read: said plainly, never "runs the latest commit"
+    await api.pool.execute("UPDATE deploy_state SET fetch_error = 'Permission denied (publickey)'")
+    t = (await api.c.post(f"{URL}/command", **slash("", command="/deploy"))).json()
+    t = t["attachments"][0]["text"]
+    assert "Cannot read GitHub" in t and "publickey" in t and "latest commit" not in t
+    await api.pool.execute("UPDATE deploy_state SET fetch_error = NULL")
     deploy = att["actions"][0]["integration"]["context"]
     r = await api.c.post(f"{URL}/action", json={"context": deploy, "trigger_id": "t"})
     assert "/deploy confirm" in r.json()["ephemeral_text"]  # dialog cannot open in tests
