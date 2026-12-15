@@ -142,6 +142,9 @@ async def test_known_strategies_are_registered_without_a_runner(ready):
     # migration 0028: the saved settings carry the tuning too
     assert bands["params"]["strong_close"] is True and bands["params"]["trail_atr"] == 10
     assert by["mtf_trend"]["params"]["ltf_minutes"] == 30
+    assert all(
+        by[n]["params"]["breakeven_r"] == 2 for n in ("ob_zones_7m", "mtf_trend", "ob_bands")
+    )
 
 
 async def test_mtf_settings_form_and_validation(ready):

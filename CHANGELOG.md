@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Changed (break-even at +2R)
+- OB zones, mtf_trend and ob_bands move the stop to the entry once a trade is +2R (default and
+  saved setting, migration 0029): trades that were +2R no longer come back to a full -1R loss.
+  Backtest: same or better R per trade, about twice the wins, smaller drawdowns.
+
 ### Changed (mtf_trend and ob_bands tuned; scalping rejected)
 - mtf_trend: 30m entries and a 10-ATR trailing stop (backtest +1.11R per trade vs +0.23R).
 - ob_bands: trend from the 4h EMA instead of the Bayesian indicator, strong rejection close,

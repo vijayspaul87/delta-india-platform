@@ -97,11 +97,12 @@ OB_BANDS_DEFAULTS = MtfParams(
     trend_source="htf",
     strong_close=True,
     trail_atr=10.0,
+    breakeven_r=2.0,  # stop to entry at +2R (docs/strategies/tuning_2026-12.md)
 )
 
 # Pullback in the 4h trend (mtf_trend), tuning 2026-12-15: 30m entries and trail 10
 # (+1.11R vs +0.23R per trade on 7m with trail 6).
-MTF_TREND_DEFAULTS = MtfParams(symbol="BTCUSD", ltf_minutes=30, trail_atr=10.0)
+MTF_TREND_DEFAULTS = MtfParams(symbol="BTCUSD", ltf_minutes=30, trail_atr=10.0, breakeven_r=2.0)
 
 # OB zones, 7m entries (docs/strategies/ob_zones_7m.md): 30m order-block zones, entries on 7m
 # candles in the 4h EMA trend, a strong rejection close, stops and a wide trail by the 30m ATR.
@@ -116,6 +117,7 @@ OB_ZONES_7M_DEFAULTS = MtfParams(
     zone_atr=True,
     strong_close=True,
     trail_atr=10.0,  # trail sweep (docs/strategies/ob_zones_7m.md): 10 beat 8 and held up lately
+    breakeven_r=2.0,  # stop to entry at +2R: +1.27R vs +1.19R, 46 % vs 27 % wins, DD 6.7 vs 8.6 %
 )
 
 SCHEMAS: dict[str, tuple[list[Field], dict[str, Any]]] = {
