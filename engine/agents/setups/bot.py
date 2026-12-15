@@ -35,6 +35,7 @@ import orjson
 from engine.analysis.entry import Setup
 from engine.common.bus import RedisBus
 from engine.common.fx import inr, usd_inr
+from engine.common.trading.entryguard import entry_block
 from engine.common.trading.killswitch import get_kill_state
 from engine.common.trading.limits import LimitStore
 from engine.common.trading.models import Action, OrderIntent, OrderKind
@@ -213,6 +214,10 @@ class Bot:
             return None
         if pnl <= -lim.max_daily_loss:
             self.last_skip = "today's loss limit is reached"
+            return None
+        blocked = await entry_block(self.pool, lim, "pullback", mode, datetime.now(UTC))
+        if blocked:
+            self.last_skip = blocked
             return None
         if mode == "live" and await self.pool.fetchval(
             "SELECT 1 FROM positions WHERE symbol = $1 AND size <> 0", s.symbol
@@ -643,6 +648,7 @@ async def open_paper_trade(
     filled: bool = True,
     expires_at: datetime | None = None,
     runner_managed: bool = False,
+    mode: str = "paper",
 ) -> dict[str, Any] | None:
     """Record a simulated (paper) trade for a strategy: no order is sent. The setups agent's
     bot closes it at the stop-loss or take-profit from 1m candles, with fees."""
@@ -652,7 +658,7 @@ async def open_paper_trade(
         "INSERT INTO bot_trades (mode, strategy, symbol, side, size, entry, stop_loss,"
         " take_profit, risk_usd, setup_id, filled_at, trail, entry_kind, expires_at,"
         " runner_managed)"
-        " VALUES ('paper',$1,$2,$3,$4,$5,$6,$7,$8,$9, CASE WHEN $11 THEN now() END,"
+        " VALUES ($15,$1,$2,$3,$4,$5,$6,$7,$8,$9, CASE WHEN $11 THEN now() END,"
         " $10::jsonb, $12, $13, $14)"
         " ON CONFLICT DO NOTHING RETURNING *",
         strategy,
@@ -669,6 +675,7 @@ async def open_paper_trade(
         entry_kind,
         expires_at,
         runner_managed,
+        mode,
     )
     if row is None:
         return None  # this strategy already has an open paper trade on that symbol
@@ -678,10 +685,10 @@ async def open_paper_trade(
         {
             "severity": "important",
             "agent": f"bot:{row['id']}",
-            "title": f"PAPER {'LONG' if side == 'buy' else 'SHORT'} {size} {symbol}"
+            "title": f"{mode.upper()} {'LONG' if side == 'buy' else 'SHORT'} {size} {symbol}"
             f" {'limit ' if not filled else ''}@ {entry} ({strategy})",
             "side": side,
-            "mode": "paper",
+            "mode": mode,
             "stop_loss": str(stop),
             "take_profit": str(target),
             "risk": f"${risk}",

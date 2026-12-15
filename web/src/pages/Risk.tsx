@@ -13,6 +13,10 @@ export const LABELS: Record<string, string> = {
   trail_atr: "Trailing distance (x ATR)",
   trail_after_r: "Start trailing after (R in profit)",
   trail_minutes: "ATR candles for trailing (minutes)",
+  news_blackout_min:
+    "News blackout: no new bot / strategy entries this many minutes before and after CPI, FOMC, NFP… (0 = off)",
+  breaker_losses: "Circuit breaker: pause a strategy for the day after this many losses in a row (0 = off)",
+  breaker_daily_r: "Circuit breaker: pause a strategy for the day after losing this many R today (0 = off)",
   default_order_size: "Default order size (contracts; ticket start, Mattermost orders; 0 = off)",
   max_order_notional: "Max order notional (USD)",
   max_position_notional: "Max position notional per symbol (USD)",

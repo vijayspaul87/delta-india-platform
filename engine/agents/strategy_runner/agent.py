@@ -46,6 +46,7 @@ from engine.agents.setups.bot import Bot, open_paper_trade
 from engine.backtest.run import warmup_minutes
 from engine.common.bus import RedisBus
 from engine.common.products import ProductCache
+from engine.common.trading.entryguard import entry_block
 from engine.common.trading.intents import IntentStore
 from engine.common.trading.killswitch import get_kill_state
 from engine.common.trading.limits import LimitStore, live_environment
@@ -261,6 +262,7 @@ class StrategyRunner:
                     name, "filled", {"size": st.size, "side": st.side, "stop": st.stop}
                 )
                 await self.place_stop(name, st)
+                await self.ledger_open(name, st)
             elif not filled and expired and rec.status is Status.DONE:
                 if order_open and st.entry_order_id:
                     await self.submit(
@@ -276,6 +278,7 @@ class StrategyRunner:
                 self.reset(st)
         elif st.phase in ("open", "closing"):
             if pos * st.side <= 0:  # the position is gone: stop hit, kill switch or manual close
+                await self.ledger_close(st)
                 if st.stop_order_id and await self.order_open(st.stop_order_id):
                     await self.submit(
                         name,
@@ -383,6 +386,18 @@ class StrategyRunner:
         if (await get_kill_state(self.pool)).active:
             await self.event(name, "skip", {"why": "kill switch is on", "setup": sig.setup})
             return
+        lim = await LimitStore(self.pool).load(p.symbol)
+        mode = "paper" if await self.state_of(name) == "paper" else "live"
+        blocked = await entry_block(self.pool, lim, name, mode, datetime.now(UTC))
+        if blocked:
+            await self.event(name, "skip", {"why": blocked, "setup": sig.setup})
+            day = datetime.now(UTC).strftime("%Y-%m-%d")
+            if blocked.startswith("circuit breaker") and st.extra.get("breaker_day") != day:
+                st.extra["breaker_day"] = day  # say it once a day
+                await self.bus.publish_json(ALERTS, "strategy.paused", {
+                    "severity": "important", "agent": f"breaker:{name}",
+                    "title": f"{name} ({mode}) paused until tomorrow: {blocked}"})  # fmt: skip
+            return
         if pos != 0:
             await self.event(
                 name,
@@ -466,6 +481,7 @@ class StrategyRunner:
                                    exit_why, market=True)  # fmt: skip
             return
         if exit_why:
+            st.extra["exit_why"] = exit_why
             await self.submit(
                 name,
                 Action.CLOSE_POSITION,
@@ -496,6 +512,58 @@ class StrategyRunner:
             )
             await self.event(name, "trail", {"from": st.stop, "to": new_stop})
             st.stop = new_stop
+
+    # ------------------------------------------------------------------ ledger (live)
+
+    async def ledger_open(self, name: str, st: RunState) -> None:
+        """A live strategy trade goes into the bot ledger too (Bot -> Analysis, the reports,
+        the circuit breaker), like paper ones: entry at the real average fill price."""
+        try:
+            avg = await self.pool.fetchval(
+                "SELECT average_fill_price FROM orders WHERE id = $1", st.entry_order_id
+            )
+            entry = Decimal(str(avg)) if avg else Decimal(str(st.entry_price))
+            stop0 = st.entry_price - st.side * st.r_dist
+            mode = "paper" if await self.state_of(name) == "paper" else "live"
+            t = await open_paper_trade(
+                self.pool, self.bus, name, st.symbol, "buy" if st.side == 1 else "sell",
+                st.size, entry, Decimal(str(stop0)),
+                Decimal(str(round(st.entry_price + st.side * 100 * st.r_dist, 8))),
+                f"{name}:{st.entry_intent}", runner_managed=True, mode=mode,
+            )  # fmt: skip
+            st.extra["ledger_id"] = int(t["id"]) if t else None
+        except Exception:
+            log.exception("ledger open failed", extra={"strategy": name})
+
+    async def ledger_close(self, st: RunState) -> None:
+        tid = st.extra.get("ledger_id")
+        if not tid:
+            return
+        try:
+            t = await self.pool.fetchrow("SELECT * FROM bot_trades WHERE id = $1", tid)
+            if t is None or t["closed_at"] is not None:
+                return
+            px = await self.pool.fetchval(
+                "SELECT price FROM fills WHERE symbol = $1 AND side = $2 AND ts > $3"
+                " ORDER BY ts DESC LIMIT 1",
+                st.symbol,
+                "sell" if st.side == 1 else "buy",
+                t["filled_at"] or t["opened_at"],
+            )
+            why = st.extra.get("exit_why") or ""
+            stop0 = st.entry_price - st.side * st.r_dist
+            if why.startswith("target"):
+                result = "tp"
+            elif why:
+                result = "closed"
+            else:  # the exchange stop
+                result = "trail" if (st.stop - stop0) * st.side > 1e-9 else "sl"
+            await Bot(self.pool, self.bus).close_trade(
+                t, result, Decimal(str(px)) if px is not None else None,
+                why or "stop / closed on the exchange", market=True,
+            )  # fmt: skip
+        except Exception:
+            log.exception("ledger close failed")
 
     # ------------------------------------------------------------------ paper (simulated)
 

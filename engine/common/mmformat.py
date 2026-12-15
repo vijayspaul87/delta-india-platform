@@ -46,6 +46,7 @@ ICON = {
     "guard.protect": ":shield:",
     "trail.move": ":arrow_heading_up:",
     "bot.report": ":bar_chart:",
+    "strategy.paused": ":octagonal_sign:",
     "bot.open": ":robot_face:",
     "bot.close": ":robot_face:",
     "watch.progress": ":eyes:",

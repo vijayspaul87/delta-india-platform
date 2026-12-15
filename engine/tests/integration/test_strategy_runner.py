@@ -12,6 +12,7 @@ from engine.agents.strategy_runner.agent import RunState, StrategyRunner, closed
 from engine.common.products import ProductCache
 from engine.common.trading.killswitch import set_kill_state
 from engine.common.trading.state import add_wallet_snapshot
+from engine.common.trading.streams import ALERTS
 from engine.strategies.mtf import Evaluation, Signal
 
 ETH = {
@@ -249,6 +250,46 @@ async def test_no_entry_on_a_symbol_outside_trade_symbols(world):
     r.symbols = ["BTCUSD", "ETHUSD"]
     await r.cycle()
     assert [a for _, a, _ in await intents(pool)] == ["place"]
+
+
+async def test_live_trade_is_recorded_in_the_ledger_and_breaker_pauses(world):
+    r, pool, script, _ = world
+    bar0 = int(DAY.timestamp())
+    script.by_bar[bar0] = ((1, "pullback", 2970.0, 0.0, 3000.0), 1, 10.0)
+    await add_minutes(pool, DAY, 17)
+    await r.cycle()
+    st = await state(pool)
+    await done(pool, st.entry_intent, 101)
+    await add_order(pool, 101, state="closed")
+    await pool.execute("UPDATE orders SET average_fill_price = 3000.5 WHERE id = 101")
+    await set_position(pool, 50)
+    await r.cycle()
+    t = await pool.fetchrow("SELECT * FROM bot_trades")
+    assert t["runner_managed"] and t["size"] == 50 and float(t["entry"]) == 3000.5
+    assert float(t["stop_loss"]) == 2970 and t["filled_at"] is not None
+    # the exchange stop fills: position gone -> the ledger trade closes at that fill
+    await pool.execute(
+        "INSERT INTO fills (fill_id, symbol, side, size, price, ts)"
+        " VALUES ('f1', 'ETHUSD', 'sell', 50, 2969, now())"
+    )
+    await set_position(pool, 0)
+    await r.cycle()
+    t = await pool.fetchrow("SELECT * FROM bot_trades")
+    assert t["result"] == "sl" and float(t["exit_price"]) == 2969 and t["pnl_usd"] < 0
+    # 4 losses today: the circuit breaker stops new entries and says so once
+    for i in range(3):
+        await pool.execute(
+            "INSERT INTO bot_trades (mode, strategy, symbol, side, size, entry, stop_loss,"
+            " take_profit, risk_usd, setup_id, opened_at, closed_at, result, pnl_usd)"
+            " VALUES ($1,'mtf_trend','ETHUSD','buy',1,3000,2970,3060,1,$2,now(),now(),'sl',-1)",
+            t["mode"], f"x{i}",
+        )  # fmt: skip
+    script.by_bar[bar0 + 900] = ((1, "pullback", 2970.0, 0.0, 3000.0), 1, 10.0)
+    await add_minutes(pool, DAY + timedelta(minutes=17), 15)
+    await r.cycle()
+    assert (await events(pool))[-1] == "skip" and (await state(pool)).phase == "flat"
+    paused = [k for _, k, _ in await r.bus.read(ALERTS) if k == "strategy.paused"]
+    assert paused == ["strategy.paused"]
 
 
 async def test_no_entries_without_enough_history(world, monkeypatch):

@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Added (news blackout, circuit breaker; live strategy trades in the ledger)
+- Risk page: **News blackout** (30 min): no new bot / strategy entries from 30 minutes before
+  to 30 minutes after a high-impact release (CPI, FOMC, NFP ... from the calendar).
+  **Circuit breaker**: a strategy (or the pullback bot) that lost 4 trades in a row, or 3R in
+  total today (UTC), opens nothing more until tomorrow, with one Mattermost alert
+  (`strategy.paused`). Paper and live alike; open trades keep their stops; manual orders are
+  not blocked. Switching off or loosening needs step-up (engine/common/trading/entryguard.py).
+- Fixed: live strategy trades were not in the bot ledger, so Bot -> Analysis, the auto-trading
+  report and the circuit breaker missed them. They are now recorded on the fill (real average
+  fill price) and closed with the real exit fill (stop, trailing stop, target, trend turn).
+
 ### Added (auto-trading results report: daily, weekly, monthly)
 - Mattermost table of every strategy that traded (pullback bot and strategies, paper and
   live): trades, win rate, R per trade, total R, P&L (and rupees), with the winner (most
