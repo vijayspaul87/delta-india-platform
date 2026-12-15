@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Added (order-flow data and research)
+- The market-data agent fetches Delta's funding rate and open interest as 5m candles
+  (`FUNDING:<sym>`, `OI:<sym>`, every 5 minutes); `scripts/server.sh backfill-flow` loads 180
+  days of them plus real 1m BTC candles (with volume). Trades with the aggressor side were
+  already recorded (`ticks`, kept 365 days), which is the footprint data.
+- `scripts/server.sh research`: read-only backtest of the three strategies on the server's real
+  data with each order-flow filter (volume value area, funding not crowded, open interest
+  rising, footprint) and, for each, a random cut of the same size: a filter counts only if
+  it beats random on all three strategies in both halves (engine/scripts/flow_research.py).
+- Value-area filter checked against random cuts (180 days): real for OB zones (random beats it
+  in 4 % of draws), likely for ob_bands (8 %), noise-level for mtf_trend (20 %).
+
 ### Added (value-area filter)
 - Strategy setting **Value area filter (days, 0 = off)**: trade only when the entry price is
   inside the range where BTC spent 70 % of its time over the last N days (30m market profile).

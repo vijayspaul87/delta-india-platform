@@ -340,3 +340,21 @@ async def test_watchdog_detects_sleep_and_alerts_on_feed_down_and_back(pg_pool, 
         assert "ip_not_whitelisted" in down["reason"] and down["agent"] == "market_data:ws_private"
     finally:
         await rest.aclose()
+
+
+async def test_refresh_flow_stores_funding_and_open_interest_candles(pg_pool, bus, rest_mock):
+    agent, rest = make_agent(pg_pool, bus)
+    try:
+        added = await agent.refresh_flow()  # FUNDING:BTCUSD and OI:BTCUSD, last 2 hours, 5m
+        assert added >= 40
+        got = {
+            r["symbol"]
+            for r in await pg_pool.fetch(
+                "SELECT DISTINCT symbol FROM candles WHERE resolution = '5m'"
+            )
+        }
+        assert got == {"FUNDING:BTCUSD", "OI:BTCUSD"}
+        asked = {str(c.request.url.params["symbol"]) for c in rest_mock.calls}
+        assert {"FUNDING:BTCUSD", "OI:BTCUSD"} <= asked
+    finally:
+        await rest.aclose()

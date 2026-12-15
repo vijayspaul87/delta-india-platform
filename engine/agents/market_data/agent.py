@@ -78,6 +78,9 @@ class MarketDataConfig:
     watchdog_interval_s: float = 5.0
     clock_jump_s: float = 30.0
     feed_alert_after_s: float = 120.0
+    # order-flow series for research and filters: Delta's 5m FUNDING:<sym> and OI:<sym>
+    # candles (funding rate, open interest), fetched from REST every `flow_interval_s`
+    flow_interval_s: float = 300.0
 
     def public_channels(self) -> list[dict[str, Any]]:
         marks = [f"MARK:{s}" for s in self.symbols]
@@ -188,6 +191,7 @@ class MarketDataAgent:
             (cfg.health_interval_s, self._publish_health),
             (cfg.repair_interval_s, self.repair_gaps),
             (cfg.watchdog_interval_s, self._watchdog),
+            (cfg.flow_interval_s, self.refresh_flow),
         ]
         tasks = [
             asyncio.create_task(self.public_ws.run(), name="ws_public"),
@@ -437,6 +441,21 @@ class MarketDataAgent:
                 ok = False
                 log.error("gap backfill failed", extra={"symbol": sym, "res": res, "error": str(e)})
         return ok
+
+    async def refresh_flow(self) -> int:
+        """Funding rate and open interest as 5m candles (FUNDING:BTCUSD, OI:BTCUSD), the last
+        two hours each time (idempotent upserts). History: scripts/server.sh backfill-flow."""
+        now_s = int(self.clock.time())
+        added = 0
+        for sym in self.cfg.symbols:
+            for series in (f"FUNDING:{sym}", f"OI:{sym}"):
+                try:
+                    added += await backfill_candles(
+                        self.rest, self.store, series, "5m", now_s - 7200, now_s, now_s=now_s
+                    )
+                except DeltaError as e:
+                    log.warning("flow refresh failed", extra={"series": series, "error": str(e)})
+        return added
 
     async def repair_gaps(self) -> int:
         """Fetch from REST every candle missing in the last repair_lookback_hours, whatever

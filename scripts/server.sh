@@ -7,6 +7,8 @@
 #   bash scripts/server.sh status        containers + agent health + which exchange (TESTNET/LIVE)
 #   bash scripts/server.sh logs [svc]    follow a service's logs (default market_data)
 #   bash scripts/server.sh report [h]    market data check (default 24 h)
+#   bash scripts/server.sh backfill-flow [d]  1m BTC candles + funding / open-interest history (180 d)
+#   bash scripts/server.sh research [d]  order-flow filters research on the real data (read-only)
 #   bash scripts/server.sh kill          KILL SWITCH: cancel all orders, close all positions
 #   bash scripts/server.sh update        git pull, rebuild, restart (asks first; the app's
 #                                        Settings -> Deployments does the same, see the runbook)
@@ -88,6 +90,17 @@ case "${1:-}" in
     ;;
   report)
     "${COMPOSE[@]}" run --rm market_data python -m engine.scripts.md_gap_report --hours "${2:-24}"
+    ;;
+  backfill-flow)
+    # real 1m BTC candles (with volume) and Delta's funding / open-interest history, 5m
+    "${COMPOSE[@]}" run --rm market_data python -m engine.scripts.backfill_candles \
+      --symbols BTCUSD --resolutions 1m --days "${2:-180}"
+    "${COMPOSE[@]}" run --rm market_data python -m engine.scripts.backfill_candles \
+      --symbols FUNDING:BTCUSD,OI:BTCUSD --resolutions 5m --days "${2:-180}"
+    ;;
+  research)
+    # order-flow filters research on the server's real data (read-only)
+    "${COMPOSE[@]}" run --rm market_data python -m engine.scripts.flow_research --days "${2:-180}"
     ;;
   kill)
     "${COMPOSE[@]}" --profile trading run --rm --no-deps risk \
