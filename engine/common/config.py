@@ -83,7 +83,7 @@ class Settings(BaseSettings):
     user_agent: str = "delta-india-platform/0.1"
 
     # Market Data agent (comma-separated lists)
-    md_symbols: str = "BTCUSD,ETHUSD"
+    md_symbols: str = "BTCUSD,ETHUSD,XAUTUSD"  # XAUTUSD: Tether Gold perpetual (0.001 XAUT)
     # Symbols the auto-trading bot and the strategies trade (paper or live); charts, alerts and
     # manual orders still cover every MD_SYMBOLS symbol.
     trade_symbols: str = "BTCUSD"

@@ -7,6 +7,7 @@
 #   bash scripts/server.sh status        containers + agent health + which exchange (TESTNET/LIVE)
 #   bash scripts/server.sh logs [svc]    follow a service's logs (default market_data)
 #   bash scripts/server.sh report [h]    market data check (default 24 h)
+#   bash scripts/server.sh backfill SYMS [d]  1m / 5m / 1h candles for symbols, e.g. XAUTUSD (90 d)
 #   bash scripts/server.sh backfill-flow [d]  1m BTC candles + funding / open-interest history (180 d)
 #   bash scripts/server.sh research [d]  order-flow filters research on the real data (read-only)
 #   bash scripts/server.sh kill          KILL SWITCH: cancel all orders, close all positions
@@ -91,6 +92,12 @@ case "${1:-}" in
   report)
     "${COMPOSE[@]}" run --rm market_data python -m engine.scripts.md_gap_report --hours "${2:-24}"
     ;;
+  backfill)
+    # a symbol's chart history (e.g. a newly added MD_SYMBOLS one): 1m, 5m and 1h candles
+    [[ -n "${2:-}" ]] || { echo "usage: bash scripts/server.sh backfill SYMBOLS [days], e.g. XAUTUSD 90"; exit 1; }
+    "${COMPOSE[@]}" run --rm market_data python -m engine.scripts.backfill_candles \
+      --symbols "$2" --resolutions 1m,5m,1h --days "${3:-90}"
+    ;;
   backfill-flow)
     # real 1m BTC candles (with volume) and Delta's funding / open-interest history, 5m
     "${COMPOSE[@]}" run --rm market_data python -m engine.scripts.backfill_candles \
@@ -138,7 +145,7 @@ case "${1:-}" in
     "${COMPOSE[@]}" --profile control run --rm --no-deps api python -m api.admin add-user "$2"
     ;;
   *)
-    sed -n '2,20p' "$0"
+    sed -n '2,21p' "$0"
     exit 1
     ;;
 esac

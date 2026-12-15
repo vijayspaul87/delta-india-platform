@@ -79,7 +79,7 @@ def order(size=1, price="49000", **kw):
 
 async def test_app_config(ready):
     cfg = (await ready.c.get("/app-config")).json()
-    assert cfg["env"] == "testnet" and cfg["symbols"] == ["BTCUSD", "ETHUSD"]
+    assert cfg["env"] == "testnet" and cfg["symbols"] == ["BTCUSD", "ETHUSD", "XAUTUSD"]
     assert cfg["stepup_order_notional"] == 2000.0 and cfg["web_push"] is False
 
 

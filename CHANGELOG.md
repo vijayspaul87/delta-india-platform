@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Added (gold: XAUTUSD)
+- XAUTUSD (Tether Gold perpetual on Delta India: 0.001 XAUT a contract, tick 0.01, maker /
+  taker 0.01 %; checked on the India testnet API) in the default MD_SYMBOLS and
+  .env.example: recorded, charted, tradeable by hand (Risk limits apply). The bot and the OB
+  alerts stay on TRADE_SYMBOLS.
+- `bash scripts/server.sh backfill SYMBOLS [days]`: a symbol's 1m / 5m / 1h candle history
+  (default 90 days), e.g. after adding it to MD_SYMBOLS.
+
 ### Fixed (charts on phones)
 - The "Show:" chips wrap on phones (they were a sideways scroll: only the first five showed).
 - Candles readable on a phone: a chart opens (and "Fit" goes back) to about 7 px a candle
