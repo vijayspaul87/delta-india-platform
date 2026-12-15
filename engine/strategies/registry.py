@@ -34,6 +34,8 @@ MTF_FIELDS: list[Field] = [
        labels={"pullback": "Pullback in trend", "ob_retest": "Order-block zone retest",
                "reversal": "Reversal on confirmation", "bos_retest": "Break of structure + retest"},
        help="Which entry patterns it trades. OB zones uses only the order-block retest."),
+    _f("value_area_days", "Value area filter (days, 0 = off)", "int", "Setups", min=0, max=10, step=1,
+       help="Trade only when the entry is inside the range where BTC spent 70 % of its time over the last N days (its 'fair value'). Zones outside it are old one-off spikes that tend to fail. Backtest: better on all three strategies."),
     _f("zone_minutes", "Zones from timeframe", "select", "Setups", options=[0, 15, 30, 60],
        labels={"0": "Entry timeframe", "15": "15m", "30": "30m", "60": "1h"},
        help="Order-block zones are drawn on this chart; entries still come from the entry timeframe."),
@@ -98,11 +100,14 @@ OB_BANDS_DEFAULTS = MtfParams(
     strong_close=True,
     trail_atr=10.0,
     breakeven_r=2.0,  # stop to entry at +2R (docs/strategies/tuning_2026-12.md)
+    value_area_days=3,  # value-area filter (+1.62R vs +1.14R per trade)
 )
 
 # Pullback in the 4h trend (mtf_trend), tuning 2026-12-15: 30m entries and trail 10
 # (+1.11R vs +0.23R per trade on 7m with trail 6).
-MTF_TREND_DEFAULTS = MtfParams(symbol="BTCUSD", ltf_minutes=30, trail_atr=10.0, breakeven_r=2.0)
+MTF_TREND_DEFAULTS = MtfParams(
+    symbol="BTCUSD", ltf_minutes=30, trail_atr=10.0, breakeven_r=2.0, value_area_days=3
+)
 
 # OB zones, 7m entries (docs/strategies/ob_zones_7m.md): 30m order-block zones, entries on 7m
 # candles in the 4h EMA trend, a strong rejection close, stops and a wide trail by the 30m ATR.
@@ -118,6 +123,7 @@ OB_ZONES_7M_DEFAULTS = MtfParams(
     strong_close=True,
     trail_atr=10.0,  # trail sweep (docs/strategies/ob_zones_7m.md): 10 beat 8 and held up lately
     breakeven_r=2.0,  # stop to entry at +2R: +1.27R vs +1.19R, 46 % vs 27 % wins, DD 6.7 vs 8.6 %
+    value_area_days=3,  # value-area filter: +2.14R vs +1.27R per trade, DD 4.2 vs 6.7 %
 )
 
 SCHEMAS: dict[str, tuple[list[Field], dict[str, Any]]] = {

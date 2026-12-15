@@ -231,3 +231,21 @@ def test_ob_zones_7m_defaults_and_filters() -> None:
             b = ltf[s.bar]
             pos = (b.close - b.low) if s.side == 1 else (b.high - b.close)
             assert pos >= 0.6 * (b.high - b.low) - 1e-9
+
+
+def test_value_area_and_filter() -> None:
+    from engine.strategies.mtf import MtfParams, Signal, value_area, value_area_filter
+    from engine.strategies.ta import Bar
+
+    # 3 days of 30m bars: mostly 100-102, one spike to 110
+    bars = [Bar(i * 1800, 101, 102, 100, 101, 0) for i in range(144)]
+    bars[70] = Bar(70 * 1800, 101, 110, 100, 109, 0)
+    lo, hi = value_area(bars, 3, 30)
+    assert 99.5 < lo <= 100.1 and 101 < hi < 103  # 70 % of the time; the spike is outside
+    assert value_area(bars[:50], 3, 30) is None  # not enough history
+    p = MtfParams(ltf_minutes=30, value_area_days=3)
+    sigs = [None] * 144 + [Signal(144, 1, "pullback", 99.0, 0.0, 101.0)]
+    sigs += [Signal(145, -1, "pullback", 111.0, 0.0, 109.0)]
+    ltf = [*bars, Bar(144 * 1800, 101, 102, 100, 101, 0), Bar(145 * 1800, 101, 102, 100, 101, 0)]
+    out = value_area_filter(ltf, None, p, sigs)
+    assert out[144] is not None and out[145] is None  # inside value kept, outside dropped

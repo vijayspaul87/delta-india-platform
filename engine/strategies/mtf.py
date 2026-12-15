@@ -22,13 +22,14 @@ Pure functions: the backtester and (later) the live strategy runner call the sam
 
 from __future__ import annotations
 
+import bisect
 from collections.abc import Sequence
 from dataclasses import dataclass, field, fields
 from typing import Any
 
 from engine.strategies.bayes import BayesSettings, OrderBlock, compute_bayes
 from engine.strategies.structure import market_structure
-from engine.strategies.ta import NA, Bar, atr, ema, isna
+from engine.strategies.ta import NA, Bar, atr, ema, isna, resample
 
 STRATEGY_NAME = "mtf_trend"
 
@@ -76,6 +77,9 @@ class MtfParams:
     limit_bars: int = 3  # bars a limit entry may rest before it is cancelled
     rr: float = 0.0  # fixed target at rr x risk; 0 = no target (trail instead)
     breakeven_r: float = 0.0  # move the stop to entry after this many R (0 = off)
+    # value-area filter: trade only when the entry price is inside the range where price spent
+    # 70 % of its time over the last N days (30m market profile); 0 = off
+    value_area_days: int = 0
     trail_atr: float = 6.0  # trailing stop distance in lower-timeframe ATR (0 = off)
     trail_after_r: float = 1.0  # start trailing once the trade is this many R in profit
     max_hold_bars: int = 100_000
@@ -337,4 +341,63 @@ def evaluate(
                             else:
                                 last_bos_down = None
         signals[i] = sig
+    if p.value_area_days > 0:
+        signals = value_area_filter(ltf, zone, p, signals)
     return Evaluation(htf_at, signals, a)
+
+
+VA_SHARE = 0.7  # the value area holds 70 % of the time spent
+VA_STEP = 0.001  # price levels 0.1 % apart
+
+
+def value_area(bars: Sequence[Bar], days: int, minutes: int) -> tuple[float, float] | None:
+    """(low, high) of the value area of these bars (the last `days` days of `minutes`
+    candles): the range around the most visited price holding 70 % of the time (TPO count:
+    each candle counts once at every 0.1 % level it touched). None without enough history."""
+    need = days * 24 * 60 // minutes
+    if len(bars) < need * 0.83:
+        return None
+    step = bars[-1].close * VA_STEP
+    count: dict[int, int] = {}
+    for b in bars:
+        for k in range(int(b.low // step), int(b.high // step) + 1):
+            count[k] = count.get(k, 0) + 1
+    total = sum(count.values())
+    poc = max(count, key=lambda k: count[k])
+    lo = hi = poc
+    acc = count[poc]
+    while acc < VA_SHARE * total:
+        up, dn = count.get(hi + 1, 0), count.get(lo - 1, 0)
+        if up >= dn:
+            hi += 1
+            acc += up
+        else:
+            lo -= 1
+            acc += dn
+    return lo * step, (hi + 1) * step
+
+
+def value_area_filter(
+    ltf: Sequence[Bar], zone: Sequence[Bar] | None, p: MtfParams, signals: list[Signal | None]
+) -> list[Signal | None]:
+    """Drop signals whose entry price is outside the value area of the `value_area_days` days
+    before the signal bar's close (30m profile; only candles closed by then)."""
+    if p.zone_minutes == 30 and zone:
+        prof, minutes = list(zone), 30
+    elif p.ltf_minutes <= 30:
+        prof, minutes = resample(ltf, 30), 30
+    else:
+        prof, minutes = list(ltf), p.ltf_minutes
+    times = [b.time for b in prof]
+    span = p.ltf_minutes * 60
+    keep = p.value_area_days * 24 * 60 // minutes
+    out: list[Signal | None] = []
+    for i, s in enumerate(signals):
+        if s is not None:
+            close_t = ltf[i].time + span
+            j = bisect.bisect_right(times, close_t - minutes * 60)  # profile bars closed by then
+            va = value_area(prof[max(0, j - keep) : j], p.value_area_days, minutes)
+            if va is None or not (va[0] <= s.price <= va[1]):
+                s = None
+        out.append(s)
+    return out

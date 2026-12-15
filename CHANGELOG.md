@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Added (value-area filter)
+- Strategy setting **Value area filter (days, 0 = off)**: trade only when the entry price is
+  inside the range where BTC spent 70 % of its time over the last N days (30m market profile).
+  On (3 days) for OB zones, mtf_trend and ob_bands (default and saved setting, migration 0030).
+  Part of the strategy logic, so backtest, paper and live apply it the same way. Backtest:
+  OB zones +2.14R vs +1.27R per trade, mtf_trend +1.30R vs +1.08R, ob_bands +1.62R vs +1.14R,
+  smaller drawdowns.
+
 ### Changed (break-even at +2R)
 - OB zones, mtf_trend and ob_bands move the stop to the entry once a trade is +2R (default and
   saved setting, migration 0029): trades that were +2R no longer come back to a full -1R loss.
