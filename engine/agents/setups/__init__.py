@@ -127,16 +127,17 @@ class SetupsAgent:
                 status = s.get("status", "idea")
                 rev = status == "reversal"  # a 30m change of character
                 retest = status == "retest"  # a missed idea's level retested and held
-                near = status in ("filtered", "reversal")  # skipped by the strategy / reversal
-                kind = (
-                    "signal.retest"
-                    if retest
-                    else "signal.reversal"
-                    if rev
-                    else "signal.near"
-                    if near
-                    else "signal.ob"
-                )
+                brk = status == "break"  # a zone closed through: it flips
+                failed = status == "failed"  # a reversal's level gave way: false break
+                # info level (no phone push): skipped by the strategy, reversals, breaks
+                near = status in ("filtered", "reversal", "break")
+                kind = {
+                    "retest": "signal.retest",
+                    "reversal": "signal.reversal",
+                    "filtered": "signal.near",
+                    "break": "signal.zone",
+                    "failed": "signal.failed",
+                }.get(status, "signal.ob")
                 sid = f"{sym}:{self.ob_minutes}:{s['time']}"
                 if await self.pool.fetchval(
                     "SELECT 1 FROM alert_log WHERE kind = $2 AND payload->>'id' = $1",
@@ -147,7 +148,18 @@ class SetupsAgent:
                 long = s["side"] == "buy"
                 tag = ("BUY" if long else "SELL") + ("? near miss" if near else " idea")
                 title = f"{tag} {sym} ({self.ob_minutes}m OB zones): rejected at {s['entry']:,.1f}"
-                if retest:
+                if brk:
+                    kind_z = s.get("zone_kind", "zone")
+                    title = (
+                        f"Zone broken {sym}: {kind_z} closed through at {s['entry']:,.1f},"
+                        f" now {'demand' if long else 'supply'}"
+                    )
+                elif failed:
+                    title = (
+                        f"Reversal failed {sym} (30m): {'BUY' if long else 'SELL'} idea at"
+                        f" {s['entry']:,.1f} (false break, the trend goes on)"
+                    )
+                elif retest:
                     title = (
                         f"PROBABLE {'BUY' if long else 'SELL'} {sym}: retest held at"
                         f" {s['entry']:,.1f} (after the {s.get('after', 'missed idea')})"
@@ -178,8 +190,17 @@ class SetupsAgent:
                         "trend": res["trend"],
                         "value_area": res["value_area"],
                         "after": s.get("after"),
+                        "zone_kind": s.get("zone_kind"),
+                        # the guide's row for this case: what it means, what to do
+                        "guide": s.get("guide"),
                         "note": (
-                            "Retest confirmed: price came back to the level and held. Stronger"
+                            "A zone price closed through flips: wait for the retest (an alert"
+                            " follows if it comes). Not a strategy signal; not placed by the bot."
+                            if brk
+                            else "A false break: the old trend goes on. Not a strategy signal:"
+                            " your call, your risk. Not placed by the bot."
+                            if failed
+                            else "Retest confirmed: price came back to the level and held. Stronger"
                             " than the first touch, still not a strategy signal: your call, your"
                             " risk. Not placed by the bot."
                             if retest

@@ -218,6 +218,16 @@ export const ZONE_GUIDE: [string, string, string, string, string][] = [
   ["up", "supply", "closes through it (above)", "supply broken → now demand; the trend goes on", "BUY on a retest from above that holds"],
 ];
 
+/** Trend reversals (30m structure), as the alerts send them: [trend, what happens, means, do]. */
+export const REVERSAL_GUIDE: [string, string, string, string][] = [
+  ["down", "a 30m close above the last lower high", "the down trend may be turning up", "no new sells; wait for the retest (alert)"],
+  ["down", "the retest of that broken high holds", "reversal confirmed", "PROBABLE BUY ✅ (alert)"],
+  ["down", "price closes back below the broken high", "a false break", "the down trend goes on: SELL (alert)"],
+  ["up", "a 30m close below the last higher low", "the up trend may be turning down", "no new buys; wait for the retest (alert)"],
+  ["up", "the retest of that broken low is rejected", "reversal confirmed", "PROBABLE SELL ✅ (alert)"],
+  ["up", "price closes back above the broken low", "a false break", "the up trend goes on: BUY (alert)"],
+];
+
 /** Switch a chart layer on / off and remember it on this device. */
 function flag(key: string, set: (on: boolean) => void, on: boolean): void {
   set(on);
@@ -1658,7 +1668,30 @@ export function Charts({
               ))}
             </tbody>
           </table>
+          <table data-testid="reversal-guide">
+            <thead>
+              <tr>
+                <th>Trend</th>
+                <th colSpan={2}>Reversal: price…</th>
+                <th>Means</th>
+                <th>Do</th>
+              </tr>
+            </thead>
+            <tbody>
+              {REVERSAL_GUIDE.map(([trend, what, means, act]) => (
+                <tr key={`${trend}${what}`}>
+                  <td>{trend === "down" ? "↓ down" : "↑ up"}</td>
+                  <td colSpan={2}>→ {what}</td>
+                  <td>→ {means}</td>
+                  <td>
+                    <b>→ {act}</b>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
           <p className="muted small">
+            Every case comes to Mattermost (missed-ideas channel) with its row of these tables.
             Trend = the 4h trend (Ideas cards say it) or the Auto trend lines (LH falling = down, HL
             rising = up). Ideas, not orders: your call, your risk.
           </p>

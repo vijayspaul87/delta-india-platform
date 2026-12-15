@@ -201,6 +201,101 @@ def reversals(z30: list[Bar], since: float) -> list[dict[str, Any]]:
     return out
 
 
+# What to do at a zone, by the 4h trend (the chart's "? Guide"): (trend, zone, move) ->
+# (what it means, what to do). move: "reject" (tests it and is pushed back) / "break" (closes
+# through it).
+ZONE_GUIDE: dict[tuple[str, str, str], tuple[str, str]] = {
+    ("down", "supply", "reject"): ("the down trend holds", "SELL (the best trade)"),
+    ("down", "supply", "break"): (
+        "supply broken, now demand: the down trend may be turning",
+        "no sell; wait: a retest from above that holds -> BUY? (reversal, own risk)",
+    ),
+    ("down", "demand", "reject"): (
+        "a bounce against the trend",
+        "no buy; wait to SELL the bounce at supply or the LH line",
+    ),
+    ("down", "demand", "break"): (
+        "demand broken, now supply: the down trend goes on",
+        "SELL on a retest from below that is rejected",
+    ),
+    ("up", "demand", "reject"): ("the up trend holds", "BUY (the best trade)"),
+    ("up", "demand", "break"): (
+        "demand broken, now supply: the up trend may be turning",
+        "no buy; wait: a retest from below that is rejected -> SELL? (reversal, own risk)",
+    ),
+    ("up", "supply", "reject"): (
+        "a pullback against the trend",
+        "no sell; wait to BUY the dip at demand or the HL line",
+    ),
+    ("up", "supply", "break"): (
+        "supply broken, now demand: the up trend goes on",
+        "BUY on a retest from above that holds",
+    ),
+}
+
+# Trend reversals (30m structure): (old trend, event) -> (what it means, what to do).
+REVERSAL_GUIDE: dict[tuple[str, str], tuple[str, str]] = {
+    ("down", "reversal"): (
+        "closed above the last lower high: the down trend may be turning up",
+        "no new sells; wait for the retest of the broken high",
+    ),
+    ("down", "retest"): ("the retest of the broken high held: reversal confirmed", "PROBABLE BUY"),
+    ("down", "failed"): (
+        "closed back below the broken high: a false break",
+        "the down trend goes on: SELL",
+    ),
+    ("up", "reversal"): (
+        "closed below the last higher low: the up trend may be turning down",
+        "no new buys; wait for the retest of the broken low",
+    ),
+    ("up", "retest"): ("the retest of the broken low held: reversal confirmed", "PROBABLE SELL"),
+    ("up", "failed"): (
+        "closed back above the broken low: a false break",
+        "the up trend goes on: BUY",
+    ),
+}
+
+
+def guide_row(trend: str, zone: str, move: str) -> dict[str, str] | None:
+    """The zones guide's row for this case (no clear trend: no row)."""
+    row = ZONE_GUIDE.get((trend, zone, move))
+    if not row:
+        return None
+    return {"table": "zones", "trend": trend, "zone": zone, "move": move,
+            "means": row[0], "do": row[1]}  # fmt: skip
+
+
+def reversal_row(trend: str, event: str) -> dict[str, str]:
+    means, do = REVERSAL_GUIDE[(trend, event)]
+    return {"table": "reversal", "trend": trend, "move": event, "means": means, "do": do}
+
+
+def zone_breaks(
+    ltf: list[Bar], zone: list[Bar], p: MtfParams, minutes: int
+) -> list[tuple[int, str, OrderBlock]]:
+    """A candle closing through a 30m zone (supply: above its top; demand: below its
+    bottom) after the one before closed short of that edge: (bar, "supply"/"demand", zone).
+    Once per zone."""
+    zb = compute_bayes(zone, BayesSettings(ob_len=p.ob_len))
+    zat = zone_at(ltf, zone, minutes, p.zone_minutes)
+    seen: set[tuple[str, int]] = set()
+    out = []
+    for i in range(1, len(ltf)):
+        k = zat[i]
+        if k < 0:
+            continue
+        b, prev = ltf[i], ltf[i - 1]
+        for kind, z in (("supply", zb.supply[k]), ("demand", zb.demand[k])):
+            if z is None or (kind, z.loc) in seen or z.loc >= b.time:
+                continue
+            if (kind == "supply" and b.close > z.top >= prev.close) or (
+                kind == "demand" and b.close < z.btm <= prev.close
+            ):
+                seen.add((kind, z.loc))
+                out.append((i, kind, z))
+    return out
+
+
 RETEST_HOURS = 24  # a missed idea's retest counts this long after it
 RETEST_TOL = 0.001  # "at the level": within 0.1 %
 MIN_STOP_PCT = 0.003  # a retest stop at least 0.3 % away (noise)
@@ -223,6 +318,9 @@ def retests(ltf: list[Bar], parents: list[dict[str, Any]], minutes: int) -> list
         elif p.get("zone"):
             top, btm = float(p["zone"]["top"]), float(p["zone"]["btm"])
             what = f"the {'demand' if side == 1 else 'supply'} zone {btm:,.1f} to {top:,.1f}"
+            if p.get("status") == "break":
+                was = "supply" if side == 1 else "demand"
+                what = f"the broken {was} zone {btm:,.1f} to {top:,.1f}"
         else:
             continue
         start = bisect.bisect_left(times, p["close_time"])
@@ -233,12 +331,15 @@ def retests(ltf: list[Bar], parents: list[dict[str, Any]], minutes: int) -> list
             b = ltf[k]
             if b.time + minutes * 60 > end:
                 break
-            # through the far side: the level failed
+            # through the far side: the level failed (a reversal: a false break, the trend
+            # goes on)
             if (
                 (b.close < btm * (1 - RETEST_TOL))
                 if side == 1
                 else (b.close > top * (1 + RETEST_TOL))
             ):
+                if p.get("status") == "reversal":
+                    out.append(_failed(p, b, minutes))
                 break
             if not away:
                 away = b.low > top if side == 1 else b.high < btm
@@ -262,7 +363,9 @@ def retests(ltf: list[Bar], parents: list[dict[str, Any]], minutes: int) -> list
             if abs(entry - stop) < entry * MIN_STOP_PCT:
                 stop = entry - side * entry * MIN_STOP_PCT
             r = abs(entry - stop)
-            after = "trend reversal" if p.get("status") == "reversal" else "near miss"
+            after = {"reversal": "trend reversal", "break": "zone break"}.get(
+                p.get("status", ""), "near miss"
+            )
             out.append({
                 "time": b.time, "close_time": b.time + minutes * 60,
                 "side": p["side"], "entry": round(entry, 1), "stop": round(stop, 1),
@@ -274,9 +377,39 @@ def retests(ltf: list[Bar], parents: list[dict[str, Any]], minutes: int) -> list
                 f" it at {entry:,.1f}",
                 "after": after, "parent_time": p["time"], "zone": p.get("zone"),
                 "level": p.get("level"), "value_area_then": None,
+                "guide": (
+                    reversal_row("down" if side == 1 else "up", "retest")
+                    if after == "trend reversal"
+                    else p.get("guide")
+                ),
             })  # fmt: skip
             break
     return out
+
+
+def _failed(p: dict[str, Any], b: Bar, minutes: int) -> dict[str, Any]:
+    """A trend reversal whose broken level gave way again: a false break, the old trend
+    goes on (a trade in its direction, stop beyond the reversal's extreme)."""
+    side = -1 if p["side"] == "buy" else 1  # back with the old trend
+    entry = b.close
+    stop = float(p["level"]) * (1 - side * 0.002)  # beyond the level that gave way
+    if (entry - stop) * side < entry * MIN_STOP_PCT:
+        stop = entry - side * entry * MIN_STOP_PCT
+    r = abs(entry - stop)
+    old = "down" if side == -1 else "up"
+    return {
+        "time": b.time, "close_time": b.time + minutes * 60,
+        "side": "buy" if side == 1 else "sell", "entry": round(entry, 1),
+        "stop": round(stop, 1), "risk_points": round(r, 1),
+        "target_2r": round(entry + side * 2 * r, 1),
+        "target_4r": round(entry + side * 4 * r, 1),
+        "trend": p.get("trend", "none"), "status": "failed",
+        "why": f"the reversal failed: closed back {'below' if side == -1 else 'above'}"
+        f" {float(p['level']):,.1f} at {entry:,.1f}: a false break, the {old} trend goes on",
+        "after": "trend reversal", "parent_time": p["time"], "zone": None,
+        "level": p.get("level"), "value_area_then": None,
+        "guide": reversal_row(old, "failed"),
+    }  # fmt: skip
 
 
 def signals_from(one: list[Bar], minutes: int, days: float) -> dict[str, Any]:
@@ -326,6 +459,11 @@ def signals_from(one: list[Bar], minutes: int, days: float) -> dict[str, Any]:
             # skipped it (counter-trend, weak close, value area...): a near miss, own risk
             "status": "idea" if why is None else "filtered",
             "why": why,
+            "guide": guide_row(
+                "up" if ev.htf_trend[i] == 1 else "down" if ev.htf_trend[i] == -1 else "none",
+                "demand" if side == 1 else "supply",
+                "reject",
+            ),
             # the 30m order block price came back to and was rejected from
             "zone": {"top": round(ob.top, 1), "btm": round(ob.btm, 1), "since": ob.loc}
             if ob else None,
@@ -339,9 +477,32 @@ def signals_from(one: list[Bar], minutes: int, days: float) -> dict[str, Any]:
         rv["value_area_then"] = value_area_levels(
             [b for b in zone if b.time + 1800 <= rv["close_time"]][-144:]
         )
+        rv["guide"] = reversal_row("down" if rv["side"] == "buy" else "up", "reversal")
         out.append(rv)
+    # zones closed through: the zone flips (broken supply acts as demand and the other way)
+    for i, kind, z in zone_breaks(ltf, zone, p, minutes):
+        if ltf[i].time < since:
+            continue
+        t = ev.htf_trend[i]
+        tr = "up" if t == 1 else "down" if t == -1 else "none"
+        side = 1 if kind == "supply" else -1  # the trade a retest of the flipped zone gives
+        b = ltf[i]
+        out.append({
+            "time": b.time, "close_time": b.time + minutes * 60,
+            "side": "buy" if side == 1 else "sell", "entry": round(b.close, 1),
+            "stop": round(z.btm if side == 1 else z.top, 1), "risk_points": 0.0,
+            "target_2r": 0.0, "target_4r": 0.0, "trend": tr, "status": "break",
+            "why": f"a {minutes}m candle closed {'above' if side == 1 else 'below'} the {kind}"
+            f" zone {z.btm:,.1f} to {z.top:,.1f} at {b.close:,.1f}: it now acts as"
+            f" {'demand' if side == 1 else 'supply'}",
+            "zone": {"top": round(z.top, 1), "btm": round(z.btm, 1), "since": z.loc},
+            "zone_kind": kind, "value_area_then": None,
+            "guide": guide_row(tr, kind, "break"),
+        })  # fmt: skip
     # the retest of a missed idea: a stronger, probable BUY / SELL
-    out += retests(ltf, [x for x in out if x["status"] in ("filtered", "reversal")], minutes)
+    out += retests(
+        ltf, [x for x in out if x["status"] in ("filtered", "reversal", "break")], minutes
+    )
     out.sort(key=lambda x: int(x["close_time"]))
     z30 = closed30[-144:]
     trend = ev.htf_trend[-1] if ev.htf_trend else 0

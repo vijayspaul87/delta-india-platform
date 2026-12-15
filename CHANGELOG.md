@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+### Added (zone and reversal scenarios as Mattermost signals)
+- Every OB signal card carries its row of the guide (":ledger: Guide (zones|reversal): trend
+  · zone · move -> what it means -> what to do"); the tables live in
+  engine/analysis/obsignals.py (ZONE_GUIDE, REVERSAL_GUIDE) and the chart's "? Guide".
+- `signal.zone` (info, violet, missed-ideas channel): a 7m candle closed through a 30m
+  supply / demand zone; the zone flips. No levels on the card: the retest decides. Once per
+  zone. Last 5 days of testnet data: one (14 Dec 07:16 IST, demand 47,389-48,026 broken at
+  47,310, before the drop to 43,700).
+- Retests now also follow zone breaks (a broken supply retested from above that holds ->
+  PROBABLE BUY; a broken demand retested from below and rejected -> PROBABLE SELL).
+- `signal.failed` (important; missed-ideas channel; pop-up): a trend reversal whose broken
+  level gives way again (a close back through it within 24 h): a false break, the old trend
+  goes on; entry the close, stop 0.2 % beyond the level, 2R / 4R.
+- Chart: "ZONE BROKEN -> now demand / supply" and "FALSE BREAK BUY / SELL" markers; the
+  "? Guide" panel also shows the reversal table.
+
 ### Changed (FRVP gap boxes; zones guide)
 - FRVP yellow gap boxes: a thin row is now under 35 % of the average row (was 20 %), a box
   needs 3 thin rows (one thicker row inside doesn't split it) and widens over the light rows

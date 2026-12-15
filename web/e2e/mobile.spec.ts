@@ -581,9 +581,12 @@ test("full-screen chart held sideways: controls hidden, chart fills it; FRVP on 
   // the zones cheat sheet: every trend / zone / move, with what to do
   await page.getByRole("button", { name: "Zones guide" }).click();
   await expect(page.getByTestId("zone-guide")).toContainText("SELL ✅");
-  await expect(page.getByTestId("zone-guide").locator("tbody tr")).toHaveCount(
-    8,
-  );
+  await expect(
+    page.getByTestId("zone-guide").locator("table").first().locator("tbody tr"),
+  ).toHaveCount(8);
+  await expect(
+    page.getByTestId("reversal-guide").locator("tbody tr"),
+  ).toHaveCount(6);
   await page.reload();
   await page.getByRole("button", { name: "Show chart controls" }).click();
   await expect(

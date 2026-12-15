@@ -521,17 +521,30 @@ async def test_ob_signal_alerts_once_per_fresh_signal(api, monkeypatch):
     rt = {**sig, "time": int(now) - 1200, "close_time": int(now) - 780, "status": "retest",
           "after": "near miss", "why": "retest held"}  # fmt: skip
 
+    brk = {**sig, "time": int(now) - 1100, "close_time": int(now) - 680, "status": "break",
+           "side": "buy", "zone_kind": "supply", "why": "closed above",
+           "guide": {"table": "zones", "trend": "down", "zone": "supply", "move": "break",
+                     "means": "m", "do": "d"}}  # fmt: skip
+    fl = {**sig, "time": int(now) - 1000, "close_time": int(now) - 580, "status": "failed",
+          "side": "sell", "why": "false break"}  # fmt: skip
+
     async def fake(pool, symbol, minutes, days, now=None):
-        return {"trend": "up", "value_area": None, "signals": [old, sig, near, rev, rt]}
+        return {"trend": "up", "value_area": None, "signals": [old, sig, near, rev, rt, brk, fl]}
 
     monkeypatch.setattr(setups_mod, "ob_signals", fake)
     bus = api.app.state.core.bus
     agent = SetupsAgent(api.pool, bus, ["BTCUSD"], "http://x", ob_symbols=["BTCUSD"], ob_minutes=7)
-    assert await agent.ob_signal_alerts(now) == 4  # idea, near miss, reversal and retest
+    # idea, near miss, reversal, retest, zone break and failed reversal
+    assert await agent.ob_signal_alerts(now) == 6
     assert await agent.ob_signal_alerts(now + 10) == 0  # same 7m candle: not checked again
     [nm] = [d for _, k, d in await bus.read(ALERTS) if k == "signal.near"]
     assert nm["severity"] == "info" and "own risk" in nm["note"] and nm["zone"]["btm"] == 44900.0
     assert nm["title"].startswith("BUY? near miss BTCUSD (7m OB zones): rejected at")
+    [zb] = [d for _, k, d in await bus.read(ALERTS) if k == "signal.zone"]
+    assert zb["severity"] == "info" and zb["guide"]["move"] == "break"
+    assert zb["title"] == "Zone broken BTCUSD: supply closed through at 45,000.0, now demand"
+    [fb] = [d for _, k, d in await bus.read(ALERTS) if k == "signal.failed"]
+    assert fb["severity"] == "important" and "false break" in fb["title"]
     [r2] = [d for _, k, d in await bus.read(ALERTS) if k == "signal.retest"]
     assert r2["severity"] == "important" and r2["after"] == "near miss"
     assert r2["title"] == "PROBABLE BUY BTCUSD: retest held at 45,000.0 (after the near miss)"
@@ -562,6 +575,13 @@ async def test_ob_signal_alerts_once_per_fresh_signal(api, monkeypatch):
         " ('important', 'signal.retest', 't', '', '{}'::jsonb, $1::jsonb)",
         orjson.dumps({"id": r2["id"]}).decode(),
     )
+    for k, d in (("signal.zone", zb), ("signal.failed", fb)):
+        await api.pool.execute(
+            "INSERT INTO alert_log (severity, kind, title, body, channels, payload) VALUES"
+            " ('info', $2, 't', '', '{}'::jsonb, $1::jsonb)",
+            orjson.dumps({"id": d["id"]}).decode(),
+            k,
+        )
     agent2 = SetupsAgent(api.pool, bus, ["BTCUSD"], "http://x", ob_symbols=["BTCUSD"], ob_minutes=7)
     assert await agent2.ob_signal_alerts(now) == 0
 

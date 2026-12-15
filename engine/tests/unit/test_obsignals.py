@@ -175,3 +175,75 @@ def test_retest_card() -> None:
     t = att["text"]
     assert ":rotating_light: **Probable SELL**: the near miss was retested and held" in t
     assert "With the 4h trend" in t and att["color"] not in ("", "#f59e0b")
+
+
+def test_zone_break_flips_the_zone_and_its_retest_is_a_probable_trade(monkeypatch) -> None:
+    """A candle closing above a supply zone: one break (now demand); price moves away up,
+    comes back into the zone and a green candle closes back above: a probable BUY."""
+    from types import SimpleNamespace
+
+    import engine.analysis.obsignals as mod
+    from engine.analysis.obsignals import retests, zone_breaks
+    from engine.strategies.bayes import OrderBlock
+    from engine.strategies.registry import OB_ZONES_7M_DEFAULTS
+
+    z = OrderBlock("bear", 101.0, 100.0, 0)
+    zone = [Bar(i * 1800, 99, 99.5, 98.5, 99, 1) for i in range(40)]
+    monkeypatch.setattr(
+        mod, "compute_bayes", lambda bars, s: SimpleNamespace(demand=[None] * 40, supply=[z] * 40)
+    )
+    t0 = 30 * 1800
+    ltf = [
+        Bar(t0, 100.2, 100.8, 100.1, 100.6, 1),  # inside the zone
+        Bar(t0 + 420, 100.6, 101.6, 100.5, 101.5, 1),  # closes above it: broken
+        Bar(t0 + 840, 101.5, 102.5, 101.4, 102.3, 1),  # away above
+        Bar(t0 + 1260, 102.3, 102.4, 100.8, 101.0, 1),  # back into it
+        Bar(t0 + 1680, 101.0, 101.9, 100.9, 101.8, 1),  # green, closed back above: held
+    ]
+    [(i, kind, hit)] = zone_breaks(ltf, zone, OB_ZONES_7M_DEFAULTS, 7)
+    assert (i, kind, hit) == (1, "supply", z)
+    brk = {"time": ltf[1].time, "close_time": ltf[1].time + 420, "side": "buy",
+           "status": "break", "zone_kind": "supply", "trend": "down",
+           "zone": {"top": 101.0, "btm": 100.0, "since": 0},
+           "guide": mod.guide_row("down", "supply", "break")}  # fmt: skip
+    [r] = retests(ltf, [brk], 7)
+    assert r["status"] == "retest" and r["side"] == "buy" and r["after"] == "zone break"
+    assert "retest of the broken supply zone 100.0 to 101.0 held" in r["why"]
+    assert r["guide"]["do"].startswith("no sell; wait: a retest from above that holds")
+
+
+def test_a_reversal_that_gives_way_is_a_false_break() -> None:
+    """After a reversal up, price closes back below the broken high: a false break, SELL
+    with the old down trend, stop above the level."""
+    from engine.analysis.obsignals import retests
+
+    rev = {"time": 0, "close_time": 420, "side": "buy", "status": "reversal", "level": 100.0,
+           "stop": 98.0, "zone": None, "trend": "down"}  # fmt: skip
+    ltf = [
+        Bar(420, 100.5, 101.0, 100.3, 100.8, 1),
+        Bar(840, 100.8, 100.9, 99.5, 99.6, 1),  # closes back below 100 - 0.1 %: failed
+    ]
+    [f] = retests(ltf, [rev], 7)
+    assert f["status"] == "failed" and f["side"] == "sell" and f["entry"] == 99.6
+    assert f["stop"] == 100.2  # 0.2 % beyond the level that gave way
+    assert "a false break, the down trend goes on" in f["why"]
+    assert f["guide"] == {"table": "reversal", "trend": "down", "move": "failed",
+                          "means": "closed back below the broken high: a false break",
+                          "do": "the down trend goes on: SELL"}  # fmt: skip
+
+
+def test_guide_rows_and_the_card_line() -> None:
+    from engine.analysis.obsignals import guide_row
+
+    assert guide_row("down", "supply", "reject")["do"] == "SELL (the best trade)"
+    assert guide_row("up", "supply", "break")["do"] == "BUY on a retest from above that holds"
+    assert guide_row("none", "supply", "reject") is None  # no clear trend: no row
+    p = {"side": "buy", "entry": 46500.0, "stop": 46000.0, "trend": "down",
+         "zone_kind": "supply", "why": "a 7m candle closed above the supply zone",
+         "guide": guide_row("down", "supply", "break"), "note": "wait"}  # fmt: skip
+    att = alert_message("info", "signal.zone", "Zone broken", "", p)["attachments"][0]
+    t = att["text"]
+    assert ":construction: **Zone broken**: a 7m candle closed above the supply zone." in t
+    assert "**Entry**" not in t  # nothing to trade yet
+    assert ":ledger: **Guide** (zones): :arrow_down: down trend · supply · closed through" in t
+    assert "**no sell; wait: a retest from above that holds -> BUY? (reversal, own risk)**" in t

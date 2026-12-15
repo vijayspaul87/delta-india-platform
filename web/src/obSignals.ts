@@ -12,7 +12,7 @@ export interface ObSignal {
   target_4r: number;
   trend: string;
   /** "idea": every rule met; "filtered": a zone rejection the strategy skipped (near miss) */
-  status?: "idea" | "filtered" | "reversal" | "retest";
+  status?: "idea" | "filtered" | "reversal" | "retest" | "break" | "failed";
   why?: string | null;
   /** the 30m order block price was rejected from */
   zone?: { top: number; btm: number; since: number } | null;
@@ -51,6 +51,24 @@ export function obMarkers(
   return signals.map((s) => {
     const buy = s.side === "buy";
     const time = (Math.floor(s.time / span) * span) as UTCTimestamp;
+    if (s.status === "break")
+      // a zone closed through: it flips; the retest decides (no levels)
+      return {
+        time,
+        position: buy ? "aboveBar" : "belowBar",
+        shape: "square",
+        color: "#8b5cf6",
+        text: `ZONE BROKEN → now ${buy ? "demand" : "supply"}`,
+      };
+    if (s.status === "failed")
+      // a reversal whose level gave way: a false break, the old trend goes on
+      return {
+        time,
+        position: buy ? "belowBar" : "aboveBar",
+        shape: buy ? "arrowUp" : "arrowDown",
+        color: buy ? "#15803d" : "#b91c1c",
+        text: `FALSE BREAK ${buy ? "BUY" : "SELL"} ${fmtPx(s.entry)}`,
+      };
     if (s.status === "retest")
       // a missed idea's level retested and held: a probable BUY / SELL, bold colours
       return {
@@ -126,7 +144,11 @@ export function obLines(
     );
   }
   const ideas = d.signals.filter(
-    (s) => !s.status || s.status === "idea" || s.status === "retest",
+    (s) =>
+      !s.status ||
+      s.status === "idea" ||
+      s.status === "retest" ||
+      s.status === "failed",
   );
   const last = ideas[ideas.length - 1]; // entry / stop / target lines: ideas and retests
   if (showOB && last && now - last.close_time <= freshS) {

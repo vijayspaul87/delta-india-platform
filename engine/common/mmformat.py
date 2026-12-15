@@ -51,6 +51,8 @@ ICON = {
     "signal.near": ":warning:",
     "signal.reversal": ":arrows_counterclockwise:",
     "signal.retest": ":rotating_light:",
+    "signal.zone": ":construction:",
+    "signal.failed": ":leftwards_arrow_with_hook:",
     "bot.open": ":robot_face:",
     "bot.close": ":robot_face:",
     "watch.progress": ":eyes:",
@@ -99,6 +101,16 @@ def money(v: Decimal | None, unit: str = "USD") -> str:
     return "—" if v is None else f"{v:+,.2f} {unit}"
 
 
+# the guide's moves in words (Mattermost signal cards)
+MOVES = {
+    "reject": "tested and rejected",
+    "break": "closed through",
+    "reversal": "structure broke",
+    "retest": "retest held",
+    "failed": "level gave way",
+}
+
+
 def color_for(kind: str, severity: str, payload: dict[str, Any]) -> str:
     if kind == "summary.daily":
         ch = num(payload.get("change_24h"))
@@ -106,8 +118,10 @@ def color_for(kind: str, severity: str, payload: dict[str, Any]) -> str:
     if kind == "summary.weekly":
         net = num(payload.get("net")) if payload.get("trades") else num(payload.get("change_7d"))
         return GREY if not net else GREEN if net > 0 else RED
-    if kind in ("signal.ob", "signal.retest"):
+    if kind in ("signal.ob", "signal.retest", "signal.failed"):
         return GREEN if payload.get("side") == "buy" else RED
+    if kind == "signal.zone":
+        return "#8b5cf6"  # violet: a zone flipped, wait for the retest
     if kind == "signal.near":
         return "#f59e0b"  # amber: a near miss, your call
     if kind == "signal.reversal":
@@ -255,7 +269,14 @@ def alert_message(
         att["text"] = "\n".join(
             ln for ln in body.splitlines() if not ln.startswith(("Equity", "Your trades:"))
         )
-    elif kind in ("signal.ob", "signal.near", "signal.reversal", "signal.retest"):
+    elif kind in (
+        "signal.ob",
+        "signal.near",
+        "signal.reversal",
+        "signal.retest",
+        "signal.zone",
+        "signal.failed",
+    ):
         att["title"] = f"{icon} {title}"
         e, sl = num(payload.get("entry")), num(payload.get("stop"))
         t2, t4 = num(payload.get("target_2r")), num(payload.get("target_4r"))
@@ -274,7 +295,12 @@ def alert_message(
         ]
         zone = payload.get("zone") or {}
         story = ""
-        if kind == "signal.retest":
+        if kind == "signal.zone":
+            story = f":construction: **Zone broken**: {payload.get('why', '')}."
+            rows = []  # nothing to trade yet: the retest decides
+        elif kind == "signal.failed":
+            story = f":leftwards_arrow_with_hook: **Reversal failed**: {payload.get('why', '')}."
+        elif kind == "signal.retest":
             side = "BUY" if payload.get("side") == "buy" else "SELL"
             story = (
                 f":rotating_light: **Probable {side}**: the {payload.get('after', 'missed idea')}"
@@ -299,7 +325,7 @@ def alert_message(
         if va:
             info += f" · value area {va.get('val'):,} to {va.get('vah'):,} (POC {va.get('poc'):,})"
         why = ""
-        if kind in ("signal.reversal", "signal.retest"):
+        if kind in ("signal.reversal", "signal.retest", "signal.failed"):
             why = (
                 f":warning: Against the 4h trend ({payload.get('trend', '?')}): early. "
                 "**Enter at your own risk.**"
@@ -313,7 +339,25 @@ def alert_message(
                 + (f" (value area then {vt.get('val'):,} to {vt.get('vah'):,})" if vt else "")
                 + ". **Enter at your own risk.**"
             )
-        parts = [story, *(r for r in rows if r), "", info, why, f"_{payload.get('note', '')}_"]
+        g = payload.get("guide") or {}
+        guide = ""
+        if g:
+            arrow = ":arrow_down:" if g.get("trend") == "down" else ":arrow_up:"
+            what = f" · {g['zone']}" if g.get("zone") else ""
+            guide = (
+                f":ledger: **Guide** ({g.get('table')}): {arrow} {g.get('trend')} trend{what}"
+                f" · {MOVES.get(str(g.get('move')), g.get('move'))} \u2192 {g.get('means')}"
+                f" \u2192 **{g.get('do')}**"
+            )
+        parts = [
+            story,
+            *(r for r in rows if r),
+            "",
+            guide,
+            info,
+            why,
+            f"_{payload.get('note', '')}_",
+        ]
         att["text"] = "\n".join(parts)
     elif kind == "bot.report":
         att["title"] = f"{icon} {title}"
