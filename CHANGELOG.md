@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Added (Commands page)
+- New app page **Commands** (menu; phone: More): every Mattermost slash command with what it
+  does, an example, and which ones touch real money (LIVE) or ask for the code (CODE);
+  searchable; plus how they are set up in Mattermost. `/… help` in Mattermost points to it.
+  No new slash commands need registering: new options are sub-commands (/bot report …).
+
 ### Added (OB zones fixed-target copy; paper trading on all)
 - New strategy `ob_zones_tp`: OB zones' entries with a fixed 1:4 take-profit and no trailing
   stop, a comparison copy (backtest +0.60R per trade vs +2.14R for the trailing version).

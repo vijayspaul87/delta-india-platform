@@ -4,6 +4,7 @@ import { countdown, newsPath, safeLink } from "./components/MarketNews";
 import { toUrgent } from "./components/UrgentPopups";
 import { curvePoints, r as rText } from "./components/BotAnalysis";
 import { leader } from "./components/BotLeaderboard";
+import { COMMANDS, filterCommands } from "./pages/Commands";
 import { sheetCalc } from "./pages/QuickTrade";
 import { bytes } from "./pages/Server";
 import { heartbeatAge, paramErrors, runnerMode, winRate } from "./pages/Bot";
@@ -356,5 +357,15 @@ describe("bot leaderboard", () => {
     expect(leader([row("a", 1.5), row("b", 0.2)])?.strategy).toBe("a");
     expect(leader([row("a", -0.5)])).toBeNull();
     expect(leader([])).toBeNull();
+  });
+});
+
+describe("slash commands page", () => {
+  it("lists every top-level command and filters by text", () => {
+    const all = COMMANDS.flatMap((g) => g.items.map((c) => c.cmd.split(" ")[0]));
+    for (const c of ["/trend", "/entry", "/close", "/deploy", "/bot", "/ask"]) expect(all).toContain(c);
+    const r = filterCommands("report");
+    expect(r.flatMap((g) => g.items.map((c) => c.cmd))).toEqual(["/bot report", "/bot report week", "/bot report month", "/bot week"]);
+    expect(filterCommands("zzz")).toEqual([]);
   });
 });

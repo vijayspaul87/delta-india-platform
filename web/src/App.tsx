@@ -16,6 +16,7 @@ import { useIdleLock } from "./lock";
 import { Audit } from "./pages/Audit";
 import { Dashboard } from "./pages/Dashboard";
 import { Journal } from "./pages/Journal";
+import { Commands } from "./pages/Commands";
 import { EconCalendar, MarketNews } from "./components/MarketNews";
 import { UrgentPopups } from "./components/UrgentPopups";
 import { soundsFor } from "./sounds";
@@ -144,6 +145,7 @@ function Routes({
     );
   if (path === "/bot") return <BotPage />;
   if (path === "/server") return <Server />;
+  if (path === "/commands") return <Commands />;
   // the chart lives on the Trade screen now; old /charts links still work
   if ((m = match("/charts/:symbol?", path)))
     return <Trade cfg={cfg} symbol={m.symbol} />;

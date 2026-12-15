@@ -847,6 +847,17 @@ test("bot library opens a strategy's settings; a setting is saved", async ({
   errs.check();
 });
 
+test("commands page: every slash command, searchable", async ({ page }) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await nav(page, "Commands");
+  await expect(page.getByText("/bot report week").first()).toBeVisible();
+  await page.getByLabel("Search commands").fill("close");
+  await expect(page.getByText("/close [btc|eth]")).toBeVisible();
+  await expect(page.getByText("/bot report week")).toHaveCount(0);
+  errs.check();
+});
+
 test("bot analysis tab: results by strategy and period switch", async ({
   page,
 }) => {

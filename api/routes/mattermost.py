@@ -62,7 +62,7 @@ HELP = (
     " **/bot report** [week|month] auto-trading results table ·"
     " **/entry confirm** <id> <code> place a setup when the code dialog does not open.\n"
     "Rule-based, not advice. Orders always go through Risk; placing one needs your"
-    " authenticator code."
+    " authenticator code. Full list with examples: app → Commands."
 )
 PER_MIN = 20
 TOTP_FAILS = 5

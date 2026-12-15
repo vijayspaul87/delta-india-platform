@@ -112,6 +112,12 @@ export const ICONS: Record<string, ReactNode> = {
       <path d="m21 21-2.4-2.4" />
     </I>
   ),
+  "/commands": (
+    <I>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="m7 9 3 3-3 3M13 15h4" />
+    </I>
+  ),
   "/settings": (
     <I>
       <circle cx="12" cy="12" r="3" />
