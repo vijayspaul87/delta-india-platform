@@ -9,7 +9,8 @@
   entry / stop / 2R / 4R and "Enter at your own risk: not a strategy signal".
 - OB idea cards also tell that story ("There was a 30m supply order block at … ; price came back
   into it and was rejected at …").
-- `MATTERMOST_IDEAS_WEBHOOK_URL`: OB ideas and near misses go to their own channel.
+- `MATTERMOST_IDEAS_WEBHOOK_URL` and / or `MATTERMOST_IDEAS_CHANNEL` (e.g. btc-missed-ideas):
+  near misses go to their own channel; full OB ideas go with the BTC alerts.
 
 ### Added (near-miss OB ideas)
 - The 7m OB ideas on the chart also show **near misses**: setups that met every OB rule but the

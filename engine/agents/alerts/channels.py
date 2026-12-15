@@ -19,8 +19,8 @@ from engine.common.mmformat import alert_message
 log = logging.getLogger(__name__)
 
 NOT_CONFIGURED = "skipped: not configured"
-BTC_KINDS = ("econ.event", "btc.move")
-IDEA_KINDS = ("signal.ob", "signal.near")  # manual trade ideas: their own channel when set
+BTC_KINDS = ("econ.event", "btc.move", "signal.ob")
+IDEA_KINDS = ("signal.near",)  # near-miss ideas ("own risk"): their own channel when set
 
 
 @dataclass(frozen=True)
@@ -47,19 +47,23 @@ class Mattermost:
         self.url, self.http = s.mattermost_webhook_url, http
         self.btc_url = s.mattermost_btc_webhook_url
         self.ideas_url = s.mattermost_ideas_webhook_url
+        self.ideas_channel = s.mattermost_ideas_channel.strip().lstrip("~")
         self.btc_channel = s.mattermost_btc_channel.strip().lstrip("~")
 
     async def send(self, a: Alert) -> str:
         # BTC / macro calendar alerts go to their own channel when one is set
         btc = a.kind in BTC_KINDS
         url = self.btc_url if self.btc_url and btc else self.url
-        if a.kind in IDEA_KINDS and self.ideas_url:
+        idea = a.kind in IDEA_KINDS
+        if idea and self.ideas_url:
             url = self.ideas_url
         if not url:
             return NOT_CONFIGURED
         msg = alert_message(a.severity, a.kind, a.title, a.body, a.payload)
         if btc and self.btc_channel and url == self.url:
             msg["channel"] = self.btc_channel
+        if idea and self.ideas_channel:
+            msg["channel"] = self.ideas_channel
         try:
             r = await self.http.post(url, json=msg)
             r.raise_for_status()

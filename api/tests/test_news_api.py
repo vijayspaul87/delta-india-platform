@@ -153,18 +153,30 @@ async def test_trade_ideas_use_their_own_channel() -> None:
     from engine.agents.alerts.channels import Alert, Mattermost
     from engine.common.config import Settings
 
-    seen: list[str] = []
+    seen: list[tuple[str, object]] = []
 
     def handler(req: httpx.Request) -> httpx.Response:
-        seen.append(str(req.url))
+        seen.append((str(req.url), json.loads(req.content).get("channel")))
         return httpx.Response(200)
 
     s = Settings(mattermost_webhook_url="https://mm.test/main",
                  mattermost_btc_webhook_url="https://mm.test/btc",
-                 mattermost_ideas_webhook_url="https://mm.test/ideas")  # fmt: skip
+                 mattermost_ideas_webhook_url="https://mm.test/ideas",
+                 mattermost_ideas_channel="btc-missed-ideas")  # fmt: skip
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
         mm = Mattermost(s, http)
         for kind in ("signal.near", "signal.ob", "btc.move", "fill"):
             await mm.send(Alert("info", kind, "t", "", {}))
-    assert seen == ["https://mm.test/ideas", "https://mm.test/ideas", "https://mm.test/btc",
-                    "https://mm.test/main"]  # fmt: skip
+    assert seen == [
+        ("https://mm.test/ideas", "btc-missed-ideas"),  # near misses: their own channel
+        ("https://mm.test/btc", None),  # full OB ideas: with the BTC alerts
+        ("https://mm.test/btc", None),
+        ("https://mm.test/main", None),
+    ]
+    # only the channel name set: through the main webhook, to that channel
+    seen.clear()
+    s2 = Settings(mattermost_webhook_url="https://mm.test/main",
+                  mattermost_ideas_channel="btc-missed-ideas")  # fmt: skip
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+        await Mattermost(s2, http).send(Alert("info", "signal.near", "t", "", {}))
+    assert seen == [("https://mm.test/main", "btc-missed-ideas")]
