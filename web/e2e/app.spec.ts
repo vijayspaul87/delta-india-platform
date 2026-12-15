@@ -864,6 +864,17 @@ test("multi-chart: 2 then 4 charts, each with its own symbol", async ({
   await expect(page.getByTestId("panel-0")).toContainText("Chart · BTCUSD");
   await page.reload();
   await expect(page.getByTestId("panel-1")).toContainText("Chart · ETHUSD");
+  await expect(
+    page.getByRole("link", { name: "Multi-chart full window (new tab)" }),
+  ).toHaveAttribute("target", "_blank");
+  // from a chart's own full-screen tab: ▦ Multi-chart switches that tab to the multi-chart
+  await page.goto("/app/chart/BTCUSD?res=7m");
+  await page.getByRole("link", { name: "Multi-chart" }).click();
+  await expect(page).toHaveURL(/\/app\/multichart\/full$/);
+  await expect(page.getByTestId("multichart").getByTestId("chart")).toHaveCount(
+    4,
+  );
+  await expect(page.getByRole("navigation")).toHaveCount(0);
   errs.check();
 });
 

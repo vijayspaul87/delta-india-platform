@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { AppConfig } from "../api";
 import { Card, Tabs } from "../components/ui";
-import { Charts } from "./Charts";
+import { Charts, MULTI_TAB_URL } from "./Charts";
 
 export interface Panel {
   symbol: string;
@@ -57,7 +57,13 @@ function load(cfg: AppConfig): { n: LayoutN; panels: Panel[] } {
 
 /** Several charts at once (like Delta's multi-chart): 1, 2 or 4, each with its own symbol and
  * timeframe; the layout is remembered on this device. */
-export function MultiChart({ cfg }: { cfg: AppConfig }) {
+export function MultiChart({
+  cfg,
+  standalone = false,
+}: {
+  cfg: AppConfig;
+  standalone?: boolean;
+}) {
   const [state, setState] = useState(() => load(cfg));
   const save = (s: { n: LayoutN; panels: Panel[] }) => {
     setState(s);
@@ -68,23 +74,44 @@ export function MultiChart({ cfg }: { cfg: AppConfig }) {
     }
   };
   const shown = state.panels.slice(0, Number(state.n));
+  const tabs = (
+    <Tabs
+      tabs={LAYOUTS}
+      value={state.n}
+      onChange={(n) => save({ ...state, n })}
+    />
+  );
   return (
-    <>
-      <Card
-        title="Multi-chart"
-        actions={
-          <Tabs
-            tabs={LAYOUTS}
-            value={state.n}
-            onChange={(n) => save({ ...state, n })}
-          />
-        }
-      >
-        <p className="muted small">
-          Each chart has its own symbol and timeframe (and its own ⤢ Full screen
-          tab). Indicators and drawings are shared settings.
-        </p>
-      </Card>
+    <div className={standalone ? "multi-full" : undefined}>
+      {standalone ? (
+        <div className="row multi-bar">
+          <b>Multi-chart</b>
+          {tabs}
+        </div>
+      ) : (
+        <Card
+          title="Multi-chart"
+          actions={
+            <>
+              {tabs}
+              <a
+                className="button small"
+                href={MULTI_TAB_URL}
+                target="_blank"
+                rel="noopener"
+                aria-label="Multi-chart full window (new tab)"
+              >
+                ⤢ Full window
+              </a>
+            </>
+          }
+        >
+          <p className="muted small">
+            Each chart has its own symbol and timeframe (and its own ⤢ Full
+            screen tab). Indicators and drawings are shared settings.
+          </p>
+        </Card>
+      )}
       <div className={`multi-grid n${state.n}`} data-testid="multichart">
         {shown.map((p, i) => (
           <div
@@ -108,6 +135,6 @@ export function MultiChart({ cfg }: { cfg: AppConfig }) {
           </div>
         ))}
       </div>
-    </>
+    </div>
   );
 }

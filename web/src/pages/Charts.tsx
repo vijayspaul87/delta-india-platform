@@ -128,6 +128,9 @@ function saveFlag(key: string, on: boolean): void {
   }
 }
 
+/** The multi-chart in its own tab (the whole window). */
+export const MULTI_TAB_URL = `${BASE}/multichart/full`;
+
 /** The chart in its own tab: /app/chart/<symbol>?res=<timeframe>. */
 export function chartTabUrl(symbol: string, res: string): string {
   return `${BASE}/chart/${encodeURIComponent(symbol)}?res=${encodeURIComponent(res)}`;
@@ -1071,6 +1074,11 @@ export function Charts({
           <Link className="button small" to="/multichart" aria-label="Multi-chart">
             ▦ Multi-chart
           </Link>
+        )}
+        {standalone && (
+          <a className="button small" href={MULTI_TAB_URL} aria-label="Multi-chart">
+            ▦ Multi-chart
+          </a>
         )}
         {(!embedded || standalone) && (
           <select

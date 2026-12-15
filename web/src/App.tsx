@@ -109,6 +109,16 @@ export function App() {
         <Toasts />
       </>
     );
+  if (pathNow() === "/multichart/full")
+    // the multi-chart in its own tab: the whole window, no app menu
+    return (
+      <>
+        <MultiChart cfg={boot.cfg} standalone />
+        <StepUpDialog />
+        <UrgentPopups />
+        <Toasts />
+      </>
+    );
   const tab = match("/chart/:symbol", pathNow());
   if (tab)
     // the chart in its own browser tab ("⤢ Full screen"): the whole window, no app menu

@@ -3026,3 +3026,22 @@ tr.selected td {
     grid-template-columns: 1fr;
   }
 }
+/* the multi-chart in its own tab: the whole window */
+.multi-full {
+  padding: 6px;
+  min-height: 100dvh;
+  background: var(--bg);
+}
+.multi-full .multi-bar {
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+.multi-full .multi-grid.n1 .multi-panel .chart,
+.multi-full .multi-grid.n2 .multi-panel .chart {
+  height: calc(100dvh - 170px);
+}
+.multi-full .multi-grid.n4 .multi-panel .chart {
+  height: calc(50dvh - 140px);
+  min-height: 260px;
+}

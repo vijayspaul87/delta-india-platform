@@ -12,7 +12,9 @@
   the whole window, no app menu, its own symbol and timeframe pickers (kept in the address).
 - New page **Multi-chart** (menu, and a **▦ Multi-chart** button on the chart): 1, 2 side by side or 2 × 2 charts, each with its own symbol
   and timeframe (default 7m, 30m, 4h, 3m: the strategies' timeframes), remembered on the
-  device; one column on phones.
+  device; one column on phones. **⤢ Full window** opens it in its own tab
+  (`/app/multichart/full`), and the full-screen chart tab has a **▦ Multi-chart** button
+  that switches that tab to it.
 
 ### Added (calendar links)
 - Economic calendar entries have **Details** (that day on ForexFactory's calendar: release notes,
