@@ -910,6 +910,39 @@ test("bot analysis tab: results by strategy and period switch", async ({
   errs.check();
 });
 
+test("chart: FRVP volume profile drawing over a range, kept after reload", async ({
+  page,
+}) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await page.evaluate(() => localStorage.removeItem("ta.draw.BTCUSD"));
+  await page.goto("/app/trade/BTCUSD");
+  const chart = page.getByTestId("chart");
+  await expect(chart.locator("canvas").first()).toBeVisible();
+  await page.waitForTimeout(800);
+  const box = (await chart.boundingBox())!;
+  const click = async (fx: number, fy: number) => {
+    await page.mouse.click(box.x + box.width * fx, box.y + box.height * fy);
+    await page.waitForTimeout(150);
+  };
+  await page.getByTestId("draw-menu").click();
+  await page.getByRole("button", { name: "Volume profile (FRVP)" }).click();
+  await expect(page.getByTestId("draw-hint")).toContainText("range starts");
+  await click(0.3, 0.5);
+  await expect(page.getByTestId("draw-hint")).toContainText("range ends");
+  await click(0.85, 0.5);
+  await page.screenshot({ path: "test-results/frvp.png" });
+  const saved = await page.evaluate(() =>
+    localStorage.getItem("ta.draw.BTCUSD"),
+  );
+  expect(saved).toContain('"kind":"frvp"');
+  await page.reload();
+  expect(
+    await page.evaluate(() => localStorage.getItem("ta.draw.BTCUSD")),
+  ).toContain('"kind":"frvp"');
+  errs.check();
+});
+
 test("chart: drag a limit order's line to modify the order", async ({
   page,
 }) => {

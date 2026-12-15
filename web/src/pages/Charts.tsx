@@ -102,12 +102,14 @@ const TOOL_LABEL: Record<Tool, string> = {
   trend: "Trend line",
   hline: "Horizontal line",
   box: "Box",
+  frvp: "Volume profile (FRVP)",
 };
 const TOOL_GLYPH: Record<Tool, string> = {
   cursor: "↖",
   trend: "╱",
   hline: "—",
   box: "▭",
+  frvp: "▤",
 };
 
 const VA_KEY = "ta.chart.va";
@@ -948,6 +950,16 @@ export function Charts({
       (view ?? []).map((b) => b.time as number),
       minutes * 60,
     );
+    drawPrim.current.setCandles(
+      (view ?? []).map((b) => ({
+        time: b.time as number,
+        open: Number(b.open),
+        high: Number(b.high),
+        low: Number(b.low),
+        close: Number(b.close),
+        volume: Number(b.volume ?? 0),
+      })),
+    );
   }, [view, minutes]);
   useEffect(() => {
     drawPrim.current.set(drawings, null, selected);
@@ -1197,7 +1209,7 @@ export function Charts({
         >
           {(close) => (
             <div className="menu-col">
-              {(["cursor", "trend", "hline", "box"] as const).map((t) => (
+              {(["cursor", "trend", "hline", "box", "frvp"] as const).map((t) => (
                 <button
                   type="button"
                   key={t}
@@ -1309,10 +1321,14 @@ export function Charts({
         <span className="muted small" data-testid="draw-hint">
           {tool === "hline"
             ? "Click a price to place the line."
-            : tool === "trend" || tool === "box"
+            : tool === "trend" || tool === "box" || tool === "frvp"
               ? pending
-                ? "Click the second point (Esc cancels)."
-                : "Click the first point."
+                ? tool === "frvp"
+                  ? "Click where the range ends (Esc cancels)."
+                  : "Click the second point (Esc cancels)."
+                : tool === "frvp"
+                  ? "Click where the range starts (volume profile)."
+                  : "Click the first point."
               : selected
                 ? "Selected: pick a colour, Delete removes it."
                 : drawings.length

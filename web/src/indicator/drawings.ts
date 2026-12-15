@@ -11,8 +11,9 @@ import type {
   SeriesType,
   Time,
 } from "lightweight-charts";
+import { computeProfile, type OHLCV, type Profile } from "./frvp";
 
-export type Tool = "cursor" | "trend" | "hline" | "box";
+export type Tool = "cursor" | "trend" | "hline" | "box" | "frvp";
 export interface Anchor {
   t: number; // epoch seconds (may fall between bars)
   p: number; // price
@@ -153,6 +154,8 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
   private selected: string | null = null;
   private times: number[] = [];
   private step = 60;
+  private candles: OHLCV[] = [];
+  private profiles = new Map<string, Profile | null>();
   private chart: IChartApi | null = null;
   private series: ISeriesApi<SeriesType> | null = null;
   private request: (() => void) | null = null;
@@ -191,6 +194,22 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     this.request?.();
   }
 
+  /** The chart's candles, for volume profiles (FRVP drawings). */
+  setCandles(c: OHLCV[]): void {
+    this.candles = c;
+    this.profiles.clear();
+    this.request?.();
+  }
+
+  /** The profile of an FRVP drawing over its time range (cached until the candles change). */
+  profileOf(d: Drawing): Profile | null {
+    if (!d.b) return null;
+    const key = `${d.id}:${d.a.t}:${d.b.t}`;
+    if (!this.profiles.has(key))
+      this.profiles.set(key, computeProfile(this.candles, d.a.t, d.b.t));
+    return this.profiles.get(key) ?? null;
+  }
+
   /** Anchor -> pixel (CSS px), or null when off the price scale. */
   toPoint(a: Anchor): Pt | null {
     if (!this.chart || !this.series) return null;
@@ -216,6 +235,17 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
   hit(x: number, y: number, tol = 6): string | null {
     let best: { id: string; d: number } | null = null;
     for (const d of this.items) {
+      if (d.kind === "frvp") {
+        // an FRVP is hit anywhere in its range, between the profile's high and low
+        const pr = this.profileOf(d);
+        const pa = pr && d.b ? this.toPoint({ t: d.a.t, p: pr.top }) : null;
+        const pb = pr && d.b ? this.toPoint({ t: d.b.t, p: pr.bottom }) : null;
+        if (!pa || !pb) continue;
+        const dist = hitDistance("box", { x, y }, pa, pb);
+        if (dist <= tol && (!best || dist < best.d))
+          best = { id: d.id, d: dist };
+        continue;
+      }
       const a = this.toPoint(d.a);
       const b = d.b ? this.toPoint(d.b) : undefined;
       if (!a || (d.kind !== "hline" && !b)) continue;
@@ -238,6 +268,10 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
         const b = d.b ? this.toPoint(d.b) : null;
         if (!a) continue;
         const sel = d.id === this.selected || d === this.draft;
+        if (d.kind === "frvp") {
+          if (b) this.paintProfile(ctx, d, a, b, hr, vr, W, sel);
+          continue;
+        }
         ctx.strokeStyle = d.color;
         ctx.lineWidth = Math.round((sel ? 2.5 : 1.5) * hr);
         ctx.setLineDash(d === this.draft ? [5 * hr, 4 * hr] : []);
@@ -280,5 +314,90 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
       }
       ctx.setLineDash([]);
     });
+  }
+
+  /** FRVP: shaded range, up / down volume bars from its left edge, POC, value area and the
+   * major low-volume gaps in yellow, carried to the right edge of the chart. */
+  private paintProfile(
+    ctx: CanvasRenderingContext2D,
+    d: Drawing,
+    a: Pt,
+    b: Pt,
+    hr: number,
+    vr: number,
+    W: number,
+    sel: boolean,
+  ): void {
+    const pr = this.profileOf(d);
+    const s = this.series;
+    if (!pr || !s) return;
+    const Y = (p: number) => {
+      const y = s.priceToCoordinate(p);
+      return y === null ? null : y * vr;
+    };
+    const x1 = Math.min(a.x, b.x) * hr;
+    const x2 = Math.max(a.x, b.x) * hr;
+    const yTop = Y(pr.top);
+    const yBot = Y(pr.bottom);
+    if (yTop === null || yBot === null) return;
+    ctx.fillStyle = alpha(d.color, sel ? 0.1 : 0.06);
+    ctx.fillRect(x1, yTop, x2 - x1, yBot - yTop);
+    // low-volume gaps (yellow), from the range to the right edge
+    for (const g of pr.gaps) {
+      const gy1 = Y(g.hi);
+      const gy2 = Y(g.lo);
+      if (gy1 === null || gy2 === null) continue;
+      ctx.fillStyle = "rgba(250, 204, 21, 0.28)";
+      ctx.fillRect(x1, gy1, W - x1, gy2 - gy1);
+      ctx.strokeStyle = "rgba(161, 98, 7, 0.9)";
+      ctx.lineWidth = Math.round(1 * hr);
+      ctx.strokeRect(x1, gy1, W - x1, gy2 - gy1);
+    }
+    // the histogram: up volume (teal) then down volume (red), up to 35 % of the range
+    const L = Math.max(40 * hr, (x2 - x1) * 0.35);
+    for (const r of pr.rows) {
+      const ry1 = Y(r.hi);
+      const ry2 = Y(r.lo);
+      if (ry1 === null || ry2 === null) continue;
+      const h = Math.max(1, ry2 - ry1 - 1 * vr);
+      const lu = (r.up / pr.max) * L;
+      const ld = (r.down / pr.max) * L;
+      ctx.fillStyle = "rgba(45, 196, 191, 0.6)";
+      ctx.fillRect(x1, ry1, lu, h);
+      ctx.fillStyle = "rgba(240, 82, 110, 0.6)";
+      ctx.fillRect(x1 + lu, ry1, ld, h);
+    }
+    // POC (solid) and the value area edges (dashed)
+    const line = (p: number, w: number, dash: number[], label: string) => {
+      const y = Y(p);
+      if (y === null) return;
+      ctx.strokeStyle = label.startsWith("POC") ? "#f97316" : d.color; // orange: dark and light themes
+      ctx.lineWidth = Math.round(w * hr);
+      ctx.setLineDash(dash);
+      ctx.beginPath();
+      ctx.moveTo(x1, y);
+      ctx.lineTo(x2, y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.font = `${Math.round(10 * vr)}px system-ui, sans-serif`;
+      ctx.fillStyle = ctx.strokeStyle;
+      ctx.fillText(label, x2 + 4 * hr, y + 3 * vr);
+    };
+    line(pr.poc, 2, [], `POC ${pr.poc.toFixed(1)}`);
+    line(pr.vah, 1, [4 * hr, 3 * hr], `VAH ${pr.vah.toFixed(1)}`);
+    line(pr.val, 1, [4 * hr, 3 * hr], `VAL ${pr.val.toFixed(1)}`);
+    if (!pr.byVolume) {
+      ctx.fillStyle = d.color;
+      ctx.fillText(
+        "time profile (no volume in these candles)",
+        x1 + 4 * hr,
+        yTop - 4 * vr,
+      );
+    }
+    if (sel) {
+      ctx.strokeStyle = d.color;
+      ctx.lineWidth = Math.round(1.5 * hr);
+      ctx.strokeRect(x1, yTop, x2 - x1, yBot - yTop);
+    }
   }
 }

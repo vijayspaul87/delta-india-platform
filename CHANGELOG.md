@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Added (FRVP drawing tool)
+- Chart → Draw → **Volume profile (FRVP)**: click where a range starts and where it ends; it
+  draws the volume traded at each price in that range (rising-candle volume teal, falling red,
+  from the range's left edge), the POC (orange) and the value area (VAH / VAL, 70 %), and
+  colours the major low-volume gaps yellow out to the right edge (zones price often comes back
+  to fill). Saved per symbol with the other drawings; select and Delete as usual. Mark-price
+  candles have no volume: then it is a time profile (said on the chart).
+
 ### Added (pop-ups with sound and vibration for alerts)
 - Settings → Alerts → **Pop-ups in the app for**: critical only / important and critical
   (default) / every alert. Each pop-up chimes and vibrates (louder for critical); order events
