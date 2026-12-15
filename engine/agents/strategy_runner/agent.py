@@ -398,7 +398,8 @@ class StrategyRunner:
                     "severity": "important", "agent": f"breaker:{name}",
                     "title": f"{name} ({mode}) paused until tomorrow: {blocked}"})  # fmt: skip
             return
-        if pos != 0:
+        simulated = self.paper_is_simulated and mode == "paper"
+        if pos != 0 and not simulated:  # paper on a live server ignores real positions
             await self.event(
                 name,
                 "skip",

@@ -71,15 +71,14 @@ async def test_paper_trade_and_caps(api):
     assert c["result"] == "tp" and c["pnl"] > 0
     kinds = [k for _, k, _ in await bus.read(ALERTS)]
     assert kinds.count("bot.open") == 1 and kinds.count("bot.close") == 1
-    # 3 trades a day: two more, then no more today
-    for sid in ("a", "b"):
+    # paper has no daily cap (3 a day is for live): it keeps taking trades
+    for sid in ("a", "b", "c", "d"):
         x = await bot.consider(setup(sid))
-        assert x
+        assert x, bot.last_skip
         await api.pool.execute(
             "UPDATE bot_trades SET closed_at = now(), result = 'sl', pnl_usd = -1 WHERE id = $1",
             x["id"],
         )
-    assert await bot.consider(setup("c")) is None
 
 
 async def test_live_mode_sends_bot_intent(api):
@@ -375,8 +374,10 @@ async def test_bot_says_why_it_skipped_a_setup(api):
     assert bot.last_mode == "paper" and "limit entries are off" in bot.last_skip
     await api.pool.execute("UPDATE bot_config SET mode = 'off'")
     assert await bot.consider(setup("why2")) is None and "bot is off" in bot.last_skip
-    await api.pool.execute("UPDATE bot_config SET mode = 'paper', max_trades_day = 0")
+    await api.pool.execute("UPDATE bot_config SET mode = 'live', max_trades_day = 0")
     assert await bot.consider(setup("why3")) is None and "trades are used" in bot.last_skip
+    await api.pool.execute("UPDATE bot_config SET mode = 'paper'")
+    assert await bot.consider(setup("why4"))  # no daily cap on paper
 
 
 async def test_bot_trades_only_trade_symbols(api):
@@ -466,3 +467,35 @@ async def test_bot_report_command(api):
     assert "so far" in r["attachments"][0]["title"]
     r = (await api.c.post(f"{URL}/command", **slash("report year"))).json()
     assert r["response_type"] == "ephemeral" and "/bot report week" in r["text"]
+
+
+async def test_leaderboard_ranks_closed_and_open_trades(api):
+    await add_products(api.pool, BTC)
+    await api.create_user()
+    await api.login()
+    for i, (strat, pnl) in enumerate([("ob_zones_7m", 10), ("ob_zones_7m", -5), ("mtf_trend", 4)]):
+        await api.pool.execute(
+            "INSERT INTO bot_trades (mode, strategy, symbol, side, size, entry, stop_loss,"
+            " take_profit, risk_usd, setup_id, opened_at, filled_at, closed_at, result, pnl_usd)"
+            " VALUES ('paper',$1,'BTCUSD','buy',10,50000,49700,50600,5,$2,now(),now(),now(),"
+            " 'tp',$3)",
+            strat, f"lb{i}", pnl,
+        )  # fmt: skip
+    # mtf_trend also has an open trade: 1000 contracts x 0.001 x +300 = +$300 = +1R on $300 risk
+    await api.pool.execute(
+        "INSERT INTO bot_trades (mode, strategy, symbol, side, size, entry, stop_loss,"
+        " take_profit, risk_usd, setup_id, opened_at, filled_at)"
+        " VALUES ('paper','mtf_trend','BTCUSD','buy',1000,50000,49700,60000,300,'lbo',now(),now())"
+    )
+    await api.pool.execute(
+        "INSERT INTO mark_prices (symbol, ts, price) VALUES ('BTCUSD', now(), 50300)"
+    )
+    r = await api.req("GET", "/bot/leaderboard?mode=paper&period=today")
+    assert r.status_code == 200
+    rows = r.json()["rows"]
+    assert [(x["rank"], x["strategy"]) for x in rows] == [(1, "mtf_trend"), (2, "ob_zones_7m")]
+    m = rows[0]
+    assert m["total_r"] == 0.8 and m["open"] == 1 and m["open_r"] == 1.0 and m["live_r"] == 1.8
+    assert m["live_usd"] == 304.0 and rows[1]["live_r"] == 1.0
+    assert (await api.req("GET", "/bot/leaderboard?mode=live&period=all")).json()["rows"] == []
+    assert (await api.req("GET", "/bot/leaderboard?period=year")).status_code == 422

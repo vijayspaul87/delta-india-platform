@@ -4,6 +4,7 @@ import { deadmanStatus } from "../deadman";
 import type { AlertRow, Dec, Intent, Pnl, Position, Product } from "../api";
 import { unrealizedPnl } from "../calc";
 import { Inr } from "../components/Inr";
+import { BotLeaderboard } from "../components/BotLeaderboard";
 import { CriticalNews, EconCalendar } from "../components/MarketNews";
 import { Badge, Card, Empty, ErrorText, Tabs } from "../components/ui";
 import { ago, fmt, pnlClass, price, signed, time } from "../format";
@@ -88,6 +89,7 @@ export function Dashboard() {
 
       <EconCalendar limit={4} />
       <CriticalNews />
+      <BotLeaderboard compact />
       <BotCard />
       <Card
         title="Open positions"

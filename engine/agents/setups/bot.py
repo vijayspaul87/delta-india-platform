@@ -209,10 +209,11 @@ class Bot:
             return None
         n, pnl = await self._today(mode)
         lim = await LimitStore(self.pool).load(s.symbol)
-        if n >= int(cfg["max_trades_day"]):
+        # paper takes every trade it can (more data, no money); caps are for live
+        if mode == "live" and n >= int(cfg["max_trades_day"]):
             self.last_skip = f"today's {cfg['max_trades_day']} trades are used"
             return None
-        if pnl <= -lim.max_daily_loss:
+        if mode == "live" and pnl <= -lim.max_daily_loss:
             self.last_skip = "today's loss limit is reached"
             return None
         blocked = await entry_block(self.pool, lim, "pullback", mode, datetime.now(UTC))

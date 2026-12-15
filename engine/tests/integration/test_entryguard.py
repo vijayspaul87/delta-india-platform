@@ -40,7 +40,9 @@ async def test_news_blackout_and_breaker(pg_pool):
             f"l{i}",
             later - timedelta(minutes=10 - i),
         )
-    why = await entry_block(pg_pool, LIM, "ob_zones_7m", "paper", later)
+    # paper takes every trade it can: no circuit breaker there
+    assert await entry_block(pg_pool, LIM, "ob_zones_7m", "paper", later) is None
+    await pg_pool.execute("UPDATE bot_trades SET mode = 'live'")
+    why = await entry_block(pg_pool, LIM, "ob_zones_7m", "live", later)
     assert why and why.startswith("circuit breaker: 4 losses in a row")
-    assert await entry_block(pg_pool, LIM, "ob_zones_7m", "live", later) is None  # per mode
-    assert await entry_block(pg_pool, LIM, "mtf_trend", "paper", later) is None  # per strategy
+    assert await entry_block(pg_pool, LIM, "mtf_trend", "live", later) is None  # per strategy

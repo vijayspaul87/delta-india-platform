@@ -237,3 +237,76 @@ def summary_lines(a: dict[str, Any]) -> list[str]:
         if parts:
             out.append(f"By {split.replace('_', ' ')}: " + ", ".join(parts))
     return out if a["strategies"] else [out[0], "- no closed bot trades yet."]
+
+
+LEADER_PERIODS = ("today", "7d", "30d", "all")
+
+
+def period_start(period: str, now: datetime) -> datetime:
+    """'today' is the Indian day (from 00:00 IST); the rest count back from now."""
+    if period == "today":
+        ist = now.astimezone(UTC) + IST
+        return ist.replace(hour=0, minute=0, second=0, microsecond=0) - IST
+    days = {"7d": 7, "30d": 30}.get(period)
+    return now - timedelta(days=days) if days else datetime(2000, 1, 1, tzinfo=UTC)
+
+
+def rank(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Best first by R so far (closed + open), P&L breaking ties; ranks 1, 2, ..."""
+    rows.sort(key=lambda x: (-(x["live_r"]), -(x["live_usd"])))
+    for i, x in enumerate(rows, 1):
+        x["rank"] = i
+    return rows
+
+
+async def leaderboard(
+    pool: Any, mode: str, period: str, now: datetime | None = None
+) -> dict[str, Any]:
+    """Live table of the bot and the strategies: closed results in the period plus each open
+    trade's unrealised result at the latest mark price, in R and USD."""
+    now = now or datetime.now(UTC)
+    since = period_start(period, now)
+    closed = [
+        dict(r)
+        for r in await pool.fetch(
+            "SELECT strategy, symbol, result, pnl_usd, fees_usd, risk_usd, opened_at, filled_at,"
+            " closed_at FROM bot_trades WHERE mode = $1 AND closed_at >= $2"
+            " AND result NOT IN ('refused', 'cancelled') AND pnl_usd IS NOT NULL",
+            mode,
+            since,
+        )
+    ]
+    opens = await pool.fetch(
+        "SELECT b.strategy, b.symbol, b.side, b.size, b.entry, b.stop_loss, b.risk_usd,"
+        " b.filled_at, coalesce(p.contract_value, 1) AS cv,"
+        " (SELECT price FROM mark_prices m WHERE m.symbol = b.symbol ORDER BY ts DESC LIMIT 1)"
+        " AS mark FROM bot_trades b LEFT JOIN products p ON p.symbol = b.symbol"
+        " WHERE b.mode = $1 AND b.closed_at IS NULL",
+        mode,
+    )
+    names = sorted({t["strategy"] for t in closed} | {o["strategy"] for o in opens})
+    rows = []
+    for name in names:
+        s = stats([t for t in closed if t["strategy"] == name])
+        open_r = open_usd = 0.0
+        open_n = waiting = 0
+        for o in (o for o in opens if o["strategy"] == name):
+            if o["filled_at"] is None:
+                waiting += 1  # a limit entry not filled yet
+                continue
+            open_n += 1
+            if o["mark"] is None:
+                continue
+            d = 1 if o["side"] == "buy" else -1
+            usd = float((Decimal(o["mark"]) - Decimal(o["entry"])) * d * o["size"] * o["cv"])
+            open_usd += usd
+            open_r += usd / float(o["risk_usd"]) if o["risk_usd"] else 0.0
+        rows.append({
+            "strategy": name, "trades": s["trades"], "wins": s["wins"],
+            "win_rate": s["win_rate"], "avg_r": s["avg_r"], "total_r": s["total_r"],
+            "net_usd": s["net_usd"], "open": open_n, "waiting": waiting,
+            "open_r": round(open_r, 2), "open_usd": round(open_usd, 2),
+            "live_r": round(s["total_r"] + open_r, 2),
+            "live_usd": round(s["net_usd"] + open_usd, 2),
+        })  # fmt: skip
+    return {"mode": mode, "period": period, "since": since.isoformat(), "rows": rank(rows)}

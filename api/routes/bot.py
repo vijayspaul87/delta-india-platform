@@ -54,6 +54,16 @@ async def bot_status(
     }
 
 
+@router.get("/bot/leaderboard")
+async def bot_leaderboard(
+    mode: Literal["paper", "live"] = "paper",
+    period: Literal["today", "7d", "30d", "all"] = "today",
+    c: Ctx = Depends(ctx),  # noqa: B008
+) -> dict[str, Any]:
+    """Live table: which strategy is doing best (closed + open trades, in R and USD)."""
+    return await paper.leaderboard(c.st.pool, mode, period)
+
+
 @router.get("/bot/analysis")
 async def bot_analysis(
     mode: Literal["paper", "live"] = "paper",

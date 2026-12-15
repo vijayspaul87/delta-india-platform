@@ -10,6 +10,7 @@ import {
   toast,
 } from "../components/ui";
 import { BotAnalysis } from "../components/BotAnalysis";
+import { BotLeaderboard } from "../components/BotLeaderboard";
 import { Inr } from "../components/Inr";
 import { RangeBar, rMultiple, rangeProgress } from "../components/RangeBar";
 import { ago, fmt, time } from "../format";
@@ -186,13 +187,13 @@ function Stats({
 }: {
   title: string;
   s: ModeStats;
-  max: number;
+  max: number | null; // null: no daily limit (paper)
 }) {
   return (
     <dl className="bot-stats">
       <dt>{title} today</dt>
       <dd>
-        {s.today} of {max} trades ·{" "}
+        {max == null ? `${s.today} trades (no daily limit)` : `${s.today} of ${max} trades`} ·{" "}
         <span className={`inline-inr ${pnlCls(s.today_pnl)}`}>
           {usd(s.today_pnl)} <Inr usd={s.today_pnl} signed />
         </span>
@@ -947,6 +948,7 @@ export function BotPage() {
         {tab === "strategies" && b && (
           <StrategyLibrary b={b} onDone={q.reload} />
         )}
+        {tab === "overview" && <BotLeaderboard />}
         {tab === "overview" && (
           <Card title="Auto-trading bot">
             <ErrorText error={q.error} />
@@ -959,17 +961,14 @@ export function BotPage() {
                 </p>
                 <p className="small muted">
                   Caps: ${fmt(b.config.risk_usd)} risk per trade ·{" "}
-                  {b.config.max_trades_day} trades a day · confirmed (READY)
+                  {b.config.max_trades_day} trades a day live (paper: no limit)
+                  · confirmed (READY)
                   entries · one trade per symbol · your Risk page daily loss ·
                   nothing while the kill switch is on. Strategy: trend-following
                   pullback (1h + 4h trend, entry on the 3m EMA 20). Changed{" "}
                   {time(b.config.updated_at)} by {b.config.updated_by}.
                 </p>
-                <Stats
-                  title="Paper"
-                  s={b.paper}
-                  max={b.config.max_trades_day}
-                />
+                <Stats title="Paper" s={b.paper} max={null} />
                 <Stats title="Live" s={b.live} max={b.config.max_trades_day} />
                 <ModeControls b={b} onDone={q.reload} />
                 <CapsForm

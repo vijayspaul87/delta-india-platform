@@ -3,6 +3,7 @@ import { pct, ratioText, usdFor } from "./components/BracketPresets";
 import { countdown, newsPath, safeLink } from "./components/MarketNews";
 import { toUrgent } from "./components/UrgentPopups";
 import { curvePoints, r as rText } from "./components/BotAnalysis";
+import { leader } from "./components/BotLeaderboard";
 import { sheetCalc } from "./pages/QuickTrade";
 import { bytes } from "./pages/Server";
 import { heartbeatAge, paramErrors, runnerMode, winRate } from "./pages/Bot";
@@ -346,5 +347,14 @@ describe("bot analysis", () => {
     const c = curvePoints([["a", 2], ["b", -2]], 100, 40);
     expect(c.points).toBe("0,20 50,0 100,40");
     expect(c.zeroY).toBe(20);
+  });
+});
+
+describe("bot leaderboard", () => {
+  it("names a leader only when someone is up", () => {
+    const row = (strategy: string, live_r: number) => ({ strategy, live_r }) as never;
+    expect(leader([row("a", 1.5), row("b", 0.2)])?.strategy).toBe("a");
+    expect(leader([row("a", -0.5)])).toBeNull();
+    expect(leader([])).toBeNull();
   });
 });

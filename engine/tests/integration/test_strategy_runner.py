@@ -254,6 +254,7 @@ async def test_no_entry_on_a_symbol_outside_trade_symbols(world):
 
 async def test_live_trade_is_recorded_in_the_ledger_and_breaker_pauses(world):
     r, pool, script, _ = world
+    await pool.execute("UPDATE strategies SET state = 'live_small' WHERE name = 'mtf_trend'")
     bar0 = int(DAY.timestamp())
     script.by_bar[bar0] = ((1, "pullback", 2970.0, 0.0, 3000.0), 1, 10.0)
     await add_minutes(pool, DAY, 17)
@@ -266,6 +267,7 @@ async def test_live_trade_is_recorded_in_the_ledger_and_breaker_pauses(world):
     await r.cycle()
     t = await pool.fetchrow("SELECT * FROM bot_trades")
     assert t["runner_managed"] and t["size"] == 50 and float(t["entry"]) == 3000.5
+    assert t["mode"] == "live"
     assert float(t["stop_loss"]) == 2970 and t["filled_at"] is not None
     # the exchange stop fills: position gone -> the ledger trade closes at that fill
     await pool.execute(

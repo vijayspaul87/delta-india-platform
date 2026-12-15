@@ -7,6 +7,7 @@ two reasons not to open a new trade, from the Risk page.
   `breaker_daily_r` R in total today (UTC), opens nothing more until tomorrow.
 
 Open trades keep their stops and exits; only new entries wait. Manual orders are not blocked.
+Paper trades only wait for the news blackout: they take every other trade they can.
 """
 
 from __future__ import annotations
@@ -73,7 +74,10 @@ async def circuit_breaker(
 async def entry_block(
     pool: Any, lim: RiskLimits, strategy: str, mode: str, now: datetime
 ) -> str | None:
-    """Why an automated entry must wait, or None."""
+    """Why an automated entry must wait, or None. Paper takes every trade it can (more data,
+    no money at risk): only the news blackout applies, as its fills there would be unreal."""
+    if mode == "paper":
+        return await news_blackout(pool, lim, now)
     return await news_blackout(pool, lim, now) or await circuit_breaker(
         pool, lim, strategy, mode, now
     )

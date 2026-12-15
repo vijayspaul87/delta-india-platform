@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Added (live bot leaderboard; paper takes every trade)
+- **Leaderboard (live)** on the Dashboard and Bot -> Overview (phone: cards): every strategy and
+  the pullback bot ranked by R so far (closed trades plus open ones at the current mark),
+  P&L, closed trades, win rate, R per trade, the open trade now; Paper / Live, Today (from
+  00:00 IST) / 7 / 30 days / All; refreshed every 10 s (`GET /bot/leaderboard`).
+- Paper takes every trade it can: no trades-per-day cap, no daily loss limit, no circuit
+  breaker, and strategy paper trades no longer skip while a real position is open. Only the
+  news blackout still applies (paper fills around releases would be unreal). Live keeps all
+  its limits (trades per day on the Bot page, Risk page limits, circuit breaker).
+
 ### Added (news blackout, circuit breaker; live strategy trades in the ledger)
 - Risk page: **News blackout** (30 min): no new bot / strategy entries from 30 minutes before
   to 30 minutes after a high-impact release (CPI, FOMC, NFP ... from the calendar).
