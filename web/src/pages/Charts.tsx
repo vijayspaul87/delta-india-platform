@@ -74,7 +74,7 @@ import {
   type BayesResult,
   type BayesSettings,
 } from "../indicator/bayes";
-import { BASE, navigate } from "../router";
+import { BASE, Link, navigate } from "../router";
 import {
   lineAt,
   orderLines,
@@ -1066,6 +1066,11 @@ export function Charts({
           >
             ⤢ Full screen
           </a>
+        )}
+        {!standalone && !onSymbol && (
+          <Link className="button small" to="/multichart" aria-label="Multi-chart">
+            ▦ Multi-chart
+          </Link>
         )}
         {(!embedded || standalone) && (
           <select

@@ -852,7 +852,9 @@ test("multi-chart: 2 then 4 charts, each with its own symbol", async ({
 }) => {
   const errs = watchErrors(page);
   await login(page);
-  await nav(page, "Multi-chart");
+  await page.goto("/app/trade/BTCUSD");
+  await page.getByRole("link", { name: "Multi-chart" }).first().click(); // the chart's button
+  await expect(page).toHaveURL(/\/app\/multichart$/);
   const grid = page.getByTestId("multichart");
   await expect(grid.getByTestId("chart")).toHaveCount(2);
   await page.getByRole("tab", { name: "2 × 2" }).click();

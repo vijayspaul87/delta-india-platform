@@ -5,7 +5,7 @@
 ### Changed / Added (chart in a new tab; multi-chart)
 - Chart **⤢ Full screen** opens the chart in its own browser tab (`/app/chart/<symbol>?res=`):
   the whole window, no app menu, its own symbol and timeframe pickers (kept in the address).
-- New page **Multi-chart** (menu): 1, 2 side by side or 2 × 2 charts, each with its own symbol
+- New page **Multi-chart** (menu, and a **▦ Multi-chart** button on the chart): 1, 2 side by side or 2 × 2 charts, each with its own symbol
   and timeframe (default 7m, 30m, 4h, 3m: the strategies' timeframes), remembered on the
   device; one column on phones.
 
