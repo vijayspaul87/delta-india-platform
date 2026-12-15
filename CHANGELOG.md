@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Changed (mtf_trend and ob_bands tuned; scalping rejected)
+- mtf_trend: 30m entries and a 10-ATR trailing stop (backtest +1.11R per trade vs +0.23R).
+- ob_bands: trend from the 4h EMA instead of the Bayesian indicator, strong rejection close,
+  10-ATR trailing stop (+1.12R vs +0.37R). New defaults and saved settings (migration 0028).
+- Scalping on 1m / 3m tested and rejected (every variant lost, even before fees).
+  Results: `docs/strategies/tuning_2026-12.md`.
+
 ### Changed (Default order size explained)
 - Risk page, setup card and the Mattermost refusal now say plainly that Default order size is
   for LIVE (real money) orders from Mattermost and the order ticket, that 0 keeps Mattermost

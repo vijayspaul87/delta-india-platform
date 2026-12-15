@@ -89,8 +89,19 @@ MTF_FIELDS: list[Field] = [
 # The owner's indicator as a strategy: trend from the Bayesian indicator on 15m, trade the
 # retest of its newest order-block band (research: docs/strategies/mtf_trend.md).
 OB_BANDS_DEFAULTS = MtfParams(
-    symbol="BTCUSD", ltf_minutes=15, trend_source="ltf_bayes", setups=["ob_retest"]
+    symbol="BTCUSD",
+    ltf_minutes=15,
+    setups=["ob_retest"],
+    # tuning 2026-12-15 (docs/strategies/tuning_2026-12.md): the trend from the 4h EMA instead of
+    # the Bayesian indicator, a strong close, trail 10: +1.12R vs +0.37R per trade
+    trend_source="htf",
+    strong_close=True,
+    trail_atr=10.0,
 )
+
+# Pullback in the 4h trend (mtf_trend), tuning 2026-12-15: 30m entries and trail 10
+# (+1.11R vs +0.23R per trade on 7m with trail 6).
+MTF_TREND_DEFAULTS = MtfParams(symbol="BTCUSD", ltf_minutes=30, trail_atr=10.0)
 
 # OB zones, 7m entries (docs/strategies/ob_zones_7m.md): 30m order-block zones, entries on 7m
 # candles in the 4h EMA trend, a strong rejection close, stops and a wide trail by the 30m ATR.
@@ -108,7 +119,7 @@ OB_ZONES_7M_DEFAULTS = MtfParams(
 )
 
 SCHEMAS: dict[str, tuple[list[Field], dict[str, Any]]] = {
-    "mtf_trend": (MTF_FIELDS, asdict(MtfParams(symbol="BTCUSD"))),  # BTC only (TRADE_SYMBOLS)
+    "mtf_trend": (MTF_FIELDS, asdict(MTF_TREND_DEFAULTS)),
     "ob_bands": (MTF_FIELDS, asdict(OB_BANDS_DEFAULTS)),
     "ob_zones_7m": (MTF_FIELDS, asdict(OB_ZONES_7M_DEFAULTS)),
 }

@@ -138,7 +138,10 @@ async def test_known_strategies_are_registered_without_a_runner(ready):
     assert {r["name"] for r in rows if r["has_runner"]} == {"mtf_trend", "ob_bands", "ob_zones_7m"}
     bands = by["ob_bands"]
     d = bands["schema"]["defaults"]
-    assert (d["ltf_minutes"], d["trend_source"], d["setups"]) == (15, "ltf_bayes", ["ob_retest"])
+    assert (d["ltf_minutes"], d["trend_source"], d["setups"]) == (15, "htf", ["ob_retest"])
+    # migration 0028: the saved settings carry the tuning too
+    assert bands["params"]["strong_close"] is True and bands["params"]["trail_atr"] == 10
+    assert by["mtf_trend"]["params"]["ltf_minutes"] == 30
 
 
 async def test_mtf_settings_form_and_validation(ready):
@@ -154,7 +157,7 @@ async def test_mtf_settings_form_and_validation(ready):
         "BTCUSD",
         0.5,
         240,
-        7,
+        30,
     )
     assert next(r for r in rows if r["name"] == "vj_bayes_ob")["schema"] is None
 
