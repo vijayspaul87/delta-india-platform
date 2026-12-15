@@ -331,7 +331,7 @@ describe("bot", () => {
 
 describe("bot strategy settings", () => {
   const ok = { trend_tfs: ["1h", "4h"], direction: "both", filter_ema_5m: 20, entry_ema_3m: 20, zone_atr: 0.5,
-    touch_bars: 5, min_rr_after_fees: 1, valid_min: 15, symbols: [] } as const;
+    touch_bars: 5, trigger_minutes: 3, min_rr_after_fees: 1, valid_min: 15, symbols: [] } as const;
   it("checks the ranges like the server", () => {
     expect(paramErrors({ ...ok, trend_tfs: [...ok.trend_tfs], symbols: [] })).toEqual([]);
     expect(paramErrors({ ...ok, trend_tfs: [], symbols: [] })).toContain("Pick at least one trend timeframe");

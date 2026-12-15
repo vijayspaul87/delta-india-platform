@@ -2,8 +2,9 @@
 
 Rule-based, not a prediction. Direction only with the bigger trend (1h and 4h agree);
 the entry is a pullback to the 3m EMA 20 inside a zone half a 5m ATR deep; "ready" when a
-1m candle has just closed back across the EMA after touching the zone, "wait" (a resting
-limit at the EMA) while price is still away from it. Stop-loss and take-profit come from the
+closed trigger candle (3m by default, Bot page) has just closed back across the EMA after
+touching the zone, for that candle's whole life (so a check every minute sees it); "wait" (a
+resting limit at the EMA) while price is still away from it. Stop-loss and take-profit come from the
 Risk page (its per-symbol points table, else default_stop_pct and reward_risk); the R:R is
 shown after fees (maker entry and take-profit, taker stop) and setups that fees make poor
 (< 1:1) are skipped. Valid 15 min.
@@ -46,6 +47,7 @@ class Setup:
     price: float = 0.0
     created: int = 0  # epoch s
     valid_until: int = 0
+    trigger_bar: int = 0  # READY: start of the closed candle that triggered it
 
     @property
     def tradable(self) -> bool:
@@ -53,7 +55,10 @@ class Setup:
 
     @property
     def id(self) -> str:
-        key = f"{self.symbol}|{self.side}|{self.entry:.2f}|{self.created // 300}"
+        if self.trigger_bar:  # READY: one id per trigger candle, so the bot takes it once
+            key = f"{self.symbol}|{self.side}|ready|{self.trigger_bar}"
+        else:
+            key = f"{self.symbol}|{self.side}|{self.entry:.2f}|{self.created // 300}"
         return hashlib.sha1(key.encode(), usedforsecurity=False).hexdigest()[:10]
 
     def to_dict(self) -> dict[str, Any]:
@@ -82,6 +87,9 @@ class StrategyParams(BaseModel):
     entry_ema_3m: int = Field(default=20, ge=5, le=200)
     zone_atr: float = Field(default=0.5, ge=0.1, le=3)
     touch_bars: int = Field(default=5, ge=1, le=30)
+    # READY on a CLOSED candle of this size crossing back over the entry EMA (was the forming
+    # 1m candle: READY flickered for seconds and the bot, checking once a minute, missed it)
+    trigger_minutes: int = Field(default=3, ge=1, le=5)
     min_rr_after_fees: float = Field(default=1.0, ge=0.5, le=5)
     valid_min: int = Field(default=15, ge=5, le=60)
     symbols: list[str] = Field(default_factory=list)  # empty = every recorded symbol
@@ -145,9 +153,21 @@ def build(
     e3 = ema([b.close for b in m3], sp.entry_ema_3m)[-1]
     a5 = atr(m5, 14)[-1]
     far = e3 - d * sp.zone_atr * a5  # deep edge of the pullback zone
-    recent = m1[-sp.touch_bars :]
+    tm = sp.trigger_minutes
+    # closed trigger candles only (the forming one would flicker across the EMA)
+    trig = [b for b in resample(m1, tm) if b.time + tm * 60 <= now]
+    # a touch of the zone up to the trigger: the last touch_bars 1m bars plus two trigger
+    # candles' worth (READY stays for a whole trigger candle, so the touch may be older)
+    recent = m1[-(sp.touch_bars + 2 * tm) :]
     touched = (min(b.low for b in recent) <= e3) if d > 0 else (max(b.high for b in recent) >= e3)
-    reclaimed = (m1[-1].close - e3) * d > 0 and (m1[-2].close - e3) * d <= 0
+    # the newest closed trigger candle closed back across the EMA (the one before did not),
+    # and price is still on that side now
+    reclaimed = (
+        len(trig) >= 2
+        and (trig[-1].close - e3) * d > 0
+        and (trig[-2].close - e3) * d <= 0
+        and (price - e3) * d > 0
+    )
     s = base
     s.side = "buy" if d > 0 else "sell"
     if (price - far) * d < 0:
@@ -155,21 +175,22 @@ def build(
         return s
     if touched and reclaimed:
         s.status, s.entry = "ready", price
+        s.trigger_bar = trig[-1].time
         s.trigger = (
-            "triggered: 1m closed back "
+            f"triggered: a {tm}m candle closed back "
             + ("above" if d > 0 else "below")
             + f" the 3m EMA {sp.entry_ema_3m}"
         )
     elif (price - e3) * d > 0:
         s.status, s.entry = "wait", e3
         s.trigger = (
-            f"limit at the 3m EMA {sp.entry_ema_3m}; best if a 1m candle then closes back "
+            f"limit at the 3m EMA {sp.entry_ema_3m}; best if a {tm}m candle then closes back "
             f"{'above' if d > 0 else 'below'} it"
         )
     else:
         s.status, s.entry = "wait", price
         s.trigger = (
-            f"in the zone; enter on a 1m close back {'above' if d > 0 else 'below'} {e3:,.1f}"
+            f"in the zone; enter on a {tm}m close back {'above' if d > 0 else 'below'} {e3:,.1f}"
         )
     entry = _tick(s.entry, tick)
     dist, target = preset if preset else (entry * stop_pct / 100, entry * stop_pct / 100 * rr)

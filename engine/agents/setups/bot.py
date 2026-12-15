@@ -188,7 +188,7 @@ class Bot:
             self.last_skip = (
                 "WAIT setup and limit entries are off (Bot page -> Overview)"
                 if is_limit_wait(s)
-                else "not READY yet (waits for the 1m close back across the EMA)"
+                else "not READY yet (waits for a closed candle back across the EMA)"
             )
             return None
         if (await get_kill_state(self.pool)).active:

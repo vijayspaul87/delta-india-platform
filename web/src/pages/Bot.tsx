@@ -28,6 +28,7 @@ export interface StrategyParams {
   entry_ema_3m: number;
   zone_atr: number;
   touch_bars: number;
+  trigger_minutes: number;
   min_rr_after_fees: number;
   valid_min: number;
   symbols: string[];
@@ -72,6 +73,14 @@ export const PARAM_FIELDS: [
     "how recently price must have touched the zone for READY",
     1,
     30,
+    1,
+  ],
+  [
+    "trigger_minutes",
+    "Trigger candle (minutes)",
+    "READY when a closed candle of this size closes back across the entry EMA (3 is steadier than 1)",
+    1,
+    5,
     1,
   ],
   [

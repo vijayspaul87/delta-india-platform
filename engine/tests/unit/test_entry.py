@@ -110,3 +110,27 @@ def test_setup_card_says_where_place_order_goes_and_what_the_bot_did() -> None:
         and "set a small **Default order size**" in off
         and "Paper trading is not affected" in off
     )
+
+
+def test_ready_on_a_closed_trigger_candle_and_it_lasts() -> None:
+    """READY needs a CLOSED 3m candle back across the EMA (not the forming 1m one), stays
+    READY while that candle is the newest closed one (an every-minute check can't miss it),
+    with one id per trigger candle (the bot takes it once)."""
+    base = m1(1, 300, pull=15)
+    seen = []
+    for k in range(1, 12):  # the rally back up, minute by minute
+        bars = list(base)
+        p = base[-1].close
+        for _ in range(k):
+            p *= 1.0006
+            t = bars[-1].time + 60
+            bars.append(Bar(t, p, p * 1.0004, p * 0.9996, p))
+        # the newest 1m candle is still forming: half a minute in
+        s = build("BTCUSD", bars, report(1), stop_pct=0.5, rr=2, now=bars[-1].time + 30)
+        seen.append((s.status, s.id if s.status == "ready" else "", s.trigger))
+    ready = [x for x in seen if x[0] == "ready"]
+    assert ready, seen
+    assert all("3m candle closed back above" in x[2] for x in ready)
+    ids = [x[1] for x in ready]
+    # each trigger candle's READY lasts its 3 minutes (one id), not a single minute
+    assert max(ids.count(i) for i in set(ids)) >= 2, seen

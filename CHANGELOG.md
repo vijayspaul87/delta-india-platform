@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Fixed (pullback setups: READY was missed)
+- READY was judged on the newest 1m candle while it was still forming: it flickered across
+  the EMA for seconds and, with the bot checking once a minute, setups often never turned
+  READY ("not READY yet") and the bot did not trade them. Now READY needs a CLOSED trigger
+  candle back across the 3m EMA (after the zone was touched) with price still on that side,
+  and it lasts that candle's whole life, so the every-minute check sees it. The trigger
+  candle is 3m by default: Bot page -> Strategy -> "Trigger candle (minutes)", 1 to 5.
+- A READY setup keeps one id per trigger candle: the bot takes it once.
+
 ### Added (retests of missed ideas: probable BUY / SELL)
 - `signal.retest` (important: phone push, app pop-up; missed-ideas channel; green / red card):
   after a missed idea (a near miss from a zone, or a trend reversal) price moves away from the
