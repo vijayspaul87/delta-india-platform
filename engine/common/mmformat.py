@@ -376,20 +376,36 @@ def setup_message(
         "color": color,
         "title": title,
     }
+    lines = []
+    if s.get("trigger"):
+        lines.append(f"**Trigger:** {s['trigger']}")
+    if s.get("reason"):
+        lines.append(f"**Why not:** {s['reason']}")
     if s.get("status") in ("ready", "wait", "skip") and s.get("entry"):
         rr, rrf = s.get("rr", 0), s.get("rr_after_fees", 0)
-        att["fields"] = [
-            {"short": True, "title": "Entry (limit)", "value": f"**{s['entry']:,.1f}**"},
-            {"short": True, "title": "Now", "value": f"{s.get('price', 0):,.1f}"},
-            {"short": True, "title": "Stop-loss", "value": f"{s['stop_loss']:,.1f}"},
-            {"short": True, "title": "Take-profit", "value": f"{s['take_profit']:,.1f}"},
-            {"short": True, "title": "R:R (after fees)", "value": f"1:{rr:.1f} (1:{rrf:.2f})"},
-            {
-                "short": True,
-                "title": "Size",
-                "value": f"{size} contracts" if size else "**0: Place order is off**",
-            },
+        entry, sl, tp = float(s["entry"]), float(s["stop_loss"]), float(s["take_profit"])
+        risk = abs(entry - sl) or 1.0
+
+        def dist(v: float) -> str:
+            return f"{v - entry:+,.1f}".replace("-", "\u2212")  # a real minus sign
+
+        lines += [
+            "",
+            "| | Price | From entry |",
+            "|:---|---:|---:|",
+            f"| :dart: **Entry** (limit) | **{entry:,.1f}** | |",
+            f"| :round_pushpin: Now | {float(s.get('price') or 0):,.1f} |"
+            f" {dist(float(s.get('price') or entry))} |",
+            f"| :octagonal_sign: **Stop-loss** | {sl:,.1f} | {dist(sl)} (1R) |",
+            f"| :moneybag: **Take-profit** | {tp:,.1f} | {dist(tp)}"
+            f" ({abs(tp - entry) / risk:.1f}R) |",
+            "",
+            "| Risk : Reward | After fees | Size |",
+            "|:---:|:---:|:---:|",
+            f"| **1 : {rr:.1f}** | 1 : {rrf:.2f} |"
+            f" {f'**{size}** contracts' if size else '0 · Place order is off'} |",
         ]
+        rows = []
         if actions:
             where = (
                 "**LIVE · real money** on Delta"
@@ -398,27 +414,24 @@ def setup_message(
                 if live is False
                 else "your Delta account"
             )
-            att["fields"].append(
-                {
-                    "short": False,
-                    "title": "Place order",
-                    "value": f"{where} · {size} contracts (Risk page default) · asks for your code"
-                    if size
-                    else "off: set **Default order size** for this symbol on the Risk page",
-                }
-            )
+            rows.append((
+                ":inbox_tray: **Place order**",
+                f"{where} · {size} contracts (Risk page default) · asks for your code"
+                if size
+                else "off: set **Default order size** for this symbol on the Risk page",
+            ))  # fmt: skip
         if bot_note:
-            att["fields"].append({"short": False, "title": "Auto-trading bot", "value": bot_note})
-    lines = []
-    if s.get("trigger"):
-        lines.append(f"**Trigger:** {s['trigger']}")
-    if s.get("reason"):
-        lines.append(f"**Why not:** {s['reason']}")
+            rows.append((":robot_face: **Auto-trading bot**", bot_note))
+        if rows:
+            lines += ["", "| | |", "|:---|:---|"] + [f"| {a} | {b} |" for a, b in rows]
+    if s.get("notes"):
+        lines.append("")
     lines += [f"- {n}" for n in s.get("notes", [])]
     if s.get("valid_until"):
         vu = datetime.fromtimestamp(int(s["valid_until"]), UTC)
         ist = vu + timedelta(hours=5, minutes=30)
-        lines.append(f"_Valid until {vu:%H:%M} UTC ({ist:%H:%M} IST) · id `{s.get('id', '')}`_")
+        lines += ["", f"_:hourglass_flowing_sand: Valid until {vu:%H:%M} UTC ({ist:%H:%M} IST)"
+                  f" · id `{s.get('id', '')}`_"]  # fmt: skip
     att["text"] = "\n".join(lines)
     att["footer"] = "Rule-based setup, not advice."
     if actions:

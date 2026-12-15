@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Changed (setup card as tables)
+- The Mattermost setup card shows ruled tables: Entry / Now / Stop-loss / Take-profit with
+  icons and each level's distance from the entry (points and R); Risk : Reward, after fees
+  and size; then Place order and the auto-trading bot's note. Same information as before.
+
 ### Changed (clearer Risk and strategy settings)
 - Risk page: a "What the words mean" box (R, contracts, notional, equity, M, leverage, ATR,
   mark price, paper / live); the limits grouped into Order size, Daily loss limit, Protection,

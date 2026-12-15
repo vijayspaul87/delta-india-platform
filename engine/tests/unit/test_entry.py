@@ -60,7 +60,7 @@ def test_signed_context_and_card() -> None:
     s = build("BTCUSD", m1(1), report(1), stop_pct=0.5, rr=2).to_dict()
     att = setup_message(s, [{"name": "Place order"}], 25)["attachments"][0]
     assert "LONG BTCUSD" in att["title"] and att["actions"][0]["name"] == "Place order"
-    assert any(f["value"] == "25 contracts" for f in att["fields"])
+    assert "| **25** contracts |" in att["text"] and "| :dart: **Entry** (limit) |" in att["text"]
 
 
 def test_points_preset_overrides_percent() -> None:
@@ -96,13 +96,13 @@ def test_setup_card_says_where_place_order_goes_and_what_the_bot_did() -> None:
     s["valid_until"] = 1_797_255_294  # 2026-12-14 13:34:54 UTC
     btn = [{"name": "Place order"}]
     att = setup_message(s, btn, 25, live=True, bot_note="PAPER: skipped: x")["attachments"][0]
-    f = {x["title"]: x["value"] for x in att["fields"]}
-    assert f["Place order"].startswith("**LIVE · real money** on Delta · 25 contracts")
-    assert f["Auto-trading bot"] == "PAPER: skipped: x"
-    assert "13:34 UTC (19:04 IST)" in att["text"] and "<t:" not in att["text"]
+    t = att["text"]
+    assert "| :inbox_tray: **Place order** | **LIVE · real money** on Delta · 25 contracts" in t
+    assert "| :robot_face: **Auto-trading bot** | PAPER: skipped: x |" in t
+    assert "13:34 UTC (19:04 IST)" in t and "<t:" not in t
+    assert "(1R) |" in t and "(2.0R) |" in t  # distances from the entry, in R
     assert ":green_circle:" not in str(att)  # Mattermost's name is large_green_circle
     demo = setup_message(s, btn, 25, live=False)["attachments"][0]
-    assert any("testnet (demo money)" in x["value"] for x in demo["fields"])
-    off = setup_message(s, btn, 0, live=True)["attachments"][0]
-    g = {x["title"]: x["value"] for x in off["fields"]}
-    assert g["Size"] == "**0: Place order is off**" and "Default order size" in g["Place order"]
+    assert "testnet (demo money)" in demo["text"]
+    off = setup_message(s, btn, 0, live=True)["attachments"][0]["text"]
+    assert "0 · Place order is off |" in off and "set **Default order size**" in off
