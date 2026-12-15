@@ -313,7 +313,8 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
           continue;
         }
         ctx.strokeStyle = d.color;
-        ctx.lineWidth = Math.round((sel ? 2.5 : 1.5) * hr);
+        // the automatic trend lines (rays) a little thicker, to stand out
+        ctx.lineWidth = Math.round((sel ? 2.5 : d.ray ? 2.5 : 1.5) * hr);
         ctx.setLineDash(d === this.draft ? [5 * hr, 4 * hr] : []);
         if (d.kind === "hline") {
           ctx.beginPath();

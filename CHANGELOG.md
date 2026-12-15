@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Changed (chart look)
+- Both live FRVP boxes in the same colour (the bounce box takes the first box's colour).
+- Auto trend lines a little thicker (2.5 px).
+- Full-screen chart: a Theme picker in its controls (it has no app menu); same setting as the
+  app's.
+
 ### Changed (faster timeframe switch; one value area; second live FRVP)
 - Built timeframes (3m, 7m, 30m, 4h, 1d...) are aggregated in the database (same bars as
   before, checked against the old code on random data): ~3 000 rows instead of up to 21 000.

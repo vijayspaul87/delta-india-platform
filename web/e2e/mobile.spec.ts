@@ -551,6 +551,10 @@ test("full-screen chart held sideways: controls hidden, chart fills it; FRVP on 
   expect((await chart.boundingBox())!.height).toBeGreaterThan(412 * 0.9);
   await page.getByRole("button", { name: "Show chart controls" }).click();
   await expect(page.getByLabel("Symbol")).toBeVisible();
+  // full screen has its own theme picker (no app menu there)
+  await page.getByLabel("Theme").selectOption("light");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await page.getByLabel("Theme").selectOption("black");
   // the live FRVP and the OB ideas are on without setting them up on this device
   await expect(page.getByTestId("draw-hint")).toContainText("1 drawing");
   await page.getByRole("button", { name: /Indicators/ }).click();

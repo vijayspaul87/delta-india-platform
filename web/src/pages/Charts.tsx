@@ -30,7 +30,7 @@ import {
 import { baseResolution, bucketStart, mergeBase, RES_MIN } from "../chartTime";
 import { IndicatorPanel } from "../components/IndicatorPanel";
 import { BandsPrimitive, bandFor } from "../indicator/bands";
-import { chartColors, getTheme, useTheme } from "../theme";
+import { chartColors, getTheme, useTheme, THEMES, setTheme, type Theme } from "../theme";
 import {
   DRAW_COLORS,
   DrawingsPrimitive,
@@ -163,7 +163,7 @@ const BOUNCE_FRVP: Drawing = {
   auto: "tdl-now",
   a: { t: 0, p: 0 }, // worked out live (DrawingsPrimitive.resolve)
   b: { t: 0, p: 0 },
-  color: "#a855f7",
+  color: DRAW_COLORS[0]!, // the same colour as the first live FRVP
 };
 
 /** Saved drawings; the first time (per symbol), older fixed FRVP drawings are removed: the
@@ -1142,7 +1142,9 @@ export function Charts({
     () => [
       ...(showDrawn ? drawings : drawings.filter(isLive)),
       // the second live FRVP: the bounce from today's low (shows once price moved up from it)
-      ...(liveFrvp ? [BOUNCE_FRVP] : []),
+      ...(liveFrvp
+        ? [{ ...BOUNCE_FRVP, color: drawings.find(isLive)?.color ?? BOUNCE_FRVP.color }]
+        : []),
       ...(showTL ? tlines : []),
     ],
     [drawings, showDrawn, showTL, tlines, liveFrvp],
@@ -1289,6 +1291,20 @@ export function Charts({
           <a className="button small" href={MULTI_TAB_URL} aria-label="Multi-chart">
             ▦ Multi-chart
           </a>
+        )}
+        {standalone && (
+          // full screen has no app menu: the theme is picked here (same setting as the app)
+          <select
+            aria-label="Theme"
+            value={theme}
+            onChange={(e) => setTheme(e.target.value as Theme)}
+          >
+            {THEMES.map(([t, label]) => (
+              <option key={t} value={t}>
+                {label}
+              </option>
+            ))}
+          </select>
         )}
         {(!embedded || standalone) && (
           <select
