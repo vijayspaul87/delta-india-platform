@@ -747,7 +747,8 @@ export const STRATEGY_NAMES: Record<string, string> = {
   pullback: "Pullback (bot)",
   mtf_trend: "MTF trend",
   ob_bands: "OB bands (uses vj_bayes_ob)",
-  ob_zones_7m: "OB zones, 7m entries",
+  ob_zones_7m: "OB zones (3m, trailing)",
+  ob_zones_tp: "OB zones (3m, fixed 1:4 target)",
 };
 
 /** A runner strategy's state as the library's mode. */

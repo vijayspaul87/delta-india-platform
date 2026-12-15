@@ -5,7 +5,7 @@ values, so the UI never drifts from the strategy."""
 
 from __future__ import annotations
 
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from typing import Any
 
 from engine.strategies.mtf import MtfParams
@@ -126,10 +126,15 @@ OB_ZONES_7M_DEFAULTS = MtfParams(
     value_area_days=3,  # value-area filter: +2.14R vs +1.27R per trade, DD 4.2 vs 6.7 %
 )
 
+# OB zones with a fixed target (owner's comparison copy, 2026-12-15): the same entries, a 1:4
+# take-profit instead of the trailing stop. Backtest: +0.60R per trade vs +2.14R trailing.
+OB_ZONES_TP_DEFAULTS = replace(OB_ZONES_7M_DEFAULTS, rr=4.0, trail_atr=0.0, breakeven_r=0.0)
+
 SCHEMAS: dict[str, tuple[list[Field], dict[str, Any]]] = {
     "mtf_trend": (MTF_FIELDS, asdict(MTF_TREND_DEFAULTS)),
     "ob_bands": (MTF_FIELDS, asdict(OB_BANDS_DEFAULTS)),
     "ob_zones_7m": (MTF_FIELDS, asdict(OB_ZONES_7M_DEFAULTS)),
+    "ob_zones_tp": (MTF_FIELDS, asdict(OB_ZONES_TP_DEFAULTS)),
 }
 
 

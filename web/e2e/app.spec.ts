@@ -305,8 +305,25 @@ test("strategies board lists the registered strategies", async ({ page }) => {
       .getByTestId("strategy-vj_bayes_ob")
       .getByRole("button", { name: "Start" }),
   ).toHaveCount(0);
-  // start mtf_trend (asks for a code), then pause it (never asks)
+  // mtf_trend starts in paper (migration 0031): pause it (never asks), then start it again
+  // (asks for a code). This e2e server is testnet, where Paper sends orders: only one
+  // strategy may trade a symbol, so pause the other BTCUSD ones first.
+  for (const other of ["ob_bands", "ob_zones_7m", "ob_zones_tp"]) {
+    const r = await page.request.put(`/strategies/${other}/state`, {
+      data: { paused: true },
+      headers: {
+        origin: new URL(page.url()).origin,
+        "idempotency-key": `e2e-${Date.now()}-${other}`,
+      },
+    });
+    expect(r.ok()).toBeTruthy();
+  }
   await expireStepUp(page.request);
+  await page
+    .getByTestId("strategy-mtf_trend")
+    .getByRole("button", { name: "Pause" })
+    .click();
+  await expect(page.getByTestId("strategy-mtf_trend")).toContainText("stopped");
   await page
     .getByTestId("strategy-mtf_trend")
     .getByRole("button", { name: "Start" })
@@ -316,12 +333,6 @@ test("strategies board lists the registered strategies", async ({ page }) => {
   await expect(page.getByTestId("strategy-mtf_trend")).toContainText(
     "flat (no position)",
   );
-  await expireStepUp(page.request);
-  await page
-    .getByTestId("strategy-mtf_trend")
-    .getByRole("button", { name: "Pause" })
-    .click();
-  await expect(page.getByTestId("strategy-mtf_trend")).toContainText("stopped");
 
   // settings box for mtf_trend: change two values, save, still there after a reload; the
   // tuned settings are folded away under "Advanced settings"
@@ -338,6 +349,7 @@ test("strategies board lists the registered strategies", async ({ page }) => {
   await expect(form.getByLabel("Symbol")).toHaveValue("BTCUSD");
   await form.getByLabel("Risk per trade (% of equity)").fill("0.25");
   await form.getByLabel("Limit order valid (bars)", { exact: true }).fill("4");
+  await expireStepUp(page.request);
   await form.getByRole("button", { name: "Save 2 changes" }).click();
   await answerStepUp(page); // a paper (trading) strategy: changes ask for a code
   await expect(page.getByText("mtf_trend: 2 settings saved")).toBeVisible();

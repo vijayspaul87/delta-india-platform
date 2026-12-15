@@ -409,6 +409,19 @@ class StrategyRunner:
                 },
             )
             return
+        if not simulated:
+            other = await self.pool.fetchval(
+                "SELECT name FROM strategy_state WHERE name <> $1 AND state->>'symbol' = $2"
+                " AND state->>'phase' IN ('entry', 'open', 'closing')"
+                " AND NOT coalesce((state->>'paper')::boolean, false) LIMIT 1",
+                name,
+                p.symbol,
+            )
+            if other:  # Delta keeps one net position per symbol: never share it
+                await self.event(name, "skip", {
+                    "why": f"{other} already has an order or position on {p.symbol}",
+                    "setup": sig.setup})  # fmt: skip
+                return
         size, why = await self.size_for(p, sig.price, sig.stop)
         if size < 1:
             await self.event(name, "skip", {"why": why, "setup": sig.setup})

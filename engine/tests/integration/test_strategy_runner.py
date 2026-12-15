@@ -294,6 +294,22 @@ async def test_live_trade_is_recorded_in_the_ledger_and_breaker_pauses(world):
     assert paused == ["strategy.paused"]
 
 
+async def test_no_entry_while_another_strategy_trades_the_symbol(world):
+    """Testnet (Paper sends orders): Delta keeps one net position per symbol, so a strategy
+    never enters while another one has an order or a position there."""
+    r, pool, script, _ = world
+    await pool.execute(
+        "INSERT INTO strategy_state (name, state) VALUES ('ob_bands', $1::jsonb)",
+        orjson.dumps({"symbol": "ETHUSD", "phase": "entry", "paper": False}).decode(),
+    )
+    script.by_bar[int(DAY.timestamp())] = ((1, "pullback", 2970.0, 0.0, 3000.0), 1, 10.0)
+    await add_minutes(pool, DAY, 17)
+    await r.cycle()
+    assert await intents(pool) == [] and await events(pool) == ["skip"]
+    why = await pool.fetchval("SELECT detail->>'why' FROM strategy_events WHERE kind = 'skip'")
+    assert why == "ob_bands already has an order or position on ETHUSD"
+
+
 async def test_no_entries_without_enough_history(world, monkeypatch):
     r, pool, script, _ = world
     monkeypatch.setattr(runner_mod, "warmup_minutes", lambda p: 60 * 24 * 16)  # 16 days

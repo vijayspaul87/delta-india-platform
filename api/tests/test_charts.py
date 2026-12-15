@@ -133,9 +133,14 @@ async def test_strategy_params_saved_free_while_research(ready):
 async def test_known_strategies_are_registered_without_a_runner(ready):
     rows = (await ready.c.get("/strategies")).json()
     by = {r["name"]: r for r in rows}
-    assert by["vj_bayes_ob"]["state"] == "research" and by["mtf_trend"]["state"] == "backtested"
+    assert by["vj_bayes_ob"]["state"] == "research"
+    # migration 0031: the four runner strategies start in paper (simulated on a live server)
+    four = {"mtf_trend", "ob_bands", "ob_zones_7m", "ob_zones_tp"}
+    assert all(by[n]["state"] == "paper" and not by[n]["paused"] for n in four)
     assert "4h EMA 50/200" in by["mtf_trend"]["description"]
-    assert {r["name"] for r in rows if r["has_runner"]} == {"mtf_trend", "ob_bands", "ob_zones_7m"}
+    assert {r["name"] for r in rows if r["has_runner"]} == four
+    tp = by["ob_zones_tp"]["schema"]["defaults"]
+    assert (tp["rr"], tp["trail_atr"], tp["ltf_minutes"]) == (4.0, 0.0, 3)
     bands = by["ob_bands"]
     d = bands["schema"]["defaults"]
     assert (d["ltf_minutes"], d["trend_source"], d["setups"]) == (15, "htf", ["ob_retest"])
@@ -188,6 +193,7 @@ async def test_mtf_settings_form_and_validation(ready):
 
 async def test_runner_start_pause_and_one_strategy_per_symbol(ready):
     api = ready
+    await api.pool.execute("UPDATE strategies SET state = 'backtested', paused = true")
     await api.expire_stepup()
     # starting (a trading state, unpaused) needs step-up; pausing never does
     start = {"state": "paper", "paused": False}

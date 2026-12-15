@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Added (OB zones fixed-target copy; paper trading on all)
+- New strategy `ob_zones_tp`: OB zones' entries with a fixed 1:4 take-profit and no trailing
+  stop, a comparison copy (backtest +0.60R per trade vs +2.14R for the trailing version).
+- Migration 0031 puts all four strategies (OB zones, OB zones fixed target, mtf_trend,
+  ob_bands) in Paper and unpaused, and the pullback bot in Paper if it was off; anything already
+  live is left alone. On a live server Paper is simulated: no orders.
+- Strategy runner guard: an order-sending strategy (live, or Paper on testnet) never enters
+  while another one has an order or a position on the same symbol (Delta keeps one net
+  position per symbol). Simulated paper strategies are not limited.
+
 ### Added (order-flow data and research)
 - The market-data agent fetches Delta's funding rate and open interest as 5m candles
   (`FUNDING:<sym>`, `OI:<sym>`, every 5 minutes); `scripts/server.sh backfill-flow` loads 180

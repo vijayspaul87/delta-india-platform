@@ -819,7 +819,8 @@ async def _bot_command(st: AppState, args: list[str], who: str) -> dict[str, Any
     names = {
         "ob_bands": "OB bands (vj_bayes_ob)",
         "mtf_trend": "MTF trend",
-        "ob_zones_7m": "OB zones, 7m entries",
+        "ob_zones_7m": "OB zones (3m, trailing)",
+        "ob_zones_tp": "OB zones (3m, fixed 1:4 target)",
     }
     lines.append(
         "**Other strategies on:** "
