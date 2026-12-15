@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { pct, ratioText, usdFor } from "./components/BracketPresets";
-import { countdown, ffDayLink, newsPath, safeLink } from "./components/MarketNews";
+import { countdown, eventNewsLink, eventWords, ffDayLink, matchNews, newsPath, safeLink } from "./components/MarketNews";
 import { toUrgent } from "./components/UrgentPopups";
 import { curvePoints, r as rText } from "./components/BotAnalysis";
 import { leader } from "./components/BotLeaderboard";
@@ -235,6 +235,13 @@ describe("urgent pop-ups", () => {
   it("calendar details link: the US day on ForexFactory", () => {
     expect(ffDayLink("2026-12-15T13:30:00Z")).toBe("https://www.forexfactory.com/calendar?day=dec15.2026");
     expect(ffDayLink("2026-12-16T02:00:00Z")).toBe("https://www.forexfactory.com/calendar?day=dec15.2026"); // 21:00 in New York
+  });
+  it("event news link and headline search", () => {
+    expect(eventWords("Core PPI m/m")).toBe("Core PPI");
+    expect(eventNewsLink("Core PPI m/m")).toContain("q=US%20Core%20PPI%20when%3A2d");
+    const n = (title: string) => ({ title, summary: "" }) as never;
+    expect(matchNews([n("US PPI rises 0.3%"), n("Bitcoin slips")], "ppi").length).toBe(1);
+    expect(matchNews([n("a"), n("b")], "").length).toBe(2);
   });
   it("calendar countdown", () => {
     const now = Date.parse("2026-12-15T12:00:00Z");

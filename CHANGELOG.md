@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Changed (calendar links)
+- Each calendar entry: **News** (Google News for that release, last 2 days), **Calendar**
+  (that day on ForexFactory) and **Our headlines** (the News page filtered for the event).
+- News page: a search box (also `?q=`); when our feeds have nothing on it, a Google News link.
+
 ### Changed / Added (chart in a new tab; multi-chart)
 - Chart **⤢ Full screen** opens the chart in its own browser tab (`/app/chart/<symbol>?res=`):
   the whole window, no app menu, its own symbol and timeframe pickers (kept in the address).

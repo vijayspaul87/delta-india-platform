@@ -80,6 +80,16 @@ export function ffDayLink(at: string): string {
   return `https://www.forexfactory.com/calendar?day=${MONTHS[d.getUTCMonth()]}${d.getUTCDate()}.${d.getUTCFullYear()}`;
 }
 
+/** The search words for an event: "Core PPI m/m" -> "Core PPI" (drop m/m, y/y, q/q). */
+export function eventWords(title: string): string {
+  return title.replace(/\b[mqy]\/[mqy]\b/gi, "").replace(/\s+/g, " ").trim();
+}
+
+/** Google News for the event: articles on this release, newest first. */
+export function eventNewsLink(title: string): string {
+  return `https://news.google.com/search?q=${encodeURIComponent(`US ${eventWords(title)} when:2d`)}&hl=en-IN&gl=IN&ceid=IN:en`;
+}
+
 /** US macro releases (CPI, FOMC, NFP ...): alerts and pop-ups 30 min / 5 min before and at release. */
 export function EconCalendar({ limit = 20 }: { limit?: number }) {
   const q = useQuery<EconEvent[]>("/news/calendar?days=7", { pollMs: 300_000 });
@@ -98,10 +108,14 @@ export function EconCalendar({ limit = 20 }: { limit?: number }) {
                 <span className={soon ? "" : "muted"}>{countdown(e.at, now)}</span>
                 <div className="muted small">
                   {ist(e.at)} · forecast {e.forecast || "–"} · previous {e.previous || "–"} ·{" "}
-                  <a href={ffDayLink(e.at)} target="_blank" rel="noopener noreferrer">
-                    Details
+                  <a href={eventNewsLink(e.title)} target="_blank" rel="noopener noreferrer">
+                    News
                   </a>{" "}
-                  · <Link to="/news">Headlines</Link>
+                  ·{" "}
+                  <a href={ffDayLink(e.at)} target="_blank" rel="noopener noreferrer">
+                    Calendar
+                  </a>{" "}
+                  · <Link to={`/news?q=${encodeURIComponent(eventWords(e.title))}`}>Our headlines</Link>
                 </div>
               </li>
             );
@@ -115,11 +129,23 @@ export function EconCalendar({ limit = 20 }: { limit?: number }) {
 }
 
 /** Headlines that may move BTC / ETH (engine/agents/news), major ones highlighted. */
+/** Headlines whose title or summary has every word of `search` (case-insensitive). */
+export function matchNews(items: NewsItem[], search: string): NewsItem[] {
+  const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return items;
+  return items.filter((n) => {
+    const t = `${n.title} ${n.summary}`.toLowerCase();
+    return words.every((w) => t.includes(w));
+  });
+}
+
 export function MarketNews() {
   const [filter, setFilter] = useState<Filter>("all");
   const [majorOnly, setMajorOnly] = useState(false);
+  const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get("q") ?? "");
   const q = useQuery<NewsItem[]>(newsPath(filter, majorOnly), { pollMs: 120_000 });
   const now = useNow(60_000);
+  const items = matchNews(q.data ?? [], search);
   return (
     <Card
       title="News: BTC / ETH movers (24 h)"
@@ -129,13 +155,14 @@ export function MarketNews() {
           <label className="small">
             <input type="checkbox" checked={majorOnly} onChange={(e) => setMajorOnly(e.target.checked)} /> Major only
           </label>
+          <input aria-label="Search headlines" placeholder="Search, e.g. PPI" value={search} onChange={(e) => setSearch(e.target.value)} />
         </>
       }
     >
       <ErrorText error={q.error} />
-      {q.data?.length ? (
+      {items.length ? (
         <ul className="list news">
-          {q.data.map((n) => (
+          {items.map((n) => (
             <li key={n.id} className={n.level === "major" ? "major" : undefined}>
               {n.critical ? (
                 <Badge kind="critical">CRITICAL</Badge>
@@ -152,7 +179,20 @@ export function MarketNews() {
           ))}
         </ul>
       ) : (
-        <Empty>{q.loading ? "Loading…" : "No market-moving headlines in the last 24 hours."}</Empty>
+        <Empty>
+          {q.loading ? (
+            "Loading…"
+          ) : search ? (
+            <>
+              No headline about “{search}” in our feeds in the last 24 hours.{" "}
+              <a href={eventNewsLink(search)} target="_blank" rel="noopener noreferrer">
+                Search Google News →
+              </a>
+            </>
+          ) : (
+            "No market-moving headlines in the last 24 hours."
+          )}
+        </Empty>
       )}
     </Card>
   );
