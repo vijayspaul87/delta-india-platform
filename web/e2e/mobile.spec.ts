@@ -556,6 +556,17 @@ test("full-screen chart held sideways: controls hidden, chart fills it; FRVP on 
   await page.getByRole("button", { name: /Indicators/ }).click();
   await expect(page.getByLabel(/FRVP live/)).toBeChecked();
   await expect(page.getByLabel(/OB buy \/ sell ideas/)).toBeChecked();
+  await page.keyboard.press("Escape");
+  // the "Show:" chips switch layers at a tap and are remembered
+  const chip = page.getByRole("button", { name: "Signals", exact: true });
+  await expect(chip).toHaveAttribute("aria-pressed", "false"); // off by default (clutter)
+  await chip.click();
+  await expect(chip).toHaveAttribute("aria-pressed", "true");
+  await page.reload();
+  await page.getByRole("button", { name: "Show chart controls" }).click();
+  await expect(
+    page.getByRole("button", { name: "Signals", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Fit candles to the screen" }).click();
   errs.check();
 });

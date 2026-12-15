@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Changed (chart: one-tap layers, readable on every timeframe)
+- "Show:" chips above the chart switch layers at a tap, remembered per device: Trades,
+  Signals (the indicator's TP / L / S markers; off by default, they cluttered the chart),
+  Ideas, Value area, FRVP, Auto trend, Drawings (your own), Table (the indicator's MA table;
+  off by default, the probability line stays).
+- Every timeframe opens on the last 150 candles; "Fit" goes back there with the price scale
+  fitted. Zoomed out past 250 candles, markers keep their shape but drop their text.
+- Auto trend lines come from 30m candles on every timeframe, so 7m, 30m and 1h show the same
+  lines (they were worked out from each chart's own candles).
+- Older fixed FRVP drawings are removed once per symbol: only the live FRVP stays.
+- Full-screen chart on a phone (upright too) starts with the controls hidden.
+
 ### Added / fixed (chart: auto trend lines; time axis always on screen)
 - Probable trend lines from 30m swing points, live: a falling red dashed line through two lower
   swing highs and a rising green dashed line through two higher swing lows, each the newest

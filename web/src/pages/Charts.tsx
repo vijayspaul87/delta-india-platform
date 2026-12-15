@@ -119,6 +119,11 @@ const VA_KEY = "ta.chart.va";
 const OB_KEY = "ta.chart.ob";
 const LIVE_FRVP_KEY = "ta.chart.livefrvp";
 const TL_KEY = "ta.chart.trendlines";
+const SIG_KEY = "ta.chart.signals"; // the indicator's TP / L / S markers
+const DRAWN_KEY = "ta.chart.drawings"; // your own saved drawings
+const TABLE_KEY = "ta.chart.table"; // the indicator's MA table (the probability line stays)
+const VIEW_BARS = 150; // candles in view when a chart opens and after "Fit"
+const WIDE_BARS = 250; // zoomed out past this: markers without their text
 const OB_MINUTES = 7;
 /** A per-device chart switch; on until turned off (so a new phone shows the same). */
 function loadFlag(key: string, dflt = true): boolean {
@@ -150,6 +155,35 @@ function liveFrvpDrawing(id: string, color: string): Drawing {
 }
 
 const isLive = (d: Drawing) => d.kind === "frvp" && d.auto === "pdh-tdl";
+
+/** Saved drawings; the first time (per symbol), older fixed FRVP drawings are removed: the
+ * live FRVP replaces them (two profiles on one chart were hard to read). */
+function loadDrawingsOnce(symbol: string): Drawing[] {
+  const items = loadDrawings(symbol);
+  try {
+    const k = `ta.draw.frvp-cleaned.${symbol}`;
+    if (localStorage.getItem(k)) return items;
+    localStorage.setItem(k, "1");
+    const keep = items.filter((d) => d.kind !== "frvp" || isLive(d));
+    if (keep.length !== items.length) saveDrawings(symbol, keep);
+    return keep;
+  } catch {
+    return items;
+  }
+}
+
+/** The last VIEW_BARS candles in view (a readable zoom on every timeframe), latest at the
+ * right with a little room. */
+function showRecent(c: IChartApi | null, n: number): void {
+  if (!c || n === 0) return;
+  c.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - VIEW_BARS), to: n + 3 });
+}
+
+/** Switch a chart layer on / off and remember it on this device. */
+function flag(key: string, set: (on: boolean) => void, on: boolean): void {
+  set(on);
+  saveFlag(key, on);
+}
 
 /** A fresh id for a drawing. */
 function newDrawingId(): string {
@@ -377,9 +411,13 @@ export function Charts({
   const sym = symbol ?? cfg.symbols[0] ?? "BTCUSD";
   // "⤢ Full screen" opens the chart in its own browser tab (standalone)
   const full = standalone;
-  // full screen on a phone held sideways: the controls start hidden, the chart gets the room
+  // full screen on a phone (upright or sideways): the controls start hidden (☰ shows them),
+  // the chart gets the room
   const [bare, setBare] = useState(
-    () => standalone && typeof window !== "undefined" && window.innerHeight < 600,
+    () =>
+      standalone &&
+      typeof window !== "undefined" &&
+      (window.innerHeight < 600 || window.innerWidth < 700),
   );
   const [res, setResState] = useState(
     initialRes && cfg.resolutions.includes(initialRes)
@@ -397,6 +435,11 @@ export function Charts({
   // value area (VAH / POC / VAL) and OB zones buy / sell ideas on 7m candles
   const [showVA, setShowVA] = useState(() => loadFlag(VA_KEY));
   const [showOB, setShowOB] = useState(() => loadFlag(OB_KEY));
+  const [showSig, setShowSig] = useState(() => loadFlag(SIG_KEY, false));
+  const [showDrawn, setShowDrawn] = useState(() => loadFlag(DRAWN_KEY));
+  const [showTable, setShowTable] = useState(() => loadFlag(TABLE_KEY, false));
+  // zoomed far out: markers keep their shapes but lose their text (it piles up)
+  const [wide, setWide] = useState(false);
   const obq = useQuery<ObSignals>(
     showVA || showOB
       ? `/market/ob-signals${qs({ symbol: sym, minutes: OB_MINUTES, days: 5 })}`
@@ -506,16 +549,17 @@ export function Charts({
   const [drawState, setDrawState] = useState<{ sym: string; items: Drawing[] }>(
     () => ({
       sym,
-      items: loadDrawings(sym),
+      items: loadDrawingsOnce(sym),
     }),
   );
   const [liveFrvp, setLiveFrvp] = useState(() => loadFlag(LIVE_FRVP_KEY));
   const drawings = useMemo(() => {
-    const items = drawState.sym === sym ? drawState.items : loadDrawings(sym);
+    const items = drawState.sym === sym ? drawState.items : loadDrawingsOnce(sym);
     // the live FRVP is on by default: a chart that hasn't got it (a new device) shows it
-    return liveFrvp && !items.some(isLive)
-      ? [...items, liveFrvpDrawing("live-frvp", DRAW_COLORS[0]!)]
-      : items;
+    if (!liveFrvp) return items.filter((d) => !isLive(d)); // switched off: hidden
+    return items.some(isLive)
+      ? items
+      : [...items, liveFrvpDrawing("live-frvp", DRAW_COLORS[0]!)];
   }, [drawState, sym, liveFrvp]);
   const setDrawings = (items: Drawing[]) => {
     setDrawState({ sym, items });
@@ -657,6 +701,9 @@ export function Charts({
     const panes = c.panes();
     panes[0]?.setStretchFactor(3);
     panes[1]?.setStretchFactor(1);
+    c.timeScale().subscribeVisibleLogicalRangeChange((r) =>
+      setWide(!!r && r.to - r.from > WIDE_BARS),
+    );
     return () => {
       c.remove();
       chart.current = null;
@@ -697,7 +744,7 @@ export function Charts({
     const key = `${sym}|${res}|${mark}`;
     if (loadedKey.current !== key && view.length) {
       loadedKey.current = key;
-      chart.current?.timeScale().scrollToRealTime();
+      showRecent(chart.current, view.length);
     }
   }, [view, result, settings.color_candles, sym, res, mark]);
 
@@ -764,14 +811,14 @@ export function Charts({
         : (overlay?.markers ?? []);
     tradeLines.current.setSegments(overlay?.segments ?? []);
     const indMarks =
-      result && view ? indicatorMarkers(view, result, settings) : [];
+      showSig && result && view ? indicatorMarkers(view, result, settings) : [];
     const obMarks =
       showOB && obq.data ? obMarkers(obq.data.signals, minutes) : [];
-    const all = [...mine, ...indMarks, ...obMarks].sort(
-      (a, b) => (a.time as number) - (b.time as number),
-    );
+    const all = [...mine, ...indMarks, ...obMarks]
+      .sort((a, b) => (a.time as number) - (b.time as number))
+      .map((m) => (wide ? { ...m, text: "" } : m));
     markers.current?.setMarkers(all);
-  }, [own, fills.data, trades.data, minutes, result, view, settings, showOB, obq.data]);
+  }, [own, fills.data, trades.data, minutes, result, view, settings, showOB, showSig, obq.data, wide]);
 
   // value area and the newest OB idea's entry / stop / targets as price lines
   useEffect(() => {
@@ -1050,11 +1097,35 @@ export function Charts({
       window.removeEventListener("resize", fit);
     };
   });
-  // probable 30m trend lines (dashed): worked out from the candles, never saved
+  // probable trend lines (dashed) from 30m candles whatever the chart's timeframe, so every
+  // timeframe shows the same lines; worked out live, never saved
   const [showTL, setShowTL] = useState(() => loadFlag(TL_KEY));
+  const c30 = useQuery<Candle[]>(
+    showTL
+      ? `/market/candles${qs({ symbol: sym, resolution: "30m", mark, limit: 300 })}`
+      : null,
+    { pollMs: 60_000 },
+  );
+  const tlines = useMemo(
+    () =>
+      autoTrendLines(
+        (c30.data ?? []).map((b) => ({
+          time: b.time as number,
+          open: Number(b.open),
+          high: Number(b.high),
+          low: Number(b.low),
+          close: Number(b.close),
+          volume: Number(b.volume ?? 0),
+        })),
+      ),
+    [c30.data],
+  );
   const shown = useMemo(
-    () => (showTL ? [...drawings, ...autoTrendLines(ohlcv)] : drawings),
-    [drawings, showTL, ohlcv],
+    () => [
+      ...(showDrawn ? drawings : drawings.filter(isLive)),
+      ...(showTL ? tlines : []),
+    ],
+    [drawings, showDrawn, showTL, tlines],
   );
   useEffect(() => {
     drawPrim.current.set(shown, null, selected);
@@ -1447,6 +1518,31 @@ export function Charts({
           </span>
         )}
       </div>
+      <div className="chart-layers chart-controls" role="group" aria-label="Show on the chart">
+        <span className="muted small">Show:</span>
+        {(
+          [
+            ["Trades", own !== "off", (on: boolean) => setOwn(on ? "trades" : "off")],
+            ["Signals", showSig, (on: boolean) => flag(SIG_KEY, setShowSig, on)],
+            ["Ideas", showOB, (on: boolean) => flag(OB_KEY, setShowOB, on)],
+            ["Value area", showVA, (on: boolean) => flag(VA_KEY, setShowVA, on)],
+            ["FRVP", liveFrvp, (on: boolean) => flag(LIVE_FRVP_KEY, setLiveFrvp, on)],
+            ["Auto trend", showTL, (on: boolean) => flag(TL_KEY, setShowTL, on)],
+            ["Drawings", showDrawn, (on: boolean) => flag(DRAWN_KEY, setShowDrawn, on)],
+            ["Table", showTable, (on: boolean) => flag(TABLE_KEY, setShowTable, on)],
+          ] as const
+        ).map(([label, on, set]) => (
+          <button
+            key={label}
+            type="button"
+            className={`layer-chip ${on ? "on" : ""}`}
+            aria-pressed={on}
+            onClick={() => set(!on)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
       {showInd && !bare && (
         <IndicatorPanel
           value={settings}
@@ -1520,11 +1616,11 @@ export function Charts({
           type="button"
           className="small-btn chart-fit-btn"
           aria-label="Fit candles to the screen"
-          title="Fit the price scale to the candles (after zooming or dragging the scale)"
+          title="Back to the latest candles with the price scale fitted to them"
           onClick={() => {
             const c = chart.current;
             c?.priceScale("right").applyOptions({ autoScale: true });
-            c?.timeScale().scrollToRealTime();
+            showRecent(c, view?.length ?? 0);
           }}
         >
           Fit
@@ -1537,6 +1633,7 @@ export function Charts({
                 {(t.posterior * 100).toFixed(1)}%
               </b>
             </div>
+            {showTable && (
             <table>
               <thead>
                 <tr>
@@ -1555,6 +1652,7 @@ export function Charts({
                 ))}
               </tbody>
             </table>
+            )}
           </div>
         )}
       </div>

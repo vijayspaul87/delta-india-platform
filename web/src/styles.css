@@ -869,6 +869,30 @@ legend {
 .chart-wrap {
   position: relative;
 }
+/* "Show:" layer chips over the chart: on / off at a tap, one line (scrolls on a phone) */
+.chart-layers {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  white-space: nowrap;
+}
+.layer-chip {
+  font-size: 12px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  min-height: 0;
+}
+.layer-chip.on {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  border-color: var(--accent);
+  color: var(--text);
+}
 /* "Fit": the price scale back on auto after zooming or dragging it (like TradingView's A) */
 .chart-fit-btn {
   position: absolute;
