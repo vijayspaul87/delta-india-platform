@@ -120,26 +120,31 @@ class SetupsAgent:
         for sym in self.ob_symbols:
             res = await ob_signals(self.pool, sym, self.ob_minutes, days=0.05, now=now)
             for s in res["signals"]:
-                if s.get("status", "idea") != "idea":
-                    continue  # near misses (value-area filter) show on the chart only
                 if now - s["close_time"] > 2 * self.ob_minutes * 60:
                     continue  # only fresh signals
+                near = s.get("status", "idea") != "idea"  # all rules but the value area
+                kind = "signal.near" if near else "signal.ob"
                 sid = f"{sym}:{self.ob_minutes}:{s['time']}"
                 if await self.pool.fetchval(
-                    "SELECT 1 FROM alert_log WHERE kind = 'signal.ob' AND payload->>'id' = $1",
+                    "SELECT 1 FROM alert_log WHERE kind = $2 AND payload->>'id' = $1",
                     sid,
+                    kind,
                 ):
                     continue
                 long = s["side"] == "buy"
+                tag = ("BUY" if long else "SELL") + ("? near miss" if near else " idea")
                 await self.bus.publish_json(
                     ALERTS,
-                    "signal.ob",
+                    kind,
                     {
-                        "severity": "important",
+                        "severity": "info" if near else "important",
                         "agent": f"obsignal:{sid}",
                         "id": sid,
-                        "title": f"{'BUY' if long else 'SELL'} idea {sym} ({self.ob_minutes}m OB"
-                        f" zones): entry {s['entry']:,.1f}",
+                        "title": f"{tag} {sym} ({self.ob_minutes}m OB zones):"
+                        f" rejected at {s['entry']:,.1f}",
+                        "zone": s.get("zone"),
+                        "why": s.get("why"),
+                        "value_area_then": s.get("value_area_then"),
                         "symbol": sym,
                         "side": s["side"],
                         "entry": s["entry"],
@@ -149,7 +154,12 @@ class SetupsAgent:
                         "risk_points": s["risk_points"],
                         "trend": res["trend"],
                         "value_area": res["value_area"],
-                        "note": "Manual idea from the OB zones rules: not placed by the bot.",
+                        "note": (
+                            "Enter at your own risk: not a strategy signal (the strategy skipped"
+                            " it). Not placed by the bot."
+                            if near
+                            else "Manual idea from the OB zones rules: not placed by the bot."
+                        ),
                     },
                 )
                 sent += 1

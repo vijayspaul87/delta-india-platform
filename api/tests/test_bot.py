@@ -511,22 +511,34 @@ async def test_ob_signal_alerts_once_per_fresh_signal(api, monkeypatch):
            "trend": "up"}  # fmt: skip
     old = {**sig, "time": int(now) - 9000, "close_time": int(now) - 8580}
 
+    near = {**sig, "time": int(now) - 600, "status": "filtered",
+            "why": "entry outside the 3-day value area",
+            "zone": {"top": 45100.0, "btm": 44900.0, "since": int(now) - 86400}}  # fmt: skip
+
     async def fake(pool, symbol, minutes, days, now=None):
-        return {"trend": "up", "value_area": None, "signals": [old, sig]}
+        return {"trend": "up", "value_area": None, "signals": [old, sig, near]}
 
     monkeypatch.setattr(setups_mod, "ob_signals", fake)
     bus = api.app.state.core.bus
     agent = SetupsAgent(api.pool, bus, ["BTCUSD"], "http://x", ob_symbols=["BTCUSD"], ob_minutes=7)
-    assert await agent.ob_signal_alerts(now) == 1  # the fresh one only
+    assert await agent.ob_signal_alerts(now) == 2  # the fresh idea and the fresh near miss
     assert await agent.ob_signal_alerts(now + 10) == 0  # same 7m candle: not checked again
+    [nm] = [d for _, k, d in await bus.read(ALERTS) if k == "signal.near"]
+    assert nm["severity"] == "info" and "own risk" in nm["note"] and nm["zone"]["btm"] == 44900.0
+    assert nm["title"].startswith("BUY? near miss BTCUSD (7m OB zones): rejected at")
     [d] = [d for _, k, d in await bus.read(ALERTS) if k == "signal.ob"]
     assert d["side"] == "buy" and d["stop"] == 44600.0 and d["target_4r"] == 46600.0
-    assert d["title"].startswith("BUY idea BTCUSD (7m OB zones)")
+    assert d["title"].startswith("BUY idea BTCUSD (7m OB zones): rejected at")
     # already in the alert log (e.g. after a restart): not sent again
     await api.pool.execute(
         "INSERT INTO alert_log (severity, kind, title, body, channels, payload) VALUES"
         " ('important', 'signal.ob', 't', '', '{}'::jsonb, $1::jsonb)",
         orjson.dumps({"id": d["id"]}).decode(),
+    )
+    await api.pool.execute(
+        "INSERT INTO alert_log (severity, kind, title, body, channels, payload) VALUES"
+        " ('info', 'signal.near', 't', '', '{}'::jsonb, $1::jsonb)",
+        orjson.dumps({"id": nm["id"]}).decode(),
     )
     agent2 = SetupsAgent(api.pool, bus, ["BTCUSD"], "http://x", ob_symbols=["BTCUSD"], ob_minutes=7)
     assert await agent2.ob_signal_alerts(now) == 0

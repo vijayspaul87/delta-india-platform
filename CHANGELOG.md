@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Added (near-miss alerts; trade-ideas channel)
+- Near misses (every OB rule but the value area) are posted too (`signal.near`, amber, info
+  level, no phone push): the 30m order block price came back to (zone and when it formed),
+  the price it was rejected at, why the strategy skipped it (with the value area then),
+  entry / stop / 2R / 4R and "Enter at your own risk: not a strategy signal".
+- OB idea cards also tell that story ("There was a 30m supply order block at … ; price came back
+  into it and was rejected at …").
+- `MATTERMOST_IDEAS_WEBHOOK_URL`: OB ideas and near misses go to their own channel.
+
 ### Added (near-miss OB ideas)
 - The 7m OB ideas on the chart also show **near misses**: setups that met every OB rule but the
   value-area filter, as a grey circle "SELL? 45,900 · outside value area", so a filtered setup

@@ -177,6 +177,9 @@ class Settings(BaseSettings):
     # Or just a channel name (its URL name, e.g. "btcupdates") for the same alerts, sent through
     # the main webhook; the webhook must not be locked to its channel.
     mattermost_btc_channel: str = ""
+    # Own channel for the manual trade ideas (OB ideas and near misses): a second incoming
+    # webhook for that channel; "" = the BTC channel / main channel.
+    mattermost_ideas_webhook_url: str = ""
 
     redis_url: str = "redis://localhost:6379/0"
     postgres_dsn: str = "postgresql://delta@localhost:5432/delta"

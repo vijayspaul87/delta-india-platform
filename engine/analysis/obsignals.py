@@ -17,8 +17,9 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from engine.strategies.bayes import BayesSettings, compute_bayes
 from engine.strategies.data import load_1m
-from engine.strategies.mtf import VA_SHARE, VA_STEP, evaluate
+from engine.strategies.mtf import VA_SHARE, VA_STEP, evaluate, zone_at
 from engine.strategies.registry import OB_ZONES_7M_DEFAULTS
 from engine.strategies.ta import Bar, resample
 
@@ -72,6 +73,8 @@ def signals_from(one: list[Bar], minutes: int, days: float) -> dict[str, Any]:
     # the same rules without the value-area filter: setups it removed are shown as near misses
     raw = evaluate(ltf, htf, replace(p, value_area_days=0), zone)
     since = one[-1].time - days * 86400
+    zb = compute_bayes(zone, BayesSettings(ob_len=p.ob_len))
+    zat = zone_at(ltf, zone, minutes, p.zone_minutes)
     out = []
     for i, (s, near) in enumerate(zip(ev.signals, raw.signals, strict=True)):
         if (s is None and near is None) or ltf[i].time < since:
@@ -79,6 +82,10 @@ def signals_from(one: list[Bar], minutes: int, days: float) -> dict[str, Any]:
         sig = s or near
         assert sig is not None
         r = abs(sig.price - sig.stop)
+        k = zat[i]
+        ob = (zb.demand if sig.side == 1 else zb.supply)[k] if k >= 0 else None
+        close_t = ltf[i].time + minutes * 60
+        va = value_area_levels([b for b in zone if b.time + 1800 <= close_t][-144:])
         out.append({
             "time": ltf[i].time, "close_time": ltf[i].time + minutes * 60,
             "side": "buy" if sig.side == 1 else "sell", "entry": round(sig.price, 1),
@@ -89,6 +96,10 @@ def signals_from(one: list[Bar], minutes: int, days: float) -> dict[str, Any]:
             # "idea": every rule met; "filtered": all but the value area (not traded, no alert)
             "status": "idea" if s is not None else "filtered",
             "why": None if s is not None else "entry outside the 3-day value area",
+            # the 30m order block price came back to and was rejected from
+            "zone": {"top": round(ob.top, 1), "btm": round(ob.btm, 1), "since": ob.loc}
+            if ob else None,
+            "value_area_then": va,
         })  # fmt: skip
     z30 = [b for b in zone if b.time + 1800 <= one[-1].time + 60][-144:]
     trend = ev.htf_trend[-1] if ev.htf_trend else 0

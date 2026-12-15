@@ -147,3 +147,24 @@ async def test_btc_alerts_to_channel_by_name() -> None:
         await mm.send(Alert("important", "btc.move", "t", "", {}))
         await mm.send(Alert("important", "fill", "t", "", {}))
     assert sent == [("https://mm.test/main", "btcupdates"), ("https://mm.test/main", None)]
+
+
+async def test_trade_ideas_use_their_own_channel() -> None:
+    from engine.agents.alerts.channels import Alert, Mattermost
+    from engine.common.config import Settings
+
+    seen: list[str] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        seen.append(str(req.url))
+        return httpx.Response(200)
+
+    s = Settings(mattermost_webhook_url="https://mm.test/main",
+                 mattermost_btc_webhook_url="https://mm.test/btc",
+                 mattermost_ideas_webhook_url="https://mm.test/ideas")  # fmt: skip
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+        mm = Mattermost(s, http)
+        for kind in ("signal.near", "signal.ob", "btc.move", "fill"):
+            await mm.send(Alert("info", kind, "t", "", {}))
+    assert seen == ["https://mm.test/ideas", "https://mm.test/ideas", "https://mm.test/btc",
+                    "https://mm.test/main"]  # fmt: skip
