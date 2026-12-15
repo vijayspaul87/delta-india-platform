@@ -1,0 +1,103 @@
+import type { SeriesMarker, Time, UTCTimestamp } from "lightweight-charts";
+
+/** GET /market/ob-signals (engine/analysis/obsignals.py). */
+export interface ObSignal {
+  time: number;
+  close_time: number;
+  side: "buy" | "sell";
+  entry: number;
+  stop: number;
+  risk_points: number;
+  target_2r: number;
+  target_4r: number;
+  trend: string;
+}
+
+export interface ObSignals {
+  minutes: number;
+  trend: "up" | "down" | "none";
+  value_area: { val: number; vah: number; poc: number } | null;
+  signals: ObSignal[];
+  last_bar: number | null;
+  note?: string;
+}
+
+export const fmtPx = (v: number) =>
+  v.toLocaleString("en-US", { maximumFractionDigits: 1 });
+
+/** BUY / SELL markers on the chart's own bars (signal time floored to the chart timeframe). */
+export function obMarkers(
+  signals: ObSignal[],
+  chartMinutes: number,
+): SeriesMarker<Time>[] {
+  const span = chartMinutes * 60;
+  return signals.map((s) => {
+    const buy = s.side === "buy";
+    return {
+      time: (Math.floor(s.time / span) * span) as UTCTimestamp,
+      position: buy ? "belowBar" : "aboveBar",
+      shape: buy ? "arrowUp" : "arrowDown",
+      color: buy ? "#16a34a" : "#dc2626",
+      text: `${buy ? "BUY" : "SELL"} ${fmtPx(s.entry)}`,
+    };
+  });
+}
+
+export interface PxLine {
+  price: number;
+  title: string;
+  color: string;
+  dotted?: boolean;
+}
+
+/** Price lines: the value area (VAH / POC / VAL) and the newest signal's entry, stop and 2R /
+ * 4R targets while it is fresh (`freshS` after its candle closed). */
+export function obLines(
+  d: ObSignals | undefined,
+  showVA: boolean,
+  showOB: boolean,
+  now: number,
+  freshS = 6 * 3600,
+): PxLine[] {
+  const out: PxLine[] = [];
+  if (!d) return out;
+  const va = d.value_area;
+  if (showVA && va) {
+    out.push(
+      {
+        price: va.vah,
+        title: "VAH (value area high)",
+        color: "#7c3aed",
+        dotted: true,
+      },
+      { price: va.poc, title: "POC", color: "#7c3aed" },
+      {
+        price: va.val,
+        title: "VAL (value area low)",
+        color: "#7c3aed",
+        dotted: true,
+      },
+    );
+  }
+  const last = d.signals[d.signals.length - 1];
+  if (showOB && last && now - last.close_time <= freshS) {
+    const tag = last.side === "buy" ? "BUY" : "SELL";
+    out.push(
+      { price: last.entry, title: `${tag} idea entry`, color: "#2563eb" },
+      { price: last.stop, title: "idea stop (1R)", color: "#dc2626" },
+      {
+        price: last.target_2r,
+        title: "idea target 2R",
+        color: "#16a34a",
+        dotted: true,
+      },
+      {
+        price: last.target_4r,
+        title: "idea target 4R",
+        color: "#16a34a",
+        dotted: true,
+      },
+    );
+  }
+  return out;
+}

@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Added (value area and OB buy / sell ideas on the chart, with alerts)
+- Chart → Indicators: **Value area (3 days)** draws VAH / POC / VAL, and **OB buy / sell ideas
+  (7m)** puts BUY / SELL markers where the OB zones rules (4h trend, 30m zones, strong rejection
+  close, value area) fire on 7m candles, plus the newest idea's entry, stop (1R) and 2R / 4R
+  targets for 6 hours. `GET /market/ob-signals`.
+- Each new idea is posted (once) to Mattermost and as an app pop-up with entry, stop and
+  targets (`signal.ob`); a manual idea, never placed by the bot. `OB_SIGNAL_MINUTES` (7;
+  0 = no alerts), for the trade symbols.
+
 ### Added (Commands page)
 - New app page **Commands** (menu; phone: More): every Mattermost slash command with what it
   does, an example, and which ones touch real money (LIVE) or ask for the code (CODE);

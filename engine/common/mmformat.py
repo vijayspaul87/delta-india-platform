@@ -47,6 +47,7 @@ ICON = {
     "trail.move": ":arrow_heading_up:",
     "bot.report": ":bar_chart:",
     "strategy.paused": ":octagonal_sign:",
+    "signal.ob": ":dart:",
     "bot.open": ":robot_face:",
     "bot.close": ":robot_face:",
     "watch.progress": ":eyes:",
@@ -102,6 +103,8 @@ def color_for(kind: str, severity: str, payload: dict[str, Any]) -> str:
     if kind == "summary.weekly":
         net = num(payload.get("net")) if payload.get("trades") else num(payload.get("change_7d"))
         return GREY if not net else GREEN if net > 0 else RED
+    if kind == "signal.ob":
+        return GREEN if payload.get("side") == "buy" else RED
     if kind == "bot.report":
         rows = payload.get("rows") or []
         best = num(rows[0].get("total_r")) if rows else None
@@ -245,6 +248,28 @@ def alert_message(
         att["text"] = "\n".join(
             ln for ln in body.splitlines() if not ln.startswith(("Equity", "Your trades:"))
         )
+    elif kind == "signal.ob":
+        att["title"] = f"{icon} {title}"
+        e, sl = num(payload.get("entry")), num(payload.get("stop"))
+        t2, t4 = num(payload.get("target_2r")), num(payload.get("target_4r"))
+
+        def pts(v: Decimal | None) -> str:
+            return f"{v - e:+,.0f}".replace("-", "\u2212") if v is not None and e else ""
+
+        va = payload.get("value_area") or {}
+        rows = [
+            "| | Price | From entry |",
+            "|:---|---:|---:|",
+            f"| :dart: **Entry** (limit) | **{e:,.1f}** | |" if e else "",
+            f"| :octagonal_sign: **Stop-loss** | {sl:,.1f} | {pts(sl)} (1R) |" if sl else "",
+            f"| :moneybag: Target 1 | {t2:,.1f} | {pts(t2)} (2R) |" if t2 else "",
+            f"| :moneybag: Target 2 | {t4:,.1f} | {pts(t4)} (4R) |" if t4 else "",
+        ]
+        info = f"4h trend: **{payload.get('trend', '?')}**"
+        if va:
+            info += f" · value area {va.get('val'):,} to {va.get('vah'):,} (POC {va.get('poc'):,})"
+        att["text"] = "\n".join([*(r for r in rows if r), "", info,
+                                  f"_{payload.get('note', '')}_"])  # fmt: skip
     elif kind == "bot.report":
         att["title"] = f"{icon} {title}"
         att["text"] = (

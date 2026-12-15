@@ -17,6 +17,7 @@ from typing import Any
 from engine.agents.setups.bot import Bot
 from engine.agents.setups.monitor import TradeMonitor
 from engine.analysis.entry import VALID_S, Setup, load_params, load_setup
+from engine.analysis.obsignals import ob_signals
 from engine.common.bus import RedisBus
 from engine.common.mmactions import action_key, button, sign
 from engine.common.trading.limits import live_environment
@@ -55,6 +56,9 @@ class SetupsAgent:
             "errors": 0,
         }
     )
+    ob_symbols: list[str] = field(default_factory=list)  # OB signal alerts (manual ideas)
+    ob_minutes: int = 0  # their candle size; 0 = off
+    _ob_bucket: int = 0
     _posted: list[float] = field(default_factory=list)
     _last: dict[str, float] = field(default_factory=dict)
     _stop: bool = False
@@ -101,6 +105,54 @@ class SetupsAgent:
         )
         return s
 
+    async def ob_signal_alerts(self, now: float | None = None) -> int:
+        """Once per closed `ob_minutes` candle: a new OB zones signal on it becomes an alert
+        with entry, stop and 2R / 4R targets (an idea for a manual order; nothing is placed).
+        Each signal once (alert_log), also across restarts."""
+        if not self.ob_minutes or not self.ob_symbols:
+            return 0
+        now = now or time.time()
+        bucket = int(now) // (self.ob_minutes * 60)
+        if bucket == self._ob_bucket:
+            return 0
+        self._ob_bucket = bucket
+        sent = 0
+        for sym in self.ob_symbols:
+            res = await ob_signals(self.pool, sym, self.ob_minutes, days=0.05, now=now)
+            for s in res["signals"]:
+                if now - s["close_time"] > 2 * self.ob_minutes * 60:
+                    continue  # only fresh signals
+                sid = f"{sym}:{self.ob_minutes}:{s['time']}"
+                if await self.pool.fetchval(
+                    "SELECT 1 FROM alert_log WHERE kind = 'signal.ob' AND payload->>'id' = $1",
+                    sid,
+                ):
+                    continue
+                long = s["side"] == "buy"
+                await self.bus.publish_json(
+                    ALERTS,
+                    "signal.ob",
+                    {
+                        "severity": "important",
+                        "agent": f"obsignal:{sid}",
+                        "id": sid,
+                        "title": f"{'BUY' if long else 'SELL'} idea {sym} ({self.ob_minutes}m OB"
+                        f" zones): entry {s['entry']:,.1f}",
+                        "symbol": sym,
+                        "side": s["side"],
+                        "entry": s["entry"],
+                        "stop": s["stop"],
+                        "target_2r": s["target_2r"],
+                        "target_4r": s["target_4r"],
+                        "risk_points": s["risk_points"],
+                        "trend": res["trend"],
+                        "value_area": res["value_area"],
+                        "note": "Manual idea from the OB zones rules: not placed by the bot.",
+                    },
+                )
+                sent += 1
+        return sent
+
     async def run(self) -> None:
         while not self._stop:
             self.stats["cycles"] += 1
@@ -122,6 +174,11 @@ class SetupsAgent:
                 chosen = (await load_params(self.pool)).symbols
             except Exception:
                 chosen = []
+            try:
+                await self.ob_signal_alerts()
+            except Exception:
+                self.stats["errors"] += 1
+                log.exception("ob signal check failed")
             for sym in [x for x in self.symbols if not chosen or x in chosen]:
                 try:
                     await self.check(sym)

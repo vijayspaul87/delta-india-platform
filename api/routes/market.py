@@ -405,3 +405,17 @@ async def recent_trades(
         }
         for r in rows
     ]
+
+
+@router.get("/market/ob-signals")
+async def ob_signals_route(
+    symbol: str = Query("BTCUSD", max_length=20),
+    minutes: int = Query(7, ge=1, le=60),
+    days: float = Query(5, gt=0, le=30),
+    c: Ctx = Depends(ctx),  # noqa: B008
+) -> dict[str, Any]:
+    """OB zones buy / sell signals on `minutes` candles with stop and 2R / 4R targets, the 4h
+    trend and the 3-day value area: ideas for manual orders (engine/analysis/obsignals.py)."""
+    from engine.analysis.obsignals import ob_signals
+
+    return await ob_signals(c.st.pool, symbol.upper(), minutes, days)

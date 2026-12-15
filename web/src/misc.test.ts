@@ -5,6 +5,7 @@ import { toUrgent } from "./components/UrgentPopups";
 import { curvePoints, r as rText } from "./components/BotAnalysis";
 import { leader } from "./components/BotLeaderboard";
 import { COMMANDS, filterCommands } from "./pages/Commands";
+import { obLines, obMarkers } from "./obSignals";
 import { sheetCalc } from "./pages/QuickTrade";
 import { bytes } from "./pages/Server";
 import { heartbeatAge, paramErrors, runnerMode, winRate } from "./pages/Bot";
@@ -367,5 +368,22 @@ describe("slash commands page", () => {
     const r = filterCommands("report");
     expect(r.flatMap((g) => g.items.map((c) => c.cmd))).toEqual(["/bot report", "/bot report week", "/bot report month", "/bot week"]);
     expect(filterCommands("zzz")).toEqual([]);
+  });
+});
+
+describe("OB ideas on the chart", () => {
+  const sig = { time: 1000 * 420, close_time: 1001 * 420, side: "sell" as const, entry: 45100, stop: 45500, risk_points: 400, target_2r: 44300, target_4r: 43500, trend: "down" };
+  it("puts markers on the chart's own bars", () => {
+    const [m] = obMarkers([sig], 15);
+    expect(m!.time).toBe(Math.floor((1000 * 420) / 900) * 900);
+    expect(m!.text).toBe("SELL 45,100");
+    expect(m!.position).toBe("aboveBar");
+  });
+  it("draws the value area and a fresh idea's levels", () => {
+    const d = { minutes: 7, trend: "down" as const, value_area: { val: 44000, vah: 46000, poc: 45000 }, signals: [sig], last_bar: null };
+    const now = sig.close_time + 600;
+    expect(obLines(d, true, true, now).map((l) => l.price)).toEqual([46000, 45000, 44000, 45100, 45500, 44300, 43500]);
+    expect(obLines(d, false, true, now + 7 * 3600)).toEqual([]); // the idea is stale after 6 h
+    expect(obLines(undefined, true, true, now)).toEqual([]);
   });
 });

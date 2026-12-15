@@ -61,6 +61,7 @@ import {
   saveStudies,
   type StudyPrefs,
 } from "../indicator/studies";
+import { obLines, obMarkers, type ObSignals } from "../obSignals";
 import { Card, Dropdown, ErrorText } from "../components/ui";
 import { decimalsOf, num } from "../format";
 import { useQuery } from "../hooks";
@@ -108,6 +109,24 @@ const TOOL_GLYPH: Record<Tool, string> = {
   hline: "—",
   box: "▭",
 };
+
+const VA_KEY = "ta.chart.va";
+const OB_KEY = "ta.chart.ob";
+const OB_MINUTES = 7;
+function loadFlag(key: string): boolean {
+  try {
+    return localStorage.getItem(key) === "1";
+  } catch {
+    return false;
+  }
+}
+function saveFlag(key: string, on: boolean): void {
+  try {
+    localStorage.setItem(key, on ? "1" : "0");
+  } catch {
+    /* storage blocked */
+  }
+}
 
 type OwnMode = "trades" | "fills" | "off";
 const OWN_KEY = "ta.chart.own";
@@ -325,6 +344,15 @@ export function Charts({
   );
   const [mark, setMark] = useState(false);
   const [showInd, setShowInd] = useState(true);
+  // value area (VAH / POC / VAL) and OB zones buy / sell ideas on 7m candles
+  const [showVA, setShowVA] = useState(() => loadFlag(VA_KEY));
+  const [showOB, setShowOB] = useState(() => loadFlag(OB_KEY));
+  const obq = useQuery<ObSignals>(
+    showVA || showOB
+      ? `/market/ob-signals${qs({ symbol: sym, minutes: OB_MINUTES, days: 5 })}`
+      : null,
+    { pollMs: 60_000 },
+  );
   const [own, setOwnState] = useState<OwnMode>(loadOwnMode);
   const setOwn = (m: OwnMode) => {
     setOwnState(m);
@@ -412,6 +440,7 @@ export function Charts({
   const series = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const markers = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
   const lines = useRef<IPriceLine[]>([]);
+  const obPx = useRef<IPriceLine[]>([]);
   // order lines that can be dragged to modify the order, with their chart line
   const specLines = useRef<{ spec: LineSpec; line: IPriceLine }[]>([]);
   const [move, setMove] = useState<Move | null>(null);
@@ -572,6 +601,7 @@ export function Charts({
       series.current = null;
       markers.current = null;
       lines.current = [];
+      obPx.current = [];
     };
   }, []);
 
@@ -673,11 +703,31 @@ export function Charts({
     tradeLines.current.setSegments(overlay?.segments ?? []);
     const indMarks =
       result && view ? indicatorMarkers(view, result, settings) : [];
-    const all = [...mine, ...indMarks].sort(
+    const obMarks =
+      showOB && obq.data ? obMarkers(obq.data.signals, minutes) : [];
+    const all = [...mine, ...indMarks, ...obMarks].sort(
       (a, b) => (a.time as number) - (b.time as number),
     );
     markers.current?.setMarkers(all);
-  }, [own, fills.data, trades.data, minutes, result, view, settings]);
+  }, [own, fills.data, trades.data, minutes, result, view, settings, showOB, obq.data]);
+
+  // value area and the newest OB idea's entry / stop / targets as price lines
+  useEffect(() => {
+    const s = series.current;
+    if (!s) return;
+    obPx.current.forEach((l) => s.removePriceLine(l));
+    obPx.current = obLines(obq.data, showVA, showOB, Date.now() / 1000).map(
+      (l) =>
+        s.createPriceLine({
+          price: l.price,
+          color: l.color,
+          title: l.title,
+          lineWidth: 1,
+          lineStyle: l.dotted ? LineStyle.Dotted : LineStyle.Solid,
+          axisLabelVisible: true,
+        }),
+    );
+  }, [obq.data, showVA, showOB, sym]);
 
   // EMAs on the price, RSI in the pane below
   useEffect(() => {
@@ -1056,6 +1106,28 @@ export function Charts({
                 onChange={(e) => setShowInd(e.target.checked)}
               />{" "}
               Bayesian + OB
+            </label>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={showVA}
+                onChange={(e) => {
+                  setShowVA(e.target.checked);
+                  saveFlag(VA_KEY, e.target.checked);
+                }}
+              />{" "}
+              Value area (3 days)
+            </label>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={showOB}
+                onChange={(e) => {
+                  setShowOB(e.target.checked);
+                  saveFlag(OB_KEY, e.target.checked);
+                }}
+              />{" "}
+              OB buy / sell ideas ({OB_MINUTES}m)
             </label>
             {EMAS.map((e) => (
               <label key={e.len} className="check">

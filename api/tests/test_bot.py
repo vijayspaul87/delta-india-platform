@@ -499,3 +499,43 @@ async def test_leaderboard_ranks_closed_and_open_trades(api):
     assert m["live_usd"] == 304.0 and rows[1]["live_r"] == 1.0
     assert (await api.req("GET", "/bot/leaderboard?mode=live&period=all")).json()["rows"] == []
     assert (await api.req("GET", "/bot/leaderboard?period=year")).status_code == 422
+
+
+async def test_ob_signal_alerts_once_per_fresh_signal(api, monkeypatch):
+    import engine.agents.setups as setups_mod
+    from engine.agents.setups import SetupsAgent
+
+    now = 1_797_000_000.0
+    sig = {"time": int(now) - 900, "close_time": int(now) - 480, "side": "buy", "entry": 45000.0,
+           "stop": 44600.0, "risk_points": 400.0, "target_2r": 45800.0, "target_4r": 46600.0,
+           "trend": "up"}  # fmt: skip
+    old = {**sig, "time": int(now) - 9000, "close_time": int(now) - 8580}
+
+    async def fake(pool, symbol, minutes, days, now=None):
+        return {"trend": "up", "value_area": None, "signals": [old, sig]}
+
+    monkeypatch.setattr(setups_mod, "ob_signals", fake)
+    bus = api.app.state.core.bus
+    agent = SetupsAgent(api.pool, bus, ["BTCUSD"], "http://x", ob_symbols=["BTCUSD"], ob_minutes=7)
+    assert await agent.ob_signal_alerts(now) == 1  # the fresh one only
+    assert await agent.ob_signal_alerts(now + 10) == 0  # same 7m candle: not checked again
+    [d] = [d for _, k, d in await bus.read(ALERTS) if k == "signal.ob"]
+    assert d["side"] == "buy" and d["stop"] == 44600.0 and d["target_4r"] == 46600.0
+    assert d["title"].startswith("BUY idea BTCUSD (7m OB zones)")
+    # already in the alert log (e.g. after a restart): not sent again
+    await api.pool.execute(
+        "INSERT INTO alert_log (severity, kind, title, body, channels, payload) VALUES"
+        " ('important', 'signal.ob', 't', '', '{}'::jsonb, $1::jsonb)",
+        orjson.dumps({"id": d["id"]}).decode(),
+    )
+    agent2 = SetupsAgent(api.pool, bus, ["BTCUSD"], "http://x", ob_symbols=["BTCUSD"], ob_minutes=7)
+    assert await agent2.ob_signal_alerts(now) == 0
+
+
+async def test_ob_signals_endpoint_without_history(api):
+    await api.create_user()
+    await api.login()
+    r = await api.req("GET", "/market/ob-signals?symbol=BTCUSD&minutes=7")
+    assert r.status_code == 200
+    j = r.json()
+    assert j["signals"] == [] and "backfill" in j["note"]

@@ -14,7 +14,7 @@ export interface Urgent {
 const MAX = 4;
 
 /** Alerts that always pop up: macro releases (CPI, FOMC ...) and BTC fast moves. */
-const POP_KINDS = ["econ.event", "btc.move"];
+const POP_KINDS = ["econ.event", "btc.move", "signal.ob"];
 
 /** Which live alerts interrupt you: every critical alert, critical news, calendar and BTC moves. */
 export function toUrgent(e: LiveEvent, now = Date.now()): Urgent | null {
@@ -27,7 +27,9 @@ export function toUrgent(e: LiveEvent, now = Date.now()): Urgent | null {
   const body =
     e.kind === "econ.event"
       ? `${String(d.events ?? "")} ${String(d.note ?? "")}`.trim()
-      : e.kind === "btc.move"
+      : e.kind === "signal.ob"
+        ? `entry ${String(d.entry)} · stop ${String(d.stop)} · targets ${String(d.target_2r)} (2R) / ${String(d.target_4r)} (4R)`
+        : e.kind === "btc.move"
         ? `From ${String(d.from ?? "?")} to ${String(d.price ?? "?")}`
         : e.kind === "news.major"
       ? `${String(d.source ?? "")} · ${String(d.topic ?? "")} · why: ${String(d.why ?? "")}`
