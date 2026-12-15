@@ -347,7 +347,7 @@ test("risk: order size tiers, pick one, edit, apply (code for a bigger tier)", a
   await expect(picker.getByRole("radio")).toHaveCount(10);
   // edit a tier that is not applied: stored only
   await picker.getByRole("radio", { name: "1,500" }).click();
-  const loss = card.getByLabel("Max daily loss (PnL asset)");
+  const loss = card.getByLabel("Max daily loss ($)");
   // a real change whatever an earlier run (other phone project) saved
   await loss.fill((await loss.inputValue()) === "123" ? "124" : "123");
   await card.getByRole("button", { name: "Save values" }).click();

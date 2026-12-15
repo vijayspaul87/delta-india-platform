@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Changed (clearer Risk and strategy settings)
+- Risk page: a "What the words mean" box (R, contracts, notional, equity, M, leverage, ATR,
+  mark price, paper / live); the limits grouped into Order size, Daily loss limit, Protection,
+  Trailing stop, Bot and strategies, How big positions may get, each with a one-line
+  explanation; rarely changed limits under "Advanced". The fixed dollar limits (order /
+  position / total) are hidden while equity-based limits (M) are on, since they are not
+  used then (still enforced if M is set back to 0).
+- Strategy settings: every setting explains itself in plain words (shown, not on hover, so
+  it works on the phone); the backtest-tuned ones are under "Advanced settings".
+- `/bot` hints say what the numbers are (risk 5 = $5 a trade, trades 3 = 3 live trades a day).
+
 ### Added (live bot leaderboard; paper takes every trade)
 - **Leaderboard (live)** on the Dashboard and Bot -> Overview (phone: cards): every strategy and
   the pullback bot ranked by R so far (closed trades plus open ones at the current mark),

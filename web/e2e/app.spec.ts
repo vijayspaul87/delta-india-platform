@@ -323,13 +323,21 @@ test("strategies board lists the registered strategies", async ({ page }) => {
     .click();
   await expect(page.getByTestId("strategy-mtf_trend")).toContainText("stopped");
 
-  // settings box for mtf_trend: change two values, save, still there after a reload
+  // settings box for mtf_trend: change two values, save, still there after a reload; the
+  // tuned settings are folded away under "Advanced settings"
   const card = page.getByTestId("strategy-mtf_trend");
   await card.getByRole("button", { name: "Settings" }).click();
   const form = page.getByTestId("strategy-form-mtf_trend");
-  await expect(form.getByLabel("Trend timeframe")).toHaveValue("240");
-  await form.getByLabel("Symbol").selectOption("BTCUSD");
+  await expect(form.getByLabel("Trend timeframe", { exact: true })).toHaveValue(
+    "240",
+  );
+  await expect(form.getByLabel("Trend EMA slow")).toBeHidden();
+  await form.getByText("Advanced settings").click();
+  await expect(form.getByLabel("Trend EMA slow")).toBeVisible();
+  // strategies trade BTCUSD only (TRADE_SYMBOLS): the symbol is already BTCUSD
+  await expect(form.getByLabel("Symbol")).toHaveValue("BTCUSD");
   await form.getByLabel("Risk per trade (% of equity)").fill("0.25");
+  await form.getByLabel("Limit order valid (bars)", { exact: true }).fill("4");
   await form.getByRole("button", { name: "Save 2 changes" }).click();
   await answerStepUp(page); // a paper (trading) strategy: changes ask for a code
   await expect(page.getByText("mtf_trend: 2 settings saved")).toBeVisible();

@@ -983,7 +983,7 @@ export function BotPage() {
                 />
                 <p className="small muted">
                   Also from Mattermost: /bot off · /bot paper · /bot live (code)
-                  · /bot risk N · /bot trades N.
+                  · /bot risk 5 (risk $5 a trade) · /bot trades 3 (3 live trades a day).
                 </p>
               </>
             )}

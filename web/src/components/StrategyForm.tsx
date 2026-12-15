@@ -16,6 +16,7 @@ export interface SchemaField {
   options?: (string | number)[];
   labels?: Record<string, string>;
   help?: string;
+  advanced?: boolean; // shown under "Advanced settings"
 }
 
 export interface StrategySchema {
@@ -63,22 +64,16 @@ export function StrategyForm({
   const groups = [...new Set(schema.fields.map((f) => f.group))];
   const label = (f: SchemaField, o: string | number) => f.labels?.[String(o)] ?? String(o);
 
-  return (
-    <div className="strategy-form" data-testid={`strategy-form-${name}`}>
-      <div className="indicator-fields">
-        {groups.map((g) => (
-          <fieldset key={g}>
-            <legend>{g}</legend>
-            {schema.fields
-              .filter((f) => f.group === g)
-              .map((f) => {
+  const renderField = (f: SchemaField) => {
                 const v = value[f.key];
                 const mark = changed.includes(f.key) ? " changed" : "";
+                const help = f.help ? <span className="muted small field-help">{f.help}</span> : null;
                 if (f.kind === "bool")
                   return (
                     <label key={f.key} className={`check${mark}`}>
                       <input type="checkbox" checked={Boolean(v)} onChange={(e) => set(f.key, e.target.checked)} />{" "}
                       {f.label}
+                      {help}
                     </label>
                   );
                 if (f.kind === "multi") {
@@ -105,7 +100,7 @@ export function StrategyForm({
                 }
                 if (f.kind === "select")
                   return (
-                    <label key={f.key} className={mark.trim()} title={f.help}>
+                    <label key={f.key} className={mark.trim()}>
                       {f.label}
                       <select
                         aria-label={f.label}
@@ -121,7 +116,7 @@ export function StrategyForm({
                           </option>
                         ))}
                       </select>
-                      {f.help && <span className="muted small">{f.help}</span>}
+                      {help}
                     </label>
                   );
                 return (
@@ -139,12 +134,42 @@ export function StrategyForm({
                         if (e.target.value !== "" && Number.isFinite(n)) set(f.key, f.kind === "int" ? Math.round(n) : n);
                       }}
                     />
+                    {help}
                   </label>
                 );
-              })}
-          </fieldset>
-        ))}
+  };
+
+  return (
+    <div className="strategy-form" data-testid={`strategy-form-${name}`}>
+      <div className="indicator-fields">
+        {groups.map((g) => {
+          const basic = schema.fields.filter((f) => f.group === g && !f.advanced);
+          if (!basic.length) return null;
+          return (
+            <fieldset key={g}>
+              <legend>{g}</legend>
+              {basic.map(renderField)}
+            </fieldset>
+          );
+        })}
       </div>
+      {schema.fields.some((f) => f.advanced) && (
+        <details className="advanced-limits">
+          <summary>Advanced settings (the tested defaults are a good start)</summary>
+          <div className="indicator-fields">
+            {groups.map((g) => {
+              const adv = schema.fields.filter((f) => f.group === g && f.advanced);
+              if (!adv.length) return null;
+              return (
+                <fieldset key={g}>
+                  <legend>{g}</legend>
+                  {adv.map(renderField)}
+                </fieldset>
+              );
+            })}
+          </div>
+        </details>
+      )}
       <ErrorText error={a.error} />
       <div className="row">
         <button className="primary" disabled={a.busy || changed.length === 0} onClick={() => void save()}>

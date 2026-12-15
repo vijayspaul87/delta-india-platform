@@ -2973,3 +2973,24 @@ span.inr.inline,
 tr.selected td {
   background: color-mix(in srgb, currentColor 6%, transparent);
 }
+
+/* Risk page: help under each setting, glossary, advanced */
+.limits .field-help {
+  display: block;
+  font-weight: normal;
+  margin-top: 2px;
+}
+.glossary dt {
+  font-weight: 600;
+  margin-top: 6px;
+}
+.glossary dd {
+  margin: 0 0 0 0;
+}
+.advanced-limits {
+  margin: 8px 0;
+}
+.advanced-limits summary {
+  cursor: pointer;
+  font-weight: 600;
+}

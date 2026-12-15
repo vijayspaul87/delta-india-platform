@@ -7,31 +7,28 @@ import { useAction, useQuery } from "../hooks";
 
 export const LABELS: Record<string, string> = {
   max_order_size: "Max order size (contracts)",
-  auto_protect_positions: "Add a stop-loss / take-profit to any position without one (also positions opened on Delta)",
-  trailing_stop:
-    "Trailing stop (global): manual, bot and strategy trades, paper and live; once in profit the stop follows the price (off needs your code)",
+  auto_protect_positions: "Add a stop-loss / take-profit to unprotected positions",
+  trailing_stop: "Trailing stop on (global)",
   trail_atr: "Trailing distance (x ATR)",
   trail_after_r: "Start trailing after (R in profit)",
   trail_minutes: "ATR candles for trailing (minutes)",
-  news_blackout_min:
-    "News blackout: no new bot / strategy entries this many minutes before and after CPI, FOMC, NFP… (0 = off)",
-  breaker_losses: "Circuit breaker: pause a strategy for the day after this many losses in a row (0 = off)",
-  breaker_daily_r: "Circuit breaker: pause a strategy for the day after losing this many R today (0 = off)",
-  default_order_size: "Default order size (contracts; ticket start, Mattermost orders; 0 = off)",
+  news_blackout_min: "News blackout (minutes)",
+  breaker_losses: "Circuit breaker: losses in a row",
+  breaker_daily_r: "Circuit breaker: R lost in a day",
+  default_order_size: "Default order size (contracts, 0 = off)",
   max_order_notional: "Max order notional (USD)",
   max_position_notional: "Max position notional per symbol (USD)",
   max_total_exposure: "Max total exposure (USD)",
   max_leverage: "Max leverage",
-  max_daily_loss: "Max daily loss (PnL asset)",
+  max_daily_loss: "Max daily loss ($)",
   pnl_asset: "PnL asset",
   max_open_orders: "Max open orders",
   min_liq_distance_pct: "Min distance to liquidation (%)",
   price_band_pct: "Price band around mark (%)",
   max_mark_age_s: "Max mark price age (s)",
   max_orders_per_minute: "Max orders per minute",
-  equity_notional_multiple:
-    "Dollar limits as × equity (0 = off; order M×, position 1.2M×, exposure and groups 1.5M× your live equity)",
-  daily_loss_pct: "Max daily loss as % of equity (0 = off: the fixed amount above)",
+  equity_notional_multiple: "Size limits from equity: M (× equity, 0 = off)",
+  daily_loss_pct: "Max daily loss (% of equity, 0 = use the $ amount)",
   correlation_groups: "Correlated groups (JSON)",
   require_stop_loss: "Every new order needs a stop-loss (bracket)",
 };
@@ -100,6 +97,100 @@ export const PRESETS: {
 ];
 
 const SLTP_KEYS = ["reward_risk", "default_stop_pct", "auto_bracket_alerts"];
+
+/** Plain-words help under each setting. */
+export const HELP: Record<string, string> = {
+  default_order_size:
+    "Contracts the order ticket starts at, and the size Mattermost orders use. 1 BTCUSD contract = 0.001 BTC, so 1000 contracts = 1 BTC.",
+  max_order_size: "The biggest single order allowed, in contracts. Bigger orders are refused.",
+  max_daily_loss: "If today's loss (UTC day) reaches this many dollars, new orders that add risk are refused until tomorrow.",
+  daily_loss_pct: "The same, as a % of your equity at the start of the day. When set (not 0) it replaces the dollar amount above.",
+  require_stop_loss: "Orders that open or add to a position must carry a stop-loss.",
+  auto_protect_positions: "Any position found without a stop-loss / take-profit (even one opened on Delta's site) gets them added.",
+  trailing_stop:
+    "Once a trade is in profit, its stop follows the price up (long) or down (short), never back. Manual, bot and strategy trades, paper and live.",
+  trail_atr: "How far behind the best price the stop follows, in ATRs (the average candle size). 10 is wide: it rides long trends.",
+  trail_after_r: "Start trailing once the trade has made this many R (1 = as much as it risked).",
+  trail_minutes: "Candle size used to measure the ATR for trailing (30 = 30-minute candles).",
+  news_blackout_min: "Bot and strategies open nothing this many minutes before and after big US news (CPI, FOMC, NFP). 0 = off.",
+  breaker_losses: "A live strategy that loses this many trades in a row today stops opening trades until tomorrow. 0 = off.",
+  breaker_daily_r: "…or once it has lost this many R in total today. Paper is never paused (it collects data).",
+  equity_notional_multiple:
+    "M: the biggest order may be M × your equity in dollar value (position 1.2 M ×, all positions 1.5 M ×). 0 = use the fixed dollar limits instead.",
+  max_leverage: "The most leverage allowed. At 100x a 1% move against you is about your whole margin.",
+  max_order_notional: "Biggest order in dollar value (contracts × price × 0.001 for BTC).",
+  max_position_notional: "Biggest position per symbol in dollar value, open orders included.",
+  max_total_exposure: "All positions together, in dollar value.",
+  min_liq_distance_pct: "Refuse adding to a position whose liquidation price would be closer than this % to the price.",
+  price_band_pct: "Refuse limit / stop prices further than this % from the market (catches typos).",
+  max_mark_age_s: "Refuse orders when the latest price is older than this (a stale feed).",
+  max_orders_per_minute: "A brake on runaway order loops.",
+  max_open_orders: "Most orders open at once.",
+  pnl_asset: "Currency the daily loss is measured in.",
+  correlation_groups: "Symbols that move together share one dollar budget (BTC and ETH).",
+};
+
+export const SECTIONS: {
+  id: string;
+  title: string;
+  note: string;
+  keys: string[];
+  hideWhenEquity?: boolean;
+}[] = [
+  { id: "size", title: "Order size", note: "How many contracts an order uses and may use.", keys: ["default_order_size", "max_order_size"] },
+  { id: "loss", title: "Daily loss limit", note: "Stops new risk after a bad day.", keys: ["max_daily_loss", "daily_loss_pct"] },
+  { id: "protect", title: "Protection on every trade", note: "Stops on every position, whoever opened it.", keys: ["require_stop_loss", "auto_protect_positions"] },
+  { id: "trail", title: "Trailing stop", note: "Locks in profit as a trade moves your way.", keys: ["trailing_stop", "trail_atr", "trail_after_r", "trail_minutes"] },
+  { id: "auto", title: "Bot and strategies", note: "Extra brakes for automated trading (paper only uses the news blackout).", keys: ["news_blackout_min", "breaker_losses", "breaker_daily_r"] },
+  {
+    id: "exposure",
+    title: "How big positions may get",
+    note: "Leverage and dollar-value caps.",
+    keys: ["equity_notional_multiple", "max_leverage", "max_order_notional", "max_position_notional", "max_total_exposure"],
+    hideWhenEquity: true,
+  },
+];
+const SECTIONED = new Set(SECTIONS.flatMap((x) => x.keys));
+const FIXED_DOLLAR = ["max_order_notional", "max_position_notional", "max_total_exposure"];
+
+/** Equity-based size limits on: the fixed dollar ones are not used, so they are hidden. */
+export function equityOn(form: Record<string, string>): boolean {
+  return Number(form.equity_notional_multiple ?? 0) > 0;
+}
+
+/** What the words on this page (and the Bot / Strategies pages) mean. */
+export function Glossary() {
+  return (
+    <details className="card glossary">
+      <summary>
+        <b>What the words mean</b> (R, contracts, notional, ATR…)
+      </summary>
+      <dl className="small">
+        <dt>R</dt>
+        <dd>
+          What one trade risks: the distance from entry to the stop-loss, in money. +2R = won twice what was risked; −1R = lost the planned
+          amount. Results in R compare fairly whatever the size.
+        </dd>
+        <dt>Contracts</dt>
+        <dd>The order size on Delta. 1 BTCUSD contract = 0.001 BTC; 1000 contracts = 1 BTC, so a $1 move = $1 profit or loss.</dd>
+        <dt>Notional</dt>
+        <dd>The dollar value of a position: contracts × 0.001 × the BTC price (1000 contracts at $90,000 = $90,000).</dd>
+        <dt>Equity</dt>
+        <dd>Your account's value now, open profit and loss included.</dd>
+        <dt>M (× equity)</dt>
+        <dd>A multiplier: with M = 100 and $3,500 equity, the biggest order is about $350,000 notional.</dd>
+        <dt>Leverage</dt>
+        <dd>Notional ÷ margin. 100x: a 1% move is about your whole margin for that position.</dd>
+        <dt>ATR</dt>
+        <dd>Average True Range: the average size of a candle. Stops and trails use it so they fit how much the market is moving.</dd>
+        <dt>Mark price</dt>
+        <dd>Delta's fair price, used for stops and liquidation (not the last trade, which can spike).</dd>
+        <dt>Paper / Live</dt>
+        <dd>Paper is simulated, no money; live sends real orders on Delta.</dd>
+      </dl>
+    </details>
+  );
+}
 
 /** "Risk : Reward" as two boxes (1 : 2, 2 : 10 ...) stored as one number, reward per 1 risk. */
 export function parseRatio(risk: string, reward: string): string | null {
@@ -188,8 +279,37 @@ export function Risk() {
       setEdits({});
       toast("ok", `Risk limits saved (${Object.keys(changes).join(", ")})`);
     });
+  const field = (k: string) => (
+    <label key={k}>
+      {LABELS[k] ?? k}
+      {typeof q.data?.[k] === "boolean" ? (
+        <input
+          type="checkbox"
+          name={k}
+          checked={form[k] === "true"}
+          onChange={(e) => setForm({ ...form, [k]: String(e.target.checked) })}
+        />
+      ) : k === "correlation_groups" ? (
+        <textarea
+          name={k}
+          rows={6}
+          value={form[k]}
+          onChange={(e) => setForm({ ...form, [k]: e.target.value })}
+        />
+      ) : (
+        <input
+          name={k}
+          inputMode={k === "pnl_asset" ? undefined : "decimal"}
+          value={form[k]}
+          onChange={(e) => setForm({ ...form, [k]: e.target.value })}
+        />
+      )}
+      {HELP[k] && <span className="muted small field-help">{HELP[k]}</span>}
+    </label>
+  );
   return (
     <>
+    <Glossary />
     <RiskTiers onApplied={() => {
       setEdits({});
       q.reload();
@@ -280,36 +400,32 @@ export function Risk() {
             </p>
           </fieldset>
         )}
-        {Object.keys(form)
-          .filter((k) => !SLTP_KEYS.includes(k))
-          .map((k) => (
-            <label key={k}>
-              {LABELS[k] ?? k}
-              {typeof q.data?.[k] === "boolean" ? (
-                <input
-                  type="checkbox"
-                  name={k}
-                  checked={form[k] === "true"}
-                  onChange={(e) =>
-                    setForm({ ...form, [k]: String(e.target.checked) })
-                  }
-                />
-              ) : k === "correlation_groups" ? (
-                <textarea
-                  name={k}
-                  rows={6}
-                  value={form[k]}
-                  onChange={(e) => setForm({ ...form, [k]: e.target.value })}
-                />
-              ) : (
-                <input
-                  name={k}
-                  value={form[k]}
-                  onChange={(e) => setForm({ ...form, [k]: e.target.value })}
-                />
+        {SECTIONS.map((sec) => {
+          const hide = sec.hideWhenEquity && equityOn(form);
+          const keys = sec.keys.filter(
+            (k) => k in form && !(hide && FIXED_DOLLAR.includes(k)),
+          );
+          if (!keys.length) return null;
+          return (
+            <fieldset key={sec.title} data-testid={`risk-${sec.id}`}>
+              <legend>{sec.title}</legend>
+              <p className="muted small">{sec.note}</p>
+              {keys.map((k) => field(k))}
+              {hide && (
+                <p className="muted small">
+                  Fixed dollar limits (order / position / total) are hidden: they
+                  are not used while “Size limits from equity” is on.
+                </p>
               )}
-            </label>
-          ))}
+            </fieldset>
+          );
+        })}
+        <details className="advanced-limits">
+          <summary>Advanced (rarely changed)</summary>
+          {Object.keys(form)
+            .filter((k) => !SLTP_KEYS.includes(k) && !SECTIONED.has(k))
+            .map((k) => field(k))}
+        </details>
         {errors.map((x) => (
           <p key={x} className="error">
             {x}

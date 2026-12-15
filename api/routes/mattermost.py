@@ -739,7 +739,8 @@ async def _bot_command(st: AppState, args: list[str], who: str) -> dict[str, Any
             return {"response_type": "in_channel", "text": await _bot_apply(st, changes, who)}
     elif args and args[0] not in ("status",):
         return _private(
-            "Use: /bot · /bot off · /bot paper · /bot live · /bot risk N · /bot trades N"
+            "Use: /bot · /bot off · /bot paper · /bot live"
+            " · /bot risk 5 ($ risked per trade) · /bot trades 3 (live trades a day)"
             " · /bot report [week|month]"
             " · /bot week"
         )
@@ -832,7 +833,10 @@ async def _bot_command(st: AppState, args: list[str], who: str) -> dict[str, Any
         "**Bot engine:** "
         + (":large_green_circle: running" if beat else ":red_circle: not reporting")
     )
-    lines.append("_/bot off · /bot paper · /bot live · /bot risk N · /bot trades N_")
+    lines.append(
+        "_/bot off · /bot paper · /bot live · /bot risk 5 ($ risked per trade)"
+        " · /bot trades 3 (live trades a day)_"
+    )
     return {
         "response_type": "ephemeral",
         "attachments": [
