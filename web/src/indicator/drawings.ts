@@ -26,6 +26,8 @@ export interface Drawing {
   color: string;
   /** FRVP that follows the market: "pdh-tdl" = previous day's high to today's low (live) */
   auto?: "pdh-tdl";
+  /** a dashed line (the automatic 30m trend lines) */
+  dashed?: boolean;
 }
 
 export const DRAW_COLORS = [
@@ -305,9 +307,11 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
         } else if (b) {
           if (d.kind === "trend") {
             ctx.beginPath();
+            if (d.dashed) ctx.setLineDash([6 * hr, 4 * hr]);
             ctx.moveTo(a.x * hr, a.y * vr);
             ctx.lineTo(b.x * hr, b.y * vr);
             ctx.stroke();
+            ctx.setLineDash([]);
           } else {
             const x = Math.min(a.x, b.x) * hr;
             const y = Math.min(a.y, b.y) * vr;

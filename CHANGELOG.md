@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Added / fixed (chart: auto trend lines; time axis always on screen)
+- Probable trend lines from 30m swing points, live: a falling red dashed line through two lower
+  swing highs and a rising green dashed line through two higher swing lows, each the newest
+  one no 30m close has broken, extended 3 hours right. Indicators menu: "Trend lines (30m
+  swings, auto)", on by default. Not saved or editable; nothing trades on them.
+- The chart's height fits the window (Trade screen on a computer, Charts page, full screen
+  with controls), so the time axis with dates and hours is no longer cut off below the screen.
+
 ### Changed (phone full-screen chart; chart switches on by default)
 - Full-screen chart: ☰ / "▴ Hide" hides the controls so the chart fills the screen; on a short
   screen (a phone held sideways) it starts hidden. The indicator box shrinks to one line.

@@ -64,6 +64,7 @@ import {
 } from "../indicator/studies";
 import { obLines, obMarkers, type ObSignals } from "../obSignals";
 import { crosshairLabel, tickLabel } from "../axisTime";
+import { autoTrendLines } from "../indicator/trendlines";
 import { Card, Dropdown, ErrorText } from "../components/ui";
 import { decimalsOf, num } from "../format";
 import { useQuery } from "../hooks";
@@ -117,6 +118,7 @@ const TOOL_GLYPH: Record<Tool, string> = {
 const VA_KEY = "ta.chart.va";
 const OB_KEY = "ta.chart.ob";
 const LIVE_FRVP_KEY = "ta.chart.livefrvp";
+const TL_KEY = "ta.chart.trendlines";
 const OB_MINUTES = 7;
 /** A per-device chart switch; on until turned off (so a new phone shows the same). */
 function loadFlag(key: string, dflt = true): boolean {
@@ -1007,12 +1009,8 @@ export function Charts({
   const have = bars?.length ?? 0;
   const t = result?.table;
   // drawings: bars for time mapping, what to paint, clicks, preview and keys
-  useEffect(() => {
-    drawPrim.current.setBars(
-      (view ?? []).map((b) => b.time as number),
-      minutes * 60,
-    );
-    drawPrim.current.setCandles(
+  const ohlcv = useMemo(
+    () =>
       (view ?? []).map((b) => ({
         time: b.time as number,
         open: Number(b.open),
@@ -1021,11 +1019,46 @@ export function Charts({
         close: Number(b.close),
         volume: Number(b.volume ?? 0),
       })),
-    );
-  }, [view, minutes]);
+    [view],
+  );
   useEffect(() => {
-    drawPrim.current.set(drawings, null, selected);
-  }, [drawings, selected]);
+    drawPrim.current.setBars(
+      (view ?? []).map((b) => b.time as number),
+      minutes * 60,
+    );
+    drawPrim.current.setCandles(ohlcv);
+  }, [view, ohlcv, minutes]);
+  // the chart's height fits the window, so its time axis (dates and hours) is never cut off
+  // below the screen: every render (controls can wrap) and on resize. Not in a multi-chart
+  // panel, a phone's Trade screen (its own layout) or the bare full screen (CSS does it).
+  useEffect(() => {
+    if (onSymbol) return;
+    const fit = () => {
+      const el = box.current;
+      if (!el) return;
+      if (bare || (!standalone && window.innerWidth <= 1000)) {
+        el.style.height = "";
+        return;
+      }
+      const top = el.getBoundingClientRect().top + window.scrollY;
+      el.style.height = `${Math.max(260, Math.round(window.innerHeight - top - 14))}px`;
+    };
+    const raf = requestAnimationFrame(fit);
+    window.addEventListener("resize", fit);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", fit);
+    };
+  });
+  // probable 30m trend lines (dashed): worked out from the candles, never saved
+  const [showTL, setShowTL] = useState(() => loadFlag(TL_KEY));
+  const shown = useMemo(
+    () => (showTL ? [...drawings, ...autoTrendLines(ohlcv)] : drawings),
+    [drawings, showTL, ohlcv],
+  );
+  useEffect(() => {
+    drawPrim.current.set(shown, null, selected);
+  }, [shown, selected]);
   useEffect(() => {
     const c = chart.current;
     if (!c) return;
@@ -1054,7 +1087,8 @@ export function Charts({
       if (!pt) return;
       const { x, y } = pt;
       if (tool === "cursor") {
-        setSelected(prim.hit(x, y));
+        const hit = prim.hit(x, y);
+        setSelected(hit?.startsWith("auto-tl") ? null : hit); // automatic lines: not editable
         return;
       }
       const at = prim.toAnchor(x, y);
@@ -1086,7 +1120,7 @@ export function Charts({
       const at = pt && prim.toAnchor(pt.x, pt.y);
       if (at)
         prim.set(
-          drawings,
+          shown,
           { id: "draft", kind: tool, a: pending, b: at, color: drawColor },
           selected,
         );
@@ -1100,7 +1134,7 @@ export function Charts({
       el.removeEventListener("pointermove", onMove);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tool, pending, drawings, drawColor, selected, sym]);
+  }, [tool, pending, drawings, shown, drawColor, selected, sym]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
@@ -1264,6 +1298,17 @@ export function Charts({
                 }}
               />{" "}
               FRVP live (yesterday's high → today's low)
+            </label>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={showTL}
+                onChange={(e) => {
+                  setShowTL(e.target.checked);
+                  saveFlag(TL_KEY, e.target.checked);
+                }}
+              />{" "}
+              Trend lines (30m swings, auto)
             </label>
             {EMAS.map((e) => (
               <label key={e.len} className="check">
