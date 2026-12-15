@@ -360,6 +360,14 @@ async def test_usd_inr_rate_shown_in_bot_messages(api):
     assert len(await bot.manage()) == 1
     close = next(d for _, k, d in await bus.read(ALERTS) if k == "bot.close")
     assert "(≈ +₹" in close["title"]
+    # the strategy is named and the card is a table
+    assert "· Pullback setups (3m EMA)" in close["title"]
+    from engine.common.mmformat import alert_message
+
+    t = alert_message("important", "bot.close", close["title"], "", close)["attachments"][0]
+    assert ":robot_face: **Strategy:** Pullback setups (3m EMA) · **PAPER**" in t["text"]
+    assert "| :checkered_flag: **Exit** |" in t["text"] and "**Result:** take-profit" in t["text"]
+    assert "fields" not in t  # not the raw key / value list
     # cleared: no rupees anywhere
     r = await api.req("PUT", "/display/usd-inr", json={"usd_inr": None})
     assert r.status_code == 200 and (await api.req("GET", "/app-config")).json()["usd_inr"] is None

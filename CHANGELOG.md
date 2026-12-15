@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Fixed (bot trade cards in Mattermost)
+- Bot open / close cards name the strategy every time (the pullback bot's trades had no name:
+  "Pullback setups (3m EMA)") and are a table: entry, stop-loss, take-profit, exit with the
+  points from entry, then the result, PnL (₹ too), fees and how long it was held. They were
+  the raw key / value list ("title:", "Pnl", "Exit"...).
+- Strategy display names in one place (engine/strategies/registry.py STRATEGY_NAMES).
+
 ### Added (zone and reversal scenarios as Mattermost signals)
 - Every OB signal card carries its row of the guide (":ledger: Guide (zones|reversal): trend
   · zone · move -> what it means -> what to do"); the tables live in

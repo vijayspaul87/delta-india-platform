@@ -130,6 +130,20 @@ OB_ZONES_7M_DEFAULTS = MtfParams(
 # take-profit instead of the trailing stop. Backtest: +0.60R per trade vs +2.14R trailing.
 OB_ZONES_TP_DEFAULTS = replace(OB_ZONES_7M_DEFAULTS, rr=4.0, trail_atr=0.0, breakeven_r=0.0)
 
+# How each strategy is called on cards and in Mattermost (the bot's own setups: "pullback")
+STRATEGY_NAMES = {
+    "pullback": "Pullback setups (3m EMA)",
+    "ob_bands": "OB bands (vj_bayes_ob)",
+    "mtf_trend": "MTF trend",
+    "ob_zones_7m": "OB zones (3m, trailing)",
+    "ob_zones_tp": "OB zones (3m, fixed 1:4 target)",
+}
+
+
+def strategy_name(name: str | None) -> str:
+    return STRATEGY_NAMES.get(name or "pullback", name or "pullback")
+
+
 SCHEMAS: dict[str, tuple[list[Field], dict[str, Any]]] = {
     "mtf_trend": (MTF_FIELDS, asdict(MTF_TREND_DEFAULTS)),
     "ob_bands": (MTF_FIELDS, asdict(OB_BANDS_DEFAULTS)),

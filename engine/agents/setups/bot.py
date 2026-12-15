@@ -40,6 +40,7 @@ from engine.common.trading.killswitch import get_kill_state
 from engine.common.trading.limits import LimitStore
 from engine.common.trading.models import Action, OrderIntent, OrderKind
 from engine.common.trading.streams import ALERTS, submit_intent
+from engine.strategies.registry import strategy_name
 
 log = logging.getLogger("bot")
 D = Decimal
@@ -290,6 +291,10 @@ class Bot:
                 "take_profit": str(tp),
                 "risk": f"${risk}",
                 "today": f"{n + 1} of {cfg['max_trades_day']}",
+                "strategy_name": strategy_name("pullback"),
+                "symbol": s.symbol,
+                "size": size,
+                "entry": str(entry),
             },
         )
         return dict(row)
@@ -414,6 +419,10 @@ class Bot:
                 "mode": t["mode"],
                 "stop_loss": str(t["stop_loss"]),
                 "take_profit": str(t["take_profit"]),
+                "strategy_name": strategy_name(t.get("strategy")),
+                "symbol": t["symbol"],
+                "size": t["size"],
+                "entry": str(t["entry"]),
             },
         )
 
@@ -572,7 +581,7 @@ class Bot:
                 "severity": "important",
                 "agent": f"bot:{t['id']}:close",
                 "title": f"{'PAPER ' if t['mode'] == 'paper' else ''}{t['symbol']} {label}"
-                + (f" ({t['strategy']})" if t.get("strategy", "pullback") != "pullback" else "")
+                + f" · {strategy_name(t.get('strategy'))}"
                 + (f": {'+' if pnl >= 0 else '-'}${abs(pnl):.2f}" if pnl is not None else "")
                 + (
                     f" ({inr(pnl, rate, signed=True)})"
@@ -583,6 +592,21 @@ class Bot:
                 "exit": str(price) if price else None,
                 "fees": f"${fees:.2f}" if fees is not None else None,
                 "note": note,
+                # the table on the card
+                "strategy": t.get("strategy") or "pullback",
+                "strategy_name": strategy_name(t.get("strategy")),
+                "mode": t["mode"],
+                "symbol": t["symbol"],
+                "side": t["side"],
+                "size": t["size"],
+                "entry": str(t["entry"]),
+                "stop_loss": str(t["stop_loss"]) if t.get("stop_loss") is not None else None,
+                "take_profit": (
+                    str(t["take_profit"]) if t.get("take_profit") is not None else None
+                ),
+                "result": label,
+                "opened_at": t["opened_at"].isoformat() if t.get("opened_at") else None,
+                "usd_inr": str(rate) if (rate := await usd_inr(self.pool)) else None,
             },
         )
         return {"id": t["id"], "result": result, "pnl": pnl}
@@ -687,12 +711,16 @@ async def open_paper_trade(
             "severity": "important",
             "agent": f"bot:{row['id']}",
             "title": f"{mode.upper()} {'LONG' if side == 'buy' else 'SHORT'} {size} {symbol}"
-            f" {'limit ' if not filled else ''}@ {entry} ({strategy})",
+            f" {'limit ' if not filled else ''}@ {entry} · {strategy_name(strategy)}",
             "side": side,
             "mode": mode,
             "stop_loss": str(stop),
             "take_profit": str(target),
             "risk": f"${risk}",
+            "strategy_name": strategy_name(strategy),
+            "symbol": symbol,
+            "size": size,
+            "entry": str(entry),
         },
     )
     return dict(row)

@@ -359,6 +359,61 @@ def alert_message(
             f"_{payload.get('note', '')}_",
         ]
         att["text"] = "\n".join(parts)
+    elif kind in ("bot.open", "bot.close") and payload.get("strategy_name"):
+        att["title"] = f"{icon} {title}"
+        e, sl, tp = (
+            num(payload.get("entry")),
+            num(payload.get("stop_loss")),
+            num(payload.get("take_profit")),
+        )
+        x = num(payload.get("exit"))
+
+        def pts(v: Decimal | None) -> str:
+            return f"{v - e:+,.1f}".replace("-", "\u2212") if v is not None and e else ""
+
+        rows = [
+            "| | Price | From entry |",
+            "|:---|---:|---:|",
+            f"| :dart: Entry | **{e:,.1f}** | |" if e else "",
+            f"| :octagonal_sign: Stop-loss | {sl:,.1f} | {pts(sl)} |" if sl else "",
+            f"| :moneybag: Take-profit | {tp:,.1f} | {pts(tp)} |" if tp else "",
+            f"| :checkered_flag: **Exit** | **{x:,.1f}** | {pts(x)} |" if x else "",
+        ]
+        side = "LONG" if payload.get("side") == "buy" else "SHORT"
+        mode = str(payload.get("mode") or "").upper()
+        who = (
+            f":robot_face: **Strategy:** {payload['strategy_name']} · **{mode}** · {side}"
+            f" {payload.get('size', '')} {payload.get('symbol', '')}"
+        )
+        lines = [who, "", *(r for r in rows if r)]
+        if kind == "bot.close":
+            pnl = num(payload.get("pnl"))
+            held = ""
+            if payload.get("opened_at"):
+                mins = int(
+                    (
+                        datetime.now(UTC) - datetime.fromisoformat(payload["opened_at"])
+                    ).total_seconds()
+                    // 60
+                )
+                held = (
+                    f" · held {mins // 60} h {mins % 60} min"
+                    if mins >= 60
+                    else f" · held {mins} min"
+                )
+            r = inr(pnl, rate, signed=True)
+            lines += [
+                "",
+                f"**Result:** {payload.get('result', '')} · PnL **{dot(pnl)}{money(pnl)}**"
+                + (f" ({r})" if r else "")
+                + (f" · fees {payload['fees']}" if payload.get("fees") else "")
+                + held,
+            ]
+            if payload.get("note"):
+                lines.append(f"_{payload['note']}_")
+        else:
+            lines += ["", f"Risk {payload.get('risk', '')}"]
+        att["text"] = "\n".join(lines)
     elif kind == "bot.report":
         att["title"] = f"{icon} {title}"
         att["text"] = (
