@@ -6,6 +6,8 @@ import { curvePoints, r as rText } from "./components/BotAnalysis";
 import { leader } from "./components/BotLeaderboard";
 import { COMMANDS, filterCommands } from "./pages/Commands";
 import { obLines, obMarkers, shortWhy } from "./obSignals";
+import { crosshairLabel, tickLabel } from "./axisTime";
+import { TickMarkType, type UTCTimestamp } from "lightweight-charts";
 import { defaultPanels } from "./pages/MultiChart";
 import { sheetCalc } from "./pages/QuickTrade";
 import { bytes } from "./pages/Server";
@@ -430,5 +432,18 @@ describe("chart tab and multi-chart", () => {
     const p = defaultPanels(["BTCUSD", "ETHUSD"], ["1m", "3m", "7m", "30m", "1h"]);
     expect(p.map((x) => x.res)).toEqual(["7m", "30m", "1h", "3m"]);
     expect(p.every((x) => x.symbol === "BTCUSD")).toBe(true);
+  });
+});
+
+describe("chart time axis (local time, like Delta)", () => {
+  const t = (Date.UTC(2026, 11, 15, 9, 5) / 1000) as UTCTimestamp;
+  it("labels hours, days, months and years in IST", () => {
+    expect(tickLabel(t, TickMarkType.Time, "Asia/Kolkata")).toBe("14:35");
+    expect(tickLabel(t, TickMarkType.DayOfMonth, "Asia/Kolkata")).toBe("15 Dec");
+    expect(tickLabel(t, TickMarkType.Month, "Asia/Kolkata")).toBe("Dec");
+    expect(tickLabel(t, TickMarkType.Year, "Asia/Kolkata")).toBe("2026");
+  });
+  it("shows the full date and time on the crosshair", () => {
+    expect(crosshairLabel(t, "Asia/Kolkata")).toBe("Tue 15 Dec '26 14:35");
   });
 });

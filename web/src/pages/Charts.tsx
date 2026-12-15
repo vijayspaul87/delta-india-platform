@@ -10,6 +10,7 @@ import {
   type ISeriesApi,
   type ISeriesMarkersPluginApi,
   type SeriesMarker,
+  type TickMarkType,
   type Time,
   type UTCTimestamp,
 } from "lightweight-charts";
@@ -62,6 +63,7 @@ import {
   type StudyPrefs,
 } from "../indicator/studies";
 import { obLines, obMarkers, type ObSignals } from "../obSignals";
+import { crosshairLabel, tickLabel } from "../axisTime";
 import { Card, Dropdown, ErrorText } from "../components/ui";
 import { decimalsOf, num } from "../format";
 import { useQuery } from "../hooks";
@@ -548,7 +550,10 @@ export function Charts({
         timeVisible: true,
         secondsVisible: false,
         borderColor: chartColors(getTheme()).border,
+        // local time (IST) with the date where a day starts, like Delta's chart
+        tickMarkFormatter: (t: Time, type: TickMarkType) => tickLabel(t, type),
       },
+      localization: { timeFormatter: (t: Time) => crosshairLabel(t) },
       rightPriceScale: { borderColor: chartColors(getTheme()).border },
     });
     chart.current = c;

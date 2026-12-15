@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Changed (chart time axis)
+- Chart x-axis in local time (IST) like Delta's: hours on intraday ticks, "15 Dec" where a
+  day starts, month and year further out; the crosshair shows "Tue 15 Dec '26 14:35".
+  It was UTC before.
+
 ### Changed (missed ideas: every zone rejection; one FRVP)
 - Near misses are now every first rejection from a 30m order block, buy or sell, whatever the
   4h trend (a wick into the zone, at most 1 ATR past it, and a close back outside), not only
