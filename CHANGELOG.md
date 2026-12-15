@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Fixed (charts on phones)
+- The "Show:" chips wrap on phones (they were a sideways scroll: only the first five showed).
+- Candles readable on a phone: a chart opens (and "Fit" goes back) to about 7 px a candle
+  (~55 candles on a phone, up to 150 on a computer); they were 150 everywhere, under 3 px
+  each on a phone, so bodies looked like hairlines.
+- Zooming out stops at 2 px a candle (minBarSpacing), so candles never turn into lines.
+
 ### Fixed (bot trade cards in Mattermost)
 - Bot open / close cards name the strategy every time (the pullback bot's trades had no name:
   "Pullback setups (3m EMA)") and are a table: entry, stop-loss, take-profit, exit with the

@@ -18,7 +18,7 @@ import { includedCommits } from "./pages/Deployments";
 import { bounds } from "./pages/History";
 import { diffLimits } from "./pages/Risk";
 import { match } from "./router";
-import { chartTabUrl, fillMarkers, mergeBars } from "./pages/Charts";
+import { chartTabUrl, fillMarkers, mergeBars, recentBars } from "./pages/Charts";
 import type { Candle } from "./api";
 import type { Fill } from "./api";
 
@@ -448,6 +448,15 @@ describe("chart tab and multi-chart", () => {
     const p = defaultPanels(["BTCUSD", "ETHUSD"], ["1m", "3m", "7m", "30m", "1h"]);
     expect(p.map((x) => x.res)).toEqual(["7m", "30m", "1h", "3m"]);
     expect(p.every((x) => x.symbol === "BTCUSD")).toBe(true);
+  });
+});
+
+describe("readable starting zoom", () => {
+  it("about 7 px a candle: fewer on a phone, 150 at most", () => {
+    expect(recentBars(390)).toBe(56);
+    expect(recentBars(1400)).toBe(150);
+    expect(recentBars(200)).toBe(40);
+    expect(recentBars(0)).toBe(150); // not laid out yet
   });
 });
 

@@ -879,6 +879,13 @@ legend {
   scrollbar-width: none;
   white-space: nowrap;
 }
+@media (max-width: 800px) {
+  /* phones: every chip in sight (wrapped), not in a sideways scroll */
+  .chart-layers {
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+}
 .layer-chip {
   font-size: 12px;
   padding: 3px 10px;

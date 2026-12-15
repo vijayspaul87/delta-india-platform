@@ -177,11 +177,16 @@ function loadDrawingsOnce(symbol: string): Drawing[] {
   }
 }
 
-/** The last VIEW_BARS candles in view (a readable zoom on every timeframe), latest at the
- * right with a little room. */
+/** The latest candles in view, latest at the right with a little room: about 7 px a candle
+ * (up to VIEW_BARS on a computer, ~55 on a phone), so the bodies stay readable on every
+ * screen and timeframe. */
+export function recentBars(width: number): number {
+  return width > 0 ? Math.round(Math.min(VIEW_BARS, Math.max(40, width / 7))) : VIEW_BARS;
+}
 function showRecent(c: IChartApi | null, n: number): void {
   if (!c || n === 0) return;
-  c.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - VIEW_BARS), to: n + 3 });
+  const k = recentBars(c.timeScale().width());
+  c.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - k), to: n + 3 });
 }
 
 /** What each "Show:" chip draws and what to do with it: on hover, and as a note when it is
@@ -688,6 +693,8 @@ export function Charts({
         borderColor: chartColors(getTheme()).border,
         // local time (IST) with the date where a day starts, like Delta's chart
         tickMarkFormatter: (t: Time, type: TickMarkType) => tickLabel(t, type),
+        // zooming out stops at 2 px a candle: below that bodies turn into hairlines
+        minBarSpacing: 2,
       },
       localization: { timeFormatter: (t: Time) => crosshairLabel(t) },
       rightPriceScale: { borderColor: chartColors(getTheme()).border },
