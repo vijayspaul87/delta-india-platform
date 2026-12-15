@@ -105,4 +105,8 @@ def test_setup_card_says_where_place_order_goes_and_what_the_bot_did() -> None:
     demo = setup_message(s, btn, 25, live=False)["attachments"][0]
     assert "testnet (demo money)" in demo["text"]
     off = setup_message(s, btn, 0, live=True)["attachments"][0]["text"]
-    assert "0 · Place order is off |" in off and "set **Default order size**" in off
+    assert (
+        "0 · Place order is off |" in off
+        and "set a small **Default order size**" in off
+        and "Paper trading is not affected" in off
+    )

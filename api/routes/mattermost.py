@@ -135,7 +135,11 @@ async def place_setup(st: AppState, setup: dict[str, Any], actor: str) -> dict[s
     symbol = str(setup["symbol"])
     size = (await LimitStore(st.pool).load(symbol)).default_order_size
     if size <= 0:
-        return {"status": "refused", "reject_reason": "set a Default order size on the Risk page"}
+        return {
+            "status": "refused",
+            "reject_reason": "Mattermost orders are off (Default order size is 0): app → Risk"
+            " → Order size → set a small Default order size to place real orders from here",
+        }
     intent = OrderIntent.create(
         "mattermost",
         Action.PLACE,

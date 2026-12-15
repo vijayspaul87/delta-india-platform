@@ -49,10 +49,13 @@ class RiskLimits(BaseModel):
     reward_risk: Decimal = Field(default=Decimal(2), gt=0, le=50)
     default_stop_pct: Decimal = Field(default=Decimal("0.5"), gt=0, le=50)
     auto_bracket_alerts: bool = True
-    # Default order size (contracts), per symbol: the app's order ticket starts at it (you can
-    # change it per order); Mattermost orders (/entry setups, after a TOTP code) always use
-    # it, with SL / TP from default_stop_pct and reward_risk. 0 = no default (Mattermost
-    # orders off).
+    # Default order size (contracts), per symbol. LIVE orders only (real money): the size the
+    # Mattermost "Place order" button sends (setup cards / /entry, after the TOTP code) and the
+    # app's order ticket starts at (changeable per order), with SL / TP from default_stop_pct
+    # and reward_risk. 0 (the default) = Mattermost orders are off, on purpose: set a small size
+    # on the Risk page to place real orders from Mattermost. Paper trading and the bot / the
+    # strategies never use it (they size their own trades; paper: PAPER_CONTRACTS). Applying an
+    # order size tier sets the maximum (max_order_size), not this.
     default_order_size: int = Field(default=0, ge=0)
     # Position guard: any open position (also ones opened by hand on Delta) without a
     # stop-loss / take-profit gets them added (engine/common/trading/guard.py).

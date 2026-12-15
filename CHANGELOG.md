@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Changed (Default order size explained)
+- Risk page, setup card and the Mattermost refusal now say plainly that Default order size is
+  for LIVE (real money) orders from Mattermost and the order ticket, that 0 keeps Mattermost
+  orders off on purpose, and how to switch them on; paper trading and the bot never use it.
+
 ### Changed (setup card as tables)
 - The Mattermost setup card shows ruled tables: Entry / Now / Stop-loss / Take-profit with
   icons and each level's distance from the entry (points and R); Risk : Reward, after fees

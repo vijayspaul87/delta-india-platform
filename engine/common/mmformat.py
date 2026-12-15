@@ -418,7 +418,9 @@ def setup_message(
                 ":inbox_tray: **Place order**",
                 f"{where} · {size} contracts (Risk page default) · asks for your code"
                 if size
-                else "off: set **Default order size** for this symbol on the Risk page",
+                else "**off** (Default order size is 0). To place real orders from"
+                " Mattermost: app → Risk → Order size → set a small **Default order size**"
+                " (e.g. 10 to 50). Paper trading is not affected.",
             ))  # fmt: skip
         if bot_note:
             rows.append((":robot_face: **Auto-trading bot**", bot_note))

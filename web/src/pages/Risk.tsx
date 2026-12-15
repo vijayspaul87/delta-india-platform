@@ -15,7 +15,7 @@ export const LABELS: Record<string, string> = {
   news_blackout_min: "News blackout (minutes)",
   breaker_losses: "Circuit breaker: losses in a row",
   breaker_daily_r: "Circuit breaker: R lost in a day",
-  default_order_size: "Default order size (contracts, 0 = off)",
+  default_order_size: "Default order size for live orders (contracts, 0 = Mattermost orders off)",
   max_order_notional: "Max order notional (USD)",
   max_position_notional: "Max position notional per symbol (USD)",
   max_total_exposure: "Max total exposure (USD)",
@@ -101,7 +101,7 @@ const SLTP_KEYS = ["reward_risk", "default_stop_pct", "auto_bracket_alerts"];
 /** Plain-words help under each setting. */
 export const HELP: Record<string, string> = {
   default_order_size:
-    "Contracts the order ticket starts at, and the size Mattermost orders use. 1 BTCUSD contract = 0.001 BTC, so 1000 contracts = 1 BTC.",
+    "LIVE orders only (real money). The size the Mattermost “Place order” button sends and the app's order ticket starts at. 0 = Place order in Mattermost is off (safe: nothing can be placed from there by accident). To place real orders from Mattermost setup cards, set a small size here, e.g. 10–50. Paper trading and the bot never use it. 1000 contracts = 1 BTC.",
   max_order_size: "The biggest single order allowed, in contracts. Bigger orders are refused.",
   max_daily_loss: "If today's loss (UTC day) reaches this many dollars, new orders that add risk are refused until tomorrow.",
   daily_loss_pct: "The same, as a % of your equity at the start of the day. When set (not 0) it replaces the dollar amount above.",
