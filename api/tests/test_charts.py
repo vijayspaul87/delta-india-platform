@@ -274,3 +274,51 @@ async def test_two_paper_strategies_share_a_symbol_on_a_live_server(ready, monke
     assert (await api.req("PUT", "/strategies/ob_bands/state", json=live)).status_code == 200
     r = await api.req("PUT", "/strategies/ob_zones_7m/state", json=live)
     assert r.status_code == 409 and "ob_bands already trades BTCUSD" in r.json()["detail"]["detail"]
+
+
+async def test_built_bars_match_the_python_reference_and_are_quick(ready):
+    """The database builds 7m bars exactly as aggregate() did (random 1m candles across days
+    and a gap), and a 3 000-bar 7m request stays quick."""
+    import random
+    import time
+
+    from api.routes.market import aggregate
+
+    rnd = random.Random(7)  # noqa: S311 (test data)
+    rows = []
+    ts = DAY - timedelta(days=15)
+    p = Decimal(45000)
+    for i in range(21_500):
+        if i == 9000:
+            ts += timedelta(minutes=13)  # a gap in the data
+        o = p
+        p += Decimal(rnd.randint(-30, 30))
+        hi, lo = max(o, p) + rnd.randint(0, 9), min(o, p) - rnd.randint(0, 9)
+        rows.append(("BTCUSD", "1m", False, ts, o, hi, lo, p, Decimal(rnd.randint(1, 50)), "ws"))
+        ts += timedelta(minutes=1)
+    await ready.pool.executemany(
+        "INSERT INTO candles (symbol, resolution, is_mark, ts, open, high, low, close, volume,"
+        " source) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
+        rows,
+    )
+    t0 = time.perf_counter()
+    resp = await ready.c.get(
+        "/market/candles?symbol=BTCUSD&resolution=7m&limit=3000",
+        headers={"Accept-Encoding": "gzip"},
+    )
+    took = time.perf_counter() - t0
+    assert resp.headers["content-encoding"] == "gzip"  # ~6x smaller over the network
+    got = resp.json()
+    src = await ready.pool.fetch(
+        "SELECT ts, open, high, low, close, volume FROM candles WHERE resolution = '1m'"
+        " ORDER BY ts DESC LIMIT $1",
+        3000 * 7 + 7,
+    )
+    want = aggregate(list(reversed(src)), 7)[1:][-3000:]
+    assert len(got) == len(want) == 3000
+    for g, w in zip(got, want, strict=True):
+        assert g["time"] == w["time"]
+        for k in ("open", "high", "low", "close", "volume"):
+            assert n(g[k]) == w[k], (k, g, w)
+    assert took < 2.0, took
+    print(f"7m x 3000 built in {took * 1000:.0f} ms")

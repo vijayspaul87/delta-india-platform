@@ -8,11 +8,14 @@ market data agent; the API never calls Delta.
 
 from __future__ import annotations
 
+import gzip
+import json
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi.encoders import jsonable_encoder
 from pydantic import BaseModel, Field
 
 from api.deps import Ctx, ctx, jload
@@ -319,15 +322,31 @@ def aggregate(rows: list[Any], minutes: int) -> list[dict[str, Any]]:
 
 @router.get("/market/candles")
 async def candles(
+    request: Request,
     symbol: str = Query(..., min_length=1, max_length=40),
     resolution: str = Query("1m"),
     limit: int = Query(500, ge=1, le=5000),
     mark: bool = False,
     before: datetime | None = None,
     c: Ctx = Depends(ctx),  # noqa: B008
-) -> list[dict[str, Any]]:
+) -> Any:
     """Candles oldest first; `time` is the bar start in epoch seconds. Timeframes the market
-    data agent does not store are built from a stored one (see CHART_RESOLUTIONS)."""
+    data agent does not store are built from a stored one (see CHART_RESOLUTIONS). Sent
+    gzipped when the browser accepts it: 3 000 bars are ~300 KB of JSON, ~50 KB zipped."""
+    bars = await _candles(symbol, resolution, limit, mark, before, c)
+    body = json.dumps(jsonable_encoder(bars), separators=(",", ":")).encode()
+    if "gzip" in request.headers.get("accept-encoding", ""):
+        return Response(
+            gzip.compress(body, compresslevel=5),
+            media_type="application/json",
+            headers={"Content-Encoding": "gzip", "Vary": "Accept-Encoding"},
+        )
+    return Response(body, media_type="application/json")
+
+
+async def _candles(
+    symbol: str, resolution: str, limit: int, mark: bool, before: datetime | None, c: Ctx
+) -> list[dict[str, Any]]:
     base = base_resolution(resolution, c.st.settings.md_resolution_list)
     if base is None:
         raise HTTPException(
@@ -354,9 +373,24 @@ async def candles(
     want = min(limit * ratio + ratio, MAX_SOURCE_ROWS)
     if before is not None:
         before = bucket_start(before, minutes)
-    rows = await c.st.pool.fetch(sql, symbol, base, mark, before, want)
-    bars = aggregate(list(reversed(rows)), minutes)
-    if len(rows) == want and bars:
+    # built in the database (bars restart at midnight UTC, as bucket_start): ~limit rows come
+    # back instead of limit x ratio (21 000 1m candles for 3 000 7m bars), so a timeframe
+    # switch is quick
+    agg = (
+        f"WITH src AS ({sql}), d AS (SELECT *, date_trunc('day', ts AT TIME ZONE 'UTC')"  # noqa: S608
+        " AT TIME ZONE 'UTC' AS day FROM src)"
+        " SELECT day + make_interval(mins => (floor(extract(epoch FROM ts - day) / 60 / $6)"
+        " * $6)::int) AS start, (array_agg(open ORDER BY ts))[1] AS open, max(high) AS high,"
+        " min(low) AS low, (array_agg(close ORDER BY ts DESC))[1] AS close,"
+        " sum(volume) AS volume, count(*) AS n FROM d GROUP BY 1 ORDER BY 1"
+    )
+    rows = await c.st.pool.fetch(agg, symbol, base, mark, before, want, minutes)
+    bars = [
+        {"time": int(r["start"].timestamp()), "open": r["open"], "high": r["high"],
+         "low": r["low"], "close": r["close"], "volume": r["volume"]}
+        for r in rows
+    ]  # fmt: skip
+    if sum(r["n"] for r in rows) == want and bars:
         bars = bars[1:]  # the oldest bar may be cut by the row limit
     return bars[-limit:]
 

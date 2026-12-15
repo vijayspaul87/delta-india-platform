@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Changed (faster timeframe switch; one value area; second live FRVP)
+- Built timeframes (3m, 7m, 30m, 4h, 1d...) are aggregated in the database (same bars as
+  before, checked against the old code on random data): ~3 000 rows instead of up to 21 000.
+- /market/candles is sent gzipped when the browser accepts it (~300 KB -> ~50 KB per load).
+- The chart remembers the last candles of up to 12 timeframes: switching back draws at once
+  while the fresh candles load.
+- One value area on the chart: the 3-day one the strategies use. The FRVP no longer draws
+  its own VAH / VAL lines (its volume bars, POC and gaps stay).
+- Second live FRVP (purple): today's low -> now, shown once price is 0.75 % up from the low
+  (the bounce after a dip). On with the FRVP chip.
+
 ### Fixed / changed (chart: trend lines on every timeframe, readable trades)
 - Fixed: lines whose points fall between two candles (a 30m swing on a 7m chart, or a drawing
   made on another timeframe) were drawn at the left edge: the chart library answers 0 for a

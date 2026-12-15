@@ -122,6 +122,8 @@ const TL_KEY = "ta.chart.trendlines";
 const SIG_KEY = "ta.chart.signals"; // the indicator's TP / L / S markers
 const DRAWN_KEY = "ta.chart.drawings"; // your own saved drawings
 const TABLE_KEY = "ta.chart.table"; // the indicator's MA table (the probability line stays)
+/** Candles last loaded per request (symbol, timeframe), newest last: up to 12. */
+const CANDLE_CACHE = new Map<string, Candle[]>();
 const VIEW_BARS = 150; // candles in view when a chart opens and after "Fit"
 const WIDE_BARS = 250; // zoomed out past this: markers without their text
 const OB_MINUTES = 7;
@@ -155,6 +157,14 @@ function liveFrvpDrawing(id: string, color: string): Drawing {
 }
 
 const isLive = (d: Drawing) => d.kind === "frvp" && d.auto === "pdh-tdl";
+const BOUNCE_FRVP: Drawing = {
+  id: "auto-frvp-bounce",
+  kind: "frvp",
+  auto: "tdl-now",
+  a: { t: 0, p: 0 }, // worked out live (DrawingsPrimitive.resolve)
+  b: { t: 0, p: 0 },
+  color: "#a855f7",
+};
 
 /** Saved drawings; the first time (per symbol), older fixed FRVP drawings are removed: the
  * live FRVP replaces them (two profiles on one chart were hard to read). */
@@ -465,9 +475,17 @@ export function Charts({
     baseResolution(res, cfg.stored_resolutions ?? cfg.resolutions) ?? res;
   const products = useQuery<Product[]>("/market/products");
   const product = products.data?.find((p) => p.symbol === sym);
-  const candles = useQuery<Candle[]>(
-    `/market/candles${qs({ symbol: sym, resolution: res, mark, limit: LIMIT })}`,
-  );
+  const candlePath = `/market/candles${qs({ symbol: sym, resolution: res, mark, limit: LIMIT })}`;
+  const candles = useQuery<Candle[]>(candlePath);
+  // a timeframe seen before draws at once from memory while the fresh candles load
+  const candleData = candles.data ?? CANDLE_CACHE.get(candlePath);
+  useEffect(() => {
+    if (!candles.data) return;
+    CANDLE_CACHE.delete(candlePath);
+    CANDLE_CACHE.set(candlePath, candles.data);
+    for (const k of CANDLE_CACHE.keys())
+      if (CANDLE_CACHE.size > 12) CANDLE_CACHE.delete(k);
+  }, [candles.data, candlePath]);
   const fills = useQuery<Fill[]>(
     own === "fills" ? `/fills${qs({ symbol: sym, limit: 500 })}` : null,
     {
@@ -513,9 +531,9 @@ export function Charts({
     bars: Candle[];
   } | null>(null);
   const bars =
-    candles.data && committed?.from === candles.data
+    candleData && committed?.from === candleData
       ? committed.bars
-      : candles.data;
+      : candleData;
   const theme = useTheme();
   const colors = chartColors(theme);
   const ind = useIndicator(bars, settings, showInd, colors.bg);
@@ -751,7 +769,7 @@ export function Charts({
   // live updates: stored timeframes come straight from the stream; built ones (7m, ...) fold
   // each 1m candle into the current bar at once and re-read the newest bars every 30 s
   useEffect(() => {
-    const from = candles.data;
+    const from = candleData;
     latest.current = from ?? null;
     if (mark || !from) return;
     const onBars = (next: Candle[]) => {
@@ -798,7 +816,7 @@ export function Charts({
       stop();
       if (refresh) clearInterval(refresh);
     };
-  }, [sym, res, base, mark, minutes, candles.data]);
+  }, [sym, res, base, mark, minutes, candleData]);
 
   useEffect(() => {
     const overlay =
@@ -1123,9 +1141,11 @@ export function Charts({
   const shown = useMemo(
     () => [
       ...(showDrawn ? drawings : drawings.filter(isLive)),
+      // the second live FRVP: the bounce from today's low (shows once price moved up from it)
+      ...(liveFrvp ? [BOUNCE_FRVP] : []),
       ...(showTL ? tlines : []),
     ],
-    [drawings, showDrawn, showTL, tlines],
+    [drawings, showDrawn, showTL, tlines, liveFrvp],
   );
   useEffect(() => {
     drawPrim.current.set(shown, null, selected);
@@ -1159,7 +1179,7 @@ export function Charts({
       const { x, y } = pt;
       if (tool === "cursor") {
         const hit = prim.hit(x, y);
-        setSelected(hit?.startsWith("auto-tl") ? null : hit); // automatic lines: not editable
+        setSelected(hit?.startsWith("auto-") ? null : hit); // automatic ones: not editable
         return;
       }
       const at = prim.toAnchor(x, y);

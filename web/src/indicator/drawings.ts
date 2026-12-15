@@ -11,7 +11,13 @@ import type {
   SeriesType,
   Time,
 } from "lightweight-charts";
-import { computeProfile, liveSwing, type OHLCV, type Profile } from "./frvp";
+import {
+  bounceSwing,
+  computeProfile,
+  liveSwing,
+  type OHLCV,
+  type Profile,
+} from "./frvp";
 
 export type Tool = "cursor" | "trend" | "hline" | "box" | "frvp";
 export interface Anchor {
@@ -24,8 +30,9 @@ export interface Drawing {
   a: Anchor;
   b?: Anchor; // second point (trend, box)
   color: string;
-  /** FRVP that follows the market: "pdh-tdl" = previous day's high to today's low (live) */
-  auto?: "pdh-tdl";
+  /** FRVP that follows the market: "pdh-tdl" = previous day's high to today's low (live);
+   * "tdl-now" = today's low to the newest candle, once price bounced from it */
+  auto?: "pdh-tdl" | "tdl-now";
   /** a dashed line (the automatic 30m trend lines) */
   dashed?: boolean;
   /** a trend line that carries on past its second point to the price axis */
@@ -212,8 +219,11 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
   /** A drawing with its anchors as of now: a live FRVP gets today's range (null until the
    * chart holds yesterday's and today's candles); anything else as it is. */
   resolve(d: Drawing): Drawing | null {
-    if (d.auto !== "pdh-tdl") return d;
-    const s = liveSwing(this.candles);
+    if (!d.auto) return d;
+    const s =
+      d.auto === "pdh-tdl"
+        ? liveSwing(this.candles)
+        : bounceSwing(this.candles);
     if (!s) return null;
     return { ...d, a: { t: s.from, p: s.high }, b: { t: s.to, p: s.low } };
   }
@@ -416,7 +426,8 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
       ctx.fillStyle = "rgba(240, 82, 110, 0.6)";
       ctx.fillRect(x1 + lu, ry1, ld, h);
     }
-    // POC (solid) and the value area edges (dashed)
+    // POC (solid). Its own value-area edges aren't drawn: the chart shows one value area,
+    // the 3-day one the strategy uses (two sets of VAH / VAL lines were confusing)
     const line = (p: number, w: number, dash: number[], label: string) => {
       const y = Y(p);
       if (y === null) return;
@@ -433,13 +444,13 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
       ctx.fillText(label, x2 + 4 * hr, y + 3 * vr);
     };
     line(pr.poc, 2, [], `POC ${pr.poc.toFixed(1)}`);
-    line(pr.vah, 1, [4 * hr, 3 * hr], `VAH ${pr.vah.toFixed(1)}`);
-    line(pr.val, 1, [4 * hr, 3 * hr], `VAL ${pr.val.toFixed(1)}`);
-    if (d.auto === "pdh-tdl") {
+    if (d.auto) {
       ctx.font = `${Math.round(10 * vr)}px system-ui, sans-serif`;
       ctx.fillStyle = d.color;
       ctx.fillText(
-        "yesterday's high → today's low (live)",
+        d.auto === "pdh-tdl"
+          ? "yesterday's high → today's low (live)"
+          : "today's low → now (live)",
         x1 + 4 * hr,
         yTop - 16 * vr,
       );
