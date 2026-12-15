@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Added (auto-trading results report: daily, weekly, monthly)
+- Mattermost table of every strategy that traded (pullback bot and strategies, paper and
+  live): trades, win rate, R per trade, total R, P&L (and rupees), with the winner (most
+  total R). Sent at the daily summary time: the last 24 h every day, the last 7 days on the
+  weekly report day, the month before on the 1st; only when there were closed bot trades,
+  each once (alert log). `/bot report`, `/bot report week`, `/bot report month` (month so
+  far) send it now. Same numbers as Bot -> Analysis (engine/agents/alerts/botreport.py).
+
 ### Added (global trailing stop switch; OB zones on 3m)
 - Risk page -> **Trailing stop (global)**, on by default: manual positions (app, setup cards,
   TradingView, Delta itself) and the bot's trades, live and paper, trail their stop

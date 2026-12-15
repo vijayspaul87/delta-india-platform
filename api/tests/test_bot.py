@@ -449,3 +449,20 @@ async def test_paper_bot_trade_trails_by_the_global_rule(api):
     (c,) = await bot.manage()
     row = await api.pool.fetchrow("SELECT result, exit_price FROM bot_trades WHERE id=$1", t["id"])
     assert row["result"] == "trail" and row["exit_price"] == stop and c["result"] == "trail"
+
+
+async def test_bot_report_command(api):
+    await api.pool.execute(
+        "INSERT INTO bot_trades (mode, strategy, symbol, side, size, entry, stop_loss,"
+        " take_profit, risk_usd, setup_id, opened_at, closed_at, result, pnl_usd)"
+        " VALUES ('paper','ob_zones_7m','BTCUSD','buy',10,50000,49700,50600,5,'rp1',"
+        " now() - interval '1 hour', now() - interval '1 hour', 'tp', 10)"
+    )
+    r = (await api.c.post(f"{URL}/command", **slash("report"))).json()
+    assert r["response_type"] == "in_channel"
+    att = r["attachments"][0]
+    assert "Daily auto-trading report" in att["title"] and "ob_zones_7m" in att["text"]
+    r = (await api.c.post(f"{URL}/command", **slash("report month"))).json()
+    assert "so far" in r["attachments"][0]["title"]
+    r = (await api.c.post(f"{URL}/command", **slash("report year"))).json()
+    assert r["response_type"] == "ephemeral" and "/bot report week" in r["text"]

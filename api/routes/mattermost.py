@@ -36,6 +36,7 @@ from fastapi.responses import JSONResponse
 
 from api.deps import AppState, jload, state
 from api.routes.deploy import STALE, DeployRefused, queue_deploy
+from engine.agents.alerts.botreport import build_bot_report
 from engine.agents.alerts.weekly import build_weekly
 from engine.agents.setups import setup_buttons
 from engine.agents.setups.bot import Bot
@@ -58,6 +59,7 @@ HELP = (
     " **/close** [btc|eth] close that position · **/deploy** update the server ·"
     " **/bot** auto-trading bot · **/ask** <question> AI analyst (read-only) ·"
     " **/ask paper** review of the bot's paper results ·"
+    " **/bot report** [week|month] auto-trading results table ·"
     " **/entry confirm** <id> <code> place a setup when the code dialog does not open.\n"
     "Rule-based, not advice. Orders always go through Risk; placing one needs your"
     " authenticator code."
@@ -706,6 +708,15 @@ async def _bot_command(st: AppState, args: list[str], who: str) -> dict[str, Any
             return _private(f":no_entry: Not changed: {why}.")
         await st.bus.redis.delete(f"{st.bus.prefix}mm:pending:bot")
         return _private(await _bot_apply(st, data["changes"], who))
+    if args[:1] == ["report"]:  # auto-trading results table, now: day (default), week, month
+        period = args[1] if len(args) > 1 else "day"
+        if period not in ("day", "week", "month"):
+            return _private("Use: /bot report · /bot report week · /bot report month")
+        title, body, payload = await build_bot_report(
+            st.pool, period, datetime.now(UTC), to_date=period == "month"
+        )
+        msg = alert_message("important", "bot.report", title, body, payload)
+        return {"response_type": "in_channel", **msg}
     if args[:1] == ["week"]:  # the weekly performance report, now, for the last 7 days
         title, body, payload = await build_weekly(st.pool, datetime.now(UTC))
         msg = alert_message("important", "summary.weekly", title, body, payload)
@@ -729,6 +740,7 @@ async def _bot_command(st: AppState, args: list[str], who: str) -> dict[str, Any
     elif args and args[0] not in ("status",):
         return _private(
             "Use: /bot · /bot off · /bot paper · /bot live · /bot risk N · /bot trades N"
+            " · /bot report [week|month]"
             " · /bot week"
         )
     if changes:  # going live or raising a cap: the authenticator code first

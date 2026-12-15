@@ -45,6 +45,7 @@ ICON = {
     "setup.order": ":clipboard:",
     "guard.protect": ":shield:",
     "trail.move": ":arrow_heading_up:",
+    "bot.report": ":bar_chart:",
     "bot.open": ":robot_face:",
     "bot.close": ":robot_face:",
     "watch.progress": ":eyes:",
@@ -100,6 +101,10 @@ def color_for(kind: str, severity: str, payload: dict[str, Any]) -> str:
     if kind == "summary.weekly":
         net = num(payload.get("net")) if payload.get("trades") else num(payload.get("change_7d"))
         return GREY if not net else GREEN if net > 0 else RED
+    if kind == "bot.report":
+        rows = payload.get("rows") or []
+        best = num(rows[0].get("total_r")) if rows else None
+        return GREY if not best else GREEN if best > 0 else RED
     if kind == "btc.move":
         return GREEN if (num(payload.get("change_pct")) or 0) > 0 else RED
     if kind == "econ.event":
@@ -238,6 +243,14 @@ def alert_message(
         ]
         att["text"] = "\n".join(
             ln for ln in body.splitlines() if not ln.startswith(("Equity", "Your trades:"))
+        )
+    elif kind == "bot.report":
+        att["title"] = f"{icon} {title}"
+        att["text"] = (
+            "\n\n".join(
+                x for x in (payload.get("winner"), payload.get("table"), payload.get("totals")) if x
+            )
+            + "\n\n_R = P&L ÷ planned risk, fees included. Bot page → Analysis has the details._"
         )
     elif kind == "econ.event":
         att["author_name"] = f"Economic calendar · {payload.get('impact', '')} impact"

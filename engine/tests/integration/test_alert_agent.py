@@ -1,7 +1,7 @@
 """Alert agent: severity routing, dedupe, alert_log, account events, agent-down, Healthchecks."""
 
 import asyncio
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import httpx
@@ -399,3 +399,48 @@ async def test_weekly_report_numbers_and_schedule(pg_pool, bus):
                        clock=lambda: now)  # fmt: skip
     await agent4.weekly_report()
     assert ch3["mattermost"].got == [] and ch4["mattermost"].got == []
+
+
+async def test_bot_report_table_winner_and_schedule(pg_pool, bus):
+    from engine.common.mmformat import alert_message
+
+    pool = pg_pool
+    now = datetime(2026, 12, 1, 10, 0, tzinfo=UTC)  # a Tuesday, the 1st: all three are due
+    trades = [  # (mode, strategy, pnl, hours before the report) ; risk 5 -> R = pnl / 5
+        ("paper", "ob_zones_7m", "15", 2), ("paper", "ob_zones_7m", "-5", 3),
+        ("paper", "pullback", "-5", 4), ("live", "pullback", "5", 5),
+        ("paper", "mtf_trend", "20", 24 * 3), ("paper", "pullback", "10", 24 * 20),
+    ]  # fmt: skip
+    for i, (mode, strat, pnl, h) in enumerate(trades):
+        await pool.execute(
+            "INSERT INTO bot_trades (mode, strategy, symbol, side, size, entry, stop_loss,"
+            " take_profit, risk_usd, setup_id, opened_at, closed_at, result, pnl_usd)"
+            " VALUES ($1,$2,'BTCUSD','buy',10,50000,49700,50600,5,$3,$4,$4,'tp',$5)",
+            mode, strat, f"r{i}", now - timedelta(hours=h), Decimal(pnl),
+        )  # fmt: skip
+    agent, ch = make(pool, bus, daily_summary_utc="09:30", weekly_report_day="tue",
+                     clock=lambda: now)  # fmt: skip
+    await agent.bot_reports()
+    got = {a.payload["period"]: a for a in ch["mattermost"].got}
+    assert set(got) == {"day", "week", "month"}
+    day = got["day"]
+    assert day.kind == "bot.report" and day.title.startswith("Daily auto-trading report")
+    assert [(r["strategy"], r["mode"], r["total_r"]) for r in day.payload["rows"]] == [
+        ("ob_zones_7m", "paper", 2.0), ("pullback", "live", 1.0),
+        ("pullback", "paper", -1.0),
+    ]  # fmt: skip
+    assert "Winner: **ob_zones_7m** (paper) +2.00R over 2 trades" in day.payload["winner"]
+    assert (
+        "| :trophy: | ob_zones_7m | PAPER | 2 | 50.0% | +1.00R | **+2.00R** | +$10.00 |"
+        in (day.payload["table"])
+    )
+    assert "LIVE 1 trades +1.00R +$5.00" in day.payload["totals"]
+    assert got["week"].payload["rows"][0]["strategy"] == "mtf_trend"  # +4R this week
+    assert got["month"].payload["label"] == "November 2026" and got["month"].payload["trades"] == 2
+    text = alert_message("important", "bot.report", day.title, day.body, day.payload)
+    assert "Winner" in text["attachments"][0]["text"]
+    # each once: a restart does not repeat them
+    agent2, ch2 = make(pool, bus, daily_summary_utc="09:30", weekly_report_day="tue",
+                       clock=lambda: now)  # fmt: skip
+    await agent2.bot_reports()
+    assert ch2["mattermost"].got == []

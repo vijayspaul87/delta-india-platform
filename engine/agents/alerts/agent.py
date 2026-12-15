@@ -27,6 +27,7 @@ from typing import Any, Protocol
 import asyncpg
 import orjson
 
+from engine.agents.alerts.botreport import build_bot_report
 from engine.agents.alerts.channels import Alert
 from engine.agents.alerts.summary import build_summary
 from engine.agents.alerts.weekly import build_weekly
@@ -228,6 +229,38 @@ class AlertAgent:
         title, body, payload = await build_weekly(self.pool, now)
         await self.emit("summary.weekly", title, body, payload, severity="important", dedupe_s=0)
 
+    async def bot_reports(self) -> None:
+        """Auto-trading results table (engine/agents/alerts/botreport.py) at the daily summary
+        time: the day every day, the week on the weekly report day, the month on the 1st.
+        Only sent when there were closed bot trades; the alert log remembers what was sent."""
+        if not self.daily_summary_utc:
+            return
+        try:
+            hh, mm = (int(x) for x in self.daily_summary_utc.split(":"))
+        except ValueError:
+            return
+        now = self._clock()
+        days = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+        today = now.replace(hour=hh, minute=mm, second=0, microsecond=0)
+        due: dict[str, datetime] = {"day": today}
+        if self.weekly_report_day in days:
+            back = (now.weekday() - days.index(self.weekly_report_day)) % 7
+            due["week"] = today - timedelta(days=back)
+        due["month"] = today.replace(day=1)
+        for period, at in due.items():
+            if now < at or await self.pool.fetchval(
+                "SELECT 1 FROM alert_log WHERE kind = 'bot.report' AND ts >= $1"
+                " AND payload->>'period' = $2 LIMIT 1",
+                at,
+                period,
+            ):
+                continue
+            title, body, payload = await build_bot_report(self.pool, period, at)
+            if not payload["trades"]:
+                continue
+            await self.emit("bot.report", title, body, payload, severity="important",
+                            subject=period, dedupe_s=0)  # fmt: skip
+
     async def run(self) -> None:
         for s in STREAMS:
             await self.bus.ensure_group(s, GROUP)
@@ -240,6 +273,7 @@ class AlertAgent:
             asyncio.create_task(self._every(self.health_interval_s, self._health)),
             asyncio.create_task(self._every(60, self.daily_summary)),
             asyncio.create_task(self._every(60, self.weekly_report)),
+            asyncio.create_task(self._every(60, self.bot_reports)),
             asyncio.create_task(self._every(3600, self.server_check)),
         ]
         log.info("alert agent started")
