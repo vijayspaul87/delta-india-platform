@@ -11,13 +11,7 @@ import type {
   SeriesType,
   Time,
 } from "lightweight-charts";
-import {
-  bounceSwing,
-  computeProfile,
-  liveSwing,
-  type OHLCV,
-  type Profile,
-} from "./frvp";
+import { computeProfile, liveSwing, type OHLCV, type Profile } from "./frvp";
 
 export type Tool = "cursor" | "trend" | "hline" | "box" | "frvp";
 export interface Anchor {
@@ -30,9 +24,8 @@ export interface Drawing {
   a: Anchor;
   b?: Anchor; // second point (trend, box)
   color: string;
-  /** FRVP that follows the market: "pdh-tdl" = previous day's high to today's low (live);
-   * "tdl-now" = today's low to the newest candle, once price bounced from it */
-  auto?: "pdh-tdl" | "tdl-now";
+  /** FRVP that follows the market: "pdh-tdl" = previous day's high to today's low (live) */
+  auto?: "pdh-tdl";
   /** a dashed line (the automatic 30m trend lines) */
   dashed?: boolean;
   /** a trend line that carries on past its second point to the price axis */
@@ -170,6 +163,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
   private times: number[] = [];
   private step = 60;
   private candles: OHLCV[] = [];
+  private labels = true; // text labels on drawings (the "Labels" chip)
   private profiles = new Map<string, Profile | null>();
   private chart: IChartApi | null = null;
   private series: ISeriesApi<SeriesType> | null = null;
@@ -210,6 +204,12 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
   }
 
   /** The chart's candles, for volume profiles (FRVP drawings). */
+  /** Show or hide the text labels (lines and profiles stay). */
+  setLabels(on: boolean): void {
+    this.labels = on;
+    this.request?.();
+  }
+
   setCandles(c: OHLCV[]): void {
     this.candles = c;
     this.profiles.clear();
@@ -220,10 +220,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
    * chart holds yesterday's and today's candles); anything else as it is. */
   resolve(d: Drawing): Drawing | null {
     if (!d.auto) return d;
-    const s =
-      d.auto === "pdh-tdl"
-        ? liveSwing(this.candles)
-        : bounceSwing(this.candles);
+    const s = liveSwing(this.candles);
     if (!s) return null;
     return { ...d, a: { t: s.from, p: s.high }, b: { t: s.to, p: s.low } };
   }
@@ -342,7 +339,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
             ctx.lineTo(ex, ey);
             ctx.stroke();
             ctx.setLineDash([]);
-            if (d.label) {
+            if (d.label && this.labels) {
               ctx.font = `bold ${Math.round(11 * vr)}px system-ui, sans-serif`;
               const tw = ctx.measureText(d.label).width;
               const lx = Math.min(ex, W) - tw - 96 * hr; // clear of the EMA tags
@@ -440,18 +437,17 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
       ctx.lineTo(x2, y);
       ctx.stroke();
       ctx.setLineDash([]);
+      if (!this.labels) return;
       ctx.font = `${Math.round(10 * vr)}px system-ui, sans-serif`;
       ctx.fillStyle = ctx.strokeStyle;
       ctx.fillText(label, x2 + 4 * hr, y + 3 * vr);
     };
     line(pr.poc, 2, [], `POC ${pr.poc.toFixed(1)}`);
-    if (d.auto) {
+    if (d.auto && this.labels) {
       ctx.font = `${Math.round(10 * vr)}px system-ui, sans-serif`;
       ctx.fillStyle = d.color;
       ctx.fillText(
-        d.auto === "pdh-tdl"
-          ? "yesterday's high → today's low (live)"
-          : "today's low → now (live)",
+        "yesterday's high → today's low (live)",
         x1 + 4 * hr,
         yTop - 16 * vr,
       );

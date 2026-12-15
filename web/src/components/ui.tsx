@@ -116,14 +116,22 @@ export interface Toast {
   id: number;
   kind: "ok" | "info" | "warn" | "error";
   text: string;
+  key?: string;
 }
 let toasts: Toast[] = [];
 let nextId = 1;
 const toastListeners = new Set<() => void>();
 
-export function toast(kind: Toast["kind"], text: string, ms = 6000): void {
-  const t = { id: nextId++, kind, text };
-  toasts = [...toasts.slice(-4), t];
+/** A message for a few seconds. With `key`, it replaces the previous one with that key
+ * (e.g. one chart-layer note at a time, not a stack). */
+export function toast(
+  kind: Toast["kind"],
+  text: string,
+  ms = 6000,
+  key?: string,
+): void {
+  const t = { id: nextId++, kind, text, key };
+  toasts = [...toasts.filter((x) => !key || x.key !== key).slice(-4), t];
   toastListeners.forEach((l) => l());
   setTimeout(() => dismiss(t.id), ms);
 }

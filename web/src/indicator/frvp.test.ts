@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bounceSwing, computeProfile, liveSwing, type OHLCV } from "./frvp";
+import { computeProfile, liveSwing, type OHLCV } from "./frvp";
 
 const bar = (
   time: number,
@@ -81,23 +81,5 @@ describe("live FRVP: yesterday's high to today's low", () => {
     const newLow = [...bars, b(D + 7200, 60, 75)];
     expect(liveSwing(newLow)!.to).toBe(D + 7200); // moved to the new low
     expect(liveSwing(bars.slice(2))).toBeNull(); // no candles of yesterday loaded
-  });
-  it("the bounce box: today's low to now, once price is 0.75 % up from it", () => {
-    const base = [
-      b(D - 20000, 100, 140),
-      b(D + 1800, 85, 100),
-      b(D + 3600, 70, 70.2),
-    ];
-    const up = (k: number, hi: number) => b(D + 3600 + k * 1800, 70.1, hi);
-    expect(
-      bounceSwing([...base, up(1, 70.3), up(2, 70.3), up(3, 70.4)]),
-    ).toBeNull(); // no move
-    expect(bounceSwing([...base, up(1, 80)])).toBeNull(); // too soon
-    expect(bounceSwing([...base, up(1, 70.3), up(2, 76), up(3, 75)])).toEqual({
-      from: D + 3600,
-      to: D + 3600 + 3 * 1800,
-      high: 76,
-      low: 70,
-    });
   });
 });

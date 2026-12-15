@@ -122,7 +122,8 @@ const TL_KEY = "ta.chart.trendlines";
 const ZONES_KEY = "ta.chart.zones"; // supply / demand order-block zones
 const SIG_KEY = "ta.chart.signals"; // the indicator's TP / L / S markers
 const DRAWN_KEY = "ta.chart.drawings"; // your own saved drawings
-const TABLE_KEY = "ta.chart.table"; // the indicator's MA table (the probability line stays)
+const TABLE_KEY = "ta.chart.table";
+const LABELS_KEY = "ta.chart.labels"; // text tags on the axis and the drawings // the indicator's MA table (the probability line stays)
 /** Candles last loaded per request (symbol, timeframe), newest last: up to 12. */
 const CANDLE_CACHE = new Map<string, Candle[]>();
 const VIEW_BARS = 150; // candles in view when a chart opens and after "Fit"
@@ -158,14 +159,7 @@ function liveFrvpDrawing(id: string, color: string): Drawing {
 }
 
 const isLive = (d: Drawing) => d.kind === "frvp" && d.auto === "pdh-tdl";
-const BOUNCE_FRVP: Drawing = {
-  id: "auto-frvp-bounce",
-  kind: "frvp",
-  auto: "tdl-now",
-  a: { t: 0, p: 0 }, // worked out live (DrawingsPrimitive.resolve)
-  b: { t: 0, p: 0 },
-  color: DRAW_COLORS[0]!, // the same colour as the first live FRVP
-};
+
 
 /** Saved drawings; the first time (per symbol), older fixed FRVP drawings are removed: the
  * live FRVP replaces them (two profiles on one chart were hard to read). */
@@ -203,11 +197,13 @@ export const LAYER_NOTE: Record<string, string> = {
     "Supply (orange) and demand (blue) zones. Up trend: BUY when price dips into a demand zone and closes back above it. Down trend: SELL when price rallies into a supply zone and closes back below it. A zone price closed through flips (broken demand acts as supply, broken supply as demand). Against the trend, wait for a reversal first.",
   "Value area":
     "Where price spent 70 % of the last 3 days (30m): the range the strategies trade in. Down trend: look for sells near VAH; up trend: buys near VAL. POC is the most visited price, a magnet.",
-  FRVP: "Volume profiles: yesterday's high → today's low, and today's low → now after a bounce. Orange POC = most traded price (support / resistance); yellow = thin-volume gaps price tends to move through fast.",
+  FRVP: "Volume profile from yesterday's high to today's low (live). Orange POC = most traded price (support / resistance); yellow = thin-volume gaps price tends to move through fast.",
   "Auto trend":
     "Blue dashed lines through the last two 30m swing highs (above) and lows (below). LH (falling) = down trend: sell near the line. HL (rising) = up trend: buy near it. A 30m close through a line: the trend may be turning.",
   Drawings: "Your own lines, levels and boxes (Draw menu).",
   Table: "The Bayesian indicator's moving-average table.",
+  Labels:
+    "Text tags: VAH / POC / VAL and EMA names on the price axis, zone and trend-line names. Off: the lines stay, the text goes.",
 };
 
 /** Switch a chart layer on / off and remember it on this device. */
@@ -470,6 +466,7 @@ export function Charts({
   const [showZones, setShowZones] = useState(() => loadFlag(ZONES_KEY));
   const [showDrawn, setShowDrawn] = useState(() => loadFlag(DRAWN_KEY));
   const [showTable, setShowTable] = useState(() => loadFlag(TABLE_KEY, false));
+  const [showLabels, setShowLabels] = useState(() => loadFlag(LABELS_KEY));
   // zoomed far out: markers keep their shapes but lose their text (it piles up)
   const [wide, setWide] = useState(false);
   const obq = useQuery<ObSignals>(
@@ -870,13 +867,20 @@ export function Charts({
         s.createPriceLine({
           price: l.price,
           color: l.color,
-          title: l.title,
+          title: showLabels ? l.title : "",
           lineWidth: 1,
           lineStyle: l.dotted ? LineStyle.Dotted : LineStyle.Solid,
-          axisLabelVisible: true,
+          axisLabelVisible: showLabels,
         }),
     );
-  }, [obq.data, showVA, showOB, sym]);
+  }, [obq.data, showVA, showOB, sym, showLabels]);
+
+  // the "Labels" chip: EMA names and the drawings' text (lines stay)
+  useEffect(() => {
+    for (const [len, sr] of emaSeries.current)
+      sr.applyOptions({ title: showLabels ? `EMA ${len}` : "" });
+    drawPrim.current.setLabels(showLabels);
+  }, [showLabels]);
 
   // EMAs on the price, RSI in the pane below
   useEffect(() => {
@@ -919,9 +923,10 @@ export function Charts({
             Number.isFinite(z.top) &&
             Number.isFinite(z.btm),
         )
-        .map(bandFor),
+        .map(bandFor)
+        .map((b) => (showLabels ? b : { ...b, label: undefined })),
     );
-  }, [result, showZones]);
+  }, [result, showZones, showLabels]);
 
   // order lines, entry and liquidation price
   useEffect(() => {
@@ -1163,13 +1168,9 @@ export function Charts({
   const shown = useMemo(
     () => [
       ...(showDrawn ? drawings : drawings.filter(isLive)),
-      // the second live FRVP: the bounce from today's low (shows once price moved up from it)
-      ...(liveFrvp
-        ? [{ ...BOUNCE_FRVP, color: drawings.find(isLive)?.color ?? BOUNCE_FRVP.color }]
-        : []),
       ...(showTL ? tlines : []),
     ],
-    [drawings, showDrawn, showTL, tlines, liveFrvp],
+    [drawings, showDrawn, showTL, tlines],
   );
   useEffect(() => {
     drawPrim.current.set(shown, null, selected);
@@ -1589,6 +1590,7 @@ export function Charts({
             ["Auto trend", showTL, (on: boolean) => flag(TL_KEY, setShowTL, on)],
             ["Drawings", showDrawn, (on: boolean) => flag(DRAWN_KEY, setShowDrawn, on)],
             ["Table", showTable, (on: boolean) => flag(TABLE_KEY, setShowTable, on)],
+            ["Labels", showLabels, (on: boolean) => flag(LABELS_KEY, setShowLabels, on)],
           ] as const
         ).map(([label, on, set]) => (
           <button
@@ -1599,7 +1601,7 @@ export function Charts({
             title={LAYER_NOTE[label]}
             onClick={() => {
               set(!on);
-              if (!on) toast("ok", `${label}: ${LAYER_NOTE[label] ?? ""}`, 12_000);
+              if (!on) toast("ok", `${label}: ${LAYER_NOTE[label] ?? ""}`, 12_000, "layer-note");
             }}
           >
             {label}

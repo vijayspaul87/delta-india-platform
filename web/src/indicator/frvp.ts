@@ -141,24 +141,3 @@ export function liveSwing(
   if (!hi || !lo) return null;
   return { from: hi.time, to: lo.time, high: hi.high, low: lo.low };
 }
-
-/** The bounce after today's low: from the candle with today's lowest low to the newest
- * candle, once price is at least `minPct` % above that low (a significant move back up) and
- * a few candles have passed. Null otherwise. Shown as a second live FRVP. */
-export function bounceSwing(
-  bars: OHLCV[],
-  minPct = 0.75,
-): { from: number; to: number; high: number; low: number } | null {
-  const s = liveSwing(bars);
-  if (!s) return null;
-  let high = -Infinity;
-  let n = 0;
-  for (const b of bars)
-    if (b.time >= s.to) {
-      high = Math.max(high, b.high);
-      n++;
-    }
-  const last = bars[bars.length - 1]!;
-  if (n < 4 || ((high - s.low) / s.low) * 100 < minPct) return null;
-  return { from: s.to, to: last.time, high, low: s.low };
-}

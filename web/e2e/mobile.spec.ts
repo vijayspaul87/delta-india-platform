@@ -571,6 +571,13 @@ test("full-screen chart held sideways: controls hidden, chart fills it; FRVP on 
   await expect(
     page.getByRole("button", { name: "Zones", exact: true }),
   ).toHaveAttribute("title", /SELL when price rallies into a supply zone/);
+  // one note at a time: switching another layer on replaces it
+  await page.getByRole("button", { name: "Table", exact: true }).click();
+  await expect(page.getByText(/TP = take profit/)).toHaveCount(0);
+  await expect(page.getByText(/moving-average table/)).toHaveCount(1);
+  await expect(
+    page.getByRole("button", { name: "Labels", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
   await page.reload();
   await page.getByRole("button", { name: "Show chart controls" }).click();
   await expect(

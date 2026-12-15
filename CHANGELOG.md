@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Changed (chart: Labels chip, one FRVP again, one note at a time)
+- "Labels" chip: hides the text tags (VAH / POC / VAL and EMA names on the price axis, the
+  FRVP's POC and title, zone and trend-line names); the lines stay.
+- The second live FRVP (today's low -> now) is removed: one FRVP, yesterday's high -> today's
+  low.
+- Chip notes replace each other instead of stacking (toast with a key).
+
 ### Fixed (pullback setups: READY was missed)
 - READY was judged on the newest 1m candle while it was still forming: it flickered across
   the EMA for seconds and, with the bot checking once a minute, setups often never turned
