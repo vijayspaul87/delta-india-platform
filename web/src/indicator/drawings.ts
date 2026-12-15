@@ -11,7 +11,7 @@ import type {
   SeriesType,
   Time,
 } from "lightweight-charts";
-import { computeProfile, type OHLCV, type Profile } from "./frvp";
+import { computeProfile, liveSwing, type OHLCV, type Profile } from "./frvp";
 
 export type Tool = "cursor" | "trend" | "hline" | "box" | "frvp";
 export interface Anchor {
@@ -24,6 +24,8 @@ export interface Drawing {
   a: Anchor;
   b?: Anchor; // second point (trend, box)
   color: string;
+  /** FRVP that follows the market: "pdh-tdl" = previous day's high to today's low (live) */
+  auto?: "pdh-tdl";
 }
 
 export const DRAW_COLORS = [
@@ -201,6 +203,15 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     this.request?.();
   }
 
+  /** A drawing with its anchors as of now: a live FRVP gets today's range (null until the
+   * chart holds yesterday's and today's candles); anything else as it is. */
+  resolve(d: Drawing): Drawing | null {
+    if (d.auto !== "pdh-tdl") return d;
+    const s = liveSwing(this.candles);
+    if (!s) return null;
+    return { ...d, a: { t: s.from, p: s.high }, b: { t: s.to, p: s.low } };
+  }
+
   /** The profile of an FRVP drawing over its time range (cached until the candles change). */
   profileOf(d: Drawing): Profile | null {
     if (!d.b) return null;
@@ -234,7 +245,9 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
   /** The drawing nearest a click, within `tol` pixels. */
   hit(x: number, y: number, tol = 6): string | null {
     let best: { id: string; d: number } | null = null;
-    for (const d of this.items) {
+    for (const item of this.items) {
+      const d = this.resolve(item);
+      if (!d) continue;
       if (d.kind === "frvp") {
         // an FRVP is hit anywhere in its range, between the profile's high and low
         const pr = this.profileOf(d);
@@ -263,7 +276,9 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
       const hr = scope.horizontalPixelRatio;
       const vr = scope.verticalPixelRatio;
       const W = scope.bitmapSize.width;
-      for (const d of all) {
+      for (const item of all) {
+        const d = this.resolve(item);
+        if (!d) continue;
         const a = this.toPoint(d.a);
         const b = d.b ? this.toPoint(d.b) : null;
         if (!a) continue;
@@ -386,6 +401,15 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     line(pr.poc, 2, [], `POC ${pr.poc.toFixed(1)}`);
     line(pr.vah, 1, [4 * hr, 3 * hr], `VAH ${pr.vah.toFixed(1)}`);
     line(pr.val, 1, [4 * hr, 3 * hr], `VAL ${pr.val.toFixed(1)}`);
+    if (d.auto === "pdh-tdl") {
+      ctx.font = `${Math.round(10 * vr)}px system-ui, sans-serif`;
+      ctx.fillStyle = d.color;
+      ctx.fillText(
+        "yesterday's high → today's low (live)",
+        x1 + 4 * hr,
+        yTop - 16 * vr,
+      );
+    }
     if (!pr.byVolume) {
       ctx.fillStyle = d.color;
       ctx.fillText(

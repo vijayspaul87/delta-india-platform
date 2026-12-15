@@ -123,27 +123,21 @@ export function computeProfile(
   };
 }
 
-/** The previous day's swing for an FRVP: the candles (of any timeframe) of the UTC day
- * before `dayStart` (epoch s, 00:00 UTC), and the start times of the candle with that day's
- * high and of the one with its low, earliest first. */
-export function prevDaySwing(
+/** The live FRVP range: from the candle with the previous UTC day's high to the candle with
+ * today's lowest low so far ("today" = the UTC day of the newest candle). Moves with every
+ * new low, and to the next day by itself. */
+export function liveSwing(
   bars: OHLCV[],
-  dayStart: number,
 ): { from: number; to: number; high: number; low: number } | null {
-  const day = bars.filter(
-    (b) => b.time >= dayStart - 86400 && b.time < dayStart,
-  );
-  if (day.length < 2) return null;
-  let hi = day[0]!;
-  let lo = day[0]!;
-  for (const b of day) {
-    if (b.high > hi.high) hi = b;
-    if (b.low < lo.low) lo = b;
+  if (!bars.length) return null;
+  const today = Math.floor(bars[bars.length - 1]!.time / 86400) * 86400;
+  let hi: OHLCV | null = null;
+  let lo: OHLCV | null = null;
+  for (const b of bars) {
+    if (b.time >= today - 86400 && b.time < today && (!hi || b.high > hi.high))
+      hi = b;
+    if (b.time >= today && (!lo || b.low < lo.low)) lo = b;
   }
-  return {
-    from: Math.min(hi.time, lo.time),
-    to: Math.max(hi.time, lo.time),
-    high: hi.high,
-    low: lo.low,
-  };
+  if (!hi || !lo) return null;
+  return { from: hi.time, to: lo.time, high: hi.high, low: lo.low };
 }

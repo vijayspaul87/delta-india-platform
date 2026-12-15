@@ -9,9 +9,9 @@
   colours the major low-volume gaps yellow out to the right edge (zones price often comes back
   to fill). Saved per symbol with the other drawings; select and Delete as usual. Mark-price
   candles have no volume: then it is a time profile (said on the chart).
-- Draw menu: **FRVP: previous day high → low (30m)** with a day picker: one click draws the
-  FRVP from the previous UTC day's high candle to its low candle (or low to high, whichever
-  came first; found on 1m candles, anchored on 30m candles) and switches the chart to 30m.
+- Draw menu: **FRVP: yesterday's high → today's low (live, 30m)**: one click adds an FRVP from
+  the candle with the previous UTC day's high to the candle with today's lowest low so far; it
+  follows every new low and moves to the next day by itself; the chart switches to 30m.
 
 ### Added (pop-ups with sound and vibration for alerts)
 - Settings → Alerts → **Pop-ups in the app for**: critical only / important and critical

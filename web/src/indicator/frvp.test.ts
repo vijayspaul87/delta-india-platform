@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeProfile, prevDaySwing, type OHLCV } from "./frvp";
+import { computeProfile, liveSwing, type OHLCV } from "./frvp";
 
 const bar = (
   time: number,
@@ -55,8 +55,8 @@ describe("FRVP", () => {
   });
 });
 
-describe("previous day swing for FRVP", () => {
-  const D = 1_797_206_400; // 2026-12-14 00:00 UTC
+describe("live FRVP: yesterday's high to today's low", () => {
+  const D = 1_797_206_400; // 2026-12-14 00:00 UTC = "today" below
   const b = (time: number, low: number, high: number) => ({
     time,
     open: low,
@@ -65,21 +65,21 @@ describe("previous day swing for FRVP", () => {
     close: high,
     volume: 1,
   });
-  it("finds the previous UTC day's high and low candles, earliest first", () => {
+  it("anchors on yesterday's high and follows today's new lows", () => {
     const bars = [
-      b(D - 86400 - 1800, 0, 999), // the day before that: ignored
-      b(D - 86400, 100, 110),
-      b(D - 60000, 95, 130), // the high
-      b(D - 30000, 80, 100), // the low
-      b(D - 1800, 90, 105),
-      b(D, 50, 200), // the chosen day itself: ignored
+      b(D - 50000, 100, 140),
+      b(D - 20000, 90, 120),
+      b(D + 1800, 85, 100),
+      b(D + 3600, 70, 90),
     ];
-    expect(prevDaySwing(bars, D)).toEqual({
-      from: D - 60000,
-      to: D - 30000,
-      high: 130,
-      low: 80,
+    expect(liveSwing(bars)).toEqual({
+      from: D - 50000,
+      to: D + 3600,
+      high: 140,
+      low: 70,
     });
-    expect(prevDaySwing(bars.slice(0, 1), D)).toBeNull();
+    const newLow = [...bars, b(D + 7200, 60, 75)];
+    expect(liveSwing(newLow)!.to).toBe(D + 7200); // moved to the new low
+    expect(liveSwing(bars.slice(2))).toBeNull(); // no candles of yesterday loaded
   });
 });
