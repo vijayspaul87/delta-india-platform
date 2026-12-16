@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Added (every idea type paper-traded and measured; STRONG confluence tier)
+- Migration 0032: six paper strategies, one per idea type: `confluence`, `confluence_strong`,
+  `missed_near`, `missed_reversal`, `missed_retest`, `missed_failed`. When an idea alert
+  fires, the setups agent records a paper trade for its type (entry the alert's close, its
+  stop, 2R target; one open per type and symbol; the news blackout applies); the bot closes it
+  on 1m candles with fees. Results per type in the leaderboard, the daily / weekly / monthly
+  reports and `/ask paper`. Paper only: these never send orders.
+- STRONG confluence: 8 of 8, or 7 of 8 with an OB idea or a retest on the same side within
+  2 h: "STRONG PROBABLE BUY / SELL" title and a 🚨 card.
+
 ### Added (confluence ideas: probable BUY / SELL from all the chart's indicators)
 - engine/analysis/confluence.py: on every closed 30m candle, a checklist for a buy and for a
   sell: 4h trend (x2), 30m EMAs 20 / 50, 30m structure (higher low / lower high), location

@@ -551,7 +551,23 @@ async def test_ob_signal_alerts_once_per_fresh_signal(api, monkeypatch):
     assert await agent.ob_signal_alerts(now) == 7
     [cc] = [d for _, k, d in await bus.read(ALERTS) if k == "signal.confluence"]
     assert cc["severity"] == "important" and cc["checklist"] == [{"name": "x", "ok": True}]
-    assert cc["title"] == "PROBABLE BUY BTCUSD (30m confluence 7/8): 45,000.0"
+    # 7/8 with an OB idea on the same side within 2 h: STRONG
+    assert cc["strong"] and cc["title"] == (
+        "STRONG PROBABLE BUY BTCUSD (30m confluence 7/8): 45,000.0"
+    )
+    # and the "confluence" strategy took it in paper: entry, the idea's stop, 2R target
+    t = await api.pool.fetchrow("SELECT * FROM bot_trades WHERE strategy = 'confluence'")
+    assert t["mode"] == "paper" and t["side"] == "buy" and t["entry"] == 45000
+    assert t["stop_loss"] == 44600 and t["take_profit"] == 45800 and not t["runner_managed"]
+    # every idea type is paper-traded as its own strategy (the zone break has no entry)
+    strategies = {
+        r["strategy"]
+        for r in await api.pool.fetch("SELECT strategy FROM bot_trades WHERE mode = 'paper'")
+    }
+    assert strategies == {
+        "confluence", "confluence_strong", "missed_near", "missed_reversal", "missed_retest",
+        "missed_failed",
+    }  # fmt: skip
     assert await agent.ob_signal_alerts(now + 10) == 0  # same 7m candle: not checked again
     [nm] = [d for _, k, d in await bus.read(ALERTS) if k == "signal.near"]
     assert nm["severity"] == "info" and "own risk" in nm["note"] and nm["zone"]["btm"] == 44900.0

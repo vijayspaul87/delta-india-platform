@@ -69,3 +69,15 @@ def test_confluence_card_has_the_checklist() -> None:
     assert "| 4h trend (x2) | :white_check_mark: | down |" in t
     assert "| RSI room | :x: | RSI 30 |" in t and "| :dart: **Entry** (limit)" in t
     assert ":mag: **Source:** the chart's indicators on 30m" in t
+
+
+def test_strong_tier() -> None:
+    from engine.agents.setups import is_strong
+
+    s = {"side": "sell", "score": 7, "close_time": 10_000}
+    idea = {"status": "idea", "side": "sell", "close_time": 10_000 - 3600}
+    assert is_strong(s, [s, idea])  # 7/8 + an OB idea on the same side within 2 h
+    assert not is_strong(s, [s, {**idea, "side": "buy"}])
+    assert not is_strong(s, [s, {**idea, "close_time": 10_000 - 3 * 3600}])
+    assert is_strong({**s, "score": 8}, [])  # 8/8 on its own
+    assert not is_strong({**s, "score": 6}, [s, idea])

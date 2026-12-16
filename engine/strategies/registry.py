@@ -137,6 +137,23 @@ STRATEGY_NAMES = {
     "mtf_trend": "MTF trend",
     "ob_zones_7m": "OB zones (3m, trailing)",
     "ob_zones_tp": "OB zones (3m, fixed 1:4 target)",
+    "confluence": "Confluence (30m, 2R)",
+    "confluence_strong": "Confluence STRONG (2R)",
+    "missed_near": "Missed: near miss (2R)",
+    "missed_reversal": "Missed: trend reversal (2R)",
+    "missed_retest": "Missed: retest (2R)",
+    "missed_failed": "Missed: false break (2R)",
+}
+
+# The idea alerts traded in paper, one strategy per type (engine/agents/setups): status ->
+# strategy. OB ideas are the OB zones strategies' own; zone breaks have no entry (their
+# retest is traded).
+IDEA_STRATEGIES = {
+    "confluence": "confluence",
+    "filtered": "missed_near",
+    "reversal": "missed_reversal",
+    "retest": "missed_retest",
+    "failed": "missed_failed",
 }
 
 

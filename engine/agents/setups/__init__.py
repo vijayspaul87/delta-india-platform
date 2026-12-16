@@ -12,16 +12,20 @@ import asyncio
 import logging
 import time
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Any
 
-from engine.agents.setups.bot import Bot
+from engine.agents.setups.bot import Bot, open_paper_trade
 from engine.agents.setups.monitor import TradeMonitor
 from engine.analysis.entry import VALID_S, Setup, load_params, load_setup
 from engine.analysis.obsignals import ob_signals
 from engine.common.bus import RedisBus
 from engine.common.mmactions import action_key, button, sign
-from engine.common.trading.limits import live_environment
+from engine.common.trading.entryguard import entry_block
+from engine.common.trading.limits import LimitStore, live_environment
 from engine.common.trading.streams import ALERTS
+from engine.strategies.registry import IDEA_STRATEGIES
 
 log = logging.getLogger("setups")
 AGENT = "setups"
@@ -35,6 +39,22 @@ async def setup_buttons(bus: RedisBus, s: Setup, action_url: str) -> list[dict[s
         button("Place order", action_url, sign(key, {"a": "place", "setup": d}, VALID_S), "good"),
         button("Skip", action_url, sign(key, {"a": "skip", "id": d["id"]}, VALID_S)),
     ]
+
+
+def is_strong(s: dict[str, Any], signals: list[dict[str, Any]]) -> bool:
+    """A STRONG confluence idea: 8 of 8, or 7 of 8 with an OB idea or a retest on the same
+    side within 2 hours."""
+    if (s.get("score") or 0) >= 8:
+        return True
+    if (s.get("score") or 0) < 7:
+        return False
+    return any(
+        o is not s
+        and o.get("status", "idea") in ("idea", "retest")
+        and o["side"] == s["side"]
+        and abs(int(o["close_time"]) - int(s["close_time"])) <= 7200
+        for o in signals
+    )
 
 
 @dataclass
@@ -150,10 +170,12 @@ class SetupsAgent:
                 long = s["side"] == "buy"
                 tag = ("BUY" if long else "SELL") + ("? near miss" if near else " idea")
                 title = f"{tag} {sym} ({self.ob_minutes}m OB zones): rejected at {s['entry']:,.1f}"
+                strong = conf and is_strong(s, res["signals"])
                 if conf:
                     title = (
-                        f"PROBABLE {'BUY' if long else 'SELL'} {sym} (30m confluence"
-                        f" {s.get('score')}/{s.get('max')}): {s['entry']:,.1f}"
+                        f"{'STRONG ' if strong else ''}PROBABLE {'BUY' if long else 'SELL'}"
+                        f" {sym} (30m confluence {s.get('score')}/{s.get('max')}):"
+                        f" {s['entry']:,.1f}"
                     )
                 elif brk:
                     kind_z = s.get("zone_kind", "zone")
@@ -199,6 +221,7 @@ class SetupsAgent:
                         "after": s.get("after"),
                         "zone_kind": s.get("zone_kind"),
                         "checklist": s.get("checklist"),
+                        "strong": strong,
                         "score": s.get("score"),
                         "max": s.get("max"),
                         # the guide's row for this case: what it means, what to do
@@ -228,8 +251,35 @@ class SetupsAgent:
                         ),
                     },
                 )
+                # every idea type is paper-traded as its own strategy: its record decides
+                # whether it is ever worth real orders
+                if status in IDEA_STRATEGIES:
+                    await self._paper_idea(IDEA_STRATEGIES[status], sym, s)
+                if strong:
+                    await self._paper_idea("confluence_strong", sym, s)
                 sent += 1
         return sent
+
+    async def _paper_idea(self, strategy: str, sym: str, s: dict[str, Any]) -> None:
+        """An idea alert as a paper trade of its idea-type strategy (paper only): entry the
+        alert's close, its stop, a 2R target; the bot closes it on 1m candles with fees. One
+        open per strategy and symbol (later ideas wait)."""
+        row = await self.pool.fetchrow(
+            "SELECT state, paused FROM strategies WHERE name = $1", strategy
+        )
+        if row is None or row["paused"] or row["state"] != "paper":
+            return
+        lim = await LimitStore(self.pool).load(sym)
+        if not s.get("stop") or not s.get("target_2r"):
+            return
+        if await entry_block(self.pool, lim, strategy, "paper", datetime.now(UTC)):
+            return  # news blackout
+        size = (self.bot.paper_contracts if self.bot else 0) or 1
+        await open_paper_trade(
+            self.pool, self.bus, strategy, sym, s["side"], size,
+            Decimal(str(s["entry"])), Decimal(str(s["stop"])), Decimal(str(s["target_2r"])),
+            f"{strategy}:{sym}:{s['time']}",
+        )  # fmt: skip
 
     async def run(self) -> None:
         while not self._stop:

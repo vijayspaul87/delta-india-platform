@@ -300,7 +300,12 @@ def alert_message(
         if kind == "signal.confluence":
             side = "BUY" if payload.get("side") == "buy" else "SELL"
             story = (
-                f":dart: **Probable {side}**: {payload.get('why', '')}.\n\n"
+                (
+                    f":rotating_light: **STRONG probable {side}**"
+                    if payload.get("strong")
+                    else f":dart: **Probable {side}**"
+                )
+                + f": {payload.get('why', '')}.\n\n"
                 "| Check | | Detail |\n|:---|:---:|:---|\n"
                 + "\n".join(
                     f"| {c.get('name')}{' (x2)' if c.get('weight') == 2 else ''}"
