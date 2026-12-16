@@ -140,21 +140,44 @@ export function computeProfile(
   };
 }
 
-/** The live FRVP range: from the candle with the previous UTC day's high to the candle with
- * today's lowest low so far ("today" = the UTC day of the newest candle). Moves with every
- * new low, and to the next day by itself. */
-export function liveSwing(
-  bars: OHLCV[],
-): { from: number; to: number; high: number; low: number } | null {
+/** The last big swing, for the automatic FRVP: between the highest high and the lowest low
+ * of the last 3 days (30m candles), in the order they came (a high then a low: a down leg).
+ * Once price has come back 61.8 % or more of that leg from its end, the move since the end is
+ * the new leg (a reversal); less is a pullback and the profile stays on the big leg. A new
+ * extreme extends the leg live. From the candle with the leg's start extreme to the one with
+ * its end extreme. */
+export const SWING_DAYS = 3;
+export function swingLeg(bars: OHLCV[]): {
+  from: number;
+  to: number;
+  high: number;
+  low: number;
+  dir: "up" | "down";
+} | null {
   if (!bars.length) return null;
-  const today = Math.floor(bars[bars.length - 1]!.time / 86400) * 86400;
-  let hi: OHLCV | null = null;
-  let lo: OHLCV | null = null;
-  for (const b of bars) {
-    if (b.time >= today - 86400 && b.time < today && (!hi || b.high > hi.high))
-      hi = b;
-    if (b.time >= today && (!lo || b.low < lo.low)) lo = b;
+  const since = bars[bars.length - 1]!.time - SWING_DAYS * 86400;
+  const recent = bars.filter((b) => b.time > since);
+  if (recent.length < 10) return null;
+  const extreme = (xs: OHLCV[], high: boolean) =>
+    xs.reduce(
+      (m, b) => ((high ? b.high > m.high : b.low < m.low) ? b : m),
+      xs[0]!,
+    );
+  const hi = extreme(recent, true);
+  const lo = extreme(recent, false);
+  const down = hi.time < lo.time;
+  let [start, end] = down ? [hi, lo] : [lo, hi];
+  const size = hi.high - lo.low;
+  // since the end: back 61.8 % or more -> a reversal, the new leg runs from the end
+  const after = recent.filter((b) => b.time > end.time);
+  if (after.length) {
+    const back = extreme(after, down); // the bounce high after a down leg (low after an up)
+    const moved = down ? back.high - end.low : end.high - back.low;
+    if (moved >= 0.618 * size) [start, end] = [end, back];
   }
-  if (!hi || !lo) return null;
-  return { from: hi.time, to: lo.time, high: hi.high, low: lo.low };
+  const up =
+    start.time === lo.time ? true : start.time === hi.time ? false : !down;
+  const high = up ? end.high : start.high;
+  const low = up ? start.low : end.low;
+  return { from: start.time, to: end.time, high, low, dir: up ? "up" : "down" };
 }

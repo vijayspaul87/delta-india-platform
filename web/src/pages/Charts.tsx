@@ -202,7 +202,7 @@ export const LAYER_NOTE: Record<string, string> = {
     "Supply (orange) and demand (blue) zones. Down trend → supply rejects price → SELL. Up trend → demand holds price → BUY. Closed through → the zone flips. All 8 cases: ? Guide.",
   "Value area":
     "Where price spent 70 % of the last 3 days (30m): the range the strategies trade in. Down trend: look for sells near VAH; up trend: buys near VAL. POC is the most visited price, a magnet.",
-  FRVP: "Volume profile from yesterday's high to today's low (live). Orange POC = most traded price (support / resistance); yellow = thin-volume gaps price tends to move through fast.",
+  FRVP: "Volume profile over the last big swing, found automatically (30m swings; a move retracing under 61.8 % is a pullback, so the profile stays on the bigger leg). Orange POC = most traded price (support / resistance); yellow = thin-volume gaps price tends to move through fast.",
   "Auto trend":
     "Blue dashed lines through the last two 30m swing highs (above) and lows (below). LH (falling) = down trend: sell near the line. HL (rising) = up trend: buy near it. A 30m close through a line: the trend may be turning.",
   Drawings: "Your own lines, levels and boxes (Draw menu).",
@@ -1122,7 +1122,7 @@ export function Charts({
     if (cfg.resolutions.includes("30m")) setRes("30m");
     toast(
       "ok",
-      "FRVP from yesterday's high to today's low: it follows new lows live." +
+      "FRVP over the last big swing: found automatically and kept up to date." +
         (older ? ` Replaced ${older} older FRVP.` : ""),
     );
   };
@@ -1457,7 +1457,7 @@ export function Charts({
                   }
                 }}
               />{" "}
-              FRVP live (yesterday's high → today's low)
+              FRVP live (last big swing, auto)
             </label>
             <label className="check">
               <input
@@ -1508,7 +1508,7 @@ export function Charts({
                 <button
                   type="button"
                   className="menu-item"
-                  aria-label="FRVP: previous day high to today's low (live, 30m)"
+                  aria-label="FRVP: last big swing (auto, live)"
                   onClick={() => {
                     addLiveFrvp();
                     close();
@@ -1517,7 +1517,7 @@ export function Charts({
                   <span className="glyph" aria-hidden="true">
                     ▤
                   </span>
-                  FRVP: yesterday's high → today's low (live, 30m)
+                  FRVP: last big swing (auto, live)
                 </button>
               </div>
               {(["cursor", "trend", "hline", "box", "frvp"] as const).map((t) => (

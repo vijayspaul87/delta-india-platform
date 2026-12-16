@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Changed (automatic FRVP anchor: the last big swing)
+- The live FRVP now finds the last big swing by itself instead of yesterday's high -> today's
+  low: between the highest high and the lowest low of the last 3 days (30m), in the order they
+  came; once price comes back 61.8 % or more of that leg, the move since its end is the new
+  leg (a reversal), less is a pullback and the profile stays. A new extreme extends it live.
+  On 15 Dec: 48,721 (13 Dec 10:30 IST) -> 43,494 (15 Dec 12:40 IST), steady through the
+  afternoon bounce (50 %). Existing live FRVPs switch over by themselves.
+
 ### Changed (every Mattermost trading card says where it comes from)
 - Setup cards: "SETUP · SHORT BTCUSD · Pullback setups (3m EMA)".
 - OB / near-miss / reversal / retest / zone-break / false-break cards: a ":mag: Source:" line

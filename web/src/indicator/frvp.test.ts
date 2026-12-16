@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeProfile, liveSwing, type OHLCV } from "./frvp";
+import { computeProfile, swingLeg, type OHLCV } from "./frvp";
 
 const bar = (
   time: number,
@@ -96,21 +96,33 @@ describe("live FRVP: yesterday's high to today's low", () => {
     close: high,
     volume: 1,
   });
-  it("anchors on yesterday's high and follows today's new lows", () => {
-    const bars = [
-      b(D - 50000, 100, 140),
-      b(D - 20000, 90, 120),
-      b(D + 1800, 85, 100),
-      b(D + 3600, 70, 90),
+  it("the last big swing: highest high to lowest low of 3 days, in their order", () => {
+    // 30m candles: up to 140, down to 70 (the big leg), a bounce to 100 (43 %: a pullback)
+    const path = [100, 120, 140, 120, 100, 85, 70, 85, 100, 95];
+    const bars = path.map((p, i) => b(D + i * 1800, p - 1, p + 1));
+    expect(swingLeg(bars.slice(0, 9))).toBeNull(); // under 10 candles
+    const more = [
+      ...bars,
+      ...[96, 97, 98].map((p, i) => b(D + (10 + i) * 1800, p - 1, p + 1)),
     ];
-    expect(liveSwing(bars)).toEqual({
-      from: D - 50000,
-      to: D + 3600,
-      high: 140,
-      low: 70,
+    expect(swingLeg(more)).toEqual({
+      from: D + 2 * 1800,
+      to: D + 6 * 1800,
+      high: 141,
+      low: 69,
+      dir: "down",
     });
-    const newLow = [...bars, b(D + 7200, 60, 75)];
-    expect(liveSwing(newLow)!.to).toBe(D + 7200); // moved to the new low
-    expect(liveSwing(bars.slice(2))).toBeNull(); // no candles of yesterday loaded
+    // a new low extends the leg live
+    const lower = [...more, b(D + 13 * 1800, 60, 66)];
+    expect(swingLeg(lower)!.to).toBe(D + 13 * 1800);
+    // back 61.8 % or more from the low: a reversal, the new leg runs up from the low
+    const rev = [...more, b(D + 13 * 1800, 110, 116)];
+    expect(swingLeg(rev)).toEqual({
+      from: D + 6 * 1800,
+      to: D + 13 * 1800,
+      high: 116,
+      low: 69,
+      dir: "up",
+    });
   });
 });

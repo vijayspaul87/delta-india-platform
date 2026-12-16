@@ -11,7 +11,7 @@ import type {
   SeriesType,
   Time,
 } from "lightweight-charts";
-import { computeProfile, liveSwing, type OHLCV, type Profile } from "./frvp";
+import { computeProfile, swingLeg, type OHLCV, type Profile } from "./frvp";
 
 export type Tool = "cursor" | "trend" | "hline" | "box" | "frvp";
 export interface Anchor {
@@ -24,7 +24,8 @@ export interface Drawing {
   a: Anchor;
   b?: Anchor; // second point (trend, box)
   color: string;
-  /** FRVP that follows the market: "pdh-tdl" = previous day's high to today's low (live) */
+  /** FRVP that follows the market: "pdh-tdl" (the saved name, kept so existing drawings
+   * carry on) = the last big swing, found automatically (frvp.ts swingLeg) */
   auto?: "pdh-tdl";
   /** a dashed line (the automatic 30m trend lines) */
   dashed?: boolean;
@@ -220,7 +221,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
    * chart holds yesterday's and today's candles); anything else as it is. */
   resolve(d: Drawing): Drawing | null {
     if (!d.auto) return d;
-    const s = liveSwing(this.candles);
+    const s = swingLeg(this.candles); // the last big swing (auto, live)
     if (!s) return null;
     return { ...d, a: { t: s.from, p: s.high }, b: { t: s.to, p: s.low } };
   }
@@ -446,11 +447,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     if (d.auto && this.labels) {
       ctx.font = `${Math.round(10 * vr)}px system-ui, sans-serif`;
       ctx.fillStyle = d.color;
-      ctx.fillText(
-        "yesterday's high → today's low (live)",
-        x1 + 4 * hr,
-        yTop - 16 * vr,
-      );
+      ctx.fillText("last big swing (auto, live)", x1 + 4 * hr, yTop - 16 * vr);
     }
     if (!pr.byVolume) {
       ctx.fillStyle = d.color;

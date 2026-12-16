@@ -940,16 +940,18 @@ test("chart: FRVP volume profile drawing over a range, kept after reload", async
   expect(
     await page.evaluate(() => localStorage.getItem("ta.draw.BTCUSD")),
   ).toContain('"kind":"frvp"');
-  // the live one: yesterday's high -> today's low, worked out from the candles as they come
+  // the live one: the last big swing, worked out from the candles as they come
   await page.evaluate(() => localStorage.removeItem("ta.draw.BTCUSD"));
   await page.reload();
   await page.getByTestId("draw-menu").click();
   await page
     .getByRole("button", {
-      name: "FRVP: previous day high to today's low (live, 30m)",
+      name: "FRVP: last big swing (auto, live)",
     })
     .click();
-  await expect(page.getByText(/follows new lows live/)).toBeVisible();
+  await expect(
+    page.getByText(/last big swing: found automatically/),
+  ).toBeVisible();
   await expect(page.getByLabel("Resolution")).toHaveValue("30m");
   expect(
     await page.evaluate(() => localStorage.getItem("ta.draw.BTCUSD")),
