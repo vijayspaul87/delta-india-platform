@@ -8,9 +8,9 @@
   least 3 h later that no 30m close has crossed (0.15 % allowance); lower from the lowest low
   through the newest higher low. If none, the line touching the later highs / lows from
   outside. A breakout re-anchors it.
-- Below 30m, cyan "minor" lines too: the same rule on the chart's own candles (last 200),
-  labelled with the timeframe ("LH 5m"); they follow the timeframe as you switch. The 30m
-  lines stay the same everywhere.
+- Every timeframe draws its own lines automatically (the same rule on the chart's own
+  candles, last 200), labelled with the timeframe: below 30m as cyan "minor" lines with the
+  30m ones ("LH 5m"); above 30m in blue in place of the 30m ones ("LH 4h").
 
 ### Changed (automatic FRVP anchor: the last big swing)
 - The live FRVP now finds the last big swing by itself instead of yesterday's high -> today's

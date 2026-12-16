@@ -204,7 +204,7 @@ export const LAYER_NOTE: Record<string, string> = {
     "Where price spent 70 % of the last 3 days (30m): the range the strategies trade in. Down trend: look for sells near VAH; up trend: buys near VAL. POC is the most visited price, a magnet.",
   FRVP: "Volume profile over the last big swing, found automatically (30m swings; a move retracing under 61.8 % is a pullback, so the profile stays on the bigger leg). Orange POC = most traded price (support / resistance); yellow = thin-volume gaps price tends to move through fast.",
   "Auto trend":
-    "Blue dashed: the 30m trend lines (from the 5-day high through the latest lower high = LH, from the 5-day low through the latest higher low = HL). Below 30m also cyan minor lines from this timeframe's own swings. Down trend: sell near LH; up trend: buy near HL. A close through a line: the trend may be turning.",
+    "Blue dashed: the 30m trend lines (from the 5-day high through the latest lower high = LH, from the 5-day low through the latest higher low = HL). Every timeframe draws its own: below 30m cyan minor lines too (e.g. LH 5m), above 30m its own blue lines (e.g. LH 4h). Down trend: sell near LH; up trend: buy near HL. A close through a line: the trend may be turning.",
   Drawings: "Your own lines, levels and boxes (Draw menu).",
   Table: "The Bayesian indicator's moving-average table.",
   Labels:
@@ -1176,7 +1176,7 @@ export function Charts({
   // timeframe shows the same lines; worked out live, never saved
   const [showTL, setShowTL] = useState(() => loadFlag(TL_KEY));
   const c30 = useQuery<Candle[]>(
-    showTL
+    showTL && minutes <= 30 // above 30m each timeframe uses its own candles
       ? `/market/candles${qs({ symbol: sym, resolution: "30m", mark, limit: 300 })}`
       : null,
     { pollMs: 60_000 },
@@ -1195,19 +1195,20 @@ export function Charts({
       ),
     [c30.data],
   );
-  // below 30m, minor lines too: the same rule on the chart's own candles (they follow the
-  // timeframe), lighter than the 30m ones
-  const minorLines = useMemo(
-    () => (showTL && minutes < 30 ? autoTrendLines(ohlcv, minutes) : []),
+  // every timeframe draws its own lines too (the same rule on the chart's own candles, they
+  // follow the timeframe): below 30m as lighter minor lines with the 30m ones, above 30m in
+  // place of them (30m swings are too fine there)
+  const ownLines = useMemo(
+    () => (showTL && minutes !== 30 ? autoTrendLines(ohlcv, minutes) : []),
     [showTL, minutes, ohlcv],
   );
   const shown = useMemo(
     () => [
       ...(showDrawn ? drawings : drawings.filter(isLive)),
-      ...(showTL ? tlines : []),
-      ...minorLines,
+      ...(showTL && minutes <= 30 ? tlines : []),
+      ...ownLines,
     ],
-    [drawings, showDrawn, showTL, tlines, minorLines],
+    [drawings, showDrawn, showTL, tlines, ownLines, minutes],
   );
   useEffect(() => {
     drawPrim.current.set(shown, null, selected);

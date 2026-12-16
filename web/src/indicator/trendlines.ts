@@ -111,18 +111,22 @@ export function findLine(
 }
 
 export const MINOR_COLOR = "#22d3ee";
+const tfName = (m: number) =>
+  m >= 1440 ? `${m / 1440}d` : m >= 60 ? `${m / 60}h` : `${m}m`;
 export const MINOR_BARS = 200; // minor lines: the chart's last 200 candles
 
-/** The two lines as chart drawings, not saved. Major (default): 30m candles over 5 days, ids
- * "auto-tl-res" / "auto-tl-sup". Minor (`minutes` = the chart's timeframe, below 30m): the
- * chart's own candles over its last 200, lighter, ids "auto-tl-minor-res" / "-sup", labels
- * with the timeframe; they follow the timeframe as it changes. */
+/** The two lines as chart drawings, not saved. Default: 30m candles over 5 days, ids
+ * "auto-tl-res" / "auto-tl-sup". With `minutes` (the chart's timeframe): its own candles over
+ * the last 200, labelled with the timeframe; below 30m "minor" (lighter, ids
+ * "auto-tl-minor-*", drawn with the 30m lines), above 30m blue (in place of the 30m lines).
+ * They follow the timeframe as it changes. */
 export function autoTrendLines(bars: OHLCV[], minutes?: number): Drawing[] {
-  const minor = minutes !== undefined;
-  const bk = buckets(bars, minor ? minutes * 60 : TL_BUCKET);
+  const own = minutes !== undefined;
+  const minor = own && minutes < 30;
+  const bk = buckets(bars, own ? minutes * 60 : TL_BUCKET);
   const out: Drawing[] = [];
   for (const high of [true, false]) {
-    const line = findLine(bk, high, minor ? MINOR_BARS : LOOKBACK);
+    const line = findLine(bk, high, own ? MINOR_BARS : LOOKBACK);
     if (!line) continue;
     const [i, j] = line;
     const pa = high ? bk[i]!.high : bk[i]!.low;
@@ -136,7 +140,7 @@ export function autoTrendLines(bars: OHLCV[], minutes?: number): Drawing[] {
       color: minor ? MINOR_COLOR : TL_COLOR,
       dashed: true,
       ray: true,
-      label: minor ? `${kind} ${minutes}m` : `${kind} trend line`,
+      label: own ? `${kind} ${tfName(minutes)}` : `${kind} trend line`,
     });
   }
   return out;

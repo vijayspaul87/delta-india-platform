@@ -75,6 +75,18 @@ describe("auto trend lines (30m swings)", () => {
       ["auto-tl-minor-sup", "HL 5m", MINOR_COLOR],
     ]);
     expect(autoTrendLines(c)[0]!.id).toBe("auto-tl-res"); // without minutes: major
+    // above 30m: its own lines, blue, the timeframe in the label
+    const h4 = autoTrendLines(
+      bars(waves(60, 20, 15)).map((x, i) => ({
+        ...x,
+        time: 1_800_000_000 + i * 14400,
+      })),
+      240,
+    );
+    expect(h4.map((l) => [l.id, l.label, l.color])).toEqual([
+      ["auto-tl-res", "LH 4h", TL_COLOR],
+      ["auto-tl-sup", "HL 4h", TL_COLOR],
+    ]);
   });
   it("groups smaller candles into 30m and keeps the time of the high", () => {
     const small = bars([1, 5, 2, 3], 1_800_000_000).map((b, i) => ({
