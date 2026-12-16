@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { TL_COLOR, autoTrendLines, buckets, findLine } from "./trendlines";
+import {
+  MINOR_COLOR,
+  TL_COLOR,
+  autoTrendLines,
+  buckets,
+  findLine,
+} from "./trendlines";
 
 /** 30m candles from a list of closes; highs / lows 10 either side. */
 const bars = (closes: number[], t0 = 1_800_000_000) =>
@@ -36,19 +42,39 @@ describe("auto trend lines (30m swings)", () => {
     expect(res.color).toBe(TL_COLOR);
     expect(res.dashed && res.ray && sup.ray).toBe(true); // on to the price axis
   });
-  it("labels higher highs and lower lows too (whatever the direction)", () => {
-    const up = autoTrendLines(bars(waves(60, -20, 15)));
-    expect(up.find((l) => l.id === "auto-tl-res")!.label).toBe("HH trend line");
-    const down = autoTrendLines(bars(waves(60, 20, -15)));
-    expect(down.find((l) => l.id === "auto-tl-sup")!.label).toBe(
-      "LL trend line",
-    );
+  it("an up trend: a rising HL line under the lows; no upper line while the top is new", () => {
+    const up = waves(55, -20, 15); // rising peaks: the newest one is the top, 1 candle old
+    const lines = autoTrendLines(bars(up));
+    expect(lines.map((l) => l.id)).toEqual(["auto-tl-sup"]);
+    expect(lines[0]!.label).toBe("HL trend line");
   });
-  it("skips a line that a close has broken", () => {
+  it("no candle above the upper line (or under the lower one), also after a breakout", () => {
     const c = waves(60, 20, 15);
-    c[c.length - 1] = 1100; // closes far above every falling line
+    c[57] = 960; // a breakout above the falling line
     const bk = buckets(bars(c));
-    expect(findLine(bk, true)).toBeNull();
+    const [a, j] = findLine(bk, true)!;
+    const slope = (bk[j]!.high - bk[a]!.high) / (j - a);
+    for (let m = a + 6; m < bk.length; m++)
+      expect(bk[m]!.high).toBeLessThanOrEqual(
+        bk[a]!.high + slope * (m - a) + 1e-9,
+      );
+    expect(j).toBe(57); // re-anchored on the breakout candle
+  });
+  it("minor lines on a lower timeframe: the chart's own candles, lighter, labelled", () => {
+    const c = waves(60, 20, 15).map((p, i) => ({
+      time: 1_800_000_000 + i * 300, // 5m candles
+      open: p,
+      high: p + 10,
+      low: p - 10,
+      close: p,
+      volume: 1,
+    }));
+    const minor = autoTrendLines(c, 5);
+    expect(minor.map((l) => [l.id, l.label, l.color])).toEqual([
+      ["auto-tl-minor-res", "LH 5m", MINOR_COLOR],
+      ["auto-tl-minor-sup", "HL 5m", MINOR_COLOR],
+    ]);
+    expect(autoTrendLines(c)[0]!.id).toBe("auto-tl-res"); // without minutes: major
   });
   it("groups smaller candles into 30m and keeps the time of the high", () => {
     const small = bars([1, 5, 2, 3], 1_800_000_000).map((b, i) => ({

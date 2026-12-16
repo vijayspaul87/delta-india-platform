@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Fixed / added (auto trend lines drawn like by hand; minor lines on lower timeframes)
+- The auto lines were anchored on two nearby small swings (steep, meaningless rays). Now:
+  upper from the highest high of the last 5 days (30m) through the newest lower high at
+  least 3 h later that no 30m close has crossed (0.15 % allowance); lower from the lowest low
+  through the newest higher low. If none, the line touching the later highs / lows from
+  outside. A breakout re-anchors it.
+- Below 30m, cyan "minor" lines too: the same rule on the chart's own candles (last 200),
+  labelled with the timeframe ("LH 5m"); they follow the timeframe as you switch. The 30m
+  lines stay the same everywhere.
+
 ### Changed (automatic FRVP anchor: the last big swing)
 - The live FRVP now finds the last big swing by itself instead of yesterday's high -> today's
   low: between the highest high and the lowest low of the last 3 days (30m), in the order they

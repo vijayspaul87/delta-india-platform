@@ -1,17 +1,19 @@
-/** Probable trend lines from 30m swing points, worked out live (the same on every chart
- * timeframe): an upper line through the two newest swing highs (LH: lower highs, a falling
- * line; HH: higher highs) and a lower line through the two newest swing lows (HL: higher lows,
- * a rising line; LL: lower lows), each the newest pair that no 30m close has broken since.
- * Blue, dashed, drawn as a ray to the price axis and labelled. Ideas to read the chart with:
- * nothing trades on them. */
+/** Probable trend lines from 30m candles, worked out live (the same on every chart timeframe),
+ * the way one draws them by hand:
+ * - upper: from the highest high of the last 5 days through the newest lower high that no 30m
+ *   close has crossed since ("LH"); if none, the line touching the later highs from above;
+ * - lower: from the lowest low through the newest higher low no close has crossed ("HL"); if
+ *   none, the line touching the later lows from below.
+ * The touch is at least 3 hours after the start (nearby candles make steep, meaningless
+ * lines). A breakout re-anchors the line on the breaking candle. Blue, dashed, a ray to the
+ * price axis, labelled. Ideas to read the chart with: nothing trades on them. */
 import type { Drawing } from "./drawings";
 import type { OHLCV } from "./frvp";
 
 export const TL_BUCKET = 1800; // 30m
-const LEFT_K = 4; // a swing high / low beats this many 30m candles before it...
-const RIGHT_K = 2; // ...and this many after (confirmed 1 hour later)
-const LOOKBACK = 240; // points within the last 5 days of 30m candles
-const TOLERANCE = 0.0005; // a close this far (0.05 %) past the line doesn't break it yet
+const LOOKBACK = 240; // the last 5 days of 30m candles
+const MIN_GAP = 6; // the touch at least 6 candles (3 h) after the start
+const CROSS_TOL = 0.0015; // a close up to 0.15 % past the line doesn't cross it (as by eye)
 export const TL_COLOR = "#2563eb";
 
 interface Bucket {
@@ -52,65 +54,89 @@ export function buckets(bars: OHLCV[], span = TL_BUCKET): Bucket[] {
   return out;
 }
 
+/** Swing highs (lows): beat 4 candles before and 2 after (confirmed an hour later). */
 function swings(bk: Bucket[], high: boolean): number[] {
   const v = (i: number) => (high ? bk[i]!.high : -bk[i]!.low);
   const out: number[] = [];
-  for (let i = LEFT_K; i < bk.length - RIGHT_K; i++) {
+  for (let i = 4; i < bk.length - 2; i++) {
     let ok = true;
-    for (let j = i - LEFT_K; j <= i + RIGHT_K && ok; j++)
+    for (let j = i - 4; j <= i + 2 && ok; j++)
       if (j !== i && (v(j) > v(i) || (j < i && v(j) === v(i)))) ok = false;
     if (ok) out.push(i);
   }
   return out;
 }
 
-/** The newest unbroken line through two swing highs (above price) or lows (below):
- * [first index, second index] into the buckets, or null. */
-export function findLine(bk: Bucket[], high: boolean): [number, number] | null {
-  const piv = swings(bk, high);
+/** [start, touch] bucket indexes of the upper (high) or lower line, or null: from the
+ * extreme of the last 5 days through the newest swing high (low) at least 3 h later that no
+ * 30m close has crossed since the start (the line one draws through the latest lower high);
+ * if none, the line touching the later highs (lows) from outside. */
+export function findLine(
+  bk: Bucket[],
+  high: boolean,
+  lookback = LOOKBACK,
+): [number, number] | null {
+  const first = Math.max(0, bk.length - lookback);
   const px = (i: number) => (high ? bk[i]!.high : bk[i]!.low);
-  const tm = (i: number) => (high ? bk[i]!.highT : bk[i]!.lowT);
-  const first = bk.length - LOOKBACK;
-  for (let jj = piv.length - 1; jj > 0; jj--) {
-    const j = piv[jj]!;
-    for (let ii = jj - 1; ii >= 0; ii--) {
-      const i = piv[ii]!;
-      if (i < first) break;
-      const slope = (px(j) - px(i)) / (tm(j) - tm(i));
-      let ok = true;
-      for (let m = i + 1; m < bk.length && ok; m++) {
-        const line = px(i) + slope * (bk[m]!.t + TL_BUCKET - tm(i));
-        const c = bk[m]!.close;
-        if (high ? c > line * (1 + TOLERANCE) : c < line * (1 - TOLERANCE))
-          ok = false;
-      }
-      if (ok) return [i, j];
+  let a = first;
+  for (let i = first; i < bk.length; i++)
+    if (high ? px(i) >= px(a) : px(i) <= px(a)) a = i; // the newest extreme
+  const crossed = (j: number) => {
+    const slope = (px(j) - px(a)) / (j - a);
+    for (let m = a + 1; m < bk.length; m++) {
+      const line = px(a) + slope * (m - a);
+      if (
+        high
+          ? bk[m]!.close > line * (1 + CROSS_TOL)
+          : bk[m]!.close < line * (1 - CROSS_TOL)
+      )
+        return true;
+    }
+    return false;
+  };
+  const piv = swings(bk, high).filter((j) => j >= a + MIN_GAP);
+  for (let k = piv.length - 1; k >= 0; k--)
+    if (!crossed(piv[k]!)) return [a, piv[k]!];
+  let best: number | null = null;
+  let bestSlope = 0;
+  for (let j = a + MIN_GAP; j < bk.length; j++) {
+    const slope = (px(j) - px(a)) / (j - a);
+    // upper: the least falling line from the top keeps every high under it
+    if (best === null || (high ? slope > bestSlope : slope < bestSlope)) {
+      best = j;
+      bestSlope = slope;
     }
   }
-  return null;
+  return best === null ? null : [a, best];
 }
 
-/** The two lines as chart drawings (ids "auto-tl-res" / "auto-tl-sup", not saved). */
-export function autoTrendLines(bars: OHLCV[]): Drawing[] {
-  const bk = buckets(bars);
-  if (bk.length < LEFT_K + RIGHT_K + 3) return [];
+export const MINOR_COLOR = "#22d3ee";
+export const MINOR_BARS = 200; // minor lines: the chart's last 200 candles
+
+/** The two lines as chart drawings, not saved. Major (default): 30m candles over 5 days, ids
+ * "auto-tl-res" / "auto-tl-sup". Minor (`minutes` = the chart's timeframe, below 30m): the
+ * chart's own candles over its last 200, lighter, ids "auto-tl-minor-res" / "-sup", labels
+ * with the timeframe; they follow the timeframe as it changes. */
+export function autoTrendLines(bars: OHLCV[], minutes?: number): Drawing[] {
+  const minor = minutes !== undefined;
+  const bk = buckets(bars, minor ? minutes * 60 : TL_BUCKET);
   const out: Drawing[] = [];
   for (const high of [true, false]) {
-    const line = findLine(bk, high);
+    const line = findLine(bk, high, minor ? MINOR_BARS : LOOKBACK);
     if (!line) continue;
     const [i, j] = line;
     const pa = high ? bk[i]!.high : bk[i]!.low;
     const pb = high ? bk[j]!.high : bk[j]!.low;
     const kind = high ? (pb < pa ? "LH" : "HH") : pb > pa ? "HL" : "LL";
     out.push({
-      id: high ? "auto-tl-res" : "auto-tl-sup",
+      id: `auto-tl-${minor ? "minor-" : ""}${high ? "res" : "sup"}`,
       kind: "trend",
       a: { t: high ? bk[i]!.highT : bk[i]!.lowT, p: pa },
       b: { t: high ? bk[j]!.highT : bk[j]!.lowT, p: pb },
-      color: TL_COLOR,
+      color: minor ? MINOR_COLOR : TL_COLOR,
       dashed: true,
       ray: true,
-      label: `${kind} trend line`,
+      label: minor ? `${kind} ${minutes}m` : `${kind} trend line`,
     });
   }
   return out;
