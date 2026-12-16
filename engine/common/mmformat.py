@@ -321,7 +321,17 @@ def alert_message(
                 f" {zone.get('top'):,}**{formed}; price came back into it and was"
                 f" **rejected at {e:,.1f}**."
             )
+        source = {
+            "signal.ob": "OB zones strategy rules on the 7m chart (every rule met)",
+            "signal.near": "30m OB zones; the OB zones strategy skipped it",
+            "signal.reversal": "30m market structure (swing highs / lows)",
+            "signal.failed": "30m market structure (swing highs / lows)",
+            "signal.zone": "30m supply / demand zones",
+            "signal.retest": f"the retest of a {payload.get('after') or 'missed idea'}",
+        }.get(kind, "")
         info = f"4h trend: **{payload.get('trend', '?')}**"
+        if source:
+            info = f":mag: **Source:** {source} · " + info
         if va:
             info += f" · value area {va.get('val'):,} to {va.get('vah'):,} (POC {va.get('poc'):,})"
         why = ""
@@ -538,7 +548,10 @@ def setup_message(
     )
     if s.get("status") in ("ready", "wait"):
         color, icon = (GREEN, ":large_green_circle:") if long else (RED, ":red_circle:")
-        title = f"{icon} {head} · {'LONG' if long else 'SHORT'} {s['symbol']}"
+        title = (
+            f"{icon} {head} · {'LONG' if long else 'SHORT'} {s['symbol']}"
+            " · Pullback setups (3m EMA)"  # the strategy (engine/analysis/entry.py)
+        )
     else:
         color, icon = GREY, ":pause_button:"
         title = f"{icon} {head} · {s.get('symbol', '')}"

@@ -89,6 +89,7 @@ def test_near_miss_card_tells_the_story() -> None:
     assert "30m **supply order block at 45,800.0 to 45,950.0** (formed 14 Dec" in t
     assert "**rejected at 45,920.0**" in t
     assert "Skipped by the strategy:** entry outside the 3-day value area" in t
+    assert ":mag: **Source:** 30m OB zones; the OB zones strategy skipped it" in t
     assert "(value area then 46,246.0 to 47,900.0)" in t and "**Enter at your own risk.**" in t
     assert att["color"] == "#f59e0b"
 

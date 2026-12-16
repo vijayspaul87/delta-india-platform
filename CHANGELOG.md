@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Changed (every Mattermost trading card says where it comes from)
+- Setup cards: "SETUP · SHORT BTCUSD · Pullback setups (3m EMA)".
+- OB / near-miss / reversal / retest / zone-break / false-break cards: a ":mag: Source:" line
+  (OB zones strategy rules on the 7m chart; 30m OB zones the strategy skipped; 30m market
+  structure; 30m supply / demand zones; the retest of a ...).
+- "Paused until tomorrow" (circuit breaker) names the strategy by its display name.
+
 ### Added (gold: XAUTUSD)
 - XAUTUSD (Tether Gold perpetual on Delta India: 0.001 XAUT a contract, tick 0.01, maker /
   taker 0.01 %; checked on the India testnet API) in the default MD_SYMBOLS and

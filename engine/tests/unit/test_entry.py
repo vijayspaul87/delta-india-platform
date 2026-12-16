@@ -102,6 +102,7 @@ def test_setup_card_says_where_place_order_goes_and_what_the_bot_did() -> None:
     assert "13:34 UTC (19:04 IST)" in t and "<t:" not in t
     assert "(1R) |" in t and "(2.0R) |" in t  # distances from the entry, in R
     assert ":green_circle:" not in str(att)  # Mattermost's name is large_green_circle
+    assert att["title"].endswith("· Pullback setups (3m EMA)")  # the strategy, by name
     demo = setup_message(s, btn, 25, live=False)["attachments"][0]
     assert "testnet (demo money)" in demo["text"]
     off = setup_message(s, btn, 0, live=True)["attachments"][0]["text"]

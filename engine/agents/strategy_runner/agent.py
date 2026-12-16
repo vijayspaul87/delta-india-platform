@@ -55,7 +55,7 @@ from engine.common.trading.state import equity
 from engine.common.trading.streams import ALERTS, submit_intent
 from engine.strategies.data import load_1m
 from engine.strategies.mtf import MtfParams, evaluate
-from engine.strategies.registry import SCHEMAS
+from engine.strategies.registry import SCHEMAS, strategy_name
 from engine.strategies.ta import Bar, bucket_start, resample
 
 log = logging.getLogger(__name__)
@@ -396,7 +396,8 @@ class StrategyRunner:
                 st.extra["breaker_day"] = day  # say it once a day
                 await self.bus.publish_json(ALERTS, "strategy.paused", {
                     "severity": "important", "agent": f"breaker:{name}",
-                    "title": f"{name} ({mode}) paused until tomorrow: {blocked}"})  # fmt: skip
+                    "title": f"{strategy_name(name)} ({mode}) paused until tomorrow:"
+                             f" {blocked}"})  # fmt: skip
             return
         simulated = self.paper_is_simulated and mode == "paper"
         if pos != 0 and not simulated:  # paper on a live server ignores real positions
