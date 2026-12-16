@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { isIdeaStrategy, strategyLabel } from "../strategyNames";
 import { useQuery } from "../hooks";
 import { Link } from "../router";
 import { Badge, Card, Empty, ErrorText, Tabs } from "./ui";
@@ -51,20 +52,36 @@ export function leader(rows: LeaderRow[]): LeaderRow | null {
 }
 
 /** Live table of the bot and the strategies (closed + open trades), refreshed every 10 s. */
-export function BotLeaderboard({ compact = false }: { compact?: boolean }) {
+const GROUPS = [
+  ["strategies", "By strategy"],
+  ["ideas", "By idea type"],
+] as const;
+
+export function BotLeaderboard({
+  compact = false,
+  initialGroup = "strategies",
+}: {
+  compact?: boolean;
+  initialGroup?: (typeof GROUPS)[number][0];
+}) {
   const [mode, setMode] = useState<"paper" | "live">("paper");
+  // the strategies, or the idea types paper-traded to measure them (their own board)
+  const [group, setGroup] = useState<(typeof GROUPS)[number][0]>(initialGroup);
   const [period, setPeriod] = useState<(typeof PERIODS)[number][0]>("today");
   const q = useQuery<Leaderboard>(
     `/bot/leaderboard?mode=${mode}&period=${period}`,
     { pollMs: 10_000 },
   );
-  const rows = q.data?.rows ?? [];
+  const rows = (q.data?.rows ?? [])
+    .filter((x) => isIdeaStrategy(x.strategy) === (group === "ideas"))
+    .map((x, i) => ({ ...x, rank: i + 1 }));
   const top = leader(rows);
   return (
     <Card
       title={compact ? "Bot leaderboard (live)" : "Leaderboard (live)"}
       actions={
         <>
+          <Tabs tabs={GROUPS} value={group} onChange={setGroup} />
           <Tabs tabs={MODES} value={mode} onChange={setMode} />
           <Tabs tabs={PERIODS} value={period} onChange={setPeriod} />
           {compact && <Link to="/bot">Bot →</Link>}
@@ -74,7 +91,7 @@ export function BotLeaderboard({ compact = false }: { compact?: boolean }) {
       <ErrorText error={q.error} />
       {top && (
         <p className="small" data-testid="leader">
-          🏆 <b>{top.strategy}</b> leads with{" "}
+          🏆 <b>{strategyLabel(top.strategy)}</b> leads with{" "}
           <b className="pos">{rTxt(top.live_r)}</b> ({usdTxt(top.live_usd)})
           {top.open ? " incl. its open trade" : ""}
         </p>
@@ -102,7 +119,7 @@ export function BotLeaderboard({ compact = false }: { compact?: boolean }) {
                 >
                   <td>{x.rank === 1 && top ? "🏆" : x.rank}</td>
                   <td>
-                    <b>{x.strategy}</b>
+                    <b>{strategyLabel(x.strategy)}</b>
                   </td>
                   <td className={cls(x.live_r)}>
                     <b>{rTxt(x.live_r)}</b>

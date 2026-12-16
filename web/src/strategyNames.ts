@@ -1,0 +1,20 @@
+/** How each strategy is called in the app (engine/strategies/registry.py STRATEGY_NAMES). */
+export const STRATEGY_NAMES: Record<string, string> = {
+  pullback: "Pullback (bot)",
+  mtf_trend: "MTF trend",
+  ob_bands: "OB bands (uses vj_bayes_ob)",
+  ob_zones_7m: "OB zones (3m, trailing)",
+  ob_zones_tp: "OB zones (3m, fixed 1:4 target)",
+  confluence: "Confluence (30m, 2R)",
+  confluence_strong: "Confluence STRONG (2R)",
+  missed_near: "Missed: near miss (2R)",
+  missed_reversal: "Missed: trend reversal (2R)",
+  missed_retest: "Missed: retest (2R)",
+  missed_failed: "Missed: false break (2R)",
+};
+
+/** The idea types paper-traded to measure them (migration 0032): their own leaderboard. */
+export const isIdeaStrategy = (name: string) =>
+  name.startsWith("missed_") || name.startsWith("confluence");
+
+export const strategyLabel = (name: string) => STRATEGY_NAMES[name] ?? name;

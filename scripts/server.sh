@@ -10,6 +10,7 @@
 #   bash scripts/server.sh backfill SYMS [d]  1m / 5m / 1h candles for symbols, e.g. XAUTUSD (90 d)
 #   bash scripts/server.sh backfill-flow [d]  1m BTC candles + funding / open-interest history (180 d)
 #   bash scripts/server.sh research [d]  order-flow filters research on the real data (read-only)
+#   bash scripts/server.sh strategies    each strategy's state, last runner event, open trades
 #   bash scripts/server.sh kill          KILL SWITCH: cancel all orders, close all positions
 #   bash scripts/server.sh update        git pull, rebuild, restart (asks first; the app's
 #                                        Settings -> Deployments does the same, see the runbook)
@@ -105,6 +106,16 @@ case "${1:-}" in
     "${COMPOSE[@]}" run --rm market_data python -m engine.scripts.backfill_candles \
       --symbols FUNDING:BTCUSD,OI:BTCUSD --resolutions 5m --days "${2:-180}"
     ;;
+  strategies)
+    # read-only: why a strategy is (not) trading
+    "${COMPOSE[@]}" exec -T postgres psql -U delta -d delta -P pager=off \
+      -c "SELECT name, state, paused FROM strategies ORDER BY name" \
+      -c "SELECT DISTINCT ON (name) name, to_char(ts, 'DD Mon HH24:MI') AS utc, kind,
+            left(detail::text, 110) AS detail FROM strategy_events ORDER BY name, id DESC" \
+      -c "SELECT strategy, mode, side, size, entry, stop_loss, take_profit,
+            to_char(opened_at, 'DD Mon HH24:MI') AS opened_utc FROM bot_trades
+            WHERE closed_at IS NULL ORDER BY opened_at"
+    ;;
   research)
     # order-flow filters research on the server's real data (read-only)
     "${COMPOSE[@]}" run --rm market_data python -m engine.scripts.flow_research --days "${2:-180}"
@@ -145,7 +156,7 @@ case "${1:-}" in
     "${COMPOSE[@]}" --profile control run --rm --no-deps api python -m api.admin add-user "$2"
     ;;
   *)
-    sed -n '2,21p' "$0"
+    sed -n '2,22p' "$0"
     exit 1
     ;;
 esac

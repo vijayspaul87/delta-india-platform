@@ -889,6 +889,24 @@ test("commands page: every slash command, searchable", async ({ page }) => {
   errs.check();
 });
 
+test("bot: missed ideas have their own leaderboard tab", async ({ page }) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await nav(page, "Bot");
+  await page.getByRole("tab", { name: "Missed ideas" }).click();
+  await expect(page.getByRole("tab", { name: "By idea type" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(
+    page.getByText("How the missed ideas are measured"),
+  ).toBeVisible();
+  await expect(
+    page.getByText(/Judge a type only after 20 closed trades/),
+  ).toBeVisible();
+  errs.check();
+});
+
 test("bot analysis tab: results by strategy and period switch", async ({
   page,
 }) => {

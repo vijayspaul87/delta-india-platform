@@ -11,6 +11,7 @@ import {
 } from "../components/ui";
 import { BotAnalysis } from "../components/BotAnalysis";
 import { BotLeaderboard } from "../components/BotLeaderboard";
+import { STRATEGY_NAMES } from "../strategyNames";
 import { Inr } from "../components/Inr";
 import { RangeBar, rMultiple, rangeProgress } from "../components/RangeBar";
 import { ago, fmt, time } from "../format";
@@ -752,19 +753,7 @@ function StrategySettings({ b, onDone }: { b: BotStatus; onDone: () => void }) {
 }
 
 /** Display names (the code name stays the same). */
-export const STRATEGY_NAMES: Record<string, string> = {
-  pullback: "Pullback (bot)",
-  mtf_trend: "MTF trend",
-  ob_bands: "OB bands (uses vj_bayes_ob)",
-  ob_zones_7m: "OB zones (3m, trailing)",
-  ob_zones_tp: "OB zones (3m, fixed 1:4 target)",
-  confluence: "Confluence (30m, 2R)",
-  confluence_strong: "Confluence STRONG (2R)",
-  missed_near: "Missed: near miss (2R)",
-  missed_reversal: "Missed: trend reversal (2R)",
-  missed_retest: "Missed: retest (2R)",
-  missed_failed: "Missed: false break (2R)",
-};
+export { STRATEGY_NAMES }; // the shared names (src/strategyNames.ts)
 
 /** A runner strategy's state as the library's mode. */
 export function runnerMode(s: Pick<Strategy, "state" | "paused">): BotMode {
@@ -951,6 +940,7 @@ const BOT_TABS = [
   ["strategies", "Strategies"],
   ["trades", "Trades"],
   ["analysis", "Analysis"],
+  ["ideas", "Missed ideas"],
 ] as const;
 
 export function BotPage() {
@@ -965,6 +955,24 @@ export function BotPage() {
           <StrategyLibrary b={b} onDone={q.reload} />
         )}
         {tab === "overview" && <BotLeaderboard />}
+        {tab === "ideas" && (
+          <>
+            <BotLeaderboard initialGroup="ideas" />
+            <Card title="How the missed ideas are measured">
+              <p className="small">
+                Every idea alert with an entry and a stop is traded in <b>paper</b> as its own
+                type: confluence (6/8+) and its STRONG tier, near misses, trend reversals,
+                retests and false breaks. Entry at the alert's close, its stop, a 2R target,
+                closed on 1m candles with fees. No orders are sent.
+              </p>
+              <p className="small muted">
+                Judge a type only after 20 closed trades (Analysis tab, or /ask paper in
+                Mattermost). A type that keeps a positive R per trade over its record is a
+                candidate for real orders, by your decision; the rest are ideas to ignore.
+              </p>
+            </Card>
+          </>
+        )}
         {tab === "overview" && (
           <Card title="Auto-trading bot">
             <ErrorText error={q.error} />

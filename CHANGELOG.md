@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Added (tracking the idea types; why a strategy isn't trading)
+- Leaderboard: "By strategy | By idea type" switch (the paper-traded idea types,
+  `missed_*` / `confluence*`, have their own board) and readable strategy names (it showed
+  raw names such as mtf_trend). Bot page: a "Missed ideas" tab with that board and how the
+  types are measured.
+- `bash scripts/server.sh strategies` (read-only): each strategy's state / paused, its last
+  runner event (e.g. a skip with the reason, such as too little 1m history) and the open
+  bot / strategy trades.
+
 ### Added (every idea type paper-traded and measured; STRONG confluence tier)
 - Migration 0032: six paper strategies, one per idea type: `confluence`, `confluence_strong`,
   `missed_near`, `missed_reversal`, `missed_retest`, `missed_failed`. When an idea alert
