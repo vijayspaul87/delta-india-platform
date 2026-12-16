@@ -10,6 +10,7 @@ instructions (they are wrapped in <data> and the system prompt says so).
 
 from __future__ import annotations
 
+import json
 import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -50,6 +51,18 @@ trend).
 its sample size (under 20 closed trades is too early), drawdown, the last 10 trades and the gap \
 to its backtest. Recommend live_small only for strategies that are profitable over enough \
 trades and close to their backtest; say which to pause and why.
+- The platform's own idea alerts are in <data> under "Recent idea alerts" (missed-ideas and \
+BTC channels). When asked about a suggestion, explain it from its own fields: what fired it, \
+which checks passed or failed and why that matters, entry / stop / targets, what would confirm \
+or cancel it now (price since then), and your honest view of its quality. The kinds: \
+"confluence" = a 30m checklist of the chart's indicators (4h trend x2, 30m EMAs, structure, a \
+location such as a zone / trend line / value-area edge / POC, a rejection candle, RSI room, \
+inside the value area), a probable buy / sell at 6 of 8 or more; "OB idea" = every OB zones \
+strategy rule met; "near miss" = a 30m order-block rejection the strategy skipped (the reason \
+is given); "reversal" = a 30m close beyond the last lower high / higher low; "retest" = price \
+came back to a missed idea's level and held (a probable trade); "zone break" = a zone closed \
+through, now flipped (wait for the retest); "failed reversal" = a false break, the old trend \
+goes on. These are ideas, never orders.
 - Keep it under about 250 words unless the question asks for more. Use short Mattermost \
 markdown (bold, bullets); no tables wider than 4 columns."""
 
@@ -188,12 +201,49 @@ async def build_context(pool: Any, symbol: str, now: datetime | None = None) -> 
             f"Bot trade open ({t['mode']}, {t['strategy']}): {t['side']} {t['size']} {t['symbol']}"
             f" @ {_f(t['entry'])}, SL {_f(t['stop_loss'])}, TP {_f(t['take_profit'])}"
         )
+    out.extend(await _recent_ideas(pool, now))
     for mode in ("paper", "live"):
         for days in (30, None):
             a = await paper.load(pool, mode, days)
             if a["strategies"]:
                 out.extend(paper.summary_lines(a))
     return "\n".join(out)
+
+
+async def _recent_ideas(pool: Any, now: datetime, hours: int = 24) -> list[str]:
+    """The platform's idea alerts of the last day (newest last), with what the AI needs to
+    explain them: why, the checklist / guide row, levels."""
+    rows = await pool.fetch(
+        "SELECT ts, kind, title, payload FROM alert_log WHERE kind LIKE 'signal.%'"
+        " AND ts > $1 ORDER BY ts DESC LIMIT 12",
+        now - timedelta(hours=hours),
+    )
+    if not rows:
+        return ["Recent idea alerts: none in the last 24 h."]
+    out = ["Recent idea alerts (last 24 h, newest last; IST = UTC + 5:30):"]
+    for r in reversed(rows):
+        p = r["payload"] or {}
+        if isinstance(p, str):
+            p = json.loads(p)
+        line = (
+            f"- {r['ts']:%d %b %H:%M} UTC [{r['kind'].removeprefix('signal.')}] {r['title']}:"
+            f" entry {_f(p.get('entry'))}, stop {_f(p.get('stop'))},"
+            f" 2R {_f(p.get('target_2r'))}, 4R {_f(p.get('target_4r'))};"
+            f" 4h trend {p.get('trend', '?')}"
+        )
+        if p.get("why"):
+            line += f"; why: {str(p['why'])[:200]}"
+        checks = p.get("checklist") or []
+        if checks:
+            line += "; checks: " + ", ".join(
+                f"{c.get('name')} {'yes' if c.get('ok') else 'no'} ({c.get('detail')})"
+                for c in checks
+            )
+        g = p.get("guide") or {}
+        if g:
+            line += f"; guide: {g.get('means')} -> {g.get('do')}"
+        out.append(line[:900])
+    return out
 
 
 @dataclass

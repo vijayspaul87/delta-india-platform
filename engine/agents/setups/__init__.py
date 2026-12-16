@@ -137,7 +137,9 @@ class SetupsAgent:
                     "filtered": "signal.near",
                     "break": "signal.zone",
                     "failed": "signal.failed",
+                    "confluence": "signal.confluence",
                 }.get(status, "signal.ob")
+                conf = status == "confluence"
                 sid = f"{sym}:{self.ob_minutes}:{s['time']}"
                 if await self.pool.fetchval(
                     "SELECT 1 FROM alert_log WHERE kind = $2 AND payload->>'id' = $1",
@@ -148,7 +150,12 @@ class SetupsAgent:
                 long = s["side"] == "buy"
                 tag = ("BUY" if long else "SELL") + ("? near miss" if near else " idea")
                 title = f"{tag} {sym} ({self.ob_minutes}m OB zones): rejected at {s['entry']:,.1f}"
-                if brk:
+                if conf:
+                    title = (
+                        f"PROBABLE {'BUY' if long else 'SELL'} {sym} (30m confluence"
+                        f" {s.get('score')}/{s.get('max')}): {s['entry']:,.1f}"
+                    )
+                elif brk:
                     kind_z = s.get("zone_kind", "zone")
                     title = (
                         f"Zone broken {sym}: {kind_z} closed through at {s['entry']:,.1f},"
@@ -191,10 +198,16 @@ class SetupsAgent:
                         "value_area": res["value_area"],
                         "after": s.get("after"),
                         "zone_kind": s.get("zone_kind"),
+                        "checklist": s.get("checklist"),
+                        "score": s.get("score"),
+                        "max": s.get("max"),
                         # the guide's row for this case: what it means, what to do
                         "guide": s.get("guide"),
                         "note": (
-                            "A zone price closed through flips: wait for the retest (an alert"
+                            "Confluence of the chart's indicators: an idea for a manual order,"
+                            " not a strategy signal. Your call, your risk. Not placed by the bot."
+                            if conf
+                            else "A zone price closed through flips: wait for the retest (an alert"
                             " follows if it comes). Not a strategy signal; not placed by the bot."
                             if brk
                             else "A false break: the old trend goes on. Not a strategy signal:"

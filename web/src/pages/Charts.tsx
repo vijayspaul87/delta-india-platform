@@ -197,7 +197,7 @@ export const LAYER_NOTE: Record<string, string> = {
   Signals:
     "The Bayesian indicator's markers: L / S = its long / short signals, TP = take profit. Context, not orders.",
   Ideas:
-    "OB ideas (7m): green ▲ BUY / red ▼ SELL = every strategy rule met, with entry, stop and 2R / 4R lines. Grey ● = a zone rejection the strategy skipped (reason shown). Blue REVERSAL = a 30m trend change. Ideas only: your call, your risk.",
+    "OB ideas (7m): green ▲ BUY / red ▼ SELL = every strategy rule met, with entry, stop and 2R / 4R lines. Grey ● = a zone rejection the strategy skipped (reason shown). Blue REVERSAL = a 30m trend change. ★ BUY / SELL (6/8…) = the chart's indicators agree (30m checklist). Ideas only: your call, your risk.",
   Zones:
     "Supply (orange) and demand (blue) zones. Down trend → supply rejects price → SELL. Up trend → demand holds price → BUY. Closed through → the zone flips. All 8 cases: ? Guide.",
   "Value area":

@@ -53,6 +53,7 @@ ICON = {
     "signal.retest": ":rotating_light:",
     "signal.zone": ":construction:",
     "signal.failed": ":leftwards_arrow_with_hook:",
+    "signal.confluence": ":dart:",
     "bot.open": ":robot_face:",
     "bot.close": ":robot_face:",
     "watch.progress": ":eyes:",
@@ -118,7 +119,7 @@ def color_for(kind: str, severity: str, payload: dict[str, Any]) -> str:
     if kind == "summary.weekly":
         net = num(payload.get("net")) if payload.get("trades") else num(payload.get("change_7d"))
         return GREY if not net else GREEN if net > 0 else RED
-    if kind in ("signal.ob", "signal.retest", "signal.failed"):
+    if kind in ("signal.ob", "signal.retest", "signal.failed", "signal.confluence"):
         return GREEN if payload.get("side") == "buy" else RED
     if kind == "signal.zone":
         return "#8b5cf6"  # violet: a zone flipped, wait for the retest
@@ -276,6 +277,7 @@ def alert_message(
         "signal.retest",
         "signal.zone",
         "signal.failed",
+        "signal.confluence",
     ):
         att["title"] = f"{icon} {title}"
         e, sl = num(payload.get("entry")), num(payload.get("stop"))
@@ -295,7 +297,19 @@ def alert_message(
         ]
         zone = payload.get("zone") or {}
         story = ""
-        if kind == "signal.zone":
+        if kind == "signal.confluence":
+            side = "BUY" if payload.get("side") == "buy" else "SELL"
+            story = (
+                f":dart: **Probable {side}**: {payload.get('why', '')}.\n\n"
+                "| Check | | Detail |\n|:---|:---:|:---|\n"
+                + "\n".join(
+                    f"| {c.get('name')}{' (x2)' if c.get('weight') == 2 else ''}"
+                    f" | {':white_check_mark:' if c.get('ok') else ':x:'} | {c.get('detail')} |"
+                    for c in payload.get("checklist") or []
+                )
+                + "\n"
+            )
+        elif kind == "signal.zone":
             story = f":construction: **Zone broken**: {payload.get('why', '')}."
             rows = []  # nothing to trade yet: the retest decides
         elif kind == "signal.failed":
@@ -328,6 +342,8 @@ def alert_message(
             "signal.failed": "30m market structure (swing highs / lows)",
             "signal.zone": "30m supply / demand zones",
             "signal.retest": f"the retest of a {payload.get('after') or 'missed idea'}",
+            "signal.confluence": "the chart's indicators on 30m (trend, EMAs, structure,"
+            " zones / trend lines / value area, candle, RSI)",
         }.get(kind, "")
         info = f"4h trend: **{payload.get('trend', '?')}**"
         if source:

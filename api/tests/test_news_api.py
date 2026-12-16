@@ -166,7 +166,8 @@ async def test_trade_ideas_use_their_own_channel() -> None:
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
         mm = Mattermost(s, http)
         for kind in ("signal.near", "signal.reversal", "signal.retest", "signal.zone",
-                     "signal.failed", "signal.ob", "btc.move", "fill"):  # fmt: skip
+                     "signal.failed", "signal.confluence", "signal.ob", "btc.move",
+                     "fill"):  # fmt: skip
             await mm.send(Alert("info", kind, "t", "", {}))
     assert seen == [
         ("https://mm.test/ideas", "btc-missed-ideas"),  # near misses: their own channel
@@ -174,6 +175,7 @@ async def test_trade_ideas_use_their_own_channel() -> None:
         ("https://mm.test/ideas", "btc-missed-ideas"),  # and their retests
         ("https://mm.test/ideas", "btc-missed-ideas"),  # zone breaks
         ("https://mm.test/ideas", "btc-missed-ideas"),  # failed reversals
+        ("https://mm.test/ideas", "btc-missed-ideas"),  # confluence ideas
         ("https://mm.test/btc", None),  # full OB ideas: with the BTC alerts
         ("https://mm.test/btc", None),
         ("https://mm.test/main", None),

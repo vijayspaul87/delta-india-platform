@@ -73,6 +73,33 @@ async def test_ask_sends_a_data_snapshot_and_no_tools(api, settings):
     assert content.endswith("Question: Should I hold my BTC long?")
 
 
+async def test_ask_sees_the_recent_idea_alerts_to_explain_them(api, settings):
+    """The snapshot carries the last day's idea alerts with their checks and guide row, and
+    the system prompt says how to explain them."""
+    import orjson
+
+    p = {"entry": 45400, "stop": 45800, "target_2r": 44600, "target_4r": 43800,
+         "trend": "down", "why": "7/8 agree at the LH trend line 45,778",
+         "checklist": [{"name": "4h trend", "ok": True, "detail": "down"},
+                       {"name": "RSI room", "ok": False, "detail": "RSI 30"}],
+         "guide": {"means": "the down trend holds", "do": "SELL"}}  # fmt: skip
+    await api.pool.execute(
+        "INSERT INTO alert_log (severity, kind, title, channels, payload) VALUES"
+        " ('important', 'signal.confluence', 'PROBABLE SELL BTCUSD (30m confluence 7/8)',"
+        " '{}'::jsonb, $1::jsonb)",
+        orjson.dumps(p).decode(),
+    )
+    fake = FakeClaude()
+    await ai.ask(settings, api.pool, "Why the sell?", client=fake, now=datetime.now(UTC))
+    (kw,) = fake.calls
+    content = kw["messages"][0]["content"]
+    assert "Recent idea alerts (last 24 h" in content
+    assert "[confluence] PROBABLE SELL BTCUSD (30m confluence 7/8): entry 45,400.0" in content
+    assert "checks: 4h trend yes (down), RSI room no (RSI 30)" in content
+    assert "guide: the down trend holds -> SELL" in content
+    assert '"confluence" = a 30m checklist' in kw["system"]
+
+
 async def test_eth_questions_get_the_eth_snapshot_and_failures_are_text(api, settings):
     fake = FakeClaude()
     await ai.ask(settings, api.pool, "what about eth today", client=fake)

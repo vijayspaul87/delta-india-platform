@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+### Added (confluence ideas: probable BUY / SELL from all the chart's indicators)
+- engine/analysis/confluence.py: on every closed 30m candle, a checklist for a buy and for a
+  sell: 4h trend (x2), 30m EMAs 20 / 50, 30m structure (higher low / lower high), location
+  (required: demand / supply zone, the HL / LH auto trend line, VAL / VAH, the POC), a
+  rejection candle (required: the idea's colour, closing in its outer 40 %), RSI room, inside
+  the 3-day value area. Probable BUY / SELL at 6 of 8 or more; entry the close, stop just
+  beyond the candle / level (0.3 % to 1.5 %, wider skipped), 2R / 4R; one per side per 2 h.
+- `signal.confluence` (important: push, pop-up; missed-ideas channel): the card lists every
+  check with its detail. Chart: "★ BUY / SELL 45,400 (7/8)" markers with the levels.
+- Last 3 days of testnet data (4h trend set to down by hand: too little history for the EMA
+  200): 10 sells, 4 reached 2R first, 6 stopped (+2R); both 8/8 won. A tiny sample: ideas,
+  not an edge.
+- `/ask` explains the ideas: the AI analyst's snapshot now holds the last day's idea alerts
+  (kind, title, entry / stop / targets, why, the checklist and the guide row) and its
+  instructions describe every kind, so "/ask why the last sell idea?" gets an explanation
+  from the alert's own checks plus price since then. Read-only as before.
+
 ### Fixed / added (auto trend lines drawn like by hand; minor lines on lower timeframes)
 - The auto lines were anchored on two nearby small swings (steep, meaningless rays). Now:
   upper from the highest high of the last 5 days (30m) through the newest lower high at

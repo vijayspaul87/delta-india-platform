@@ -425,6 +425,12 @@ describe("OB ideas on the chart", () => {
     const d = { minutes: 7, trend: "down" as const, value_area: null, signals: [rt], last_bar: null };
     expect(obLines(d, false, true, rt.close_time + 60)[0]!.title).toBe("PROBABLE SELL idea entry");
   });
+  it("a confluence idea: a star marker with its score, and its levels", () => {
+    const cf = { ...sig, status: "confluence" as const, score: 7, max: 8 };
+    expect(obMarkers([cf], 30)[0]!.text).toBe("★ SELL 45,100 (7/8)");
+    const d = { minutes: 7, trend: "down" as const, value_area: null, signals: [cf], last_bar: null };
+    expect(obLines(d, false, true, cf.close_time + 60)[0]!.price).toBe(45100);
+  });
   it("marks a possible trend reversal blue, without levels", () => {
     const rev = { ...sig, side: "buy" as const, status: "reversal" as const, why: "x" };
     const [m] = obMarkers([rev], 30);

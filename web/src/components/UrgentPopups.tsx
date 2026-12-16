@@ -33,6 +33,7 @@ const POP_KINDS = [
   "signal.ob",
   "signal.retest",
   "signal.failed",
+  "signal.confluence",
 ];
 
 /** Which live alerts interrupt you: every critical alert, critical news, calendar and BTC moves. */
@@ -61,7 +62,8 @@ export function toUrgent(
       ? `${String(d.events ?? "")} ${String(d.note ?? "")}`.trim()
       : e.kind === "signal.ob" ||
           e.kind === "signal.retest" ||
-          e.kind === "signal.failed"
+          e.kind === "signal.failed" ||
+          e.kind === "signal.confluence"
         ? `entry ${String(d.entry)} · stop ${String(d.stop)} · targets ${String(d.target_2r)} (2R) / ${String(d.target_4r)} (4R)`
         : e.kind === "btc.move"
           ? `From ${String(d.from ?? "?")} to ${String(d.price ?? "?")}`

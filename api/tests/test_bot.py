@@ -536,14 +536,22 @@ async def test_ob_signal_alerts_once_per_fresh_signal(api, monkeypatch):
     fl = {**sig, "time": int(now) - 1000, "close_time": int(now) - 580, "status": "failed",
           "side": "sell", "why": "false break"}  # fmt: skip
 
+    cf = {**sig, "time": int(now) - 800, "close_time": int(now) - 500, "status": "confluence",
+          "score": 7, "max": 8, "why": "7/8 agree",
+          "checklist": [{"name": "x", "ok": True}]}  # fmt: skip
+
     async def fake(pool, symbol, minutes, days, now=None):
-        return {"trend": "up", "value_area": None, "signals": [old, sig, near, rev, rt, brk, fl]}
+        return {"trend": "up", "value_area": None,
+                "signals": [old, sig, near, rev, rt, brk, fl, cf]}  # fmt: skip
 
     monkeypatch.setattr(setups_mod, "ob_signals", fake)
     bus = api.app.state.core.bus
     agent = SetupsAgent(api.pool, bus, ["BTCUSD"], "http://x", ob_symbols=["BTCUSD"], ob_minutes=7)
-    # idea, near miss, reversal, retest, zone break and failed reversal
-    assert await agent.ob_signal_alerts(now) == 6
+    # idea, near miss, reversal, retest, zone break, failed reversal and confluence
+    assert await agent.ob_signal_alerts(now) == 7
+    [cc] = [d for _, k, d in await bus.read(ALERTS) if k == "signal.confluence"]
+    assert cc["severity"] == "important" and cc["checklist"] == [{"name": "x", "ok": True}]
+    assert cc["title"] == "PROBABLE BUY BTCUSD (30m confluence 7/8): 45,000.0"
     assert await agent.ob_signal_alerts(now + 10) == 0  # same 7m candle: not checked again
     [nm] = [d for _, k, d in await bus.read(ALERTS) if k == "signal.near"]
     assert nm["severity"] == "info" and "own risk" in nm["note"] and nm["zone"]["btm"] == 44900.0
@@ -583,7 +591,7 @@ async def test_ob_signal_alerts_once_per_fresh_signal(api, monkeypatch):
         " ('important', 'signal.retest', 't', '', '{}'::jsonb, $1::jsonb)",
         orjson.dumps({"id": r2["id"]}).decode(),
     )
-    for k, d in (("signal.zone", zb), ("signal.failed", fb)):
+    for k, d in (("signal.zone", zb), ("signal.failed", fb), ("signal.confluence", cc)):
         await api.pool.execute(
             "INSERT INTO alert_log (severity, kind, title, body, channels, payload) VALUES"
             " ('info', $2, 't', '', '{}'::jsonb, $1::jsonb)",

@@ -22,6 +22,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from engine.analysis.confluence import confluence
 from engine.strategies.bayes import BayesSettings, OrderBlock, compute_bayes
 from engine.strategies.data import load_1m
 from engine.strategies.mtf import VA_SHARE, VA_STEP, MtfParams, evaluate, zone_at
@@ -502,6 +503,22 @@ def signals_from(one: list[Bar], minutes: int, days: float) -> dict[str, Any]:
     # the retest of a missed idea: a stronger, probable BUY / SELL
     out += retests(
         ltf, [x for x in out if x["status"] in ("filtered", "reversal", "break")], minutes
+    )
+    # confluence: the indicators' checklist on each closed 30m candle (probable BUY / SELL)
+    sub = closed30[-400:]
+    off = len(closed30) - len(sub)
+    ltf_times = [b.time for b in ltf]
+
+    def trend_at(k: int) -> int:
+        i = bisect.bisect_right(ltf_times, sub[k].time + 1800 - minutes * 60) - 1
+        return ev.htf_trend[i] if 0 <= i < len(ev.htf_trend) else 0
+
+    out += confluence(
+        sub,
+        trend_at,
+        lambda k: (zb.demand[k + off], zb.supply[k + off]),
+        lambda k: value_area_levels(list(sub[max(0, k - 143) : k + 1])),
+        since,
     )
     out.sort(key=lambda x: int(x["close_time"]))
     z30 = closed30[-144:]

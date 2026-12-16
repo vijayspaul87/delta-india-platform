@@ -57,7 +57,8 @@ SYMBOLS = {"btc": "BTCUSD", "btcusd": "BTCUSD", "eth": "ETHUSD", "ethusd": "ETHU
 HELP = (
     "**/trend** [btc|eth] chart read · **/entry** [btc|eth] entry setup with buttons ·"
     " **/close** [btc|eth] close that position · **/deploy** update the server ·"
-    " **/bot** auto-trading bot · **/ask** <question> AI analyst (read-only) ·"
+    " **/bot** auto-trading bot · **/ask** <question> AI analyst (read-only; it sees the"
+    " last day's idea alerts: `/ask why the last sell idea?`) ·"
     " **/ask paper** review of the bot's paper results ·"
     " **/bot report** [week|month] auto-trading results table ·"
     " **/entry confirm** <id> <code> place a setup when the code dialog does not open.\n"

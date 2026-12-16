@@ -27,6 +27,7 @@ IDEA_KINDS = (
     "signal.retest",
     "signal.zone",
     "signal.failed",
+    "signal.confluence",
 )
 
 

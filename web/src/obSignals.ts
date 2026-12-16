@@ -12,7 +12,16 @@ export interface ObSignal {
   target_4r: number;
   trend: string;
   /** "idea": every rule met; "filtered": a zone rejection the strategy skipped (near miss) */
-  status?: "idea" | "filtered" | "reversal" | "retest" | "break" | "failed";
+  status?:
+    | "idea"
+    | "filtered"
+    | "reversal"
+    | "retest"
+    | "break"
+    | "failed"
+    | "confluence";
+  score?: number;
+  max?: number;
   why?: string | null;
   /** the 30m order block price was rejected from */
   zone?: { top: number; btm: number; since: number } | null;
@@ -51,6 +60,16 @@ export function obMarkers(
   return signals.map((s) => {
     const buy = s.side === "buy";
     const time = (Math.floor(s.time / span) * span) as UTCTimestamp;
+    if (s.status === "confluence")
+      // the chart's indicators agree (30m checklist): a probable BUY / SELL with its score
+      return {
+        time,
+        position: buy ? "belowBar" : "aboveBar",
+        shape: buy ? "arrowUp" : "arrowDown",
+        color: buy ? "#059669" : "#e11d48",
+        size: 2,
+        text: `★ ${buy ? "BUY" : "SELL"} ${fmtPx(s.entry)} (${s.score ?? "?"}/${s.max ?? 8})`,
+      };
     if (s.status === "break")
       // a zone closed through: it flips; the retest decides (no levels)
       return {
@@ -148,7 +167,8 @@ export function obLines(
       !s.status ||
       s.status === "idea" ||
       s.status === "retest" ||
-      s.status === "failed",
+      s.status === "failed" ||
+      s.status === "confluence",
   );
   const last = ideas[ideas.length - 1]; // entry / stop / target lines: ideas and retests
   if (showOB && last && now - last.close_time <= freshS) {
