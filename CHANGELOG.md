@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Changed (trading band: position and nearest levels)
+- Position is laid out in two columns: side, size and entry over the live PnL on the left,
+  the stop-loss and take-profit (price and $) on the right, the buttons under both.
+- Nearest levels are two short vertical lists, "↑ Above · resistance" and "↓ Below · support",
+  nearest first: name, price and distance in points (hover a heading for what it means; hover
+  a row for SL / TP / 🔔).
+
 ### Changed (more room for the candles on phones)
 - Phones: smaller price-scale text, EMA tags show just the length (150, 50, 20, 13) and the RSI
   pane drops its "RSI 14" / "overbought" / "oversold" words (the lines and values stay), so

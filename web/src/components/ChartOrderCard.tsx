@@ -253,7 +253,8 @@ export function ChartOrderCard({
         </span>
         <b className="co-lvl-px">{price(String(l.price), tick)}</b>
         <span className="muted co-lvl-d" title={`${fmt(d, 0)} points away: $${fmt(d * sizeN * cv)} at ${fmt(sizeN, 0)} lots`}>
-          {fmt(d, 0)} pts
+          {fmt(d, 0)}
+          <span className="co-pts"> pts</span>
         </span>
         <span className="co-lvl-act">
           <button
@@ -405,37 +406,46 @@ export function ChartOrderCard({
       {pos ? (
         <div className="co-pos" data-testid="co-position">
           <div className="co-h">Position</div>
-          <div className="co-pos-head">
-            <span className={`co-side ${long ? "buy" : "sell"}`}>
-              {long ? "LONG" : "SHORT"}
-            </span>
-            <b>{fmt(lots, 0)}</b> @ {price(pos.entry_price, tick)}
-            <span className={`co-upnl ${cls(upnl)}`}>
+          <div className="co-pos-grid">
+            <div className="co-pos-head">
+              <span className={`co-side ${long ? "buy" : "sell"}`}>
+                {long ? "LONG" : "SHORT"}
+              </span>
+              <b>{fmt(lots, 0)}</b>
+              <span className="muted">@</span> {price(pos.entry_price, tick)}
+            </div>
+            <div className="co-leg">
+              <span className="muted">SL</span>
+              {slOrder ? (
+                <>
+                  <span>{price(slOrder.stop_price, tick)}</span>
+                  <span className={cls(legUsd(slOrder.stop_price))}>
+                    {usd(legUsd(slOrder.stop_price))}
+                  </span>
+                </>
+              ) : (
+                <b className="warn">none</b>
+              )}
+            </div>
+            <div className={`co-upnl ${cls(upnl)}`} title="Unrealised PnL (and % of the margin)">
               {usd(upnl)}
               {upnl !== null && marginN ? (
-                <small> ({fmt((upnl / marginN) * 100, 1)}%)</small>
+                <small> {fmt((upnl / marginN) * 100, 1)}%</small>
               ) : null}
-            </span>
-          </div>
-          <div className="co-legs small">
-            <span>
-              SL {slOrder ? price(slOrder.stop_price, tick) : <b className="warn">none</b>}
-              {slOrder && (
-                <span className={cls(legUsd(slOrder.stop_price))}>
-                  {" "}
-                  {usd(legUsd(slOrder.stop_price))}
-                </span>
+            </div>
+            <div className="co-leg">
+              <span className="muted">TP</span>
+              {tpOrder ? (
+                <>
+                  <span>{price(tpOrder.stop_price, tick)}</span>
+                  <span className={cls(legUsd(tpOrder.stop_price))}>
+                    {usd(legUsd(tpOrder.stop_price))}
+                  </span>
+                </>
+              ) : (
+                <b className="warn">none</b>
               )}
-            </span>
-            <span>
-              TP {tpOrder ? price(tpOrder.stop_price, tick) : <b className="warn">none</b>}
-              {tpOrder && (
-                <span className={cls(legUsd(tpOrder.stop_price))}>
-                  {" "}
-                  {usd(legUsd(tpOrder.stop_price))}
-                </span>
-              )}
-            </span>
+            </div>
           </div>
           <div className="co-actions">
             <button type="button" className="small-btn" onClick={() => void close(50)} disabled={a.busy}>
@@ -588,20 +598,30 @@ export function ChartOrderCard({
         {near.above.length + near.below.length === 0 ? (
           <p className="muted small">Turn on FRVP, zones or the value area to list levels.</p>
         ) : (
-          <>
-            <ul className="co-lvls" aria-label="Levels above the price">
-              <li className="co-dir pos" aria-hidden="true">
-                ↑
-              </li>
-              {near.above.map(levelRow)}
-            </ul>
-            <ul className="co-lvls" aria-label="Levels below the price">
-              <li className="co-dir neg" aria-hidden="true">
-                ↓
-              </li>
-              {near.below.map(levelRow)}
-            </ul>
-          </>
+          <div className="co-lvl-cols">
+            <div>
+              <div
+                className="co-dir pos"
+                title="Levels above the price: resistance. Where a long could take profit, or a short put its stop. The number is the distance in points."
+              >
+                ↑ Above · resistance
+              </div>
+              <ul className="co-lvls" aria-label="Levels above the price">
+                {near.above.length ? near.above.map(levelRow) : <li className="muted small">none</li>}
+              </ul>
+            </div>
+            <div>
+              <div
+                className="co-dir neg"
+                title="Levels below the price: support. Where a short could take profit, or a long put its stop. The number is the distance in points."
+              >
+                ↓ Below · support
+              </div>
+              <ul className="co-lvls" aria-label="Levels below the price">
+                {near.below.length ? near.below.map(levelRow) : <li className="muted small">none</li>}
+              </ul>
+            </div>
+          </div>
         )}
       </div>
 
