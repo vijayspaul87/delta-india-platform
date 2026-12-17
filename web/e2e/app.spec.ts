@@ -909,8 +909,9 @@ test("bot: ideas tab: scoreboard by type, each type on / off, recent ideas with 
   await nav(page, "Bot");
   await page.getByRole("tab", { name: "Ideas", exact: true }).click();
   await expect(page.getByTestId("idea-confluence")).toContainText("PAPER");
-  await expect(page.getByTestId("idea-totals")).toContainText("2 ideas");
-  await expect(page.getByText("target hit")).toBeVisible();
+  await expect(page.getByTestId("idea-totals")).toContainText("3 ideas");
+  await expect(page.getByTestId("idea-frvp_poc")).toContainText("PAPER");
+  await expect(page.getByText("target hit")).toHaveCount(2);
   await expect(page.getByText("+2.00R").first()).toBeVisible();
   await page.getByRole("group", { name: "Idea type" }).getByRole("button", { name: /Near miss/ }).click();
   await expect(page.getByText("No ideas of this type")).toBeVisible();

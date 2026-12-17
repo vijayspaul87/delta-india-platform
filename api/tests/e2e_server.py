@@ -270,6 +270,21 @@ async def seed(pool: asyncpg.Pool) -> str:
             " CASE WHEN $3::text IS NULL THEN NULL ELSE now() END, $3, $4)",
             side, f"confluence:BTCUSD:{t}", res, 10 if res else None,
         )  # fmt: skip
+    # a FRVP POC retest (Bot -> Ideas): an ETH buy that hit its 2R target in paper
+    await pool.execute(
+        "INSERT INTO alert_log (ts, severity, kind, title, channels, payload) VALUES"
+        " (now() - interval '3 hours', 'important', 'signal.frvp', 'idea', '{}', $1::jsonb)",
+        orjson.dumps({"id": "ETHUSD:7:3000", "symbol": "ETHUSD", "side": "buy", "entry": 3405,
+                      "stop": 3390, "target_2r": 3435, "trend": "up", "level": 3398,
+                      "why": "retest of the FRVP 1 POC 3,398.0 (swing up) with the 4h trend"
+                      " up: a 7m candle rejected it"}).decode(),
+    )  # fmt: skip
+    await pool.execute(
+        "INSERT INTO bot_trades (mode, strategy, symbol, side, size, entry, stop_loss,"
+        " take_profit, risk_usd, setup_id, opened_at, filled_at, closed_at, result, pnl_usd)"
+        " VALUES ('paper','frvp_poc','ETHUSD','buy',1,3405,3390,3435,5,'frvp_poc:ETHUSD:3000',"
+        " now(),now(),now(),'tp',10)"
+    )
     settings = Settings()
     _, secret = await AuthStore(pool, settings).create_user(USER)
     return secret
