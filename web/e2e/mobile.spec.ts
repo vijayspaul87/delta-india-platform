@@ -419,6 +419,12 @@ test("trade chart: taller on phones, full screen and back", async ({
   const full = (await tab.getByTestId("chart").boundingBox())!;
   expect(full.height).toBeGreaterThan(tab.viewportSize()!.height * 0.7);
   await expect(tab.getByRole("navigation")).toHaveCount(0);
+  // the full screen shows the live price and has a way back to Trade (no clock on phones)
+  await expect(tab.getByTestId("full-price")).toHaveText(/\d/);
+  await expect(tab.getByTestId("clock")).toBeHidden();
+  await tab.getByRole("link", { name: "Back to Trade" }).click();
+  await expect(tab).toHaveURL(/\/app\/trade\/BTCUSD$/);
+  await expect(tab.getByRole("navigation").first()).toBeVisible();
   await tab.close();
   errs.check();
 });
@@ -549,6 +555,9 @@ test("full-screen chart held sideways: controls hidden, chart fills it; FRVP on 
   await expect(chart).toBeVisible();
   await expect(page.getByLabel("Symbol")).toBeHidden();
   expect((await chart.boundingBox())!.height).toBeGreaterThan(412 * 0.9);
+  // with the controls hidden there is still the price and a way back to Trade
+  await expect(page.getByRole("link", { name: "Back to Trade" })).toBeVisible();
+  await expect(page.getByTestId("full-price")).toBeVisible();
   await page.getByRole("button", { name: "Show chart controls" }).click();
   await expect(page.getByLabel("Symbol")).toBeVisible();
   // full screen has its own theme picker (no app menu there)

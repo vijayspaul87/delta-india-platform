@@ -11,7 +11,13 @@ import type {
   SeriesType,
   Time,
 } from "lightweight-charts";
-import { computeProfile, swingLeg, type OHLCV, type Profile } from "./frvp";
+import {
+  computeProfile,
+  swingChain,
+  swingLeg,
+  type OHLCV,
+  type Profile,
+} from "./frvp";
 
 export type Tool = "cursor" | "trend" | "hline" | "box" | "frvp";
 export interface Anchor {
@@ -152,6 +158,20 @@ export function saveDrawings(symbol: string, d: Drawing[]): void {
 
 type Target = Parameters<IPrimitivePaneRenderer["draw"]>[0];
 
+/** A drawing as painted: the automatic FRVP becomes one per swing (the last big swing, then
+ * each earlier one), every FRVP named "FRVP 1", "FRVP 2", ... (1 = the newest automatic one). */
+type Shown = Drawing & {
+  /** the saved drawing it comes from (clicks select that one) */
+  owner: string;
+  /** an FRVP's name, on its range, its POC and its yellow gaps */
+  name?: string;
+  /** what the automatic FRVP is anchored at */
+  note?: string;
+};
+
+const DAY = (t: number) =>
+  new Date(t * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+
 const alpha = (hex: string, a: number) => {
   const n = parseInt(hex.slice(1), 16);
   return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
@@ -226,6 +246,38 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     return { ...d, a: { t: s.from, p: s.high }, b: { t: s.to, p: s.low } };
   }
 
+  /** Every drawing as painted (see Shown): the automatic FRVP first (the last big swing, then
+   * the earlier swings, newest first, each on to the latest candle), then the rest. */
+  shown(): Shown[] {
+    const all = this.draft ? [...this.items, this.draft] : this.items;
+    const autos: Shown[] = [];
+    const rest: Shown[] = [];
+    for (const item of all) {
+      const d = this.resolve(item);
+      if (!d) continue;
+      if (!item.auto) {
+        rest.push({ ...d, owner: item.id });
+        continue;
+      }
+      autos.push({ ...d, owner: item.id, note: "last big swing (auto, live)" });
+      const last = this.candles[this.candles.length - 1];
+      if (!last) continue;
+      for (const p of swingChain(this.candles).reverse())
+        autos.push({
+          ...d,
+          id: `${item.id}~${p.time}`,
+          owner: item.id,
+          a: { t: p.time, p: p.price },
+          b: { t: last.time, p: p.price },
+          note: `swing ${p.kind} ${DAY(p.time)} (auto, live)`,
+        });
+    }
+    let n = 0;
+    return [...autos, ...rest].map((d) =>
+      d.kind === "frvp" ? { ...d, name: `FRVP ${++n}` } : d,
+    );
+  }
+
   /** The profile of an FRVP drawing over its time range (cached until the candles change). */
   profileOf(d: Drawing): Profile | null {
     if (!d.b) return null;
@@ -268,9 +320,8 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
   /** The drawing nearest a click, within `tol` pixels. */
   hit(x: number, y: number, tol = 6): string | null {
     let best: { id: string; d: number } | null = null;
-    for (const item of this.items) {
-      const d = this.resolve(item);
-      if (!d) continue;
+    for (const d of this.shown()) {
+      if (this.draft && d.owner === this.draft.id) continue;
       if (d.kind === "frvp") {
         // an FRVP is hit anywhere in its range, between the profile's high and low
         const pr = this.profileOf(d);
@@ -279,33 +330,32 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
         if (!pa || !pb) continue;
         const dist = hitDistance("box", { x, y }, pa, pb);
         if (dist <= tol && (!best || dist < best.d))
-          best = { id: d.id, d: dist };
+          best = { id: d.owner, d: dist };
         continue;
       }
       const a = this.toPoint(d.a);
       const b = d.b ? this.toPoint(d.b) : undefined;
       if (!a || (d.kind !== "hline" && !b)) continue;
       const dist = hitDistance(d.kind, { x, y }, a, b ?? undefined);
-      if (dist <= tol && (!best || dist < best.d)) best = { id: d.id, d: dist };
+      if (dist <= tol && (!best || dist < best.d)) best = { id: d.owner, d: dist };
     }
     return best?.id ?? null;
   }
 
   private paint(target: Target): void {
-    const all = this.draft ? [...this.items, this.draft] : this.items;
+    const all = this.shown();
     if (!all.length) return;
     target.useBitmapCoordinateSpace((scope) => {
       const ctx = scope.context;
       const hr = scope.horizontalPixelRatio;
       const vr = scope.verticalPixelRatio;
       const W = scope.bitmapSize.width;
-      for (const item of all) {
-        const d = this.resolve(item);
-        if (!d) continue;
+      for (const d of all) {
         const a = this.toPoint(d.a);
         const b = d.b ? this.toPoint(d.b) : null;
         if (!a) continue;
-        const sel = d.id === this.selected || d === this.draft;
+        const isDraft = !!this.draft && d.owner === this.draft.id;
+        const sel = d.owner === this.selected || isDraft;
         if (d.kind === "frvp") {
           if (b) this.paintProfile(ctx, d, a, b, hr, vr, W, sel);
           continue;
@@ -313,7 +363,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
         ctx.strokeStyle = d.color;
         // the automatic trend lines (rays) a little thicker, to stand out
         ctx.lineWidth = Math.round((sel ? 2.5 : d.ray ? 2.5 : 1.5) * hr);
-        ctx.setLineDash(d === this.draft ? [5 * hr, 4 * hr] : []);
+        ctx.setLineDash(isDraft ? [5 * hr, 4 * hr] : []);
         if (d.kind === "hline") {
           ctx.beginPath();
           ctx.moveTo(0, a.y * vr);
@@ -378,7 +428,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
    * major low-volume gaps in yellow, carried to the right edge of the chart. */
   private paintProfile(
     ctx: CanvasRenderingContext2D,
-    d: Drawing,
+    d: Shown,
     a: Pt,
     b: Pt,
     hr: number,
@@ -410,6 +460,13 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
       ctx.strokeStyle = "rgba(161, 98, 7, 0.9)";
       ctx.lineWidth = Math.round(1 * hr);
       ctx.strokeRect(x1, gy1, W - x1, gy2 - gy1);
+      if (d.name && this.labels) {
+        // which FRVP the gap belongs to, near the price axis (clear of the EMA tags)
+        ctx.font = `bold ${Math.round(10 * vr)}px system-ui, sans-serif`;
+        const tw = ctx.measureText(d.name).width;
+        ctx.fillStyle = "rgba(161, 98, 7, 1)";
+        ctx.fillText(d.name, Math.max(x1 + 4 * hr, W - tw - 96 * hr), (gy1 + gy2) / 2 + 4 * vr);
+      }
     }
     // the histogram: up volume (teal) then down volume (red), up to 35 % of the range
     const L = Math.max(40 * hr, (x2 - x1) * 0.35);
@@ -430,7 +487,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     const line = (p: number, w: number, dash: number[], label: string) => {
       const y = Y(p);
       if (y === null) return;
-      ctx.strokeStyle = label.startsWith("POC") ? "#f97316" : d.color; // orange: dark and light themes
+      ctx.strokeStyle = label.includes("POC") ? "#f97316" : d.color; // orange: dark and light themes
       ctx.lineWidth = Math.round(w * hr);
       ctx.setLineDash(dash);
       ctx.beginPath();
@@ -443,11 +500,12 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
       ctx.fillStyle = ctx.strokeStyle;
       ctx.fillText(label, x2 + 4 * hr, y + 3 * vr);
     };
-    line(pr.poc, 2, [], `POC ${pr.poc.toFixed(1)}`);
-    if (d.auto && this.labels) {
+    line(pr.poc, 2, [], `${d.name ? d.name + " " : ""}POC ${pr.poc.toFixed(1)}`);
+    if ((d.name || d.note) && this.labels) {
       ctx.font = `${Math.round(10 * vr)}px system-ui, sans-serif`;
       ctx.fillStyle = d.color;
-      ctx.fillText("last big swing (auto, live)", x1 + 4 * hr, yTop - 16 * vr);
+      const head = [d.name, d.note].filter(Boolean).join(" · ");
+      ctx.fillText(head, x1 + 4 * hr, yTop - 16 * vr);
     }
     if (!pr.byVolume) {
       ctx.fillStyle = d.color;

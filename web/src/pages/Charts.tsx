@@ -14,7 +14,7 @@ import {
   type Time,
   type UTCTimestamp,
 } from "lightweight-charts";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   get,
   patch,
@@ -26,6 +26,8 @@ import {
   type Order,
   type Position,
   type Product,
+  type Quote,
+  type Dec,
 } from "../api";
 import { baseResolution, bucketStart, mergeBase, RES_MIN } from "../chartTime";
 import { IndicatorPanel } from "../components/IndicatorPanel";
@@ -66,8 +68,9 @@ import { obLines, obMarkers, type ObSignals } from "../obSignals";
 import { crosshairLabel, tickLabel } from "../axisTime";
 import { autoTrendLines } from "../indicator/trendlines";
 import { Card, Dropdown, ErrorText } from "../components/ui";
-import { decimalsOf, num } from "../format";
-import { useQuery } from "../hooks";
+import { decimalsOf, num, pct, price } from "../format";
+import { useMark, useQuery } from "../hooks";
+import { Clock } from "../components/Clock";
 import {
   cleanSettings,
   computeBayes,
@@ -250,6 +253,50 @@ export const MULTI_TAB_URL = `${BASE}/multichart/full`;
 /** The chart in its own tab: /app/chart/<symbol>?res=<timeframe>. */
 export function chartTabUrl(symbol: string, res: string): string {
   return `${BASE}/chart/${encodeURIComponent(symbol)}?res=${encodeURIComponent(res)}`;
+}
+
+/**
+ * The full-screen chart's top line (its own tab has no app menu): back to Trade, the live
+ * price with its 24 h change / high / low, and the date and time.
+ */
+function FullStrip({
+  sym,
+  tick,
+  children,
+}: {
+  sym: string;
+  tick?: Dec;
+  children?: ReactNode;
+}) {
+  const quote = useQuery<Quote>(`/market/quote/${encodeURIComponent(sym)}`, {
+    pollMs: 5000,
+  });
+  const q = quote.data;
+  const mark = useMark(sym) ?? num(q?.mark_price);
+  const ch = num(q?.change_24h_pct);
+  const dir = ch === null ? "" : ch < 0 ? "neg" : "pos";
+  return (
+    <div className="full-strip" data-testid="full-strip">
+      {children}
+      <a
+        className="button small full-back"
+        href={`${BASE}/trade/${encodeURIComponent(sym)}`}
+        aria-label="Back to Trade"
+      >
+        ← Trade
+      </a>
+      <span className="full-sym">{sym}</span>
+      <span className={`full-price ${dir}`} data-testid="full-price">
+        {price(mark ?? undefined, tick)}
+      </span>
+      <span className={`full-stat ${dir}`}>{pct(q?.change_24h_pct)}</span>
+      <span className="full-stat full-extra muted">
+        H {price(q?.high_24h, tick)} · L {price(q?.low_24h, tick)}
+      </span>
+      <span className="spacer" />
+      <Clock />
+    </div>
+  );
 }
 
 type OwnMode = "trades" | "fills" | "off";
@@ -1321,15 +1368,17 @@ export function Charts({
     <div className={full ? `chart-full${bare ? " bare" : ""}` : undefined}>
     <Card title={embedded || bare ? undefined : `Chart · ${sym}`}>
       {standalone && (
-        <button
-          type="button"
-          className="small-btn chart-bare-btn"
-          aria-label={bare ? "Show chart controls" : "Hide chart controls"}
-          aria-pressed={bare}
-          onClick={() => setBare(!bare)}
-        >
-          {bare ? "☰" : "▴ Hide"}
-        </button>
+        <FullStrip sym={sym} tick={product?.tick_size}>
+          <button
+            type="button"
+            className="small-btn chart-bare-btn"
+            aria-label={bare ? "Show chart controls" : "Hide chart controls"}
+            aria-pressed={bare}
+            onClick={() => setBare(!bare)}
+          >
+            {bare ? "☰" : "▴ Hide"}
+          </button>
+        </FullStrip>
       )}
       <div className="row wrap chart-controls">
         {!standalone && (

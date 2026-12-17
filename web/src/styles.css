@@ -3008,11 +3008,63 @@ span.inr.inline,
   display: none;
 }
 /* full screen with the controls hidden (☰ brings them back) */
-.chart-bare-btn {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  z-index: 5;
+/* the top line of the full screen: ☰ / Hide, back to Trade, live price, date and time */
+.full-strip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-height: 30px;
+  margin-bottom: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.full-strip .spacer {
+  flex: 1;
+}
+.full-sym {
+  font-weight: 700;
+}
+.full-price {
+  font-size: 18px;
+  font-weight: 700;
+}
+.full-stat {
+  font-size: 13px;
+  white-space: nowrap;
+}
+.chart-full.bare .full-strip {
+  flex-wrap: nowrap;
+  gap: 8px;
+  min-height: 28px;
+  margin: 0 0 2px;
+  padding: 0 4px;
+  overflow: hidden;
+}
+.chart-full.bare .full-extra {
+  display: none;
+}
+@media (max-width: 600px) {
+  .full-strip .full-extra,
+  .full-strip .full-sym {
+    display: none;
+  }
+}
+/* phones (upright or sideways) need no clock: the phone shows the time itself */
+@media (max-width: 700px), (max-height: 500px) {
+  .clock {
+    display: none;
+  }
+}
+/* the date and time (top right of the app, and the full screen) */
+.clock {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.clock-time {
+  font-weight: 600;
+  color: var(--text);
 }
 .chart-full > .card {
   position: relative;
@@ -3030,21 +3082,15 @@ span.inr.inline,
 .chart-full.bare .indicator-table table {
   display: none;
 }
-.chart-full.bare .chart-bare-btn {
-  top: 4px;
-  left: 4px;
-  right: auto;
-  opacity: 0.8;
-}
 .chart-full.bare .indicator-table {
   left: 44px;
-  top: 4px;
+  top: 34px;
   padding: 2px 6px;
 }
 .chart-full.bare .chart,
 .ts-chart .chart-full.bare .chart,
 .trade-screen[data-mtab] .ts-chart .chart-full.bare .chart {
-  height: calc(100dvh - 12px);
+  height: calc(100dvh - 36px);
 }
 .move-bar {
   display: flex;

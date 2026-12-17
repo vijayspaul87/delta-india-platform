@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+### Added (FRVP chain: one per broken swing, named FRVP 1, 2, ...)
+- The automatic FRVP no longer drops the swing it leaves behind: every time a big swing
+  breaks (price comes back 61.8 % of the leg, and at least half the last 3 days' range), the
+  swing it turned at keeps its own FRVP, running on to the latest candle. The last big swing
+  plus the 3 swings before it are drawn (`SWING_CHAIN` in `web/src/indicator/frvp.ts`;
+  `swingPivots` is the zigzag, `swingChain` the list).
+- Every FRVP on the chart is named: FRVP 1 = the last big swing, FRVP 2, 3, ... the earlier
+  swings (newest first), then hand-drawn ones. The name is on the range's header (with the
+  swing's high / low and day), its POC label and each of its yellow gap boxes. Clicking any of
+  the automatic ones selects the automatic FRVP (Delete removes the whole chain).
+
+### Added (full-screen chart: price, clock, back to Trade)
+- The full-screen chart's top line: ← Trade (back to the app; phones had no way back), the
+  live price with its 24 h change / high / low, and the date and time. It stays with the
+  controls hidden (☰), and the ☰ / Hide button moved into it.
+- Date and time at the top right of the app. Not on phones (upright or sideways), which show
+  the time themselves.
+
 ### Changed (server.sh backfill commands)
 - `scripts/server.sh backfill` now loads trade candles first (40 days for 1m/5m, full range for
   higher resolutions), then mark candles (365-day range by default). This ensures the chart shows

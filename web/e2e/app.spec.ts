@@ -869,6 +869,13 @@ test("multi-chart: 2 then 4 charts, each with its own symbol", async ({
   ).toHaveAttribute("target", "_blank");
   // from a chart's own full-screen tab: ▦ Multi-chart switches that tab to the multi-chart
   await page.goto("/app/chart/BTCUSD?res=7m");
+  // the full screen's top line: back to Trade, live price, date and time
+  await expect(page.getByRole("link", { name: "Back to Trade" })).toHaveAttribute(
+    "href",
+    "/app/trade/BTCUSD",
+  );
+  await expect(page.getByTestId("full-price")).toHaveText(/\d/);
+  await expect(page.getByTestId("clock")).toHaveText(/\d\d:\d\d:\d\d/);
   await page.getByRole("link", { name: "Multi-chart" }).click();
   await expect(page).toHaveURL(/\/app\/multichart\/full$/);
   await expect(page.getByTestId("multichart").getByTestId("chart")).toHaveCount(

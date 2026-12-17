@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { computeProfile, swingLeg, type OHLCV } from "./frvp";
+import {
+  computeProfile,
+  swingChain,
+  swingLeg,
+  swingPivots,
+  type OHLCV,
+} from "./frvp";
 
 const bar = (
   time: number,
@@ -124,5 +130,54 @@ describe("live FRVP: yesterday's high to today's low", () => {
       low: 69,
       dir: "up",
     });
+  });
+});
+
+describe("swing chain (an FRVP from every swing broken)", () => {
+  // 30m candles tracing closes through the given prices, one leg after another
+  const path = (pts: number[], step = 1800, per = 8): OHLCV[] => {
+    const out: OHLCV[] = [];
+    let t = 1_700_000_000;
+    for (let k = 0; k + 1 < pts.length; k++) {
+      for (let j = 0; j < per; j++) {
+        const p = pts[k]! + ((pts[k + 1]! - pts[k]!) * (j + 1)) / per;
+        out.push({ time: (t += step), open: p, close: p, high: p + 0.2, low: p - 0.2, volume: 1 });
+      }
+    }
+    return out;
+  };
+
+  it("finds the swings the market turned at, ignoring small wiggles", () => {
+    // up to 120, down to 90, a small bounce to 95, down to 80, up to 110
+    const bars = path([100, 120, 90, 95, 80, 110]);
+    const pv = swingPivots(bars, 10);
+    expect(pv.map((p) => [p.kind, Math.round(p.price)])).toEqual([
+      ["low", 102], // the first candle (path starts one step above 100)
+      ["high", 120],
+      ["low", 80],
+    ]);
+  });
+
+  it("a pullback under 61.8 % of a big leg is not a turn", () => {
+    // 100 -> 200 (leg 100), back to 150 (50 %): the leg up still runs
+    const pv = swingPivots(path([100, 200, 150]), 10);
+    expect(pv.map((p) => p.kind)).toEqual(["low"]);
+  });
+
+  it("each swing before the last big swing gets its own FRVP, newest kept", () => {
+    // spread over days so the last big swing (3 days) starts at the newest low
+    const bars = path([100, 140, 100, 150, 105, 160, 110, 145], 1800, 48);
+    const live = swingLeg(bars)!;
+    const chain = swingChain(bars);
+    expect(chain.length).toBeGreaterThan(0);
+    expect(chain.length).toBeLessThanOrEqual(3);
+    expect(chain.every((p) => p.time < live.from)).toBe(true);
+    // oldest first, alternating highs and lows
+    for (let i = 1; i < chain.length; i++) {
+      expect(chain[i]!.time).toBeGreaterThan(chain[i - 1]!.time);
+      expect(chain[i]!.kind).not.toBe(chain[i - 1]!.kind);
+    }
+    expect(swingChain(bars, 1)).toEqual(chain.slice(-1));
+    expect(swingChain(bars.slice(0, 5))).toEqual([]);
   });
 });

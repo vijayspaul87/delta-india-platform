@@ -5,6 +5,7 @@ import { Link, usePath } from "../router";
 import { watchTables } from "../stackTables";
 import { useLive } from "../stream";
 import { THEMES, setTheme, useTheme, type Theme } from "../theme";
+import { Clock } from "./Clock";
 import { ICONS } from "./icons";
 import { KillSwitch } from "./KillSwitch";
 import { LogoMark, Wordmark } from "./Logo";
@@ -98,6 +99,7 @@ export function Layout({
           aria-label={connected ? "live" : "offline"}
         />
         <span className="spacer" />
+        <Clock className="top-clock" />
         <Link
           to="/"
           className={`badge deadman ${dm.state}`}

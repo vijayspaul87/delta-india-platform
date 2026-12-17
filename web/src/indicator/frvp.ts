@@ -181,3 +181,92 @@ export function swingLeg(bars: OHLCV[]): {
   const low = up ? start.low : end.low;
   return { from: start.time, to: end.time, high, low, dir: up ? "up" : "down" };
 }
+
+/** A swing point the market turned at (confirmed by the 61.8 % rule below). */
+export interface Pivot {
+  time: number;
+  price: number;
+  kind: "high" | "low";
+}
+
+/** Swing points over all the candles (a zigzag): a leg turns once price comes back 61.8 % of
+ * it from its extreme, and at least `minMove` (so small wiggles never count). The point it
+ * turned at is a pivot; the newest leg is still running (its extreme is not a pivot yet). */
+export function swingPivots(bars: OHLCV[], minMove: number): Pivot[] {
+  const out: Pivot[] = [];
+  if (bars.length < 2 || !(minMove > 0)) return out;
+  // until the first move of minMove the direction is unknown
+  let hi = bars[0]!;
+  let lo = bars[0]!;
+  let i = 1;
+  let dir: "up" | "down" | null = null;
+  let start = 0; // the leg's start price
+  let ext = bars[0]!; // the leg's extreme so far
+  for (; i < bars.length && !dir; i++) {
+    const b = bars[i]!;
+    if (b.high > hi.high) hi = b;
+    if (b.low < lo.low) lo = b;
+    if (hi.high - lo.low >= minMove) {
+      dir = hi.time < lo.time ? "down" : "up";
+      start = dir === "down" ? hi.high : lo.low;
+      ext = dir === "down" ? lo : hi;
+      out.push(
+        dir === "down"
+          ? { time: hi.time, price: hi.high, kind: "high" }
+          : { time: lo.time, price: lo.low, kind: "low" },
+      );
+    }
+  }
+  for (; i < bars.length; i++) {
+    const b = bars[i]!;
+    if (dir === "down") {
+      if (b.low < ext.low) {
+        ext = b;
+        continue;
+      }
+      const leg = start - ext.low;
+      if (b.high - ext.low >= Math.max(0.618 * leg, minMove)) {
+        out.push({ time: ext.time, price: ext.low, kind: "low" });
+        [dir, start, ext] = ["up", ext.low, b];
+      }
+    } else {
+      if (b.high > ext.high) {
+        ext = b;
+        continue;
+      }
+      const leg = ext.high - start;
+      if (ext.high - b.low >= Math.max(0.618 * leg, minMove)) {
+        out.push({ time: ext.time, price: ext.high, kind: "high" });
+        [dir, start, ext] = ["down", ext.high, b];
+      }
+    }
+  }
+  return out;
+}
+
+/** How many earlier swings get their own automatic FRVP besides the last big swing. */
+export const SWING_CHAIN = 3;
+
+/** The earlier big swings for the automatic FRVP chain, oldest first: each swing the market
+ * turned at before the last big swing started. Every time a swing breaks the last big swing
+ * moves on and the swing it left behind joins this list, so an FRVP from each of them runs
+ * on to the latest candle. A small move is half the last 3 days' range or less. */
+export function swingChain(bars: OHLCV[], max = SWING_CHAIN): Pivot[] {
+  const live = swingLeg(bars);
+  if (!live || max <= 0) return [];
+  const pivots = swingPivots(bars, 0.5 * rangeOf(bars));
+  return pivots.filter((p) => p.time < live.from).slice(-max);
+}
+
+/** The high - low of the last SWING_DAYS days. */
+function rangeOf(bars: OHLCV[]): number {
+  const since = bars[bars.length - 1]!.time - SWING_DAYS * 86400;
+  let hi = -Infinity;
+  let lo = Infinity;
+  for (const b of bars) {
+    if (b.time <= since) continue;
+    if (b.high > hi) hi = b.high;
+    if (b.low < lo) lo = b.low;
+  }
+  return hi > lo ? hi - lo : 0;
+}
