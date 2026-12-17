@@ -324,6 +324,20 @@ export function ChartOrderCard({
         ))}
       </select>
     ) : null;
+  const sheetEl = sheet && (
+        <OrderSheet
+          side={sheet}
+          sym={sym}
+          product={product}
+          quote={quote.data}
+          mark={mark ?? null}
+          defaultSize={sizeN}
+          slDefault={slPts}
+          tpDefault={tpPts}
+          onClose={() => setSheet(null)}
+          onLeverage={() => quote.reload()}
+        />
+      );
   if (!open)
     return (
       <aside className="chart-order collapsed" aria-label="Order card" data-testid="chart-order">
@@ -355,6 +369,16 @@ export function ChartOrderCard({
           )}
           <span className="co-sum-open">▾ Trade</span>
         </button>
+        {/* phones: Short / Long right in the docked line, as on the exchange's app */}
+        <div className="co-quick">
+          <button type="button" className="co-sell" disabled={!mark} onClick={() => setSheet("sell")}>
+            Short
+          </button>
+          <button type="button" className="co-buy" disabled={!mark} onClick={() => setSheet("buy")}>
+            Long
+          </button>
+        </div>
+        {sheetEl}
       </aside>
     );
   return (
@@ -621,20 +645,7 @@ export function ChartOrderCard({
           ))}
         </ul>
       </div>
-      {sheet && (
-        <OrderSheet
-          side={sheet}
-          sym={sym}
-          product={product}
-          quote={quote.data}
-          mark={mark ?? null}
-          defaultSize={sizeN}
-          slDefault={slPts}
-          tpDefault={tpPts}
-          onClose={() => setSheet(null)}
-          onLeverage={() => quote.reload()}
-        />
-      )}
+      {sheetEl}
     </aside>
   );
 }

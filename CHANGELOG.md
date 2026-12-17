@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Changed (multi-chart on phones, like an exchange app)
+- Phones: one chart (the layout tabs are hidden: side by side does not fit), the icon rail on
+  the left instead of the control rows and the card title, ƒx opens the settings over the top
+  of the chart. The trading band is docked at the bottom: one line (symbol, price, position
+  and its PnL) with big Short / Long buttons that open the order sheet; a tap on the line opens
+  the whole band as a sheet (sections stacked, level buttons always shown).
+- Rail tooltips show for a mouse or the keyboard only (a tap no longer leaves one behind).
+- Fixed: ƒx in a multi-chart panel spilled the settings over the chart instead of a column.
+
 ### Changed (multi-chart icon rails, home link, clearer trading band)
 - Multi-chart panels (wide screens) have the icon rail instead of their control rows: symbol
   and timeframe menus, tools, layers, ƒx for indicators & settings, theme, ⤢ full screen. A

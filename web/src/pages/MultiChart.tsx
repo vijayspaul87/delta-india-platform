@@ -3,6 +3,7 @@ import type { AppConfig, Product } from "../api";
 import { ChartOrderCard } from "../components/ChartOrderCard";
 import { WindowBrand } from "../components/Logo";
 import { useQuery } from "../hooks";
+import { useIsPhone } from "./QuickTrade";
 import { Card, Tabs } from "../components/ui";
 import { Charts, MULTI_TAB_URL } from "./Charts";
 
@@ -76,7 +77,9 @@ export function MultiChart({
       /* storage blocked */
     }
   };
-  const shown = state.panels.slice(0, Number(state.n));
+  // a phone shows one chart (side by side does not fit), the trading band docked at the bottom
+  const phone = useIsPhone(700);
+  const shown = state.panels.slice(0, phone ? 1 : Number(state.n));
   // the trading band (full window): collapsed to one line, opens on a click
   const [tradeSym, setTradeSym] = useState<string | null>(null);
   const bandSym =
@@ -90,19 +93,19 @@ export function MultiChart({
     />
   );
   return (
-    <div className={standalone ? "multi-full" : undefined}>
+    <div className={`${standalone ? "multi-full" : ""}${phone ? " multi-phone" : ""}`.trim() || undefined}>
       {standalone ? (
         <div className="row multi-bar">
           <WindowBrand />
           <b>Multi-chart</b>
-          {tabs}
+          {!phone && tabs}
         </div>
       ) : (
         <Card
           title="Multi-chart"
           actions={
             <>
-              {tabs}
+              {!phone && tabs}
               <a
                 className="button small"
                 href={MULTI_TAB_URL}
@@ -133,7 +136,7 @@ export function MultiChart({
           />
         </div>
       )}
-      <div className={`multi-grid n${state.n}`} data-testid="multichart">
+      <div className={`multi-grid n${phone ? "1" : state.n}`} data-testid="multichart">
         {shown.map((p, i) => (
           <div
             key={`${i}-${p.symbol}`}

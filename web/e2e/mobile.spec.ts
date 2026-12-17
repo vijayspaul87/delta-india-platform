@@ -604,3 +604,33 @@ test("full-screen chart held sideways: controls hidden, chart fills it; FRVP on 
   await page.getByRole("button", { name: "Fit candles to the screen" }).click();
   errs.check();
 });
+
+test("multi-chart on a phone: one chart with the rail, Short / Long docked at the bottom", async ({
+  page,
+}) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await page.goto("/app/multichart/full");
+  const grid = page.getByTestId("multichart");
+  await expect(grid.getByTestId("chart")).toHaveCount(1);
+  await expect(page.getByRole("tab", { name: "2 × 2" })).toHaveCount(0);
+  await expect(grid.getByTestId("chart-rail")).toBeVisible();
+  await expect(page.getByRole("link", { name: "TradeArena home" })).toBeVisible();
+  // the docked line: symbol, price, position; Short / Long open the order sheet
+  const band = page.getByTestId("chart-order");
+  await expect(band.getByRole("button", { name: "Show trading panel" })).toContainText("BTCUSD");
+  const bandBox = (await band.boundingBox())!;
+  const vp = page.viewportSize()!;
+  expect(bandBox.y + bandBox.height).toBeGreaterThan(vp.height - 20); // docked at the bottom
+  await band.getByRole("button", { name: "Long", exact: true }).tap();
+  await expect(page.locator(".qt-hold")).toBeVisible();
+  await page.getByRole("button", { name: "Cancel" }).tap();
+  // the whole band opens as a sheet and collapses again
+  await band.getByRole("button", { name: "Show trading panel" }).tap();
+  await expect(band.getByTestId("co-day")).toBeVisible();
+  await band.getByRole("button", { name: "Collapse trading panel" }).tap();
+  await expect(band.getByRole("button", { name: "Show trading panel" })).toBeVisible();
+  // no sideways scrolling
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(vp.width + 1);
+  errs.check();
+});

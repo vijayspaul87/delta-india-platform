@@ -4004,6 +4004,7 @@ tr.selected td {
   contain: size; /* as tall as the chart beside it; scrolls when shorter than its icons */
 }
 .chart-railed .chart-top-main {
+  display: block;
   grid-column: 2;
   grid-row: 2;
   align-self: stretch;
@@ -4077,4 +4078,122 @@ tr.selected td {
 }
 .chart-order .co-actions button {
   padding: 2px 0;
+}
+/* phones: the multi-chart like an exchange app. One chart with the icon rail on the left, the
+   settings (ƒx) over the chart, the trading band docked at the bottom: one line with the
+   position and Short / Long; a tap on the line opens the whole band as a sheet. */
+.co-quick {
+  display: none;
+}
+@media (max-width: 700px) {
+  .chart-railed > .card {
+    padding: 4px;
+    grid-template-columns: 36px 0 minmax(0, 1fr);
+  }
+  .chart-railed > .card > header {
+    display: none;
+  }
+  .chart-railed .rail-btn {
+    width: 32px;
+    height: 32px;
+  }
+  .chart-railed:not(.ctl-closed) .chart-top-main {
+    grid-column: 3;
+    z-index: 30;
+    align-self: start;
+    contain: none;
+    max-height: 60dvh;
+    margin-left: 6px;
+    padding: 6px;
+    border-radius: 10px;
+    background: var(--panel);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  }
+  .chart-railed .chart-wrap {
+    margin-left: 4px;
+  }
+  .chart-railed .chart-credit {
+    display: none;
+  }
+  .multi-phone.multi-full {
+    padding: 4px 4px 96px;
+  }
+  .multi-phone .multi-bar {
+    margin-bottom: 4px;
+  }
+  .multi-phone .multi-grid.n1 .multi-panel .chart,
+  .multi-phone.multi-full .multi-grid.n1 .multi-panel .chart {
+    height: calc(100dvh - 160px);
+    min-height: 320px;
+  }
+  .multi-phone .multi-band {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 70;
+    margin: 0;
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+    background: var(--bg);
+    border-top: 1px solid var(--line);
+  }
+  .multi-phone .chart-order.collapsed {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    padding: 6px;
+  }
+  .multi-phone .co-summary {
+    gap: 10px;
+    overflow: hidden;
+  }
+  .multi-phone .co-summary > span:nth-of-type(2),
+  .multi-phone .co-summary > span:nth-of-type(3) {
+    display: none; /* realized today, loss left: in the open band */
+  }
+  .multi-phone .co-quick {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .multi-phone .co-quick button {
+    margin: 0;
+    padding: 10px 0;
+    border: 0;
+    border-radius: 10px;
+    font-weight: 700;
+    font-size: 15px;
+    color: #fff;
+  }
+  /* the open band: a sheet from the bottom, sections stacked */
+  .multi-phone .chart-order:not(.collapsed) {
+    flex-direction: column;
+    max-height: 72dvh;
+    overflow-y: auto;
+    overflow-x: hidden;
+    gap: 8px;
+  }
+  .multi-phone .chart-order:not(.collapsed) > * {
+    width: auto;
+    min-width: 0;
+  }
+  .multi-phone .chart-order:not(.collapsed) > * + * {
+    padding-left: 0;
+    padding-top: 8px;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+  .multi-phone .chart-order > .co-tools {
+    order: -1;
+    flex-direction: row;
+    justify-content: flex-end;
+    padding-top: 0;
+    border-top: 0;
+  }
+  .multi-phone .co-lvls {
+    flex-wrap: wrap;
+  }
+  .multi-phone .co-lvl-act {
+    display: inline-flex; /* no hover on a phone */
+  }
 }

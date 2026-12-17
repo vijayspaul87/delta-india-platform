@@ -1516,8 +1516,8 @@ export function Charts({
   }, [selected, drawings, sym]);
   // the order card: full screen with the controls showing, on a screen wide enough for it
   const orderCard = !!standalone && !bare && !narrow;
-  // the icon rail: the wide full screen, and multi-chart panels on a wide screen
-  const railMode = orderCard || (rail && !narrow);
+  // the icon rail: the wide full screen, and multi-chart panels (phones too)
+  const railMode = orderCard || rail;
   // the left controls column (full screen, wide): pinned open, or a thin rail that opens on hover
   const [ctlOpen, setCtlOpenState] = useState(() =>
     loadFlag(rail ? CTL_PANEL_KEY : CTL_KEY, false),

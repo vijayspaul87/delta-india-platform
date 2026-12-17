@@ -25,9 +25,9 @@ export function ChartRail({
       className="chart-rail"
       aria-label="Chart tools"
       data-testid={testId}
-      onMouseOver={(e) => show(e.target)}
+      onPointerOver={(e) => (e.pointerType === "mouse" ? show(e.target) : setTip(null))}
       onMouseLeave={() => setTip(null)}
-      onFocus={(e) => show(e.target)}
+      onFocus={(e) => ((e.target as HTMLElement).matches?.(":focus-visible") ? show(e.target) : null)}
       onBlur={() => setTip(null)}
       onScroll={() => setTip(null)}
     >
