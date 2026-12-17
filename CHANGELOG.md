@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Changed (trading band: alerts folded into the levels)
+- The separate "Price alerts" section is gone: alerts are one line under the nearest levels
+  (🔔, the active alerts with ×, a small "alert at…" box and +); 🔔 on a level still sets one.
+  The freed width lets Ideas show from 1500px wide (was 1700px).
+- Ideas: the "with trend" tag reads "matches 4h trend" (hover explains it); Use has a tooltip.
+
 ### Added (trading band: Ideas)
 - An "Ideas" section beside the nearest levels (wide screens, 1700px+, and the phone sheet):
   a long (stop at the nearest support, take-profit at the first resistance paying 1.5R, else

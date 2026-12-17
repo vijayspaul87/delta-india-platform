@@ -3320,9 +3320,6 @@ span.inr.inline,
   flex: 1 1 auto;
   min-width: 240px;
 }
-.chart-order > .co-alerts {
-  width: 190px;
-}
 .co-h {
   font-size: 11px;
   font-weight: 700;
@@ -3375,8 +3372,7 @@ span.inr.inline,
 .co-day.close .co-bar span {
   background: var(--warn, #f59e0b);
 }
-.co-levels ul,
-.co-alerts ul {
+.co-levels ul {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -3442,13 +3438,6 @@ span.inr.inline,
 .co-lvl.k-va .co-lvl-name {
   color: #7c3aed;
 }
-.co-alerts ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 8px;
-  max-height: 40px;
-  overflow-y: auto;
-}
 .co-alert-add {
   display: flex;
   gap: 4px;
@@ -3461,10 +3450,6 @@ span.inr.inline,
 }
 .co-alert-add button {
   margin: 0;
-}
-.co-alerts li {
-  font-size: 12px;
-  white-space: nowrap;
 }
 /* today's PnL in the full screen's top line */
 .today-pnl {
@@ -4308,8 +4293,8 @@ tr.selected td {
    the newest OB-zone signal; Use opens the order sheet with that stop-loss and take-profit */
 .chart-order > .co-ideas {
   flex: 1 1 auto;
-  min-width: 250px;
-  max-width: 360px;
+  min-width: 270px;
+  max-width: 440px;
 }
 .co-ideas p {
   margin: 0;
@@ -4362,7 +4347,7 @@ tr.selected td {
   font-size: 10px;
   color: var(--muted);
 }
-@media (min-width: 701px) and (max-width: 1699px) {
+@media (min-width: 701px) and (max-width: 1499px) {
   .chart-order > .co-ideas {
     display: none; /* the band has room for the ideas on wide screens */
   }
@@ -4372,4 +4357,52 @@ tr.selected td {
     max-width: none;
     min-width: 0;
   }
+}
+/* price alerts: one line under the nearest levels (the 🔔 on a level adds one there) */
+.co-alert-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  margin-top: 4px;
+  font-size: 12px;
+}
+.co-alert-ico {
+  cursor: help;
+}
+.co-alert-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 2px 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.co-alert-chip button {
+  min-height: 0;
+  margin: 0;
+  padding: 0 3px;
+}
+.co-alert-row .co-alert-add {
+  margin: 0;
+  gap: 3px;
+}
+.co-alert-row .co-alert-add input {
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  width: 84px;
+  height: 22px;
+  min-height: 0;
+  padding: 0 6px;
+  font-size: 12px;
+}
+.co-alert-row .co-alert-add button {
+  box-sizing: border-box;
+  min-height: 0;
+  height: 22px;
+  margin: 0;
+  padding: 0 8px;
+  line-height: 20px;
 }

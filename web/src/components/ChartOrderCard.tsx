@@ -647,6 +647,57 @@ export function ChartOrderCard({
             </div>
           </div>
         )}
+        <div className="co-alert-row" data-testid="co-alerts">
+          <span
+            className="co-alert-ico"
+            title="Price alerts: a push and Mattermost message when price crosses. 🔔 on a level sets one there."
+          >
+            🔔
+          </span>
+          {myAlerts.slice(0, 6).map((x) => (
+            <span key={x.id} className={`co-alert-chip ${x.active ? "" : "muted"}`} title={x.note || undefined}>
+              {x.active ? "" : "✓ "}
+              {price(x.price, tick)}
+              {x.active ? (
+                <button
+                  type="button"
+                  className="link"
+                  aria-label={`Delete alert ${String(x.price)}`}
+                  onClick={() => void dropAlert(x.id)}
+                >
+                  ×
+                </button>
+              ) : (
+                <span className="small"> hit</span>
+              )}
+            </span>
+          ))}
+          <form
+            className="co-alert-add"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const v = Number(alertPx);
+              if (v > 0) void addAlert(v);
+            }}
+          >
+            <input
+              inputMode="decimal"
+              aria-label="Alert price"
+              placeholder="alert at…"
+              value={alertPx}
+              onChange={(e) => setAlertPx(e.target.value)}
+            />
+            <button
+              type="submit"
+              className="small-btn"
+              aria-label="Add alert"
+              title="Add a price alert"
+              disabled={a.busy || !(Number(alertPx) > 0)}
+            >
+              +
+            </button>
+          </form>
+        </div>
       </div>
 
       <div className="co-ideas" data-testid="co-ideas">
@@ -697,11 +748,19 @@ export function ChartOrderCard({
                 <span className={`co-rr ${x.rr >= 1.5 ? "good" : x.rr < 1 ? "poor" : ""}`}>
                   {fmt(x.rr, 1)}R{x.rr === bestRR && ideas.length > 1 ? " ★" : ""}
                 </span>
-                {withTrend && <span className="co-tag">with trend</span>}
+                {withTrend && (
+                  <span
+                    className="co-tag"
+                    title={`The 4h trend is ${trend}: this ${x.side} goes the same way, which usually works more often than trading against it`}
+                  >
+                    matches 4h trend
+                  </span>
+                )}
                 <button
                   type="button"
                   className="small-btn"
                   aria-label={`Use the ${x.side} idea`}
+                  title="Open the order sheet with this stop-loss and take-profit (you still confirm)"
                   onClick={() => applyIdea(x.side === "long" ? "buy" : "sell", x.slPts, x.tpPts)}
                 >
                   Use
@@ -712,48 +771,6 @@ export function ChartOrderCard({
         )}
       </div>
 
-      <div className="co-alerts" data-testid="co-alerts">
-        <div className="co-h">Price alerts</div>
-        <form
-          className="co-alert-add"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const v = Number(alertPx);
-            if (v > 0) void addAlert(v);
-          }}
-        >
-          <input
-            inputMode="decimal"
-            aria-label="Alert price"
-            placeholder={mark ? price(String(mark), tick) : "price"}
-            value={alertPx}
-            onChange={(e) => setAlertPx(e.target.value)}
-          />
-          <button type="submit" className="small-btn" disabled={a.busy || !(Number(alertPx) > 0)}>
-            Add alert
-          </button>
-        </form>
-        <ul>
-          {myAlerts.map((x) => (
-            <li key={x.id} className={x.active ? "" : "muted"}>
-              {x.active ? "🔔" : "✓"} <b>{price(x.price, tick)}</b>{" "}
-              <span className="muted">{x.note}</span>
-              {x.active ? (
-                <button
-                  type="button"
-                  className="link"
-                  aria-label={`Delete alert ${String(x.price)}`}
-                  onClick={() => void dropAlert(x.id)}
-                >
-                  ×
-                </button>
-              ) : (
-                <span className="small"> hit</span>
-              )}
-            </li>
-          ))}
-        </ul>
-      </div>
       {sheetEl}
     </aside>
   );
