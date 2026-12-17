@@ -28,6 +28,7 @@ export interface ApTrade {
   exit_price: Dec;
   exit_reason: string | null;
   exit_text: string | null;
+  lesson?: string | null;
   pnl_usd: Dec;
   r: Dec;
   mfe_r: Dec;
@@ -264,7 +265,9 @@ function Book({
               ·{" "}
               {o.events[o.events.length - 1]!.e === "be"
                 ? "stop at break-even"
-                : "trailing"}
+                : o.events[o.events.length - 1]!.e === "trend"
+                  ? "trend turned: profit locked"
+                  : "trailing"}
             </span>
           )}
           <div className="muted small">{o.why}</div>
@@ -444,7 +447,10 @@ export function AutopilotPanel() {
                       {t.plan.risk_pct ? ` · ${t.plan.risk_pct}%` : ""}
                       {t.plan.risk_atr ? ` · ${t.plan.risk_atr} ATR` : ""}
                     </td>
-                    <td className="small">{t.exit_text}</td>
+                    <td className="small">
+                      {t.exit_text}
+                      {t.lesson && <div className="ap-lesson">{t.lesson}</div>}
+                    </td>
                     <td className="small">
                       {fmtR(t.mfe_r)} /{" "}
                       {fmtR(t.mae_r === null ? null : -Number(t.mae_r))}

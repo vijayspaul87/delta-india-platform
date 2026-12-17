@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Added (Autopilot follows the trend and says what each trade taught)
+- The 4h trend is checked every cycle: no long against a down trend, no short against an up
+  trend, no trade without a clear trend (reversal setups excepted). When the trend turns
+  against an open trade it is cut while losing, or its stop is moved to lock half the gain
+  while winning. Each trend change is posted ("BTCUSD 4h trend turned down: shorts only").
+- A lesson on every closed autopilot trade (why it worked or failed), stored in
+  `bot_trades.lesson` (migration 0036), shown under "Why out" in the journal and in the alert.
+
 ### Added (Autopilot: BTC and gold paper-traded by themselves, learning from the journal)
 - New agent `autopilot` (own container, no keys, paper only): one book per symbol, BTCUSD
   and XAUTUSD kept apart (own caps, exits, record). It takes the newest fresh idea (OB zone

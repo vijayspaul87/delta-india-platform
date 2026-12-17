@@ -196,8 +196,16 @@ the other is batch work over the journal.
 - **Stop-loss**: beyond the setup's structure, widened to >= 0.8 ATR(15m) and the symbol's
   minimum %, no trade when it would exceed the maximum %; tick-rounded away from the entry.
 - **Cutting losses / letting profits run**: break-even at +1R, trailing 1.5 ATR from +1.5R,
-  take-profit at the book's R target, time stop, close when the 4h trend turns against a
-  losing trade, daily loss cap (-3R), pause 12 h after 4 losses in a row.
+  take-profit at the book's R target, time stop, daily loss cap (-3R), pause 12 h after 4
+  losses in a row.
+- **Trend, checked every cycle**: new trades only with the 4h trend (longs in an up trend,
+  shorts in a down trend, none without a clear trend; a reversal setup is the exception, judged
+  by the playbook). When the trend turns against an open trade: cut it while it is losing
+  (exit `invalidated`), move the stop to lock at least half the gain (never below break-even)
+  while it is winning. Every trend change is posted to the owner (alert `autopilot.trend`).
+- **Lesson** (bot_trades.lesson, migration 0036): one sentence per closed trade on why it
+  worked or failed (ran to target, trail kept X of Y, break-even saved 1R, failed fast, went
+  +X then reversed, cut by the trend, went nowhere), shown in the journal and the alert.
 - **Journal** (bot_trades: context, plan, events, exit_reason, mfe_r, mae_r, r_mult): why it
   was taken, how SL / TP were designed, what moved, why it closed, best / worst move in R,
   result in R after fees. Decisions (also skips, with the reason) in Redis for the app.

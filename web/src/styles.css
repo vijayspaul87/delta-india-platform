@@ -4542,3 +4542,8 @@ tr.selected td {
     grid-template-columns: 1fr;
   }
 }
+.ap-lesson {
+  margin-top: 2px;
+  color: var(--muted, #8a93a6);
+  font-style: italic;
+}

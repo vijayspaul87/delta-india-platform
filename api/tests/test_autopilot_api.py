@@ -10,9 +10,9 @@ async def test_books_journal_playbook_and_settings(api, bus):
     await pool.execute(
         "INSERT INTO bot_trades (mode, strategy, symbol, side, size, entry, stop_loss,"
         " take_profit, risk_usd, setup_id, opened_at, closed_at, result, pnl_usd, r_mult,"
-        " exit_reason, note, mfe_r, mae_r, context, plan) VALUES ('paper','autopilot','XAUTUSD',"
-        " 'buy',250,4000,3980,4050,5,'autopilot:XAUTUSD:1',now(),now(),'tp',12.4,2.48,'tp',"
-        " 'take-profit hit',2.5,0.3,$1::jsonb,$2::jsonb)",
+        " exit_reason, note, mfe_r, mae_r, context, plan, lesson) VALUES ('paper','autopilot',"
+        " 'XAUTUSD','buy',250,4000,3980,4050,5,'autopilot:XAUTUSD:1',now(),now(),'tp',12.4,2.48,"
+        " 'tp','take-profit hit',2.5,0.3,$1::jsonb,$2::jsonb,'Worked: FRVP POC ran to the target')",
         orjson.dumps({"setup": "frvp", "setup_name": "FRVP POC", "signal_why": "POC held",
                       "session": "London"}).decode(),
         orjson.dumps({"stop_method": "structure", "risk_pct": 0.5}).decode(),
@@ -35,6 +35,7 @@ async def test_books_journal_playbook_and_settings(api, bus):
     assert books["BTCUSD"]["exits"]["tp_r"] == 3.0
     [j] = d["journal"]
     assert j["setup_name"] == "FRVP POC" and j["exit_text"] == "take-profit hit"
+    assert j["lesson"] == "Worked: FRVP POC ran to the target"
     assert j["plan"]["stop_method"] == "structure" and float(j["r"]) == 2.48
     assert (j["unit"], j["sl_units"], j["tp_units"]) == ("pips", 2000.0, 5000.0)
     assert gold["unit"] == "pips" and books["BTCUSD"]["unit"] == "points"

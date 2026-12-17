@@ -29,7 +29,15 @@ import orjson
 from engine.agents.setups.bot import open_paper_trade, trade_pnl
 from engine.analysis.obsignals import ob_signals
 from engine.autopilot.data import product_info
-from engine.autopilot.policy import Live, manage_bar, plan_trade, size_for
+from engine.autopilot.policy import (
+    Live,
+    against_trend,
+    lesson,
+    manage_bar,
+    plan_trade,
+    size_for,
+    trend_reaction,
+)
 from engine.autopilot.profiles import PROFILES, SETUP_NAMES, SETUPS, Exits
 from engine.autopilot.review import review, summary_line
 from engine.common.bus import RedisBus
@@ -137,7 +145,10 @@ class AutopilotAgent:
             orjson.dumps(new_events).decode(),
         )
         for e in new_events:
-            what = "stop moved to break-even" if e["e"] == "be" else "trailing stop moved"
+            what = {
+                "be": "stop moved to break-even",
+                "trend": "4h trend turned against the trade: stop moved to lock profit",
+            }.get(e["e"], "trailing stop moved")
             await self.note(t["symbol"], f"{what}: {e['stop']:g} (trade at +{e['r']}R)")
 
     async def close(
@@ -153,17 +164,22 @@ class AutopilotAgent:
         )  # fmt: skip
         risk = Decimal(str(t["risk_usd"])) or Decimal(1)
         r_mult = (pnl / risk).quantize(Decimal("0.001"))
+        ctx = _j(t.get("context")) or {}
+        held_h = (time.time() - live.opened) / 3600
+        learn = lesson(reason, float(r_mult), live.mfe_r, live.mae_r,
+                       str(ctx.get("setup_name") or ""), ctx.get("trend_4h"), held_h)  # fmt: skip
         await self.pool.execute(
             "UPDATE bot_trades SET closed_at = now(), exit_price = $2, result = $3, pnl_usd = $4,"
             " fees_usd = $5, exit_reason = $6, r_mult = $7, mfe_r = $8, mae_r = $9,"
-            " stop_loss = $10, note = $11, events = events || $12::jsonb WHERE id = $1",
+            " stop_loss = $10, note = $11, events = events || $12::jsonb, lesson = $13"
+            " WHERE id = $1",
             t["id"], Decimal(str(price)), result, pnl, fees, reason, r_mult,
             round(live.mfe_r, 3), round(live.mae_r, 3), Decimal(str(live.stop)),
-            EXIT_TEXT.get(reason, reason), orjson.dumps(live.events[n_saved:]).decode(),
+            EXIT_TEXT.get(reason, reason), orjson.dumps(live.events[n_saved:]).decode(), learn,
         )  # fmt: skip
         self.stats["closed"] += 1
         why = EXIT_TEXT.get(reason, reason)
-        await self.note(sym, f"closed: {why}, {r_mult:+}R (${pnl:+.2f})", trade=t["id"])
+        await self.note(sym, f"closed: {why}, {r_mult:+}R (${pnl:+.2f}). {learn}", trade=t["id"])
         await self.bus.publish_json(
             ALERTS,
             "bot.close",
@@ -181,7 +197,7 @@ class AutopilotAgent:
                 "entry": str(t["entry"]),
                 "exit": str(price),
                 "result": why,
-                "note": f"best +{live.mfe_r:.2f}R, worst -{live.mae_r:.2f}R",
+                "note": f"{learn} (best +{live.mfe_r:.2f}R, worst -{live.mae_r:.2f}R)",
                 "pnl": str(pnl),
             },
         )
@@ -248,9 +264,11 @@ class AutopilotAgent:
         now_s = now_s or time.time()
         now = datetime.fromtimestamp(now_s, UTC)
         res = await ob_signals(self.pool, sym, prof.signal_minutes, days=0.25, now=now_s)
+        trend = res.get("trend")
+        await self._trend_watch(sym, trend)
         t = await self.open_trade(sym)
         if t is not None:
-            return await self._invalidate(t, res.get("trend"))
+            return await self._react(t, trend)
         why = await self.blocked(book, now)
         if why:
             return f"no new trade: {why}"
@@ -258,6 +276,16 @@ class AutopilotAgent:
         if s is None:
             return "no fresh setup"
         setup = s.get("status", "idea")
+        name = SETUP_NAMES.get(setup, setup)
+        if setup != "reversal":  # a reversal is a bet on a new trend (the playbook judges it)
+            if trend not in ("up", "down"):
+                msg = f"skipped {name}: no clear 4h trend"
+                await self.note(sym, msg)
+                return msg
+            if against_trend(s["side"], trend):
+                msg = f"skipped {name} {s['side'].upper()}: against the 4h {trend} trend"
+                await self.note(sym, msg)
+                return msg
         ref = f"{STRATEGY}:{sym}:{s['time']}"
         if await self.pool.fetchval("SELECT 1 FROM bot_trades WHERE setup_id = $1", ref):
             return "setup already taken"
@@ -279,7 +307,6 @@ class AutopilotAgent:
         exits = Exits.from_dict(_j(book.get("exits")), prof.exits)
         info = await product_info(self.pool, sym)
         plan, pwhy = plan_trade(prof, exits, s["side"], price, float(s["stop"]), atr, info["tick"])
-        name = SETUP_NAMES.get(setup, setup)
         if plan is None:
             msg = f"skipped {name} {s['side'].upper()}: {pwhy}"
             await self.note(sym, msg)
@@ -329,17 +356,51 @@ class AutopilotAgent:
         await self.note(sym, msg, trade=row["id"])
         return msg
 
-    async def _invalidate(self, t: Any, trend: str | None) -> str:
-        long = t["side"] == "buy"
-        against = trend == ("down" if long else "up")
-        if not against:
-            return "trade open"
-        live = Live.from_json(_j(t["trail"]) or {})
+    async def _trend_watch(self, sym: str, trend: str | None) -> None:
+        """Note (and tell the owner) when a symbol's 4h trend changes."""
+        key = f"{self.bus.prefix}autopilot:trend:{sym}"
+        old = await self.bus.redis.get(key)
+        old_s = old.decode() if isinstance(old, bytes) else old
+        now = trend or "none"
+        if old_s == now:
+            return
+        await self.bus.redis.set(key, now)
+        if old_s is None:
+            return  # first look after a start: nothing changed
+        side = {"up": "longs only", "down": "shorts only"}.get(now, "no new trades")
+        text = f"{sym} 4h trend turned {now} (was {old_s}): {side} from now"
+        await self.note(sym, text)
+        await self.bus.publish_json(
+            ALERTS,
+            "autopilot.trend",
+            {"severity": "info", "agent": f"autopilot:trend:{sym}:{now}",
+             "title": f"AUTOPILOT {text}", "symbol": sym, "trend": now},
+        )  # fmt: skip
+
+    async def _react(self, t: Any, trend: str | None) -> str:
+        """An open trade when the 4h trend has turned against it: cut it while losing, lock
+        at least half the gain while winning."""
+        if not against_trend(t["side"], trend):
+            return "trade open, with the trend"
+        st = _j(t["trail"]) or {}
+        live = Live.from_json(st)
         bars = await candles(self.pool, t["symbol"], datetime.now(UTC) - timedelta(minutes=5))
-        if not bars or live.r_at(bars[-1].close) >= 0:
-            return "trade open (4h trend turned, but the trade is not losing)"
-        await self.close(t, live, "invalidated", bars[-1].close)
-        return "closed: invalidated"
+        if not bars:
+            return "trade open (no price)"
+        price = bars[-1].close
+        info = await product_info(self.pool, t["symbol"])
+        act = trend_reaction(live, price, trend, info["tick"])
+        if act is None:
+            return "trade open: the 4h trend turned, the stop already protects it"
+        if act[0] == "close":
+            await self.close(t, live, "invalidated", price)
+            return "closed: the 4h trend turned against a losing trade"
+        n = len(live.events)
+        live.stop = float(act[1] or live.stop)
+        live.events.append({"t": int(time.time()), "e": "trend", "stop": live.stop,
+                            "r": round(live.r_at(price), 2)})  # fmt: skip
+        await self._save(t, live, int(st.get("seen") or live.opened), n)
+        return f"4h trend turned: stop moved to {live.stop:g} to lock profit"
 
     # ---- the loop
     async def maybe_review(self, now: datetime) -> None:

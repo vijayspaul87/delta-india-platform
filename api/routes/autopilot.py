@@ -54,6 +54,7 @@ def _trade(r: Any) -> dict[str, Any]:
         "exit_price": r["exit_price"],
         "exit_reason": r["exit_reason"],
         "exit_text": r["note"],
+        "lesson": r.get("lesson"),
         "pnl_usd": r["pnl_usd"],
         "fees_usd": r["fees_usd"],
         "r": r["r_mult"],

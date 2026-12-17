@@ -8,6 +8,7 @@ import pytest
 
 import engine.agents.autopilot as ap
 from engine.agents.autopilot import AutopilotAgent
+from engine.common.trading.streams import ALERTS
 
 NOW = datetime(2026, 12, 16, 10, 0, tzinfo=UTC)  # a Wednesday: gold open
 
@@ -37,12 +38,13 @@ async def candles(pool, rows):
     )
 
 
-def fake_signals(side="buy", stop=99_500.0, status="idea", t=None):
+def fake_signals(side="buy", stop=99_500.0, status="idea", t=None, trend=None):
     t = t or int(NOW.timestamp()) - 420
+    trend = trend or ("up" if side == "buy" else "down")
 
     async def f(pool, sym, minutes=7, days=5, *, now=None):
         return {
-            "trend": "up" if side == "buy" else "down",
+            "trend": trend,
             "value_area": None,
             "signals": [{"time": t, "close_time": t + 420, "side": side, "entry": 100_000.0,
                          "stop": stop, "status": status, "why": "rejected at a demand zone",
@@ -105,6 +107,47 @@ async def test_takes_an_idea_runs_it_to_target_and_journals_it(pg_pool, bus, mon
                                                             0, -1)]  # fmt: skip
     assert any("take-profit" in x["text"] for x in log)
     assert any(x["text"].startswith("opened BUY") for x in log)
+    assert t["lesson"].startswith("Worked") and any("Worked" in x["text"] for x in log)
+
+
+async def test_follows_the_trend_and_reacts_when_it_turns(pg_pool, bus, monkeypatch, at_now):
+    await world(pg_pool)
+    agent = AutopilotAgent(pg_pool, bus)
+    q = "SELECT * FROM autopilot_books WHERE symbol = 'BTCUSD'"
+    # a long idea in a down trend, or with no clear trend, is not taken
+    monkeypatch.setattr(ap, "ob_signals", fake_signals(trend="down"))
+    assert "against the 4h down trend" in await agent.consider(
+        dict(await pg_pool.fetchrow(q)), NOW.timestamp()
+    )
+    monkeypatch.setattr(ap, "ob_signals", fake_signals(trend="none"))
+    assert "no clear 4h trend" in await agent.consider(
+        dict(await pg_pool.fetchrow(q)), NOW.timestamp()
+    )
+    # the trend change is announced to the owner
+    kinds = [(k, d) for _, k, d in await bus.read(ALERTS)]
+    assert any(k == "autopilot.trend" and d["trend"] == "none" for k, d in kinds), kinds
+    # with the trend it opens; then the trend turns while the trade is in profit: stop locked
+    monkeypatch.setattr(ap, "ob_signals", fake_signals())
+    assert (await agent.consider(dict(await pg_pool.fetchrow(q)), NOW.timestamp())).startswith(
+        "opened BUY"
+    )
+    t = await pg_pool.fetchrow("SELECT * FROM bot_trades WHERE strategy = 'autopilot'")
+    entry = float(t["entry"])
+    up = ("BTCUSD", NOW + timedelta(minutes=1), entry, entry + 1000, entry, entry + 1000)
+    await candles(pg_pool, [up, ("BTCUSD", NOW + timedelta(minutes=2), *up[2:])])
+    monkeypatch.setattr(ap, "ob_signals", fake_signals(trend="down"))
+    said = await agent.consider(dict(await pg_pool.fetchrow(q)), NOW.timestamp())
+    assert said == f"4h trend turned: stop moved to {entry + 500:g} to lock profit", said
+    t = await pg_pool.fetchrow("SELECT * FROM bot_trades WHERE id = $1", t["id"])
+    live = orjson.loads(t["events"])
+    assert live[-1]["e"] == "trend" and t["closed_at"] is None
+    # price falls back below the entry with the trend still down: cut as invalidated
+    dip = ("BTCUSD", NOW + timedelta(minutes=3), entry, entry, entry - 200, entry - 200)
+    await candles(pg_pool, [dip, ("BTCUSD", NOW + timedelta(minutes=4), *dip[2:])])
+    said = await agent.consider(dict(await pg_pool.fetchrow(q)), NOW.timestamp())
+    t = await pg_pool.fetchrow("SELECT * FROM bot_trades WHERE id = $1", t["id"])
+    assert t["closed_at"] is not None, said
+    assert t["exit_reason"] == "invalidated" and "trend turned" in t["lesson"]
 
 
 async def test_caps_streak_pause_playbook_and_gold_hours(pg_pool, bus, monkeypatch, at_now):

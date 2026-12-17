@@ -7,12 +7,15 @@ import pytest
 from engine.agents.autopilot import pick_signal, session
 from engine.autopilot.policy import (
     Live,
+    against_trend,
     fees_r,
+    lesson,
     manage_bar,
     plan_trade,
     round_away,
     simulate,
     size_for,
+    trend_reaction,
 )
 from engine.autopilot.profiles import PROFILES, Exits, gold_closed
 from engine.autopilot.review import VARIANTS, choose_exits, playbook, readiness, stats
@@ -149,3 +152,23 @@ def test_exits_only_change_with_a_clear_gain_in_both_halves() -> None:
     assert ex.tp_r == 2 and "better in both halves" in why and table[0]["key"] == better
     lucky = {key: [0.1] * 40, better: [1.5] * 20 + [-0.5] * 20}  # all in the first half
     assert choose_exits(cur, lucky)[0] == cur
+
+
+def test_trend_reaction_cuts_losers_and_locks_winners() -> None:
+    assert against_trend("buy", "down") and against_trend("sell", "up")
+    assert not against_trend("buy", "up") and not against_trend("buy", None)
+    t = _live()  # long from 100, stop 99 (1R = 1.0)
+    assert trend_reaction(t, 99.5, "up") is None  # with the trend: nothing to do
+    assert trend_reaction(t, 99.5, "down") == ("close", None)  # losing: cut it
+    assert trend_reaction(t, 102.0, "down", 0.5) == ("protect", 101.0)  # +2R: lock +1R
+    t.stop = 101.5
+    assert trend_reaction(t, 102.0, "down", 0.5) is None  # the stop already protects more
+
+
+def test_lesson_says_why_it_worked_or_failed() -> None:
+    assert lesson("tp", 2.9, 3.1, 0.2, "Order block", "up", 3).startswith("Worked")
+    assert "Failed fast" in lesson("sl", -1, 0.1, 1, "Order block", "up", 1)
+    assert "then reversed" in lesson("sl", -1, 0.7, 1, "Retest", "down", 2)
+    assert "break-even" in lesson("be", 0, 1.2, 0.3, "Retest", "down", 2)
+    assert "trend turned" in lesson("invalidated", -0.4, 0.2, 0.5, "x", "up", 2)
+    assert "12 h" in lesson("time", 0.1, 0.4, 0.3, "x", None, 12)

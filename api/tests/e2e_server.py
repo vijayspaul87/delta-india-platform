@@ -37,6 +37,7 @@ from api.auth import AuthStore
 from engine.agents.execution.agent import ExecutionAgent
 from engine.agents.reconciliation.agent import ReconciliationAgent
 from engine.agents.risk.agent import RiskAgent
+from engine.autopilot.policy import lesson
 from engine.common.bus import RedisBus
 from engine.common.config import Settings
 from engine.common.db import connect_pool, migrate
@@ -374,16 +375,17 @@ async def seed(pool: asyncpg.Pool) -> str:
             "INSERT INTO bot_trades (mode, strategy, symbol, side, size, entry, stop_loss,"
             " take_profit, risk_usd, setup_id, opened_at, filled_at, closed_at, exit_price,"
             " result, pnl_usd, r_mult, exit_reason, note, mfe_r, mae_r, runner_managed,"
-            " context, plan) VALUES ('paper','autopilot',$1,$2,20,$3,$4,$5,5,$6,"
+            " context, plan, lesson) VALUES ('paper','autopilot',$1,$2,20,$3,$4,$5,5,$6,"
             " now() - make_interval(hours => $7), now() - make_interval(hours => $7),"
             " now() - make_interval(hours => $7) + interval '40 minutes', $8, $9,"
             " $10::numeric * 5, $10::numeric,"
-            " $11, $12, $13, $14, TRUE, $15::jsonb, $16::jsonb)",
+            " $11, $12, $13, $14, TRUE, $15::jsonb, $16::jsonb, $17)",
             sym, side, en, sl, tp, f"autopilot:{sym}:{hours}", hours, ex, res, r, reason, text,
             mfe, mae,
             orjson.dumps({"setup": setup, "setup_name": sname, "signal_why": why,
                           "session": "London", "trend_4h": "up"}).decode(),
             orjson.dumps({"stop_method": method, "risk_pct": rpct, "risk_atr": 1.2}).decode(),
+            lesson(reason, r, mfe, mae, sname, "up", 0.7),
         )  # fmt: skip
     await pool.execute(
         "INSERT INTO bot_trades (mode, strategy, symbol, side, size, entry, stop_loss,"

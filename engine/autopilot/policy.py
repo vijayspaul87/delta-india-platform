@@ -208,3 +208,67 @@ def simulate(
         if hit:
             return hit[0], t.r_at(hit[1]), t
     return None
+
+
+def against_trend(side: str, trend: str | None) -> bool:
+    return trend == ("down" if side == "buy" else "up")
+
+
+def trend_reaction(
+    t: Live, price: float, trend: str | None, tick: float = 0.0
+) -> tuple[str, float | None] | None:
+    """What to do with an open trade when the 4h trend has turned against it:
+    ("close", None) while it is losing (cut it before the full stop), ("protect", stop) when it
+    is in profit (stop to lock at least half the gain, never below break-even), else None."""
+    if not against_trend(t.side, trend):
+        return None
+    r = t.r_at(price)
+    if r < 0:
+        return "close", None
+    d = 1 if t.side == "buy" else -1
+    lock = t.entry + d * max(0.0, r / 2) * t.risk
+    if tick:
+        lock = round_away(lock, tick, t.side, stop=True)
+    if (lock - t.stop) * d > 0 and (price - lock) * d > 0:
+        return "protect", lock
+    return None
+
+
+def lesson(
+    reason: str,
+    r: float,
+    mfe_r: float,
+    mae_r: float,
+    setup: str,
+    trend_in: str | None,
+    hold_h: float,
+) -> str:
+    """One plain sentence on why a trade worked or failed: what the journal teaches."""
+    s = setup or "the setup"
+    tr = f"with the {trend_in} 4h trend" if trend_in in ("up", "down") else "with no clear trend"
+    if reason == "tp":
+        return f"Worked: {s} {tr} ran to the target ({r:+.2f}R)."
+    if reason == "trail":
+        return f"Worked: the trailing stop kept {r:+.2f}R of a +{mfe_r:.1f}R move when it turned."
+    if reason == "be":
+        return (
+            f"No loss: it went +{mfe_r:.1f}R and came back; moving the stop to break-even"
+            " saved a 1R loss."
+        )
+    if reason == "invalidated":
+        return f"Cut early: the 4h trend turned, so it lost {r:+.2f}R instead of the full 1R."
+    if reason == "time":
+        return f"Went nowhere in {hold_h:.0f} h: cut at {r:+.2f}R to free the book."
+    if reason == "sl":
+        if mfe_r < 0.3:
+            return (
+                f"Failed fast: it never went for the trade (best +{mfe_r:.1f}R). {s} {tr}"
+                " was wrong here: if this repeats, the playbook drops it."
+            )
+        if mfe_r < 1:
+            return (
+                f"Went +{mfe_r:.1f}R then reversed to the stop: a smaller target or an earlier"
+                " break-even would have paid (the review tests that)."
+            )
+        return f"Reached +{mfe_r:.1f}R before failing: the exits gave the gain back."
+    return f"Closed ({reason}) at {r:+.2f}R."
