@@ -26,6 +26,9 @@ def test_stop_from_structure_widened_to_the_noise_floor_and_rounded() -> None:
     assert plan is not None and why == "stop from structure"
     assert plan["stop"] == 99_500.0 and plan["risk_pts"] == 500.0
     assert plan["tp"] == 101_500.0  # 3R
+    assert (plan["unit"], plan["risk_units"], plan["tp_units"]) == ("points", 500.0, 1500.0)
+    # the owner's scale: 1000 BTC points ($1000) next to 10000 gold pips ($100)
+    assert BTC.units(1000) == 1000 and GOLD.units(100) == 10000
     # structure only 0.05 % away: widened to 0.25 % (the % floor beats 0.8 x ATR 50 = 40)
     plan, _ = plan_trade(BTC, BTC.exits, "buy", 100_000.0, 99_950.0, 50.0, 0.5)
     assert plan is not None and plan["stop"] == 99_750.0 and plan["stop_method"] == "% floor"
@@ -46,6 +49,8 @@ def test_gold_has_its_own_band_and_target() -> None:
     # gold at 4,000: 0.5 % (20 points) is fine for gold, 1 % is too wide (max 0.8 %)
     plan, _ = plan_trade(GOLD, GOLD.exits, "buy", 4000.0, 3980.0, 5.0, 0.01)
     assert plan is not None and plan["stop"] == 3980.0 and plan["tp"] == 4050.0  # 2.5R
+    # gold distances in pips ($0.01): 20 dollars = 2,000 pips; target 50 dollars = 5,000
+    assert (plan["unit"], plan["risk_units"], plan["tp_units"]) == ("pips", 2000.0, 5000.0)
     assert plan_trade(GOLD, GOLD.exits, "buy", 4000.0, 3960.0, 5.0, 0.01)[0] is None
     # a tight gold structure is widened to 0.1 % (4 points), not BTC's 0.25 %
     plan, _ = plan_trade(GOLD, GOLD.exits, "buy", 4000.0, 3999.0, 1.0, 0.01)

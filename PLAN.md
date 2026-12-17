@@ -189,6 +189,8 @@ the other is batch work over the journal.
   what differs: stop band in % (BTC 0.25-1.5 %, gold 0.1-0.8 %), default exits (BTC 3R / 12 h,
   gold 2.5R / 8 h), gold's market hours (no new gold trade Fri 21:00 - Sun 22:00 UTC and
   21-22 UTC on weekdays). Sizes and PnL come from the product's contract value and tick.
+  Distances are shown in each symbol's units: BTCUSD points ($1), XAUTUSD pips ($0.01), so
+  1000 BTC points sit next to 10000 gold pips ($100), as the owner counts them.
 - **Entries**: the newest fresh idea on a closed 7m candle (OB zone idea, retest, false break,
   confluence, FRVP POC, near miss, reversal) unless the playbook dropped that type.
 - **Stop-loss**: beyond the setup's structure, widened to >= 0.8 ATR(15m) and the symbol's

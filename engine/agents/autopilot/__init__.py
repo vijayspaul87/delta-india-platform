@@ -322,8 +322,9 @@ class AutopilotAgent:
         self.stats["opened"] += 1
         msg = (
             f"opened {s['side'].upper()} {size} @ {price:g}: {name} ({context['trend_4h']} 4h"
-            f" trend); stop {plan['stop']:g} ({plan['risk_pct']}%, {plan['stop_method']}),"
-            f" target {plan['tp']:g} ({exits.tp_r:g}R)"
+            f" trend); stop {plan['stop']:g} ({plan['risk_units']:,g} {plan['unit']},"
+            f" {plan['risk_pct']}%, {plan['stop_method']}), target {plan['tp']:g}"
+            f" ({plan['tp_units']:,g} {plan['unit']}, {exits.tp_r:g}R)"
         )
         await self.note(sym, msg, trade=row["id"])
         return msg

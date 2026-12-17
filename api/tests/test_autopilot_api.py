@@ -36,6 +36,8 @@ async def test_books_journal_playbook_and_settings(api, bus):
     [j] = d["journal"]
     assert j["setup_name"] == "FRVP POC" and j["exit_text"] == "take-profit hit"
     assert j["plan"]["stop_method"] == "structure" and float(j["r"]) == 2.48
+    assert (j["unit"], j["sl_units"], j["tp_units"]) == ("pips", 2000.0, 5000.0)
+    assert gold["unit"] == "pips" and books["BTCUSD"]["unit"] == "points"
     assert d["playbook"][0]["setup_name"] == "FRVP POC"
 
     r = await api.req("PUT", "/autopilot/XAUTUSD", json={"mode": "off", "risk_usd": 3})

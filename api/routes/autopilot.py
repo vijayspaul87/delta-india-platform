@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from api.deps import Ctx, ctx, jload
-from engine.autopilot.profiles import PROFILES, SETUP_NAMES, Exits
+from engine.autopilot.profiles import PROFILES, SETUP_NAMES, Exits, units_of
 from engine.autopilot.review import readiness, stats
 
 router = APIRouter(tags=["autopilot"])
@@ -32,7 +32,15 @@ class BookBody(BaseModel):
 
 def _trade(r: Any) -> dict[str, Any]:
     ctx_ = jload(r["context"]) or {}
+    plan = jload(r["plan"]) or {}
+    entry = float(r["entry"])
+    stop0 = float(plan.get("stop") or r["stop_loss"])
+    sl_units, unit = units_of(r["symbol"], entry - stop0)
+    tp_units, _ = units_of(r["symbol"], float(r["take_profit"]) - entry)
     return {
+        "unit": unit,
+        "sl_units": sl_units,  # the original stop's distance, in the symbol's units
+        "tp_units": tp_units,
         "id": r["id"],
         "symbol": r["symbol"],
         "side": r["side"],
@@ -92,6 +100,18 @@ async def autopilot(
         last = await redis.get(f"{prefix}autopilot:last:{sym}")
         log = await redis.lrange(f"{prefix}autopilot:log:{sym}", 0, 14)
         exits = Exits.from_dict(jload(b["exits"]), prof.exits if prof else Exits())
+        last_px = await pool.fetchval(
+            "SELECT close FROM candles WHERE symbol = $1 AND resolution = '1m'"
+            " ORDER BY ts DESC LIMIT 1",
+            sym,
+        )
+        px = float(last_px) if last_px else None
+        band = None
+        if prof and px:
+            band = [
+                prof.units(px * prof.min_stop_pct / 100),
+                prof.units(px * prof.max_stop_pct / 100),
+            ]
         books.append(
             {
                 "symbol": sym,
@@ -103,6 +123,10 @@ async def autopilot(
                 "paused_until": b["paused_until"],
                 "pause_reason": b["pause_reason"],
                 "stop_band_pct": [prof.min_stop_pct, prof.max_stop_pct] if prof else None,
+                "unit": prof.unit if prof else "points",
+                "price": px,
+                # the stop band in the symbol's units at today's price
+                "stop_band_units": band,
                 "exits": exits.as_dict(),
                 "exits_learned": b["exits"] is not None,
                 "record": stats(rs),

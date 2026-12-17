@@ -14,6 +14,9 @@ export interface ApExits {
 }
 export interface ApTrade {
   id: number;
+  unit: string;
+  sl_units: number;
+  tp_units: number;
   symbol: string;
   side: "buy" | "sell";
   size: number;
@@ -51,6 +54,9 @@ export interface ApBook {
   paused_until: string | null;
   pause_reason: string | null;
   stop_band_pct: [number, number] | null;
+  unit: string;
+  price: number | null;
+  stop_band_units: [number, number] | null;
   exits: ApExits;
   exits_learned: boolean;
   record: {
@@ -80,6 +86,13 @@ interface ApResp {
   books: ApBook[];
   playbook: ApPlay[];
   journal: ApTrade[];
+}
+
+/** A distance in the symbol's own units: "1,000 pts" (BTC), "10,000 pips" (gold). */
+export function units(v: number | null | undefined, unit: string): string {
+  if (v === null || v === undefined) return "—";
+  const n = Math.round(v).toLocaleString("en-US");
+  return `${n} ${unit === "points" ? "pts" : unit}`;
 }
 
 /** "+$5.00" / "−$5.20". */
@@ -220,7 +233,12 @@ function Book({
           <dt>Stop-loss</dt>
           <dd>
             beyond the setup&apos;s structure, at least 0.8 ATR,{" "}
-            {b.stop_band_pct?.[0]}–{b.stop_band_pct?.[1]}% of price
+            {b.stop_band_units
+              ? `${units(b.stop_band_units[0], b.unit)} – ${units(b.stop_band_units[1], b.unit)}`
+              : ""}{" "}
+            <span className="muted">
+              ({b.stop_band_pct?.[0]}–{b.stop_band_pct?.[1]}% of price)
+            </span>
           </dd>
         </div>
         <div>
@@ -238,8 +256,8 @@ function Book({
           <b className={o.side === "buy" ? "pos" : "neg"}>
             {o.side === "buy" ? "LONG" : "SHORT"} {o.size}
           </b>{" "}
-          @ {price(o.entry)} · SL {price(o.stop)} · TP {price(o.target)} ·{" "}
-          {o.setup_name}
+          @ {price(o.entry)} · SL {price(o.stop)} ({units(o.sl_units, o.unit)})
+          · TP {price(o.target)} ({units(o.tp_units, o.unit)}) · {o.setup_name}
           {o.events.length > 0 && (
             <span className="muted">
               {" "}
@@ -422,7 +440,7 @@ export function AutopilotPanel() {
                       </div>
                     </td>
                     <td className="small">
-                      {t.plan.stop_method ?? "—"}
+                      {t.plan.stop_method ?? "—"} · {units(t.sl_units, t.unit)}
                       {t.plan.risk_pct ? ` · ${t.plan.risk_pct}%` : ""}
                       {t.plan.risk_atr ? ` · ${t.plan.risk_atr} ATR` : ""}
                     </td>

@@ -22,6 +22,9 @@
 - Bot -> Autopilot tab: a card per symbol (on / off, today, record, risk, stop rules, exits,
   open trade, readiness checks, decisions), the playbook, the journal (why in / why out).
 - Migration 0035 (journal columns on bot_trades, autopilot_books / _playbook / _reviews).
+- Distances in each symbol's own units (owner's scale: 1000 on BTC is like 10000 on gold):
+  BTCUSD in points ($1), XAUTUSD in pips ($0.01). The stop band, the open trade's SL / TP,
+  the journal's stop design and the decisions show them next to the %.
 
 ### Fixed (bot numbers)
 - The bot's "today" (trades and PnL, also the daily cap), all-time totals, open trades and the

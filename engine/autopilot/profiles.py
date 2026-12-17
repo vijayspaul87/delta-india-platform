@@ -1,7 +1,9 @@
 """Symbol profiles: what differs between BTCUSD and XAUTUSD, so each book is run on its own.
 
-A "point" is one unit of price on each symbol (BTCUSD 1 point = $1 of BTC price, XAUTUSD
-1 point = $1 of gold price; Delta ticks: 0.5 and 0.01). What a point is worth depends on the
+Distances are shown in each symbol's own units (owner's scale, 2026-12-17: "1000 in BTC is
+equivalent to 10000"): BTCUSD in points (1 point = $1 of price, tick 0.5), XAUTUSD in pips
+(1 pip = $0.01 of gold price, the tick): a 1000-point BTC move sits next to a 10000-pip
+($100) gold move. What a point is worth depends on the
 contract (products.contract_value: 0.001 BTC / 0.001 XAUT), so sizes and PnL are always worked
 out from the product, never assumed. Stops are designed in ATR (each symbol's own volatility)
 and kept inside a % band per symbol: gold moves about a third as much as bitcoin in a day, so
@@ -84,6 +86,18 @@ class Profile:
     exits: Exits = field(default_factory=Exits)
     closed: Callable[[datetime], str | None] = _always_open
     signal_minutes: int = 7
+    unit: str = "points"  # how distances are counted on this symbol (owner's scale)
+    unit_size: float = 1.0  # price per unit: BTC 1 point = $1; gold 1 pip = $0.01
+
+    def units(self, price_diff: float) -> float:
+        """A price distance in this symbol's units (BTC 1000 points = $1000; gold 10000
+        pips = $100)."""
+        return round(abs(price_diff) / self.unit_size, 1)
+
+
+def units_of(symbol: str, price_diff: float) -> tuple[float, str]:
+    p = PROFILES.get(symbol)
+    return (p.units(price_diff), p.unit) if p else (round(abs(price_diff), 6), "points")
 
 
 PROFILES: dict[str, Profile] = {
@@ -95,5 +109,7 @@ PROFILES: dict[str, Profile] = {
         max_stop_pct=0.8,
         exits=Exits(tp_r=2.5, max_hold_min=8 * 60),
         closed=gold_closed,
+        unit="pips",
+        unit_size=0.01,
     ),
 }

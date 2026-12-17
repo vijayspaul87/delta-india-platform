@@ -935,12 +935,14 @@ test("bot: autopilot tab: a book per symbol, playbook, journal with why in / why
   await expect(gold).toContainText("target 2.5R");
   await expect(gold).toContainText("0.1–0.8%");
   await expect(page.getByTestId("ap-open-BTCUSD")).toContainText("stop at break-even");
+  await expect(page.getByTestId("ap-open-BTCUSD")).toContainText("500 pts"); // original stop 49,700
   await expect(page.getByTestId("ap-playbook")).toContainText("DROPPED");
   const journal = page.getByTestId("ap-journal");
   await expect(journal.locator("tbody tr")).toHaveCount(4);
   await page.getByRole("group", { name: "Journal symbol" }).getByRole("button", { name: "XAUTUSD" }).click();
   await expect(journal.locator("tbody tr")).toHaveCount(2);
   await expect(journal).toContainText("trailing stop hit (profit locked)");
+  await expect(journal).toContainText("1,000 pips"); // gold: 4,000 -> 3,990 stop, in pips
   await page.getByRole("button", { name: "XAUTUSD autopilot off" }).click();
   await expect(gold).toContainText("OFF");
   await page.getByRole("button", { name: "XAUTUSD autopilot paper" }).click();

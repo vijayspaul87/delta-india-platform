@@ -390,7 +390,8 @@ async def seed(pool: asyncpg.Pool) -> str:
         " take_profit, risk_usd, setup_id, opened_at, filled_at, runner_managed, context, plan,"
         " events) VALUES ('paper','autopilot','BTCUSD','buy',16,50200,50200,51100,5,"
         " 'autopilot:BTCUSD:open', now() - interval '20 minutes', now() - interval '20 minutes',"
-        " TRUE, $1::jsonb, '{\"stop_method\": \"structure\", \"risk_pct\": 0.6}'::jsonb,"
+        " TRUE, $1::jsonb,"
+        " '{\"stop_method\": \"structure\", \"risk_pct\": 1.0, \"stop\": 49700}'::jsonb,"
         " '[{\"e\": \"be\", \"stop\": 50200, \"r\": 1.1}]'::jsonb)",
         orjson.dumps({"setup": "retest", "setup_name": "Retest",
                       "signal_why": "a missed idea's level came back and held"}).decode(),
