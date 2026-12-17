@@ -4,7 +4,7 @@ import { del, patch, post, type AppConfig, type Candle, type Dec, type Order, ty
 import type { Preset } from "../components/BracketPresets";
 import { leverageChoices, RiskFixes } from "../components/RiskFixes";
 import { Badge, ErrorText, toast } from "../components/ui";
-import { roundToTick, unrealizedPnl } from "../calc";
+import { canBreakeven, roundToTick, unrealizedPnl } from "../calc";
 import { fmt, num, outcome, price, signed } from "../format";
 import { useAction, useDebounced, useMark, useQuery } from "../hooks";
 import { navigate } from "../router";
@@ -401,6 +401,7 @@ export function QuickTrade({ cfg, symbol, onAdvanced }: { cfg: AppConfig; symbol
   const upnl = pos ? unrealizedPnl(pos.size, pos.entry_price, mark ?? pos.mark_price, product) : null;
   const marginN = num(pos?.margin);
   const long = pos ? Number(pos.size) > 0 : true;
+  const beOk = !!pos && canBreakeven(pos.size, pos.entry_price, mark ?? pos.mark_price);
   const pts = (p: Dec | undefined) => {
     const e = num(pos?.entry_price);
     const v = num(p);
@@ -487,7 +488,12 @@ export function QuickTrade({ cfg, symbol, onAdvanced }: { cfg: AppConfig; symbol
               <button type="button" className="danger" onClick={() => void close(100)} disabled={a.busy}>
                 Close
               </button>
-              <button type="button" onClick={() => void breakeven()} disabled={a.busy || !slOrder}>
+              <button
+                type="button"
+                onClick={() => void breakeven()}
+                disabled={a.busy || !slOrder || !beOk}
+                title={beOk ? "Move the stop-loss to your entry price" : `Possible once price is ${long ? "above" : "below"} your entry`}
+              >
                 SL → breakeven
               </button>
             </div>

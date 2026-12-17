@@ -44,3 +44,12 @@ describe("outcome", () => {
     expect(outcome({ status: "failed", error: "bad_schema" })).toBe("failed (bad_schema)");
   });
 });
+
+describe("outcome: Delta codes in plain words", () => {
+  it("explains a stop that would trigger at once", async () => {
+    const { outcome } = await import("./format");
+    expect(
+      outcome({ status: "failed", error: "Delta API error 400: immediate_execution_stop_order: {...}" }),
+    ).toBe("failed (price is already past that stop, it would trigger at once)");
+  });
+});

@@ -77,3 +77,14 @@ describe("positionEffect", () => {
     expect(positionEffect(-2, "sell", 1).adds).toBe(true);
   });
 });
+
+describe("canBreakeven", () => {
+  it("only once price is past the entry on the winning side", async () => {
+    const { canBreakeven } = await import("./calc");
+    expect(canBreakeven("10", "45000", "45200")).toBe(true); // long in profit
+    expect(canBreakeven("10", "45000", "44900")).toBe(false); // long under water
+    expect(canBreakeven("-10", "45000", "44900")).toBe(true); // short in profit
+    expect(canBreakeven("-10", "45000", "45100")).toBe(false);
+    expect(canBreakeven("0", "45000", "45100")).toBe(false);
+  });
+});

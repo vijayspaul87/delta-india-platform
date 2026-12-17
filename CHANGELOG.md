@@ -2,15 +2,17 @@
 
 ## [Unreleased]
 
+### Fixed (SL -> breakeven while the trade is under water)
+- Delta refused it with `immediate_execution_stop_order`: a stop at the entry would trigger at
+  once when price is below the entry (long) / above it (short). The button (order card, Quick
+  Trade) is now enabled only once price is past the entry on the winning side, with a hint
+  saying so, and that error reads in plain words.
+
 ### Fixed (order action messages hid the exchange's error)
 - Close / SL -> breakeven / leverage messages (order card, Quick Trade) now show the
   exchange's error after "failed", not only Risk's reason after "rejected".
-- Known: SL -> breakeven fails on a stop-loss that came with the entry (a bracket leg). Per
-  docs.delta.exchange, `PUT /v2/orders/bracket` only edits an entry's brackets before a
-  position exists ("couldn't be edited as a position already exists"); after that the leg is a
-  stop order edited with `PUT /v2/orders` (size required). The exchange's error is needed to
-  fix it: `server.sh errors` / `ta errors` (new, read-only) shows recent refused / failed order
-  actions with the reason, and the open SL / TP orders with their sizes.
+- `server.sh errors` / `ta errors` (new, read-only): recent refused / failed order actions with
+  the reason, and the open stop-loss / take-profit orders with their sizes.
 
 ### Changed (order card no longer shrinks the chart)
 - The full-screen order card is a short strip beside the controls (position | new order,

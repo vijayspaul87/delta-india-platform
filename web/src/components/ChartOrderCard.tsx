@@ -10,7 +10,7 @@ import {
   type Quote,
 } from "../api";
 import type { Preset } from "./BracketPresets";
-import { roundToTick, unrealizedPnl } from "../calc";
+import { canBreakeven, roundToTick, unrealizedPnl } from "../calc";
 import { fmt, num, outcome, price } from "../format";
 import { useAction, useMark, useQuery } from "../hooks";
 import { OrderSheet } from "../pages/QuickTrade";
@@ -104,6 +104,7 @@ export function ChartOrderCard({ sym, product }: { sym: string; product?: Produc
     : null;
   const marginN = num(pos?.margin);
   const long = pos ? Number(pos.size) > 0 : true;
+  const beOk = !!pos && canBreakeven(pos.size, pos.entry_price, mark ?? pos.mark_price);
   const lots = pos ? Math.abs(Number(pos.size)) : 0;
   // what the stop-loss / take-profit would make or lose from the entry
   const legUsd = (p: Dec | undefined) => {
@@ -200,7 +201,12 @@ export function ChartOrderCard({ sym, product }: { sym: string; product?: Produc
               type="button"
               className="small-btn"
               onClick={() => void breakeven()}
-              disabled={a.busy || !slOrder}
+              disabled={a.busy || !slOrder || !beOk}
+              title={
+                beOk
+                  ? "Move the stop-loss to your entry price"
+                  : `Possible once price is ${long ? "above" : "below"} your entry`
+              }
             >
               SL → BE
             </button>

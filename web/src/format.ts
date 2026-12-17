@@ -111,6 +111,9 @@ export function outcome(r: {
   reject_reason?: string | null;
   error?: string | null;
 }): string {
-  const why = r.reject_reason || r.error;
+  let why = r.reject_reason || r.error;
+  // Delta's codes in plain words
+  if (why?.includes("immediate_execution_stop_order"))
+    why = "price is already past that stop, it would trigger at once";
   return `${r.status}${why ? ` (${why})` : ""}`;
 }

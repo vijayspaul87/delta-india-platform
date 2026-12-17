@@ -395,3 +395,14 @@ export function protection(
   out.tpCount = tps.length;
   return out;
 }
+
+/** A stop at the entry price is only possible once price is past the entry on the winning side
+ * (above it for a long, below for a short): otherwise the stop would trigger at once and Delta
+ * refuses it (immediate_execution_stop_order). */
+export function canBreakeven(size: Dec, entry: Dec, mark: Dec): boolean {
+  const s = Number(size);
+  const e = Number(entry);
+  const m = Number(mark);
+  if (!s || !Number.isFinite(e) || !Number.isFinite(m)) return false;
+  return s > 0 ? m > e : m < e;
+}
