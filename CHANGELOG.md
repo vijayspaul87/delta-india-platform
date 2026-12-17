@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Changed (3 FRVPs; broken swings dropped)
+- The automatic FRVP chain is FRVP 1 (the last big swing) plus the 2 nearest earlier swings
+  (`SWING_CHAIN` = 2), and a swing price has gone past since (a lower low after a swing low, a
+  higher high after a swing high) is skipped: its profile only repeated the others (e.g. an
+  11 Dec low between the 9 Dec and 13 Dec highs once the 16 Dec low went under it).
+
 ### Added (`ta`: server commands from the phone)
 - `infra/vps/ta.sh`, installed by `provision.sh` as `/usr/local/bin/ta`: `ta` alone is a
   numbered menu (status, logs, strategies, report, deployer, update, backup, host, kill; the

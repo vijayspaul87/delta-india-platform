@@ -146,19 +146,27 @@ describe("swing chain (an FRVP from every swing broken)", () => {
     return out;
   };
 
-  it("goes back swing by swing from the last big swing, nearest first", () => {
-    // legs of 2 days: a far-off high (300), 150, 200, 120, 180, 100, then up to 170
-    const bars = path([300, 150, 200, 120, 180, 100, 170], 96);
+  it("keeps the 2 nearest swings price has not gone past, nearest last", () => {
+    // legs of 2 days: 230 (a high), 150 (a low, later broken by 100), 200 (a high), 100, up to 170
+    const bars = path([180, 230, 150, 200, 100, 170], 96);
     const live = swingLeg(bars)!;
-    expect(live.dir).toBe("up"); // from the 100 low
+    expect(live.dir).toBe("up"); // the last big swing runs up from the 100 low
     const chain = swingChain(bars);
     expect(chain.map((p) => [p.kind, Math.round(p.price)])).toEqual([
-      ["high", 200], // the 300 high is more than 5 days before the 120 low: not used
-      ["low", 120],
-      ["high", 180],
+      ["high", 230],
+      ["high", 200], // the 150 low in between is broken (100 came later): dropped
     ]);
     expect(chain.every((p) => p.time < live.from)).toBe(true);
     expect(swingChain(bars, 1)).toEqual(chain.slice(-1));
     expect(swingChain(bars.slice(0, 5))).toEqual([]);
+  });
+
+  it("a far-off extreme (more than 5 days back) is never used", () => {
+    // legs of 2 days: a far-off high (300), 150, 200, 120, 180, 100, then up to 170
+    const bars = path([300, 150, 200, 120, 180, 100, 170], 96);
+    const chain = swingChain(bars, 5);
+    expect(chain.some((p) => Math.round(p.price) === 300)).toBe(false);
+    // the lows 150 and 120 are broken by the 100 low; 200 and 180 stand
+    expect(chain.map((p) => Math.round(p.price))).toEqual([200, 180]);
   });
 });
