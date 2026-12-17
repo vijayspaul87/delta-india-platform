@@ -11,8 +11,9 @@ import {
 } from "../components/ui";
 import { BotAnalysis } from "../components/BotAnalysis";
 import { BotLeaderboard } from "../components/BotLeaderboard";
+import { AutopilotPanel } from "../components/AutopilotPanel";
 import { IdeasPanel } from "../components/IdeasPanel";
-import { STRATEGY_NAMES } from "../strategyNames";
+import { STRATEGY_NAMES, isIdeaStrategy } from "../strategyNames";
 import { Inr } from "../components/Inr";
 import { RangeBar, rMultiple, rangeProgress } from "../components/RangeBar";
 import { ago, fmt, time } from "../format";
@@ -398,12 +399,17 @@ function OpenTrade({ t }: { t: BotTrade }) {
 
 /** Dashboard: the bot at a glance (mode, today, open trades live, last results). */
 export function BotCard() {
-  const q = useQuery<BotStatus>("/bot?limit=8", { pollMs: 30_000 });
+  const q = useQuery<BotStatus>("/bot?limit=30", { pollMs: 30_000 });
   const b = q.data;
   const s = b ? (b.config.mode === "live" ? b.live : b.paper) : null;
   const recent = (b?.trades ?? [])
     .filter(
-      (t) => t.closed_at && t.result !== "refused" && t.result !== "cancelled",
+      (t) =>
+        t.closed_at &&
+        t.result !== "refused" &&
+        t.result !== "cancelled" &&
+        !isIdeaStrategy(t.strategy ?? "") &&
+        t.strategy !== "autopilot", // the idea types and the autopilot have their own tabs
     )
     .slice(0, 3);
   return (
@@ -942,6 +948,7 @@ const BOT_TABS = [
   ["trades", "Trades"],
   ["analysis", "Analysis"],
   ["ideas", "Ideas"],
+  ["autopilot", "Autopilot"],
 ] as const;
 
 export function BotPage() {
@@ -956,6 +963,7 @@ export function BotPage() {
           <StrategyLibrary b={b} onDone={q.reload} />
         )}
         {tab === "overview" && <BotLeaderboard />}
+        {tab === "autopilot" && <AutopilotPanel />}
         {tab === "ideas" && (
           <>
             <BotLeaderboard initialGroup="ideas" />

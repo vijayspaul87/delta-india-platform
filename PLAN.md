@@ -175,6 +175,43 @@ Alerts are read in a self-hosted Mattermost (compose profile `chat`) on the phon
   channel (MATTERMOST_BTC_WEBHOOK_URL). Read-only.
 - Summarizes news/sentiment into a score feature. Read-only. Never places orders.
 
+### 4.9 Autopilot agent (paper; 2026-12-17)
+Owner's goal: trades taken by the platform itself, learned from the paper and live journal,
+cutting losses and letting profits run; BTCUSD and XAUTUSD paper-traded **separately**.
+Design: an **agent** for the real-time part (take trades, run SL / TP every minute) and a
+**nightly job** for the learning part (the review), because one reacts to every candle and
+the other is batch work over the journal.
+- Code: `engine/agents/autopilot` (agent, own container `autopilot`, no keys),
+  `engine/autopilot/{profiles,policy,review}.py`, migration 0035, `api/routes/autopilot.py`,
+  Bot -> Autopilot tab.
+- **Books**: one per symbol (`autopilot_books`): own on / off, risk $ per trade, trades per day,
+  daily loss cap in R, losing-streak pause, learned exits, readiness. Symbol profiles carry
+  what differs: stop band in % (BTC 0.25-1.5 %, gold 0.1-0.8 %), default exits (BTC 3R / 12 h,
+  gold 2.5R / 8 h), gold's market hours (no new gold trade Fri 21:00 - Sun 22:00 UTC and
+  21-22 UTC on weekdays). Sizes and PnL come from the product's contract value and tick.
+- **Entries**: the newest fresh idea on a closed 7m candle (OB zone idea, retest, false break,
+  confluence, FRVP POC, near miss, reversal) unless the playbook dropped that type.
+- **Stop-loss**: beyond the setup's structure, widened to >= 0.8 ATR(15m) and the symbol's
+  minimum %, no trade when it would exceed the maximum %; tick-rounded away from the entry.
+- **Cutting losses / letting profits run**: break-even at +1R, trailing 1.5 ATR from +1.5R,
+  take-profit at the book's R target, time stop, close when the 4h trend turns against a
+  losing trade, daily loss cap (-3R), pause 12 h after 4 losses in a row.
+- **Journal** (bot_trades: context, plan, events, exit_reason, mfe_r, mae_r, r_mult): why it
+  was taken, how SL / TP were designed, what moved, why it closed, best / worst move in R,
+  result in R after fees. Decisions (also skips, with the reason) in Redis for the app.
+- **Review** (nightly 00:15 IST, `server.sh autopilot-review`): playbook per setup type
+  (learning < 20 trades, on while R / trade > 0, off when not); exits re-tested on each
+  trade's 1m candles (target 1.5-4R x break-even x trailing) and changed only with >= 30
+  trades, > 0.05R / trade gain and a gain in both halves; readiness checks (>= 50 trades,
+  >= +0.10R / trade after fees, PF >= 1.3, both halves positive, drawdown <= 10R, last 20
+  positive).
+- **Going live (not built; the rules for when it is)**: the autopilot never goes live by
+  itself. When a book passes every readiness check the owner is told; live needs the owner's
+  step-up, starts at minimum size (`live_small`), sends each entry as an intent with a bracket
+  SL / TP through Risk -> Execution like every order (Risk's limits and the kill switch apply),
+  and drops back to paper by itself on a breach (daily loss, drawdown, live results far below
+  paper): moving to less risk never needs step-up.
+
 ---
 
 ## 5. Data

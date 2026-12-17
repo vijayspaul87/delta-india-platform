@@ -1,0 +1,399 @@
+"""Autopilot agent: paper-trades BTCUSD and XAUTUSD by itself, one book per symbol.
+
+Every closed 7m candle, per book (autopilot_books, mode 'paper'):
+  1. an open trade whose 4h trend has turned against it while losing is closed (invalidated);
+  2. otherwise, with no open trade, the newest fresh idea (the setups agent's idea types:
+     OB zone idea, retest, false break, confluence, FRVP POC, near miss, reversal) is taken
+     if the playbook allows that type on this symbol, the session is open (gold) and the
+     book's caps allow it (trades / day, daily loss in R, a losing streak pauses it);
+  3. SL / TP are designed by engine/autopilot/policy.py from the symbol's profile.
+Every 30 s, open trades are run on closed 1m candles (break-even, trailing, time stop) and
+closed with a reason; each trade's journal (why in, SL / TP design, events, why out, MFE /
+MAE, R after fees) is in bot_trades. Every night the review (engine/autopilot/review.py)
+re-learns the playbook and the exits and checks readiness for live.
+
+PAPER ONLY: this agent holds no keys and sends no orders.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from typing import Any
+
+import orjson
+
+from engine.agents.setups.bot import open_paper_trade, trade_pnl
+from engine.analysis.obsignals import ob_signals
+from engine.autopilot.data import product_info
+from engine.autopilot.policy import Live, manage_bar, plan_trade, size_for
+from engine.autopilot.profiles import PROFILES, SETUP_NAMES, SETUPS, Exits
+from engine.autopilot.review import review, summary_line
+from engine.common.bus import RedisBus
+from engine.common.trading.streams import ALERTS
+from engine.common.trading.trail import candles, current_atr
+
+log = logging.getLogger("autopilot")
+AGENT = "autopilot"
+STRATEGY = "autopilot"
+REVIEW_UTC = (18, 45)  # 00:15 IST
+PAUSE_H = 12
+EXIT_TEXT = {
+    "tp": "take-profit hit",
+    "sl": "stop-loss hit (the setup failed)",
+    "be": "stopped at break-even (no loss)",
+    "trail": "trailing stop hit (profit locked)",
+    "time": "time stop: went nowhere",
+    "invalidated": "cut: the 4h trend turned against a losing trade",
+    "manual": "closed by hand",
+}
+RESULT = {"tp": "tp", "sl": "sl", "be": "trail", "trail": "trail"}  # else 'closed'
+
+
+def session(ts: datetime) -> str:
+    h = ts.astimezone(UTC).hour
+    return "Asia" if h < 7 else "London" if h < 13 else "New York" if h < 21 else "late"
+
+
+def pick_signal(signals: list[dict[str, Any]], now: float, minutes: int) -> dict[str, Any] | None:
+    """The newest fresh signal with an entry and a stop (two candles old at most)."""
+    fresh = [
+        s
+        for s in signals
+        if s.get("status", "idea") in SETUPS and now - s["close_time"] <= 2 * minutes * 60
+    ]
+    return max(fresh, key=lambda s: s["time"]) if fresh else None
+
+
+def _j(v: Any) -> Any:
+    return orjson.loads(v) if isinstance(v, str | bytes) else v
+
+
+class AutopilotAgent:
+    def __init__(self, pool: Any, bus: RedisBus, every_s: float = 30) -> None:
+        self.pool = pool
+        self.bus = bus
+        self.every_s = every_s
+        self._stop = False
+        self._bucket: dict[str, int] = {}
+        self._reviewed: str = ""
+        self.stats: dict[str, int] = {"cycles": 0, "opened": 0, "closed": 0, "errors": 0}
+
+    # ---- decisions log (why a trade was / was not taken), shown in the app
+    async def note(self, sym: str, text: str, **extra: Any) -> None:
+        key = f"{self.bus.prefix}autopilot:log:{sym}"
+        item = orjson.dumps({"ts": time.time(), "text": text, **extra}).decode()
+        await self.bus.redis.lpush(key, item)
+        await self.bus.redis.ltrim(key, 0, 29)
+
+    async def books(self) -> list[dict[str, Any]]:
+        return [dict(r) for r in await self.pool.fetch("SELECT * FROM autopilot_books")]
+
+    async def open_trade(self, sym: str) -> Any:
+        return await self.pool.fetchrow(
+            "SELECT * FROM bot_trades WHERE strategy = $1 AND symbol = $2 AND mode = 'paper'"
+            " AND closed_at IS NULL",
+            STRATEGY,
+            sym,
+        )
+
+    # ---- running open trades
+    async def manage(self) -> list[dict[str, Any]]:
+        closed = []
+        for t in await self.pool.fetch(
+            "SELECT * FROM bot_trades WHERE strategy = $1 AND mode = 'paper' AND closed_at IS NULL",
+            STRATEGY,
+        ):
+            st = _j(t["trail"]) or {}
+            live = Live.from_json(st)
+            seen = int(st.get("seen") or live.opened)
+            info = await product_info(self.pool, t["symbol"])
+            hit = None
+            n_events = len(live.events)
+            for b in await candles(self.pool, t["symbol"], datetime.fromtimestamp(seen, UTC)):
+                seen = b.time + 60
+                hit = manage_bar(live, b.time, b.high, b.low, b.close, info["tick"])
+                if hit:
+                    break
+            if hit:
+                closed.append(await self.close(t, live, hit[0], hit[1], n_events))
+            else:
+                await self._save(t, live, seen, n_events)
+        return closed
+
+    async def _save(self, t: Any, live: Live, seen: int, n_events: int) -> None:
+        new_events = live.events[n_events:]
+        await self.pool.execute(
+            "UPDATE bot_trades SET trail = $2::jsonb, stop_loss = $3, mfe_r = $4, mae_r = $5,"
+            " events = events || $6::jsonb WHERE id = $1",
+            t["id"],
+            orjson.dumps({**live.to_json(), "seen": seen}).decode(),
+            Decimal(str(live.stop)),
+            round(live.mfe_r, 3),
+            round(live.mae_r, 3),
+            orjson.dumps(new_events).decode(),
+        )
+        for e in new_events:
+            what = "stop moved to break-even" if e["e"] == "be" else "trailing stop moved"
+            await self.note(t["symbol"], f"{what}: {e['stop']:g} (trade at +{e['r']}R)")
+
+    async def close(
+        self, t: Any, live: Live, reason: str, price: float, n_saved: int = 0
+    ) -> dict[str, Any]:
+        sym = t["symbol"]
+        info = await product_info(self.pool, sym)
+        result = RESULT.get(reason, "closed")
+        pnl, fees = trade_pnl(
+            t["side"], Decimal(str(t["entry"])), Decimal(str(price)), int(t["size"]),
+            Decimal(str(info["cv"])), Decimal(str(info["maker"])), Decimal(str(info["taker"])),
+            result,
+        )  # fmt: skip
+        risk = Decimal(str(t["risk_usd"])) or Decimal(1)
+        r_mult = (pnl / risk).quantize(Decimal("0.001"))
+        await self.pool.execute(
+            "UPDATE bot_trades SET closed_at = now(), exit_price = $2, result = $3, pnl_usd = $4,"
+            " fees_usd = $5, exit_reason = $6, r_mult = $7, mfe_r = $8, mae_r = $9,"
+            " stop_loss = $10, note = $11, events = events || $12::jsonb WHERE id = $1",
+            t["id"], Decimal(str(price)), result, pnl, fees, reason, r_mult,
+            round(live.mfe_r, 3), round(live.mae_r, 3), Decimal(str(live.stop)),
+            EXIT_TEXT.get(reason, reason), orjson.dumps(live.events[n_saved:]).decode(),
+        )  # fmt: skip
+        self.stats["closed"] += 1
+        why = EXIT_TEXT.get(reason, reason)
+        await self.note(sym, f"closed: {why}, {r_mult:+}R (${pnl:+.2f})", trade=t["id"])
+        await self.bus.publish_json(
+            ALERTS,
+            "bot.close",
+            {
+                "severity": "info",
+                "agent": f"autopilot:{t['id']}:close",
+                "title": f"AUTOPILOT PAPER {sym} {why}: {r_mult:+}R"
+                f" ({'+' if pnl >= 0 else '-'}${abs(pnl):.2f})",
+                "strategy": STRATEGY,
+                "strategy_name": "Autopilot",
+                "mode": "paper",
+                "symbol": sym,
+                "side": t["side"],
+                "size": t["size"],
+                "entry": str(t["entry"]),
+                "exit": str(price),
+                "result": why,
+                "note": f"best +{live.mfe_r:.2f}R, worst -{live.mae_r:.2f}R",
+                "pnl": str(pnl),
+            },
+        )
+        await self._streak(sym)
+        return {"id": t["id"], "reason": reason, "r": float(r_mult)}
+
+    async def _streak(self, sym: str) -> None:
+        book = await self.pool.fetchrow("SELECT * FROM autopilot_books WHERE symbol = $1", sym)
+        n = int(book["loss_streak"]) if book else 4
+        rs = [
+            r["r_mult"]
+            for r in await self.pool.fetch(
+                "SELECT r_mult FROM bot_trades WHERE strategy = $1 AND symbol = $2"
+                " AND mode = 'paper' AND r_mult IS NOT NULL ORDER BY closed_at DESC LIMIT $3",
+                STRATEGY,
+                sym,
+                n,
+            )
+        ]
+        if len(rs) == n and all(r < 0 for r in rs):
+            until = datetime.now(UTC) + timedelta(hours=PAUSE_H)
+            why = f"{n} losses in a row: paused {PAUSE_H} h to let the market settle"
+            await self.pool.execute(
+                "UPDATE autopilot_books SET paused_until = $2, pause_reason = $3,"
+                " updated_by = 'autopilot', updated_at = now() WHERE symbol = $1",
+                sym,
+                until,
+                why,
+            )
+            await self.note(sym, why)
+
+    # ---- taking trades
+    async def today(self, sym: str) -> tuple[int, float]:
+        start = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+        r = await self.pool.fetchrow(
+            "SELECT count(*) AS n, coalesce(sum(r_mult), 0) AS r FROM bot_trades"
+            " WHERE strategy = $1 AND symbol = $2 AND mode = 'paper' AND opened_at >= $3",
+            STRATEGY,
+            sym,
+            start,
+        )
+        return int(r["n"]), float(r["r"])
+
+    async def blocked(self, book: dict[str, Any], now: datetime) -> str | None:
+        """Why the book takes no new trade now, else None."""
+        prof = PROFILES[book["symbol"]]
+        if book["mode"] != "paper":
+            return "book is off"
+        if book.get("paused_until") and book["paused_until"] > now:
+            return f"paused: {book.get('pause_reason') or 'by the owner'}"
+        if why := prof.closed(now):
+            return why
+        n, r = await self.today(book["symbol"])
+        if n >= int(book["max_trades_day"]):
+            return f"{n} trades today (cap {book['max_trades_day']})"
+        if r <= -float(book["daily_loss_r"]):
+            return f"daily loss reached ({r:+.1f}R, cap -{book['daily_loss_r']}R): done for today"
+        return None
+
+    async def consider(self, book: dict[str, Any], now_s: float | None = None) -> str:
+        """One decision for one book on a closed 7m candle; returns what happened."""
+        sym = book["symbol"]
+        prof = PROFILES[sym]
+        now_s = now_s or time.time()
+        now = datetime.fromtimestamp(now_s, UTC)
+        res = await ob_signals(self.pool, sym, prof.signal_minutes, days=0.25, now=now_s)
+        t = await self.open_trade(sym)
+        if t is not None:
+            return await self._invalidate(t, res.get("trend"))
+        why = await self.blocked(book, now)
+        if why:
+            return f"no new trade: {why}"
+        s = pick_signal(res.get("signals") or [], now_s, prof.signal_minutes)
+        if s is None:
+            return "no fresh setup"
+        setup = s.get("status", "idea")
+        ref = f"{STRATEGY}:{sym}:{s['time']}"
+        if await self.pool.fetchval("SELECT 1 FROM bot_trades WHERE setup_id = $1", ref):
+            return "setup already taken"
+        pb = await self.pool.fetchrow(
+            "SELECT state, reason FROM autopilot_playbook WHERE symbol = $1 AND setup = $2",
+            sym,
+            setup,
+        )
+        if pb and pb["state"] == "off":
+            msg = f"skipped {SETUP_NAMES.get(setup, setup)}: {pb['reason']}"
+            await self.note(sym, msg)
+            return msg
+        bars = await candles(self.pool, sym, now - timedelta(minutes=5))
+        if not bars:
+            return "no price"
+        price = bars[-1].close
+        atr_d = await current_atr(self.pool, sym, prof.atr_minutes)
+        atr = float(atr_d) if atr_d else None
+        exits = Exits.from_dict(_j(book.get("exits")), prof.exits)
+        info = await product_info(self.pool, sym)
+        plan, pwhy = plan_trade(prof, exits, s["side"], price, float(s["stop"]), atr, info["tick"])
+        name = SETUP_NAMES.get(setup, setup)
+        if plan is None:
+            msg = f"skipped {name} {s['side'].upper()}: {pwhy}"
+            await self.note(sym, msg)
+            return msg
+        size = size_for(float(book["risk_usd"]), plan["risk_pts"], info["cv"])
+        if size < 1:
+            msg = f"skipped {name}: one contract risks more than ${book['risk_usd']}"
+            await self.note(sym, msg)
+            return msg
+        context = {
+            "setup": setup,
+            "setup_name": name,
+            "signal_why": s.get("why"),
+            "score": s.get("score"),
+            "trend_4h": s.get("trend") or res.get("trend"),
+            "signal_entry": s["entry"],
+            "slippage_pts": round(abs(price - float(s["entry"])), 6),
+            "atr": atr,
+            "atr_pct": round(atr / price * 100, 3) if atr else None,
+            "session": session(now),
+            "weekday": now.strftime("%a"),
+            "playbook": pb["state"] if pb else "learning",
+            "value_area": res.get("value_area"),
+        }
+        live = Live(s["side"], price, plan["stop"], plan["stop"], plan["tp"], atr or 0.0,
+                    int(now_s) // 60 * 60, exits)  # fmt: skip
+        row = await open_paper_trade(
+            self.pool, self.bus, STRATEGY, sym, s["side"], size, Decimal(str(price)),
+            Decimal(str(plan["stop"])), Decimal(str(plan["tp"])), ref,
+            {**live.to_json(), "seen": int(now_s) // 60 * 60}, runner_managed=True,
+        )  # fmt: skip
+        if row is None:
+            return "a trade is already open"
+        await self.pool.execute(
+            "UPDATE bot_trades SET context = $2::jsonb, plan = $3::jsonb WHERE id = $1",
+            row["id"],
+            orjson.dumps(context).decode(),
+            orjson.dumps(plan).decode(),
+        )
+        self.stats["opened"] += 1
+        msg = (
+            f"opened {s['side'].upper()} {size} @ {price:g}: {name} ({context['trend_4h']} 4h"
+            f" trend); stop {plan['stop']:g} ({plan['risk_pct']}%, {plan['stop_method']}),"
+            f" target {plan['tp']:g} ({exits.tp_r:g}R)"
+        )
+        await self.note(sym, msg, trade=row["id"])
+        return msg
+
+    async def _invalidate(self, t: Any, trend: str | None) -> str:
+        long = t["side"] == "buy"
+        against = trend == ("down" if long else "up")
+        if not against:
+            return "trade open"
+        live = Live.from_json(_j(t["trail"]) or {})
+        bars = await candles(self.pool, t["symbol"], datetime.now(UTC) - timedelta(minutes=5))
+        if not bars or live.r_at(bars[-1].close) >= 0:
+            return "trade open (4h trend turned, but the trade is not losing)"
+        await self.close(t, live, "invalidated", bars[-1].close)
+        return "closed: invalidated"
+
+    # ---- the loop
+    async def maybe_review(self, now: datetime) -> None:
+        day = now.strftime("%Y-%m-%d")
+        if self._reviewed == day or (now.hour, now.minute) < REVIEW_UTC:
+            return
+        self._reviewed = day
+        lines = []
+        for sym in PROFILES:
+            rep = await review(self.pool, sym)
+            lines.append(summary_line(rep))
+        await self.bus.publish_json(
+            ALERTS,
+            "autopilot.review",
+            {"severity": "info", "agent": f"autopilot:review:{day}",
+             "title": "Autopilot nightly review (paper)", "body": "\n".join(lines)},
+        )  # fmt: skip
+
+    async def cycle(self, now_s: float | None = None) -> None:
+        now_s = now_s or time.time()
+        for c in await self.manage():
+            log.info("autopilot trade closed", extra=c)
+        for book in await self.books():
+            sym = book["symbol"]
+            prof = PROFILES.get(sym)
+            if prof is None:
+                continue
+            bucket = int(now_s) // (prof.signal_minutes * 60)
+            if self._bucket.get(sym) == bucket:
+                continue
+            self._bucket[sym] = bucket
+            try:
+                what = await self.consider(book, now_s)
+                await self.bus.redis.set(
+                    f"{self.bus.prefix}autopilot:last:{sym}",
+                    orjson.dumps({"ts": now_s, "text": what}).decode(),
+                )
+            except Exception:
+                self.stats["errors"] += 1
+                log.exception("autopilot decision failed", extra={"symbol": sym})
+
+    async def run(self) -> None:
+        while not self._stop:
+            self.stats["cycles"] += 1
+            try:
+                await self.cycle()
+                await self.maybe_review(datetime.now(UTC))
+            except Exception:
+                self.stats["errors"] += 1
+                log.exception("autopilot cycle failed")
+            await self.bus.heartbeat(
+                AGENT, {"agent": AGENT, "ts": time.time(), **self.stats},
+                ttl_s=int(self.every_s * 3),
+            )  # fmt: skip
+            await asyncio.sleep(self.every_s)
+
+    def stop(self) -> None:
+        self._stop = True

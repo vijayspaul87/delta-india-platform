@@ -2,6 +2,31 @@
 
 ## [Unreleased]
 
+### Added (Autopilot: BTC and gold paper-traded by themselves, learning from the journal)
+- New agent `autopilot` (own container, no keys, paper only): one book per symbol, BTCUSD
+  and XAUTUSD kept apart (own caps, exits, record). It takes the newest fresh idea (OB zone
+  idea, retest, false break, confluence, FRVP POC, near miss, reversal), designs the
+  stop-loss beyond the setup's structure (at least 0.8 ATR and the symbol's minimum %, no
+  trade above its maximum %), then cuts losers (break-even at +1R, time stop, 4h trend
+  turning against a losing trade, -3R daily cap, 12 h pause after 4 losses in a row) and lets
+  winners run (trailing 1.5 ATR from +1.5R, target 3R BTC / 2.5R gold). Gold takes no new
+  trade while the gold market is closed.
+- Journal on every autopilot trade: why in (setup, its reason, 4h trend, session, ATR), stop
+  design (structure / ATR floor / % floor, %, ATR), stop moves, why out, best / worst move
+  (MFE / MAE) and the result in R after fees. Its decisions, skips included, with reasons.
+- Nightly review (00:15 IST; `bash scripts/server.sh autopilot-review` / `ta autopilot-review`
+  now): drops setup types that lose (after 20 trades), re-tests the exits on its own trades
+  (changed only with 30+ trades and a gain in both halves), readiness-for-live checks; summary
+  to Mattermost. Going live is not built: it will need your step-up and go through Risk ->
+  Execution (PLAN §4.9).
+- Bot -> Autopilot tab: a card per symbol (on / off, today, record, risk, stop rules, exits,
+  open trade, readiness checks, decisions), the playbook, the journal (why in / why out).
+- Migration 0035 (journal columns on bot_trades, autopilot_books / _playbook / _reviews).
+
+### Fixed (bot numbers)
+- The bot's "today" (trades and PnL, also the daily cap), all-time totals, open trades and the
+  Dashboard bot card counted the idea types' and the autopilot's paper trades as the bot's own.
+
 ### Added (FRVP POC retest: a new idea type, paper-traded and backtestable)
 - The chart's FRVP 1 (volume profile of the last big swing) is now computed on the server.
   With the 4h trend, a 7m candle that pulls back to its POC and rejects it is an idea: a

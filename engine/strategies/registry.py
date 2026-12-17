@@ -132,6 +132,7 @@ OB_ZONES_TP_DEFAULTS = replace(OB_ZONES_7M_DEFAULTS, rr=4.0, trail_atr=0.0, brea
 
 # How each strategy is called on cards and in Mattermost (the bot's own setups: "pullback")
 STRATEGY_NAMES = {
+    "autopilot": "Autopilot (paper: BTC, gold)",
     "pullback": "Pullback setups (3m EMA)",
     "ob_bands": "OB bands (vj_bayes_ob)",
     "mtf_trend": "MTF trend",

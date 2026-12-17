@@ -5,6 +5,24 @@ All backfill fixes applied, all checks passing. The chart display issue is now r
 Read this first in a new session, then docs/GO_LIVE_PLAN.md (agreed live plan and the
 owner's decisions), docs/ROADMAP.md (what is left), PLAN.md (the spec) and CHANGELOG.md.
 
+## Remind the owner (asked 2026-12-17: "remind me during chats")
+Bring these up at the start of the next chat until done:
+1. **Mac ↔ phone access**: set up Chrome Remote Desktop on the Mac (or Remote Login + SSH
+   from Termux on the same Wi-Fi). Termux's own key was added to the server but SSH still
+   says "Permission denied (publickey)": compare fingerprints (`ssh-keygen -lf` on both sides).
+2. **Deploy** (Deploy button or `/deploy`): brings migration 0034 (FRVP POC paper) and 0035
+   (autopilot), and starts the new `autopilot` container.
+3. **Run and send the output** of `ta frvp-backtest` (and `ta frvp-backtest 90`).
+4. Gold needs ~36 days of 1m candles for its ideas: `ta backfill XAUTUSD 60` once
+   (BTC already has history).
+5. Check Bot -> Autopilot after a day: both books PAPER, decisions listed, first trades.
+
+## Autopilot (2026-12-17, PLAN §4.9)
+Paper-only agent trading BTCUSD and XAUTUSD as separate books, with a journal (why in / out,
+MFE / MAE, R) and a nightly review (playbook, exits, readiness). Next, when a book is ready:
+the live path in PLAN §4.9 (owner step-up, `live_small`, intents through Risk -> Execution,
+auto-demote to paper on a breach). Not built yet; needs the owner's decision on live caps.
+
 ## Start here (2026-12-17)
 **Deploy fix**: `6d9d907` "Fix chart display by separating trade/mark candle backfills" - pushed to origin/main. 
 On the VPS: Check **Settings → Deployments**, deploy the pending commit, then run `bash scripts/server.sh backfill BTCUSD 365`.

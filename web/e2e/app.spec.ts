@@ -923,6 +923,31 @@ test("bot: ideas tab: scoreboard by type, each type on / off, recent ideas with 
   errs.check();
 });
 
+test("bot: autopilot tab: a book per symbol, playbook, journal with why in / why out", async ({ page }) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await nav(page, "Bot");
+  await page.getByRole("tab", { name: "Autopilot", exact: true }).click();
+  const btc = page.getByTestId("ap-book-BTCUSD");
+  const gold = page.getByTestId("ap-book-XAUTUSD");
+  await expect(btc).toContainText("PAPER");
+  await expect(btc).toContainText("target 3R");
+  await expect(gold).toContainText("target 2.5R");
+  await expect(gold).toContainText("0.1–0.8%");
+  await expect(page.getByTestId("ap-open-BTCUSD")).toContainText("stop at break-even");
+  await expect(page.getByTestId("ap-playbook")).toContainText("DROPPED");
+  const journal = page.getByTestId("ap-journal");
+  await expect(journal.locator("tbody tr")).toHaveCount(4);
+  await page.getByRole("group", { name: "Journal symbol" }).getByRole("button", { name: "XAUTUSD" }).click();
+  await expect(journal.locator("tbody tr")).toHaveCount(2);
+  await expect(journal).toContainText("trailing stop hit (profit locked)");
+  await page.getByRole("button", { name: "XAUTUSD autopilot off" }).click();
+  await expect(gold).toContainText("OFF");
+  await page.getByRole("button", { name: "XAUTUSD autopilot paper" }).click();
+  await expect(gold.locator(".badge").first()).toHaveText("PAPER");
+  errs.check();
+});
+
 test("bot analysis tab: results by strategy and period switch", async ({
   page,
 }) => {

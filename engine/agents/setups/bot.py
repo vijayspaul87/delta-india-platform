@@ -40,10 +40,13 @@ from engine.common.trading.killswitch import get_kill_state
 from engine.common.trading.limits import LimitStore
 from engine.common.trading.models import Action, OrderIntent, OrderKind
 from engine.common.trading.streams import ALERTS, submit_intent
-from engine.strategies.registry import strategy_name
+from engine.strategies.registry import IDEA_STRATEGIES, strategy_name
 
 log = logging.getLogger("bot")
 D = Decimal
+# paper trades in bot_trades that are not the bot's: the idea types' and the autopilot's (their
+# own records and caps; never the bot's trades today or its daily cap)
+NOT_BOT = [*IDEA_STRATEGIES.values(), "confluence_strong", "autopilot"]
 
 
 def bot_size(risk_usd: D, stop_points: D, usd_per_point_per_lot: D, max_size: int) -> int:
@@ -161,10 +164,11 @@ class Bot:
         start = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
         r = await self.pool.fetchrow(
             "SELECT count(*) AS n, coalesce(sum(pnl_usd), 0) AS pnl FROM bot_trades"
-            " WHERE mode = $1 AND opened_at >= $2"
+            " WHERE mode = $1 AND opened_at >= $2 AND NOT (strategy = ANY($3::text[]))"
             " AND result IS DISTINCT FROM 'refused' AND result IS DISTINCT FROM 'cancelled'",
             mode,
             start,
+            NOT_BOT,
         )
         return int(r["n"]), D(r["pnl"])
 
@@ -619,9 +623,10 @@ class Bot:
             tot = await self.pool.fetchrow(
                 "SELECT count(*) AS n, coalesce(sum(pnl_usd), 0) AS pnl,"
                 " count(*) FILTER (WHERE pnl_usd > 0) AS wins FROM bot_trades"
-                " WHERE mode = $1 AND closed_at IS NOT NULL"
+                " WHERE mode = $1 AND closed_at IS NOT NULL AND NOT (strategy = ANY($2::text[]))"
                 " AND result NOT IN ('refused', 'cancelled')",
                 mode,
+                NOT_BOT,
             )
             out[mode] = {
                 "today": n,
@@ -650,7 +655,9 @@ class Bot:
         out["open"] = [
             dict(r)
             for r in await self.pool.fetch(
-                "SELECT * FROM bot_trades WHERE closed_at IS NULL ORDER BY opened_at"
+                "SELECT * FROM bot_trades WHERE closed_at IS NULL"
+                " AND NOT (strategy = ANY($1::text[])) ORDER BY opened_at",
+                NOT_BOT,
             )
         ]
         return out

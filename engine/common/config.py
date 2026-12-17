@@ -54,6 +54,7 @@ class AgentRole(StrEnum):
     METRICS = "metrics"
     NEWS = "news"
     SETUPS = "setups"
+    AUTOPILOT = "autopilot"
     API = "api"
     SCRIPT = "script"
 

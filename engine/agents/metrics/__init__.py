@@ -30,6 +30,7 @@ AGENTS = [
     "alerts",
     "news",
     "setups",
+    "autopilot",
 ]
 
 

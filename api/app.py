@@ -100,6 +100,7 @@ def create_app(
 
     from api.routes import (
         auth,
+        autopilot,
         backtests,
         bot,
         brackets,
@@ -133,6 +134,7 @@ def create_app(
     app.include_router(deploy.router)
     app.include_router(brackets.router)
     app.include_router(bot.router)
+    app.include_router(autopilot.router)
     app.include_router(server.router)
     app.include_router(news.router)
     app.include_router(mattermost.router)

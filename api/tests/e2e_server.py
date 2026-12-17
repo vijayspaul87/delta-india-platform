@@ -285,6 +285,125 @@ async def seed(pool: asyncpg.Pool) -> str:
         " VALUES ('paper','frvp_poc','ETHUSD','buy',1,3405,3390,3435,5,'frvp_poc:ETHUSD:3000',"
         " now(),now(),now(),'tp',10)"
     )
+    # Autopilot (Bot -> Autopilot): a few closed trades per book, one open, a playbook
+    ap_rows = [
+        (
+            "BTCUSD",
+            "buy",
+            50000,
+            49750,
+            50750,
+            50750,
+            "tp",
+            "tp",
+            "take-profit hit",
+            2.86,
+            3.0,
+            0.4,
+            "idea",
+            "OB zone idea",
+            "rejected at a 30m demand zone",
+            "structure",
+            0.5,
+            7,
+        ),
+        (
+            "BTCUSD",
+            "sell",
+            50400,
+            50650,
+            49650,
+            50400,
+            "trail",
+            "be",
+            "stopped at break-even (no loss)",
+            -0.08,
+            1.3,
+            0.2,
+            "confluence",
+            "Confluence",
+            "7/8 indicators agree",
+            "ATR floor",
+            0.5,
+            5,
+        ),
+        (
+            "XAUTUSD",
+            "buy",
+            4000,
+            3990,
+            4025,
+            3990,
+            "sl",
+            "sl",
+            "stop-loss hit (the setup failed)",
+            -1.04,
+            0.6,
+            1.0,
+            "frvp",
+            "FRVP POC",
+            "retest of the FRVP 1 POC held",
+            "structure",
+            0.25,
+            3,
+        ),
+        (
+            "XAUTUSD",
+            "sell",
+            4030,
+            4038,
+            4010,
+            4016,
+            "trail",
+            "trail",
+            "trailing stop hit (profit locked)",
+            1.71,
+            2.2,
+            0.3,
+            "retest",
+            "Retest",
+            "a missed idea's level came back and held",
+            "% floor",
+            0.2,
+            2,
+        ),
+    ]
+    for (sym, side, en, sl, tp, ex, res, reason, text, r, mfe, mae, setup, sname, why,
+         method, rpct, hours) in ap_rows:  # fmt: skip
+        await pool.execute(
+            "INSERT INTO bot_trades (mode, strategy, symbol, side, size, entry, stop_loss,"
+            " take_profit, risk_usd, setup_id, opened_at, filled_at, closed_at, exit_price,"
+            " result, pnl_usd, r_mult, exit_reason, note, mfe_r, mae_r, runner_managed,"
+            " context, plan) VALUES ('paper','autopilot',$1,$2,20,$3,$4,$5,5,$6,"
+            " now() - make_interval(hours => $7), now() - make_interval(hours => $7),"
+            " now() - make_interval(hours => $7) + interval '40 minutes', $8, $9,"
+            " $10::numeric * 5, $10::numeric,"
+            " $11, $12, $13, $14, TRUE, $15::jsonb, $16::jsonb)",
+            sym, side, en, sl, tp, f"autopilot:{sym}:{hours}", hours, ex, res, r, reason, text,
+            mfe, mae,
+            orjson.dumps({"setup": setup, "setup_name": sname, "signal_why": why,
+                          "session": "London", "trend_4h": "up"}).decode(),
+            orjson.dumps({"stop_method": method, "risk_pct": rpct, "risk_atr": 1.2}).decode(),
+        )  # fmt: skip
+    await pool.execute(
+        "INSERT INTO bot_trades (mode, strategy, symbol, side, size, entry, stop_loss,"
+        " take_profit, risk_usd, setup_id, opened_at, filled_at, runner_managed, context, plan,"
+        " events) VALUES ('paper','autopilot','BTCUSD','buy',16,50200,50200,51100,5,"
+        " 'autopilot:BTCUSD:open', now() - interval '20 minutes', now() - interval '20 minutes',"
+        " TRUE, $1::jsonb, '{\"stop_method\": \"structure\", \"risk_pct\": 0.6}'::jsonb,"
+        " '[{\"e\": \"be\", \"stop\": 50200, \"r\": 1.1}]'::jsonb)",
+        orjson.dumps({"setup": "retest", "setup_name": "Retest",
+                      "signal_why": "a missed idea's level came back and held"}).decode(),
+    )  # fmt: skip
+    await pool.executemany(
+        "INSERT INTO autopilot_playbook (symbol, setup, state, trades, avg_r, win_rate, reason)"
+        " VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        [
+            ("BTCUSD", "idea", "on", 24, 0.42, 46, "pays +0.42R a trade over 24 trades"),
+            ("BTCUSD", "reversal", "off", 21, -0.31, 29, "loses -0.31R a trade over 21 trades"),
+            ("XAUTUSD", "frvp", "learning", 6, 0.12, 50, "6 of 20 trades: still collecting"),
+        ],
+    )
     settings = Settings()
     _, secret = await AuthStore(pool, settings).create_user(USER)
     return secret

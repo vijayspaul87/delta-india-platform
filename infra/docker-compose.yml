@@ -202,6 +202,18 @@ services:
       DELTA_TRADE_API_KEY: ""
       DELTA_TRADE_API_SECRET: ""
 
+  autopilot:
+    <<: *engine
+    profiles: [control]
+    command: ["python", "-m", "engine.agents.autopilot"]
+    environment:
+      <<: *engine-env
+      AGENT_ROLE: autopilot       # paper-trades BTCUSD + XAUTUSD by itself; no keys, never places orders
+      DELTA_READ_API_KEY: ""
+      DELTA_READ_API_SECRET: ""
+      DELTA_TRADE_API_KEY: ""
+      DELTA_TRADE_API_SECRET: ""
+
   news:
     <<: *engine
     profiles: [control]
