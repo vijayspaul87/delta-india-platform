@@ -64,8 +64,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--ltf", type=int, help="lower timeframe in minutes (default 7)")
     ap.add_argument("--htf", type=int, help="higher timeframe in minutes (default 240)")
     ap.add_argument("--params", default="{}", help="JSON MtfParams overrides")
-    ap.add_argument("--risk", type=float, default=1.0, help="risk per trade, % of equity")
-    ap.add_argument("--split", type=float, default=1 / 3, help="out-of-sample share")
+    ap.add_argument("--risk", type=float, default=1.0, help="risk per trade (percent of equity)")
+    ap.add_argument("--split", type=float, default=1 / 3, help="out-of-sample share (default 0.33)")
     ap.add_argument("--out", help="write the full report as JSON here")
     a = ap.parse_args(argv)
     if not a.json and not a.db:
