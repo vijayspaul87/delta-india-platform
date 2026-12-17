@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### Changed (multi-chart icon rails, home link, clearer trading band)
+- Multi-chart panels (wide screens) have the icon rail instead of their control rows: symbol
+  and timeframe menus, tools, layers, ƒx for indicators & settings, theme, ⤢ full screen. A
+  short panel scrolls its rail. Rail menus open on hover or a click (a click no longer closes
+  a menu the hover just opened).
+- Pages in a window of their own (full-screen chart, multi-chart) show the TradeArena logo
+  and name at the top left, a link home to the dashboard.
+- Trading band: a heading per section (Position, New order, Daily loss limit, Nearest levels,
+  Price alerts). "Daily loss limit" says "$X left of $Y" with a "set on Risk ↗" link (the
+  Risk page's max daily loss $ / %); "Closed today" (a count, not a limit) replaces "Trades
+  today". Level chips show name, price and points away ($ at the order size on hover); their
+  SL / TP / 🔔 buttons show on hover.
+
 ### Added (paper-trading journal)
 - Journal has two tabs: Real trades (as before) and **Paper trades** (`/journal/paper`): every
   simulated trade of the bot and the strategies that filled, with filters (strategy, symbol,

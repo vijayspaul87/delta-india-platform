@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { AppConfig, Product } from "../api";
 import { ChartOrderCard } from "../components/ChartOrderCard";
+import { WindowBrand } from "../components/Logo";
 import { useQuery } from "../hooks";
 import { Card, Tabs } from "../components/ui";
 import { Charts, MULTI_TAB_URL } from "./Charts";
@@ -92,6 +93,7 @@ export function MultiChart({
     <div className={standalone ? "multi-full" : undefined}>
       {standalone ? (
         <div className="row multi-bar">
+          <WindowBrand />
           <b>Multi-chart</b>
           {tabs}
         </div>
@@ -142,6 +144,7 @@ export function MultiChart({
               cfg={cfg}
               symbol={p.symbol}
               initialRes={p.res}
+              rail
               onSymbol={(symbol) =>
                 save({
                   ...state,

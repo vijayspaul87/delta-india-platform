@@ -82,6 +82,7 @@ import { ChartOrderCard, TodayPnl } from "../components/ChartOrderCard";
 import { useIsPhone } from "./QuickTrade";
 import { collectLevels, type Level } from "../levels";
 import { ChartRail, RailFly } from "../components/ChartRail";
+import { WindowBrand } from "../components/Logo";
 import {
   cleanSettings,
   computeBayes,
@@ -135,6 +136,7 @@ const LIVE_FRVP_KEY = "ta.chart.livefrvp";
 const TL_KEY = "ta.chart.trendlines";
 const ZONES_KEY = "ta.chart.zones"; // supply / demand order-block zones
 const CTL_KEY = "ta.chart.ctlOpen"; // full screen: the left controls column pinned open
+const CTL_PANEL_KEY = "ta.chart.ctlOpen.panel"; // the same in multi-chart panels
 const SIG_KEY = "ta.chart.signals"; // the indicator's TP / L / S markers
 const DRAWN_KEY = "ta.chart.drawings"; // your own saved drawings
 const TABLE_KEY = "ta.chart.table";
@@ -371,6 +373,7 @@ function FullStrip({
   const dir = ch === null ? "" : ch < 0 ? "neg" : "pos";
   return (
     <div className="full-strip" data-testid="full-strip">
+      <WindowBrand />
       {children}
       <a
         className="button small full-back"
@@ -594,6 +597,7 @@ export function Charts({
   standalone = false,
   initialRes,
   onSymbol,
+  rail = false,
 }: {
   cfg: AppConfig;
   symbol?: string;
@@ -603,6 +607,8 @@ export function Charts({
   initialRes?: string;
   /** a picked symbol goes here (multi-chart panels) instead of the page address */
   onSymbol?: (symbol: string) => void;
+  /** a multi-chart panel: the icon rail on the left instead of the control rows */
+  rail?: boolean;
 }) {
   const sym = symbol ?? cfg.symbols[0] ?? "BTCUSD";
   // "⤢ Full screen" opens the chart in its own browser tab (standalone)
@@ -1510,11 +1516,15 @@ export function Charts({
   }, [selected, drawings, sym]);
   // the order card: full screen with the controls showing, on a screen wide enough for it
   const orderCard = !!standalone && !bare && !narrow;
+  // the icon rail: the wide full screen, and multi-chart panels on a wide screen
+  const railMode = orderCard || (rail && !narrow);
   // the left controls column (full screen, wide): pinned open, or a thin rail that opens on hover
-  const [ctlOpen, setCtlOpenState] = useState(() => loadFlag(CTL_KEY, false));
+  const [ctlOpen, setCtlOpenState] = useState(() =>
+    loadFlag(rail ? CTL_PANEL_KEY : CTL_KEY, false),
+  );
   const setCtlOpen = (on: boolean) => {
     setCtlOpenState(on);
-    saveFlag(CTL_KEY, on);
+    saveFlag(rail ? CTL_PANEL_KEY : CTL_KEY, on);
   };
   // the "Show" layers: name, short form (the full screen's icon rail), on, set
   const layers = [
@@ -1578,7 +1588,9 @@ export function Charts({
       className={
         full
           ? `chart-full${bare ? " bare" : ""}${orderCard ? " with-order" : ""}${orderCard && !ctlOpen ? " ctl-closed" : ""}`
-          : undefined
+          : railMode
+            ? `chart-railed${ctlOpen ? "" : " ctl-closed"}`
+            : undefined
       }
     >
       <Card title={embedded || bare ? undefined : `Chart · ${sym}`}>
@@ -1600,7 +1612,7 @@ export function Charts({
           </FullStrip>
         )}
         {/* full screen, wide: the icon rail (short forms; the full name shows on hover) */}
-        {orderCard && (
+        {railMode && (
           <ChartRail testId="chart-rail">
             <RailFly
               label="Symbol menu"
@@ -1615,7 +1627,11 @@ export function Charts({
                   role="menuitem"
                   key={s2}
                   className={s2 === sym ? "on" : ""}
-                  onClick={() => window.location.assign(chartTabUrl(s2, res))}
+                  onClick={() =>
+                    onSymbol
+                      ? onSymbol(s2)
+                      : window.location.assign(chartTabUrl(s2, res))
+                  }
                 >
                   {s2}
                 </button>
@@ -1757,21 +1773,34 @@ export function Charts({
                 </button>
               ))}
             </RailFly>
-            <a
-              className="rail-btn"
-              href={MULTI_TAB_URL}
-              aria-label="Multi-chart"
-              data-tip="Multi-chart"
-            >
-              ▦
-            </a>
+            {standalone ? (
+              <a
+                className="rail-btn"
+                href={MULTI_TAB_URL}
+                aria-label="Multi-chart"
+                data-tip="Multi-chart"
+              >
+                ▦
+              </a>
+            ) : (
+              <a
+                className="rail-btn"
+                href={chartTabUrl(sym, res)}
+                target="_blank"
+                rel="noopener"
+                aria-label="Full screen chart (new tab)"
+                data-tip="Full screen (new tab)"
+              >
+                ⤢
+              </a>
+            )}
           </ChartRail>
         )}
         {/* full screen on a wide screen: the controls on the left, the order card on the right */}
         <div className="chart-top">
           <div className="chart-top-main" data-testid="chart-controls-col">
             <div className="row wrap chart-controls">
-              {!standalone && (
+              {!standalone && !railMode && (
                 <a
                   className="button small chart-full-btn"
                   aria-label="Full screen chart (new tab)"
@@ -1791,7 +1820,7 @@ export function Charts({
                   ▦ Multi-chart
                 </Link>
               )}
-              {standalone && !orderCard && (
+              {standalone && !railMode && (
                 <a
                   className="button small"
                   href={MULTI_TAB_URL}
@@ -1800,7 +1829,7 @@ export function Charts({
                   ▦ Multi-chart
                 </a>
               )}
-              {standalone && !orderCard && (
+              {standalone && !railMode && (
                 // full screen has no app menu: the theme is picked here (same setting as the app)
                 <select
                   aria-label="Theme"
@@ -1814,7 +1843,7 @@ export function Charts({
                   ))}
                 </select>
               )}
-              {(!embedded || standalone) && !orderCard && (
+              {(!embedded || standalone) && !railMode && (
                 <select
                   aria-label="Symbol"
                   value={sym}
@@ -1831,7 +1860,7 @@ export function Charts({
                   ))}
                 </select>
               )}
-              {!orderCard && (
+              {!railMode && (
                 <select
                   aria-label="Resolution"
                   value={res}
@@ -2069,7 +2098,7 @@ export function Charts({
                 </span>
               )}
             </div>
-            {!orderCard && (
+            {!railMode && (
               <div
                 className="chart-layers chart-controls"
                 role="group"

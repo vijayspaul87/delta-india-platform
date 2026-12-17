@@ -1,3 +1,4 @@
+import { BASE } from "../router";
 // TradeArena logo: an "A" drawn as a rising chart, candles for its crossbar, over arena tiers.
 export function LogoMark({ size = 28 }: { size?: number }) {
   return (
@@ -80,5 +81,23 @@ export function Wordmark() {
     <span className="wordmark">
       Trade<span className="wordmark-accent">Arena</span>
     </span>
+  );
+}
+
+/** The logo and name for pages in a window of their own (full-screen chart, multi-chart):
+ * a link home to the dashboard, as on most websites. */
+export function WindowBrand() {
+  return (
+    <a
+      className="window-brand"
+      href={`${BASE}/`}
+      aria-label="TradeArena home"
+      title="Home: the dashboard"
+    >
+      <LogoMark size={24} />
+      <span className="window-brand-name">
+        <Wordmark />
+      </span>
+    </a>
   );
 }

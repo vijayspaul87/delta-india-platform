@@ -41,8 +41,9 @@ export function ChartRail({
   );
 }
 
-/** A rail button with a menu flying out to its right: opens on hover or a click, closes on
- * leaving it, a pick (items' clicks bubble here), Esc or a click elsewhere. */
+/** A rail button with a menu flying out to its right: opens on hover or a click (a click never
+ * closes it: the hover that came first has opened it already), closes on leaving it, a pick
+ * (items' clicks bubble here), Esc or a click elsewhere. */
 export function RailFly({
   label,
   tip,
@@ -89,7 +90,7 @@ export function RailFly({
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={!!at}
-        onClick={() => (at ? setAt(null) : open())}
+        onClick={open}
       >
         {content}
       </button>

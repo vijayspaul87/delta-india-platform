@@ -14,6 +14,7 @@ import type { Preset } from "./BracketPresets";
 import { canBreakeven, roundToTick, unrealizedPnl } from "../calc";
 import { fmt, num, outcome, price } from "../format";
 import { useAction, useMark, useQuery } from "../hooks";
+import { BASE } from "../router";
 import { OrderSheet } from "../pages/QuickTrade";
 import { ErrorText, toast } from "./ui";
 import { dailyLoss, lotsForRisk, nearestLevels, type Level } from "../levels";
@@ -251,8 +252,8 @@ export function ChartOrderCard({
           {l.label}
         </span>
         <b className="co-lvl-px">{price(String(l.price), tick)}</b>
-        <span className="muted co-lvl-d">
-          {fmt(d, 0)} · ${fmt(d * sizeN * cv)}
+        <span className="muted co-lvl-d" title={`${fmt(d, 0)} points away: $${fmt(d * sizeN * cv)} at ${fmt(sizeN, 0)} lots`}>
+          {fmt(d, 0)} pts
         </span>
         <span className="co-lvl-act">
           <button
@@ -377,6 +378,7 @@ export function ChartOrderCard({
       )}
       {pos ? (
         <div className="co-pos" data-testid="co-position">
+          <div className="co-h">Position</div>
           <div className="co-pos-head">
             <span className={`co-side ${long ? "buy" : "sell"}`}>
               {long ? "LONG" : "SHORT"}
@@ -437,10 +439,14 @@ export function ChartOrderCard({
           </div>
         </div>
       ) : (
-        <p className="muted small co-none">No {sym} position.</p>
+        <div className="co-none">
+          <div className="co-h">Position</div>
+          <p className="muted small">No {sym} position.</p>
+        </div>
       )}
 
       <div className="co-new">
+        <div className="co-h">New order</div>
         <div className="co-mode" role="group" aria-label="Size by">
           <button type="button" aria-pressed={mode === "lots"} onClick={() => setMode("lots")}>
             Lots
@@ -523,25 +529,31 @@ export function ChartOrderCard({
       </div>
 
       <div className={`co-day small${loss?.close ? " close" : ""}`} data-testid="co-day">
+        <div className="co-h">
+          Daily loss limit{" "}
+          <a
+            href={`${BASE}/risk`}
+            target="_blank"
+            rel="noopener"
+            className="co-h-link"
+            title="Set on the Risk page (Daily loss limit: max daily loss $ or % of equity). When today's loss reaches it, Risk refuses new orders that add risk until the next UTC day."
+          >
+            set on Risk ↗
+          </a>
+        </div>
         {loss ? (
-          <div>
-            Loss left today <b data-testid="co-loss-left">${fmt(loss.left)}</b>{" "}
-            <span className="muted">of ${fmt(loss.cap)}</span>
+          <div title={`Lost today ${usd(-loss.used)} of the ${usd(loss.cap).replace("+", "")} limit`}>
+            <b data-testid="co-loss-left">${fmt(loss.left)}</b> <span className="muted">left of ${fmt(loss.cap)}</span>
             <div className="co-bar" aria-hidden="true">
               <span style={{ width: `${Math.min(100, (loss.used / loss.cap) * 100)}%` }} />
             </div>
           </div>
         ) : (
-          <div className="muted">No daily loss cap set.</div>
+          <div className="muted">No limit set.</div>
         )}
-        <div>
-          Trades today <b>{day.data?.closed_positions ?? "—"}</b>
-          {day.data ? (
-            <span className="muted">
-              {" "}
-              · {day.data.wins} won, {day.data.closed_positions - day.data.wins} lost
-            </span>
-          ) : null}
+        <div className="muted" title="Positions closed today (UTC): a count, not a limit">
+          Closed today <b className="co-plain">{day.data?.closed_positions ?? "—"}</b>
+          {day.data ? ` · ${day.data.wins} won, ${day.data.closed_positions - day.data.wins} lost` : ""}
         </div>
       </div>
 

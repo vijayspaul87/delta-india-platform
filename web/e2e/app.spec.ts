@@ -859,7 +859,11 @@ test("multi-chart: 2 then 4 charts, each with its own symbol", async ({
   await expect(grid.getByTestId("chart")).toHaveCount(2);
   await page.getByRole("tab", { name: "2 × 2" }).click();
   await expect(grid.getByTestId("chart")).toHaveCount(4);
-  await page.getByTestId("panel-1").getByLabel("Symbol").selectOption("ETHUSD");
+  // each panel has the icon rail; its symbol menu picks the panel's symbol
+  const p1 = page.getByTestId("panel-1");
+  await expect(p1.getByTestId("chart-rail")).toBeVisible();
+  await p1.getByRole("button", { name: "Symbol menu" }).click();
+  await page.getByRole("menu", { name: "Symbols" }).getByRole("menuitem", { name: "ETHUSD" }).click();
   await expect(page.getByTestId("panel-1")).toContainText("Chart · ETHUSD");
   await expect(page.getByTestId("panel-0")).toContainText("Chart · BTCUSD");
   await page.reload();
@@ -876,12 +880,15 @@ test("multi-chart: 2 then 4 charts, each with its own symbol", async ({
   );
   await expect(page.getByTestId("full-price")).toHaveText(/\d/);
   await expect(page.getByTestId("clock")).toHaveText(/\d:\d\d:\d\d(AM|PM)/);
+  await expect(page.getByRole("link", { name: "TradeArena home" })).toHaveAttribute("href", "/app/");
   await page.getByRole("link", { name: "Multi-chart" }).click();
   await expect(page).toHaveURL(/\/app\/multichart\/full$/);
   await expect(page.getByTestId("multichart").getByTestId("chart")).toHaveCount(
     4,
   );
-  await expect(page.getByRole("navigation")).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "Main" })).toHaveCount(0);
+  // a window of its own: the logo links home to the dashboard
+  await expect(page.getByRole("link", { name: "TradeArena home" })).toHaveAttribute("href", "/app/");
   errs.check();
 });
 
@@ -1137,7 +1144,8 @@ test("full-screen chart: icon rail, trading band, risk-$ sizing, daily limits, p
   await card.getByRole("button", { name: "Lots" }).click();
   await expect(card.getByLabel("Order size (lots)")).toBeVisible();
   // daily limits
-  await expect(card.getByTestId("co-day")).toContainText("Trades today");
+  await expect(card.getByTestId("co-day")).toContainText("Closed today");
+  await expect(card.getByRole("link", { name: "set on Risk ↗" })).toHaveAttribute("href", "/app/risk");
   // a price alert: add, listed, delete
   const alerts = card.getByTestId("co-alerts");
   await alerts.getByLabel("Alert price").fill("123456");
