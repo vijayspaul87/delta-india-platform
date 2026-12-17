@@ -5,7 +5,7 @@ import type { Preset } from "../components/BracketPresets";
 import { leverageChoices, RiskFixes } from "../components/RiskFixes";
 import { Badge, ErrorText, toast } from "../components/ui";
 import { roundToTick, unrealizedPnl } from "../calc";
-import { fmt, num, price, signed } from "../format";
+import { fmt, num, outcome, price, signed } from "../format";
 import { useAction, useDebounced, useMark, useQuery } from "../hooks";
 import { navigate } from "../router";
 
@@ -168,7 +168,7 @@ function LeveragePicker({
   const set = (x: number) =>
     a.run(async () => {
       const r = await post<IntentResult>("/leverage?wait_s=8", { symbol: sym, leverage: String(x) });
-      toast(r.status === "done" ? "ok" : "error", `Leverage ${x}x: ${r.status}${r.reject_reason ? ` (${r.reject_reason})` : ""}`);
+      toast(r.status === "done" ? "ok" : "error", `Leverage ${x}x: ${outcome(r)}`);
       onChanged();
     });
   return (
@@ -409,14 +409,14 @@ export function QuickTrade({ cfg, symbol, onAdvanced }: { cfg: AppConfig; symbol
   const usd = (points: number | null) => (points === null || !pos ? null : points * Math.abs(Number(pos.size)) * cv);
   const close = (percent: number) =>
     a.run(async () => {
-      const r = await post<{ status: string; reject_reason?: string | null }>(`/positions/${encodeURIComponent(sym)}/close?wait_s=6`, { percent });
-      toast(r.status === "done" ? "ok" : "error", `Close ${percent}% ${sym}: ${r.status}${r.reject_reason ? ` (${r.reject_reason})` : ""}`);
+      const r = await post<{ status: string; reject_reason?: string | null; error?: string | null }>(`/positions/${encodeURIComponent(sym)}/close?wait_s=6`, { percent });
+      toast(r.status === "done" ? "ok" : "error", `Close ${percent}% ${sym}: ${outcome(r)}`);
     });
   const breakeven = () =>
     a.run(async () => {
       if (!slOrder || !pos) return;
-      const r = await patch<{ status: string; reject_reason?: string | null }>(`/orders/${slOrder.id}`, { symbol: sym, stop_price: roundToTick(Number(pos.entry_price), tick) });
-      toast(r.status === "done" ? "ok" : "error", `Stop-loss to breakeven: ${r.status}${r.reject_reason ? ` (${r.reject_reason})` : ""}`);
+      const r = await patch<{ status: string; reject_reason?: string | null; error?: string | null }>(`/orders/${slOrder.id}`, { symbol: sym, stop_price: roundToTick(Number(pos.entry_price), tick) });
+      toast(r.status === "done" ? "ok" : "error", `Stop-loss to breakeven: ${outcome(r)}`);
     });
   const cancel = (o: Order) =>
     a.run(async () => {

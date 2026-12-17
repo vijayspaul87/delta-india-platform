@@ -11,7 +11,7 @@ import {
 } from "../api";
 import type { Preset } from "./BracketPresets";
 import { roundToTick, unrealizedPnl } from "../calc";
-import { fmt, num, price } from "../format";
+import { fmt, num, outcome, price } from "../format";
 import { useAction, useMark, useQuery } from "../hooks";
 import { OrderSheet } from "../pages/QuickTrade";
 import { ErrorText, toast } from "./ui";
@@ -126,25 +126,25 @@ export function ChartOrderCard({ sym, product }: { sym: string; product?: Produc
 
   const close = (percent: number) =>
     a.run(async () => {
-      const r = await post<{ status: string; reject_reason?: string | null }>(
+      const r = await post<{ status: string; reject_reason?: string | null; error?: string | null }>(
         `/positions/${encodeURIComponent(sym)}/close?wait_s=6`,
         { percent },
       );
       toast(
         r.status === "done" ? "ok" : "error",
-        `Close ${percent}% ${sym}: ${r.status}${r.reject_reason ? ` (${r.reject_reason})` : ""}`,
+        `Close ${percent}% ${sym}: ${outcome(r)}`,
       );
     });
   const breakeven = () =>
     a.run(async () => {
       if (!slOrder || !pos) return;
-      const r = await patch<{ status: string; reject_reason?: string | null }>(
+      const r = await patch<{ status: string; reject_reason?: string | null; error?: string | null }>(
         `/orders/${slOrder.id}`,
         { symbol: sym, stop_price: roundToTick(Number(pos.entry_price), tick) },
       );
       toast(
         r.status === "done" ? "ok" : "error",
-        `Stop-loss to breakeven: ${r.status}${r.reject_reason ? ` (${r.reject_reason})` : ""}`,
+        `Stop-loss to breakeven: ${outcome(r)}`,
       );
     });
 

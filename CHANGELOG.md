@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Fixed (order action messages hid the exchange's error)
+- Close / SL -> breakeven / leverage messages (order card, Quick Trade) now show the
+  exchange's error after "failed", not only Risk's reason after "rejected".
+- Known: SL -> breakeven fails on a stop-loss that came with the entry (a bracket order); Delta
+  edits those with `PUT /v2/orders/bracket` (in the official `delta-rest-client` as
+  `edit_bracket_order`), not `PUT /v2/orders`. Not built yet: its parameters are to be checked
+  in docs.delta.exchange first.
+
 ### Changed (order card no longer shrinks the chart)
 - The full-screen order card is a short strip beside the controls (position | new order,
   470-560 px wide, about 120 px tall), so the chart starts where it did without it; today's

@@ -35,3 +35,12 @@ describe("format", () => {
     expect(deviceName(null)).toBe("unknown device");
   });
 });
+
+describe("outcome", () => {
+  it("adds Risk's reason or the exchange's error", async () => {
+    const { outcome } = await import("./format");
+    expect(outcome({ status: "done" })).toBe("done");
+    expect(outcome({ status: "rejected", reject_reason: "max size" })).toBe("rejected (max size)");
+    expect(outcome({ status: "failed", error: "bad_schema" })).toBe("failed (bad_schema)");
+  });
+});

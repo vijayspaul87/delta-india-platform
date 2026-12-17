@@ -103,3 +103,14 @@ export function deviceName(ua: string | null | undefined): string {
             : "browser";
   return `${br} on ${os}`;
 }
+
+/** An order action's outcome for a message: "done", "rejected (Risk's reason)" or
+ * "failed (the exchange's error)". */
+export function outcome(r: {
+  status: string;
+  reject_reason?: string | null;
+  error?: string | null;
+}): string {
+  const why = r.reject_reason || r.error;
+  return `${r.status}${why ? ` (${why})` : ""}`;
+}
