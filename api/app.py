@@ -109,6 +109,7 @@ def create_app(
         market,
         mattermost,
         news,
+        price_alerts,
         push,
         server,
         stream,
@@ -135,4 +136,5 @@ def create_app(
     app.include_router(server.router)
     app.include_router(news.router)
     app.include_router(mattermost.router)
+    app.include_router(price_alerts.router)
     return app

@@ -2,6 +2,30 @@
 
 ## [Unreleased]
 
+### Added (full-screen chart: icon rail and trading panel)
+- Wide full screen is three columns under the top line. Left: an icon rail like a charting
+  app's toolbar, with short forms and the full name in a tooltip on hover. It holds the
+  symbol and timeframe (menus fly out on hover or a click), the drawing tools and colour, the
+  layers (T Trades, Sg Signals, I Ideas, Z Zones, VA Value area, F FRVP, AT Auto trend,
+  D Drawings, Tb Table, L Labels, ? Guide), ƒx (opens the indicators & settings column,
+  remembered), theme and Multi-chart. Middle: the chart at full height. Right: the trading panel.
+- Trading panel (`ChartOrderCard`): the position as before, then the order with **size by
+  risk $** (lots = risk $ / (stop-loss points × contract value), at least 1; Lots / Risk $
+  remembered), **daily limits** ("Loss left today $X of $Y" with a bar, orange when under a
+  quarter is left; trades today, won / lost; Risk's own rule: day-start equity minus equity
+  now, cap = daily_loss_pct of day-start equity or max_daily_loss), **nearest levels** (FRVP
+  POCs and yellow gaps, supply / demand zones, a broken zone counted as its flipped side,
+  VAH / VA POC / VAL; the 4 nearest above and below with the distance in points and in $ for
+  the order size; SL / TP use a level's distance for the order's stop-loss / take-profit,
+  🔔 sets an alert there) and **price alerts** (add at a price, list, delete; fired ones show
+  for a day).
+- Keyboard on the full screen: B opens a LONG, S a SHORT, Esc closes the order sheet.
+- Price alerts backend: migration 0033 (`price_alerts`), `GET/POST/DELETE /price-alerts`
+  (audited, no step-up: no order), and the alert agent checks every 5 s and sends a crossed
+  level once (important: Mattermost, Web Push, ntfy).
+- `web/src/levels.ts` (levels, nearest, lots for risk, daily loss) with tests; e2e for the
+  rail, risk sizing, daily limits and alerts. Charts.tsx was reformatted with Prettier.
+
 ### Fixed (SL -> breakeven while the trade is under water)
 - Delta refused it with `immediate_execution_stop_order`: a stop at the entry would trigger at
   once when price is below the entry (long) / above it (short). The button (order card, Quick

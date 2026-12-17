@@ -290,6 +290,17 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     );
   }
 
+  /** Every painted FRVP's name, POC and yellow gaps (for the trading panel's levels list). */
+  frvpLevels(): { name: string; poc: number; gaps: { lo: number; hi: number }[] }[] {
+    const out: { name: string; poc: number; gaps: { lo: number; hi: number }[] }[] = [];
+    for (const d of this.shown()) {
+      if (d.kind !== "frvp") continue;
+      const pr = this.profileOf(d);
+      if (pr) out.push({ name: d.name ?? "FRVP", poc: pr.poc, gaps: pr.gaps });
+    }
+    return out;
+  }
+
   /** The profile of an FRVP drawing over its time range (cached until the candles change). */
   profileOf(d: Drawing): Profile | null {
     if (!d.b) return null;

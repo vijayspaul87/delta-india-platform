@@ -1090,3 +1090,58 @@ test("full-screen chart: order card with PnL, LONG through the sheet, close", as
   await expect(card).toContainText("No BTCUSD position", { timeout: 15_000 });
   errs.check();
 });
+
+test("full-screen chart: icon rail, risk-$ sizing, daily limits, price alerts", async ({
+  page,
+}) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await page.setViewportSize({ width: 1400, height: 860 });
+  await page.goto("/app/chart/BTCUSD?res=1m");
+  const card = page.getByTestId("chart-order");
+  await expect(card).toBeVisible();
+  // the icon rail on the left, chart in the middle, trading panel on the right
+  const rail = page.getByTestId("chart-rail");
+  const railBox = (await rail.boundingBox())!;
+  const chart = (await page.getByTestId("chart").boundingBox())!;
+  const panel = (await card.boundingBox())!;
+  expect(railBox.width).toBeLessThan(60);
+  expect(railBox.x + railBox.width).toBeLessThanOrEqual(chart.x + 1);
+  expect(chart.x + chart.width).toBeLessThanOrEqual(panel.x + 1);
+  // short forms with the full name on hover; a layer toggles from the rail
+  const trades = rail.getByRole("button", { name: "Show Trades" });
+  await expect(trades).toHaveText("T");
+  await trades.hover();
+  await expect(page.getByRole("tooltip")).toContainText("Trades");
+  const was = await trades.getAttribute("aria-pressed");
+  await trades.click();
+  await expect(trades).not.toHaveAttribute("aria-pressed", was!);
+  // the timeframe menu flies out on hover; a pick changes the chart
+  await rail.getByRole("button", { name: "Timeframe menu" }).hover();
+  await page.getByRole("menu", { name: "Timeframes" }).getByRole("menuitem", { name: "7m" }).click();
+  await expect(page).toHaveURL(/res=7m/);
+  await expect(rail.getByRole("button", { name: "Timeframe menu" })).toHaveText("7m");
+  // ƒx opens the indicators & settings column (the chart narrows), and closes it
+  await rail.getByRole("button", { name: "Indicators and settings" }).click();
+  await expect(page.getByTestId("indicators-menu")).toBeVisible();
+  await expect
+    .poll(async () => (await page.getByTestId("chart").boundingBox())!.width)
+    .toBeLessThan(chart.width - 100);
+  await rail.getByRole("button", { name: "Indicators and settings" }).click();
+  // size by risk: $ to risk -> lots from the stop-loss distance
+  await card.getByRole("button", { name: "Risk $" }).click();
+  await card.getByLabel("Risk in dollars").fill("25");
+  await expect(card.getByTestId("co-risk-lots")).toHaveText(/= \d+ lots/);
+  await card.getByRole("button", { name: "Lots" }).click();
+  await expect(card.getByLabel("Order size (lots)")).toBeVisible();
+  // daily limits
+  await expect(card.getByTestId("co-day")).toContainText("Trades today");
+  // a price alert: add, listed, delete
+  const alerts = card.getByTestId("co-alerts");
+  await alerts.getByLabel("Alert price").fill("123456");
+  await alerts.getByRole("button", { name: "Add alert" }).click();
+  await expect(alerts).toContainText("123,456");
+  await alerts.getByRole("button", { name: /Delete alert/ }).click();
+  await expect(alerts).not.toContainText("123,456");
+  errs.check();
+});

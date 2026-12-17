@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
+  del,
   patch,
   post,
   type Dec,
@@ -15,6 +16,36 @@ import { fmt, num, outcome, price } from "../format";
 import { useAction, useMark, useQuery } from "../hooks";
 import { OrderSheet } from "../pages/QuickTrade";
 import { ErrorText, toast } from "./ui";
+import { dailyLoss, lotsForRisk, nearestLevels, type Level } from "../levels";
+
+export interface PriceAlert {
+  id: number;
+  symbol: string;
+  price: Dec;
+  note: string;
+  active: boolean;
+  triggered_at: string | null;
+  triggered_price: Dec | null;
+}
+
+const MODE_KEY = "ta.co.sizeMode";
+const RISK_KEY = "ta.co.riskUsd";
+const store = {
+  get: (k: string) => {
+    try {
+      return localStorage.getItem(k);
+    } catch {
+      return null;
+    }
+  },
+  set: (k: string, v: string) => {
+    try {
+      localStorage.setItem(k, v);
+    } catch {
+      /* private mode */
+    }
+  },
+};
 
 /** "+$12.30" / "−$4.10" / "—". */
 export function usd(v: number | null | undefined): string {
@@ -75,7 +106,15 @@ export function TodayPnl({ sym, product }: { sym: string; product?: Product }) {
  * Quick Trade order sheet (preview, Risk's refusal fixes, hold to confirm); every order goes
  * through Risk -> Execution with its stop-loss and take-profit attached.
  */
-export function ChartOrderCard({ sym, product }: { sym: string; product?: Product }) {
+export function ChartOrderCard({
+  sym,
+  product,
+  levels = [],
+}: {
+  sym: string;
+  product?: Product;
+  levels?: Level[];
+}) {
   const quote = useQuery<Quote>(`/market/quote/${encodeURIComponent(sym)}`, {
     pollMs: 5000,
   });
@@ -91,6 +130,40 @@ export function ChartOrderCard({ sym, product }: { sym: string; product?: Produc
   const presets = useQuery<{ presets: Preset[] }>("/bracket-presets");
   const [sheet, setSheet] = useState<"buy" | "sell" | null>(null);
   const [size, setSize] = useState<string | null>(null);
+  const [mode, setModeState] = useState<"lots" | "risk">(() =>
+    store.get(MODE_KEY) === "risk" ? "risk" : "lots",
+  );
+  const setMode = (m: "lots" | "risk") => {
+    setModeState(m);
+    store.set(MODE_KEY, m);
+  };
+  const [risk, setRiskState] = useState(() => store.get(RISK_KEY) ?? "10");
+  const setRisk = (v: string) => {
+    setRiskState(v);
+    store.set(RISK_KEY, v);
+  };
+  // stop-loss / take-profit distances picked from the levels list (points from the mark)
+  const [slSet, setSlSet] = useState<number | null>(null);
+  const [tpSet, setTpSet] = useState<number | null>(null);
+  const [alertPx, setAlertPx] = useState("");
+  // keyboard: B opens a LONG, S a SHORT, Esc closes the sheet (not while typing)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT"))
+        return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === "Escape") setSheet(null);
+      else if (e.key === "b" || e.key === "B") setSheet((x) => x ?? "buy");
+      else if (e.key === "s" || e.key === "S") setSheet((x) => x ?? "sell");
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  const day = useQuery<Pnl>("/pnl?period=day", { topics: ["fills", "positions"], pollMs: 30_000 });
+  const alerts = useQuery<PriceAlert[]>(`/price-alerts?symbol=${encodeURIComponent(sym)}`, {
+    pollMs: 15_000,
+  });
   const a = useAction();
   const tick = product?.tick_size;
   const cv = num(product?.contract_value) ?? 1;
@@ -116,13 +189,81 @@ export function ChartOrderCard({ sym, product }: { sym: string; product?: Produc
   const preset = presets.data?.presets.find((p) => p.symbol === sym);
   const stopPct = num(limits.data?.default_stop_pct as Dec) ?? 0.5;
   const rr = num(limits.data?.reward_risk as Dec) ?? 2;
-  const slPts = num(preset?.stop_points) ?? ((mark ?? 0) * stopPct) / 100;
-  const tpPts = num(preset?.target_points) ?? slPts * rr;
+  const slBase = num(preset?.stop_points) ?? ((mark ?? 0) * stopPct) / 100;
+  const slPts = slSet ?? slBase;
+  const tpPts = tpSet ?? num(preset?.target_points) ?? slPts * rr;
   const defaultSize = Math.max(
     1,
     Math.floor(Number(limits.data?.default_order_size) || 0) || 1,
   );
-  const sizeN = Math.max(1, Math.floor(Number(size ?? defaultSize) || 0) || 1);
+  const riskN = Number(risk) || 0;
+  const sizeN =
+    mode === "risk"
+      ? lotsForRisk(riskN, slPts, cv)
+      : Math.max(1, Math.floor(Number(size ?? defaultSize) || 0) || 1);
+  const loss = dailyLoss(
+    num(day.data?.equity_start),
+    num(day.data?.equity_now),
+    num(limits.data?.max_daily_loss as Dec),
+    num(limits.data?.daily_loss_pct as Dec),
+  );
+  const near = mark
+    ? nearestLevels(levels, mark, 4, Math.max(num(tick) ?? 0, mark * 0.0002))
+    : { above: [], below: [] };
+  const myAlerts = (alerts.data ?? []).filter((x) => x.symbol === sym);
+  const addAlert = (px: number, note = "") =>
+    a.run(async () => {
+      const v = roundToTick(px, tick);
+      await post("/price-alerts", { symbol: sym, price: v, note });
+      toast("ok", `Alert set: ${sym} at ${price(v, tick)}`);
+      setAlertPx("");
+      alerts.reload();
+    });
+  const dropAlert = (id: number) =>
+    a.run(async () => {
+      await del(`/price-alerts/${id}`);
+      alerts.reload();
+    });
+  const levelRow = (l: Level) => {
+    const d = mark ? Math.abs(l.price - mark) : 0;
+    return (
+      <li key={`${l.label}-${l.price}`} className={`co-lvl k-${l.kind}`}>
+        <span className="co-lvl-name" title={l.label}>
+          {l.label}
+        </span>
+        <b className="co-lvl-px">{price(String(l.price), tick)}</b>
+        <span className="muted co-lvl-d">
+          {fmt(d, 0)} · ${fmt(d * sizeN * cv)}
+        </span>
+        <span className="co-lvl-act">
+          <button
+            type="button"
+            aria-label={`Stop-loss at ${l.label}`}
+            title="Use as the stop-loss (distance from price)"
+            onClick={() => setSlSet(d)}
+          >
+            SL
+          </button>
+          <button
+            type="button"
+            aria-label={`Take-profit at ${l.label}`}
+            title="Use as the take-profit (distance from price)"
+            onClick={() => setTpSet(d)}
+          >
+            TP
+          </button>
+          <button
+            type="button"
+            aria-label={`Alert at ${l.label}`}
+            title="Alert me when price crosses it"
+            onClick={() => void addAlert(l.price, l.label)}
+          >
+            🔔
+          </button>
+        </span>
+      </li>
+    );
+  };
   const step = Math.max(1, Math.round(defaultSize / 10) || 1);
 
   const close = (percent: number) =>
@@ -217,41 +358,167 @@ export function ChartOrderCard({ sym, product }: { sym: string; product?: Produc
       )}
 
       <div className="co-new">
-      <div className="co-order">
-        <span className="co-size">
-          <span className="muted small">Size</span>
-          <button
-            type="button"
-            aria-label="Size minus"
-            onClick={() => setSize(String(Math.max(1, sizeN - step)))}
-          >
-            −
+        <div className="co-mode" role="group" aria-label="Size by">
+          <button type="button" aria-pressed={mode === "lots"} onClick={() => setMode("lots")}>
+            Lots
           </button>
-          <input
-            inputMode="numeric"
-            aria-label="Order size (lots)"
-            value={size ?? String(defaultSize)}
-            onChange={(e) => setSize(e.target.value)}
-          />
-          <button type="button" aria-label="Size plus" onClick={() => setSize(String(sizeN + step))}>
-            +
+          <button type="button" aria-pressed={mode === "risk"} onClick={() => setMode("risk")}>
+            Risk $
           </button>
-        </span>
+        </div>
+        {mode === "lots" ? (
+          <span className="co-size">
+            <span className="muted small">Size</span>
+            <button
+              type="button"
+              aria-label="Size minus"
+              onClick={() => setSize(String(Math.max(1, sizeN - step)))}
+            >
+              −
+            </button>
+            <input
+              inputMode="numeric"
+              aria-label="Order size (lots)"
+              value={size ?? String(defaultSize)}
+              onChange={(e) => setSize(e.target.value)}
+            />
+            <button type="button" aria-label="Size plus" onClick={() => setSize(String(sizeN + step))}>
+              +
+            </button>
+          </span>
+        ) : (
+          <span className="co-size">
+            <span className="muted small">Risk $</span>
+            <input
+              inputMode="decimal"
+              aria-label="Risk in dollars"
+              value={risk}
+              onChange={(e) => setRisk(e.target.value)}
+            />
+            <span className="small" data-testid="co-risk-lots">
+              = <b>{fmt(sizeN, 0)}</b> lots
+            </span>
+          </span>
+        )}
         <span className="muted small co-brk">
-          SL {fmt(slPts, 0)} / TP {fmt(tpPts, 0)} pts ·{" "}
-          <span className="neg">−${fmt(slPts * sizeN * cv)}</span> /{" "}
+          SL {fmt(slPts, 0)}
+          {slSet !== null && (
+            <button type="button" className="link" aria-label="Reset stop-loss" onClick={() => setSlSet(null)}>
+              ↺
+            </button>
+          )}{" "}
+          / TP {fmt(tpPts, 0)}
+          {tpSet !== null && (
+            <button type="button" className="link" aria-label="Reset take-profit" onClick={() => setTpSet(null)}>
+              ↺
+            </button>
+          )}{" "}
+          pts · <span className="neg">−${fmt(slPts * sizeN * cv)}</span> /{" "}
           <span className="pos">+${fmt(tpPts * sizeN * cv)}</span>
         </span>
+        <div className="co-buttons">
+          <button
+            type="button"
+            className="co-buy"
+            disabled={!mark}
+            title="Keyboard: B"
+            onClick={() => setSheet("buy")}
+          >
+            LONG
+          </button>
+          <button
+            type="button"
+            className="co-sell"
+            disabled={!mark}
+            title="Keyboard: S"
+            onClick={() => setSheet("sell")}
+          >
+            SHORT
+          </button>
+        </div>
+        <ErrorText error={a.error} />
       </div>
-      <div className="co-buttons">
-        <button type="button" className="co-buy" disabled={!mark} onClick={() => setSheet("buy")}>
-          LONG
-        </button>
-        <button type="button" className="co-sell" disabled={!mark} onClick={() => setSheet("sell")}>
-          SHORT
-        </button>
+
+      <div className={`co-day small${loss?.close ? " close" : ""}`} data-testid="co-day">
+        {loss ? (
+          <div>
+            Loss left today <b data-testid="co-loss-left">${fmt(loss.left)}</b>{" "}
+            <span className="muted">of ${fmt(loss.cap)}</span>
+            <div className="co-bar" aria-hidden="true">
+              <span style={{ width: `${Math.min(100, (loss.used / loss.cap) * 100)}%` }} />
+            </div>
+          </div>
+        ) : (
+          <div className="muted">No daily loss cap set.</div>
+        )}
+        <div>
+          Trades today <b>{day.data?.closed_positions ?? "—"}</b>
+          {day.data ? (
+            <span className="muted">
+              {" "}
+              · {day.data.wins} won, {day.data.closed_positions - day.data.wins} lost
+            </span>
+          ) : null}
+        </div>
       </div>
-      <ErrorText error={a.error} />
+
+      <div className="co-levels" data-testid="co-levels">
+        <div className="co-h">Nearest levels</div>
+        {near.above.length + near.below.length === 0 ? (
+          <p className="muted small">Turn on FRVP, zones or the value area to list levels.</p>
+        ) : (
+          <ul>
+            {[...near.above].reverse().map(levelRow)}
+            <li className="co-lvl co-mark">
+              <span className="co-lvl-name">Price</span>
+              <b className="co-lvl-px">{mark ? price(String(mark), tick) : "—"}</b>
+            </li>
+            {near.below.map(levelRow)}
+          </ul>
+        )}
+      </div>
+
+      <div className="co-alerts" data-testid="co-alerts">
+        <div className="co-h">Price alerts</div>
+        <form
+          className="co-alert-add"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const v = Number(alertPx);
+            if (v > 0) void addAlert(v);
+          }}
+        >
+          <input
+            inputMode="decimal"
+            aria-label="Alert price"
+            placeholder={mark ? price(String(mark), tick) : "price"}
+            value={alertPx}
+            onChange={(e) => setAlertPx(e.target.value)}
+          />
+          <button type="submit" className="small-btn" disabled={a.busy || !(Number(alertPx) > 0)}>
+            Add alert
+          </button>
+        </form>
+        <ul>
+          {myAlerts.map((x) => (
+            <li key={x.id} className={x.active ? "" : "muted"}>
+              {x.active ? "🔔" : "✓"} <b>{price(x.price, tick)}</b>{" "}
+              <span className="muted">{x.note}</span>
+              {x.active ? (
+                <button
+                  type="button"
+                  className="link"
+                  aria-label={`Delete alert ${String(x.price)}`}
+                  onClick={() => void dropAlert(x.id)}
+                >
+                  ×
+                </button>
+              ) : (
+                <span className="small"> hit</span>
+              )}
+            </li>
+          ))}
+        </ul>
       </div>
       {sheet && (
         <OrderSheet

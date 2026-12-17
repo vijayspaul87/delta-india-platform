@@ -32,7 +32,14 @@ import {
 import { baseResolution, bucketStart, mergeBase, RES_MIN } from "../chartTime";
 import { IndicatorPanel } from "../components/IndicatorPanel";
 import { BandsPrimitive, bandFor } from "../indicator/bands";
-import { chartColors, getTheme, useTheme, THEMES, setTheme, type Theme } from "../theme";
+import {
+  chartColors,
+  getTheme,
+  useTheme,
+  THEMES,
+  setTheme,
+  type Theme,
+} from "../theme";
 import {
   DRAW_COLORS,
   DrawingsPrimitive,
@@ -73,6 +80,8 @@ import { useMark, useQuery } from "../hooks";
 import { Clock } from "../components/Clock";
 import { ChartOrderCard, TodayPnl } from "../components/ChartOrderCard";
 import { useIsPhone } from "./QuickTrade";
+import { collectLevels, type Level } from "../levels";
+import { ChartRail, RailFly } from "../components/ChartRail";
 import {
   cleanSettings,
   computeBayes,
@@ -125,6 +134,7 @@ const OB_KEY = "ta.chart.ob";
 const LIVE_FRVP_KEY = "ta.chart.livefrvp";
 const TL_KEY = "ta.chart.trendlines";
 const ZONES_KEY = "ta.chart.zones"; // supply / demand order-block zones
+const CTL_KEY = "ta.chart.ctlOpen"; // full screen: the left controls column pinned open
 const SIG_KEY = "ta.chart.signals"; // the indicator's TP / L / S markers
 const DRAWN_KEY = "ta.chart.drawings"; // your own saved drawings
 const TABLE_KEY = "ta.chart.table";
@@ -165,7 +175,6 @@ function liveFrvpDrawing(id: string, color: string): Drawing {
 
 const isLive = (d: Drawing) => d.kind === "frvp" && d.auto === "pdh-tdl";
 
-
 /** Saved drawings; the first time (per symbol), older fixed FRVP drawings are removed: the
  * live FRVP replaces them (two profiles on one chart were hard to read). */
 function loadDrawingsOnce(symbol: string): Drawing[] {
@@ -186,7 +195,9 @@ function loadDrawingsOnce(symbol: string): Drawing[] {
  * (up to VIEW_BARS on a computer, ~55 on a phone), so the bodies stay readable on every
  * screen and timeframe. */
 export function recentBars(width: number): number {
-  return width > 0 ? Math.round(Math.min(VIEW_BARS, Math.max(40, width / 7))) : VIEW_BARS;
+  return width > 0
+    ? Math.round(Math.min(VIEW_BARS, Math.max(40, width / 7)))
+    : VIEW_BARS;
 }
 function showRecent(c: IChartApi | null, n: number): void {
   if (!c || n === 0) return;
@@ -218,24 +229,102 @@ export const LAYER_NOTE: Record<string, string> = {
 
 /** What to do at a zone, by trend: [trend, zone, what price does, what it means, action]. */
 export const ZONE_GUIDE: [string, string, string, string, string][] = [
-  ["down", "supply", "tests it and is rejected (closes back below)", "the trend holds", "SELL ✅ (the best trade)"],
-  ["down", "supply", "closes through it (above)", "supply broken → now demand; the down trend may be turning", "no sell; wait: a retest from above that holds → BUY? (reversal, own risk)"],
-  ["down", "demand", "tests it and bounces (closes back above)", "a bounce against the trend", "no buy; wait to SELL the bounce at supply or the LH line"],
-  ["down", "demand", "closes through it (below)", "demand broken → now supply; the trend goes on", "SELL on a retest from below that is rejected"],
-  ["up", "demand", "tests it and holds (closes back above)", "the trend holds", "BUY ✅ (the best trade)"],
-  ["up", "demand", "closes through it (below)", "demand broken → now supply; the up trend may be turning", "no buy; wait: a retest from below that is rejected → SELL? (reversal, own risk)"],
-  ["up", "supply", "tests it and is rejected (closes back below)", "a pullback against the trend", "no sell; wait to BUY the dip at demand or the HL line"],
-  ["up", "supply", "closes through it (above)", "supply broken → now demand; the trend goes on", "BUY on a retest from above that holds"],
+  [
+    "down",
+    "supply",
+    "tests it and is rejected (closes back below)",
+    "the trend holds",
+    "SELL ✅ (the best trade)",
+  ],
+  [
+    "down",
+    "supply",
+    "closes through it (above)",
+    "supply broken → now demand; the down trend may be turning",
+    "no sell; wait: a retest from above that holds → BUY? (reversal, own risk)",
+  ],
+  [
+    "down",
+    "demand",
+    "tests it and bounces (closes back above)",
+    "a bounce against the trend",
+    "no buy; wait to SELL the bounce at supply or the LH line",
+  ],
+  [
+    "down",
+    "demand",
+    "closes through it (below)",
+    "demand broken → now supply; the trend goes on",
+    "SELL on a retest from below that is rejected",
+  ],
+  [
+    "up",
+    "demand",
+    "tests it and holds (closes back above)",
+    "the trend holds",
+    "BUY ✅ (the best trade)",
+  ],
+  [
+    "up",
+    "demand",
+    "closes through it (below)",
+    "demand broken → now supply; the up trend may be turning",
+    "no buy; wait: a retest from below that is rejected → SELL? (reversal, own risk)",
+  ],
+  [
+    "up",
+    "supply",
+    "tests it and is rejected (closes back below)",
+    "a pullback against the trend",
+    "no sell; wait to BUY the dip at demand or the HL line",
+  ],
+  [
+    "up",
+    "supply",
+    "closes through it (above)",
+    "supply broken → now demand; the trend goes on",
+    "BUY on a retest from above that holds",
+  ],
 ];
 
 /** Trend reversals (30m structure), as the alerts send them: [trend, what happens, means, do]. */
 export const REVERSAL_GUIDE: [string, string, string, string][] = [
-  ["down", "a 30m close above the last lower high", "the down trend may be turning up", "no new sells; wait for the retest (alert)"],
-  ["down", "the retest of that broken high holds", "reversal confirmed", "PROBABLE BUY ✅ (alert)"],
-  ["down", "price closes back below the broken high", "a false break", "the down trend goes on: SELL (alert)"],
-  ["up", "a 30m close below the last higher low", "the up trend may be turning down", "no new buys; wait for the retest (alert)"],
-  ["up", "the retest of that broken low is rejected", "reversal confirmed", "PROBABLE SELL ✅ (alert)"],
-  ["up", "price closes back above the broken low", "a false break", "the up trend goes on: BUY (alert)"],
+  [
+    "down",
+    "a 30m close above the last lower high",
+    "the down trend may be turning up",
+    "no new sells; wait for the retest (alert)",
+  ],
+  [
+    "down",
+    "the retest of that broken high holds",
+    "reversal confirmed",
+    "PROBABLE BUY ✅ (alert)",
+  ],
+  [
+    "down",
+    "price closes back below the broken high",
+    "a false break",
+    "the down trend goes on: SELL (alert)",
+  ],
+  [
+    "up",
+    "a 30m close below the last higher low",
+    "the up trend may be turning down",
+    "no new buys; wait for the retest (alert)",
+  ],
+  [
+    "up",
+    "the retest of that broken low is rejected",
+    "reversal confirmed",
+    "PROBABLE SELL ✅ (alert)",
+  ],
+  [
+    "up",
+    "price closes back above the broken low",
+    "a false break",
+    "the up trend goes on: BUY (alert)",
+  ],
 ];
 
 /** Switch a chart layer on / off and remember it on this device. */
@@ -632,9 +721,7 @@ export function Charts({
     bars: Candle[];
   } | null>(null);
   const bars =
-    candleData && committed?.from === candleData
-      ? committed.bars
-      : candleData;
+    candleData && committed?.from === candleData ? committed.bars : candleData;
   const theme = useTheme();
   const colors = chartColors(theme);
   const ind = useIndicator(bars, settings, showInd, colors.bg);
@@ -673,7 +760,8 @@ export function Charts({
   );
   const [liveFrvp, setLiveFrvp] = useState(() => loadFlag(LIVE_FRVP_KEY));
   const drawings = useMemo(() => {
-    const items = drawState.sym === sym ? drawState.items : loadDrawingsOnce(sym);
+    const items =
+      drawState.sym === sym ? drawState.items : loadDrawingsOnce(sym);
     // the live FRVP is on by default: a chart that hasn't got it (a new device) shows it
     if (!liveFrvp) return items.filter((d) => !isLive(d)); // switched off: hidden
     return items.some(isLive)
@@ -939,7 +1027,19 @@ export function Charts({
       .sort((a, b) => (a.time as number) - (b.time as number))
       .map((m) => (wide ? { ...m, text: "" } : m));
     markers.current?.setMarkers(all);
-  }, [own, fills.data, trades.data, minutes, result, view, settings, showOB, showSig, obq.data, wide]);
+  }, [
+    own,
+    fills.data,
+    trades.data,
+    minutes,
+    result,
+    view,
+    settings,
+    showOB,
+    showSig,
+    obq.data,
+    wide,
+  ]);
 
   // value area and the newest OB idea's entry / stop / targets as price lines
   useEffect(() => {
@@ -1085,7 +1185,10 @@ export function Charts({
       });
       if (r.status === "done") toast("ok", `${label} moved to ${m.to}`);
       else {
-        toast("error", `${label} not moved: ${r.reject_reason ?? r.error ?? r.status}`);
+        toast(
+          "error",
+          `${label} not moved: ${r.reject_reason ?? r.error ?? r.status}`,
+        );
         putBack(m);
       }
     } catch (err) {
@@ -1105,7 +1208,8 @@ export function Charts({
     const el = box.current;
     if (!el) return;
     let drag: Move | null = null;
-    const local = (e: PointerEvent) => e.clientY - el.getBoundingClientRect().top;
+    const local = (e: PointerEvent) =>
+      e.clientY - el.getBoundingClientRect().top;
     const toY = (p: number) => series.current?.priceToCoordinate(p) ?? null;
     const tick = num(product?.tick_size);
     // read-only helper for tests: where a price is on the chart (px from the top)
@@ -1116,7 +1220,9 @@ export function Charts({
         y,
         toY,
       );
-      return spec ? (specLines.current.find((x) => x.spec === spec) ?? null) : null;
+      return spec
+        ? (specLines.current.find((x) => x.spec === spec) ?? null)
+        : null;
     };
     const onDown = (e: PointerEvent) => {
       if (tool !== "cursor" || move || moving) return;
@@ -1130,14 +1236,18 @@ export function Charts({
     };
     const onMove = (e: PointerEvent) => {
       if (!drag) {
-        if (tool === "cursor") el.style.cursor = grab(local(e)) ? "ns-resize" : "";
+        if (tool === "cursor")
+          el.style.cursor = grab(local(e)) ? "ns-resize" : "";
         return;
       }
       e.stopPropagation();
       const p = series.current?.coordinateToPrice(local(e));
       if (p === null || p === undefined) return;
       drag.to = roundToTick(p, tick);
-      drag.line.applyOptions({ price: drag.to, title: `${drag.spec.drag!.label} → ${drag.to}` });
+      drag.line.applyOptions({
+        price: drag.to,
+        title: `${drag.spec.drag!.label} → ${drag.to}`,
+      });
     };
     const onUp = (e: PointerEvent) => {
       if (!drag) return;
@@ -1288,6 +1398,17 @@ export function Charts({
   useEffect(() => {
     drawPrim.current.set(shown, null, selected);
   }, [shown, selected]);
+  // the trading panel's levels: what the chart shows (FRVP POCs and gaps, zones, value area)
+  const [levels, setLevels] = useState<Level[]>([]);
+  useEffect(() => {
+    setLevels(
+      collectLevels(
+        drawPrim.current.frvpLevels(),
+        showZones ? (result?.zones ?? []) : [],
+        showVA ? obq.data?.value_area : null,
+      ),
+    );
+  }, [shown, s30.data, ohlcv, result, showZones, showVA, obq.data]);
   useEffect(() => {
     const c = chart.current;
     if (!c) return;
@@ -1389,6 +1510,64 @@ export function Charts({
   }, [selected, drawings, sym]);
   // the order card: full screen with the controls showing, on a screen wide enough for it
   const orderCard = !!standalone && !bare && !narrow;
+  // the left controls column (full screen, wide): pinned open, or a thin rail that opens on hover
+  const [ctlOpen, setCtlOpenState] = useState(() => loadFlag(CTL_KEY, false));
+  const setCtlOpen = (on: boolean) => {
+    setCtlOpenState(on);
+    saveFlag(CTL_KEY, on);
+  };
+  // the "Show" layers: name, short form (the full screen's icon rail), on, set
+  const layers = [
+    [
+      "Trades",
+      "T",
+      own !== "off",
+      (on: boolean) => setOwn(on ? "trades" : "off"),
+    ],
+    ["Signals", "Sg", showSig, (on: boolean) => flag(SIG_KEY, setShowSig, on)],
+    ["Ideas", "I", showOB, (on: boolean) => flag(OB_KEY, setShowOB, on)],
+    [
+      "Zones",
+      "Z",
+      showZones,
+      (on: boolean) => flag(ZONES_KEY, setShowZones, on),
+    ],
+    ["Value area", "VA", showVA, (on: boolean) => flag(VA_KEY, setShowVA, on)],
+    [
+      "FRVP",
+      "F",
+      liveFrvp,
+      (on: boolean) => flag(LIVE_FRVP_KEY, setLiveFrvp, on),
+    ],
+    ["Auto trend", "AT", showTL, (on: boolean) => flag(TL_KEY, setShowTL, on)],
+    [
+      "Drawings",
+      "D",
+      showDrawn,
+      (on: boolean) => flag(DRAWN_KEY, setShowDrawn, on),
+    ],
+    [
+      "Table",
+      "Tb",
+      showTable,
+      (on: boolean) => flag(TABLE_KEY, setShowTable, on),
+    ],
+    [
+      "Labels",
+      "L",
+      showLabels,
+      (on: boolean) => flag(LABELS_KEY, setShowLabels, on),
+    ],
+  ] as const;
+  const toggleLayer = (
+    label: string,
+    on: boolean,
+    set: (on: boolean) => void,
+  ) => {
+    set(!on);
+    if (!on)
+      toast("ok", `${label}: ${LAYER_NOTE[label] ?? ""}`, 12_000, "layer-note");
+  };
   const pickTool = (t: Tool) => {
     setPending(null);
     setTool(tool === t ? "cursor" : t);
@@ -1397,548 +1576,743 @@ export function Charts({
   return (
     <div
       className={
-        full ? `chart-full${bare ? " bare" : ""}${orderCard ? " with-order" : ""}` : undefined
+        full
+          ? `chart-full${bare ? " bare" : ""}${orderCard ? " with-order" : ""}${orderCard && !ctlOpen ? " ctl-closed" : ""}`
+          : undefined
       }
     >
-    <Card title={embedded || bare ? undefined : `Chart · ${sym}`}>
-      {standalone && (
-        <FullStrip
-          sym={sym}
-          tick={product?.tick_size}
-          pnl={orderCard ? <TodayPnl sym={sym} product={product} /> : null}
-        >
-          <button
-            type="button"
-            className="small-btn chart-bare-btn"
-            aria-label={bare ? "Show chart controls" : "Hide chart controls"}
-            aria-pressed={bare}
-            onClick={() => setBare(!bare)}
-          >
-            {bare ? "☰" : "▴ Hide"}
-          </button>
-        </FullStrip>
-      )}
-      {/* full screen on a wide screen: the controls on the left, the order card on the right */}
-      <div className="chart-top">
-      <div className="chart-top-main">
-      <div className="row wrap chart-controls">
-        {!standalone && (
-          <a
-            className="button small chart-full-btn"
-            aria-label="Full screen chart (new tab)"
-            href={chartTabUrl(sym, res)}
-            target="_blank"
-            rel="noopener"
-          >
-            ⤢ Full screen
-          </a>
-        )}
-        {!standalone && !onSymbol && (
-          <Link className="button small" to="/multichart" aria-label="Multi-chart">
-            ▦ Multi-chart
-          </Link>
-        )}
+      <Card title={embedded || bare ? undefined : `Chart · ${sym}`}>
         {standalone && (
-          <a className="button small" href={MULTI_TAB_URL} aria-label="Multi-chart">
-            ▦ Multi-chart
-          </a>
-        )}
-        {standalone && (
-          // full screen has no app menu: the theme is picked here (same setting as the app)
-          <select
-            aria-label="Theme"
-            value={theme}
-            onChange={(e) => setTheme(e.target.value as Theme)}
+          <FullStrip
+            sym={sym}
+            tick={product?.tick_size}
+            pnl={orderCard ? <TodayPnl sym={sym} product={product} /> : null}
           >
-            {THEMES.map(([t, label]) => (
-              <option key={t} value={t}>
-                {label}
-              </option>
-            ))}
-          </select>
+            <button
+              type="button"
+              className="small-btn chart-bare-btn"
+              aria-label={bare ? "Show chart controls" : "Hide chart controls"}
+              aria-pressed={bare}
+              onClick={() => setBare(!bare)}
+            >
+              {bare ? "☰" : "▴ Hide"}
+            </button>
+          </FullStrip>
         )}
-        {(!embedded || standalone) && (
-          <select
-            aria-label="Symbol"
-            value={sym}
-            onChange={(e) => {
-              const s = e.target.value;
-              if (onSymbol) onSymbol(s);
-              else if (standalone) window.location.assign(chartTabUrl(s, res));
-              else navigate(`/charts/${encodeURIComponent(s)}`);
-            }}
-          >
-            {[...new Set([sym, ...cfg.symbols])].map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-          </select>
-        )}
-        <select
-          aria-label="Resolution"
-          value={res}
-          onChange={(e) => setRes(e.target.value)}
-        >
-          {cfg.resolutions.map((r) => (
-            <option key={r}>{r}</option>
-          ))}
-        </select>
-        <Dropdown
-          label={`Indicators (${[showInd, studies.rsi, ...EMAS.map((e) => studies.ema[e.len] ?? true)].filter(Boolean).length})`}
-          className="ind-menu"
-          testId="indicators-menu"
-        >
-          <div className="menu-col">
-            {cfg.mark_candles && (
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={mark}
-                  onChange={(e) => setMark(e.target.checked)}
-                />{" "}
-                Mark price
-              </label>
-            )}
-            <label className="inline">
-              My trades
-              <select
-                aria-label="My trades"
-                value={own}
-                onChange={(e) => setOwn(e.target.value as OwnMode)}
-              >
-                <option value="trades">trades</option>
-                <option value="fills">every fill</option>
-                <option value="off">hide</option>
-              </select>
-            </label>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={showInd}
-                onChange={(e) => setShowInd(e.target.checked)}
-              />{" "}
-              Bayesian + OB
-            </label>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={showVA}
-                onChange={(e) => {
-                  setShowVA(e.target.checked);
-                  saveFlag(VA_KEY, e.target.checked);
-                }}
-              />{" "}
-              Value area (3 days)
-            </label>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={showOB}
-                onChange={(e) => {
-                  setShowOB(e.target.checked);
-                  saveFlag(OB_KEY, e.target.checked);
-                }}
-              />{" "}
-              OB buy / sell ideas ({OB_MINUTES}m)
-            </label>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={liveFrvp}
-                onChange={(e) => {
-                  if (e.target.checked) {
-                    setLiveFrvp(true);
-                    saveFlag(LIVE_FRVP_KEY, true);
-                  } else {
-                    setDrawings(drawings.filter((d) => !isLive(d)));
-                    setLiveFrvp(false);
-                    saveFlag(LIVE_FRVP_KEY, false);
-                  }
-                }}
-              />{" "}
-              FRVP live (last big swing, auto)
-            </label>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={showTL}
-                onChange={(e) => {
-                  setShowTL(e.target.checked);
-                  saveFlag(TL_KEY, e.target.checked);
-                }}
-              />{" "}
-              Trend lines (30m swings, auto)
-            </label>
-            {EMAS.map((e) => (
-              <label key={e.len} className="check">
-                <input
-                  type="checkbox"
-                  checked={studies.ema[e.len] ?? true}
-                  onChange={(ev) =>
-                    setStudies({
-                      ...studies,
-                      ema: { ...studies.ema, [e.len]: ev.target.checked },
-                    })
-                  }
-                />{" "}
-                <span style={{ color: e.color }}>EMA {e.len}</span>
-              </label>
-            ))}
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={studies.rsi}
-                onChange={(ev) =>
-                  setStudies({ ...studies, rsi: ev.target.checked })
-                }
-              />{" "}
-              RSI {RSI_LEN}
-            </label>
-          </div>
-        </Dropdown>
-        <Dropdown
-          label={tool === "cursor" ? "Draw" : `Drawing: ${TOOL_LABEL[tool]}`}
-          className="draw-menu"
-          testId="draw-menu"
-        >
-          {(close) => (
-            <div className="menu-col">
-              <div className="draw-auto">
+        {/* full screen, wide: the icon rail (short forms; the full name shows on hover) */}
+        {orderCard && (
+          <ChartRail testId="chart-rail">
+            <RailFly
+              label="Symbol menu"
+              tip={`Symbol: ${sym}`}
+              className="rail-text"
+              menuLabel="Symbols"
+              content={sym.replace(/USDT?$/, "")}
+            >
+              {[...new Set([sym, ...cfg.symbols])].map((s2) => (
                 <button
                   type="button"
-                  className="menu-item"
-                  aria-label="FRVP: last big swing (auto, live)"
-                  onClick={() => {
-                    addLiveFrvp();
-                    close();
-                  }}
+                  role="menuitem"
+                  key={s2}
+                  className={s2 === sym ? "on" : ""}
+                  onClick={() => window.location.assign(chartTabUrl(s2, res))}
                 >
-                  <span className="glyph" aria-hidden="true">
-                    ▤
-                  </span>
-                  FRVP: last big swing (auto, live)
-                </button>
-              </div>
-              {(["cursor", "trend", "hline", "box", "frvp"] as const).map((t) => (
-                <button
-                  type="button"
-                  key={t}
-                  className={`menu-item ${tool === t ? "on" : ""}`}
-                  aria-pressed={tool === t}
-                  aria-label={TOOL_LABEL[t]}
-                  onClick={() => {
-                    pickTool(t);
-                    close();
-                  }}
-                >
-                  <span className="glyph" aria-hidden="true">
-                    {TOOL_GLYPH[t]}
-                  </span>
-                  {TOOL_LABEL[t]}
+                  {s2}
                 </button>
               ))}
-              <span
-                className="draw-colors"
-                role="radiogroup"
-                aria-label="Drawing colour"
+            </RailFly>
+            <RailFly
+              label="Timeframe menu"
+              tip={`Timeframe: ${res}`}
+              className="rail-text"
+              menuLabel="Timeframes"
+              content={res}
+            >
+              {cfg.resolutions.map((r) => (
+                <button
+                  type="button"
+                  role="menuitem"
+                  key={r}
+                  className={r === res ? "on" : ""}
+                  onClick={() => setRes(r)}
+                >
+                  {r}
+                </button>
+              ))}
+            </RailFly>
+            <span className="rail-sep" />
+            {(["cursor", "trend", "hline", "box", "frvp"] as const).map((t) => (
+              <button
+                type="button"
+                key={t}
+                className={`rail-btn ${tool === t ? "on" : ""}`}
+                aria-pressed={tool === t}
+                aria-label={`Tool: ${TOOL_LABEL[t]}`}
+                data-tip={TOOL_LABEL[t]}
+                onClick={() => pickTool(t)}
               >
-                {DRAW_COLORS.map((col) => (
-                  <button
-                    type="button"
-                    key={col}
-                    role="radio"
-                    aria-checked={drawColor === col}
-                    aria-label={`colour ${col}`}
-                    className={`swatch ${drawColor === col ? "on" : ""}`}
-                    style={{ background: col }}
-                    onClick={() => {
-                      setDrawColor(col);
-                      if (selected)
-                        setDrawings(
-                          drawings.map((d) =>
-                            d.id === selected ? { ...d, color: col } : d,
-                          ),
-                        );
-                    }}
+                {TOOL_GLYPH[t]}
+              </button>
+            ))}
+            <RailFly
+              label="Drawing colour menu"
+              tip={"Drawing colour"}
+              menuClass="rail-swatches"
+              menuLabel="Drawing colours"
+              content={
+                <>
+                  <span
+                    className="rail-dot"
+                    style={{ background: drawColor }}
                   />
+                </>
+              }
+            >
+              {DRAW_COLORS.map((col) => (
+                <button
+                  type="button"
+                  role="menuitem"
+                  key={col}
+                  aria-label={`colour ${col}`}
+                  className={`swatch ${drawColor === col ? "on" : ""}`}
+                  style={{ background: col }}
+                  onClick={() => {
+                    setDrawColor(col);
+                    if (selected)
+                      setDrawings(
+                        drawings.map((d) =>
+                          d.id === selected ? { ...d, color: col } : d,
+                        ),
+                      );
+                  }}
+                />
+              ))}
+            </RailFly>
+            {selected && (
+              <button
+                type="button"
+                className="rail-btn"
+                aria-label="Delete selected drawing"
+                data-tip="Delete the selected drawing"
+                onClick={() => {
+                  setDrawings(drawings.filter((d) => d.id !== selected));
+                  setSelected(null);
+                }}
+              >
+                🗑
+              </button>
+            )}
+            <span className="rail-sep" />
+            {layers.map(([label, short, on, set]) => (
+              <button
+                type="button"
+                key={label}
+                className={`rail-btn rail-text ${on ? "on" : ""}`}
+                aria-pressed={on}
+                aria-label={`Show ${label}`}
+                data-tip={`${label} · ${on ? "on" : "off"}`}
+                onClick={() => toggleLayer(label, on, set)}
+              >
+                {short}
+              </button>
+            ))}
+            <button
+              type="button"
+              className={`rail-btn rail-text ${guide ? "on" : ""}`}
+              aria-pressed={guide}
+              aria-label="Zones guide"
+              data-tip="Zones guide"
+              onClick={() => setGuide(!guide)}
+            >
+              ?
+            </button>
+            <span className="rail-sep" />
+            <button
+              type="button"
+              className={`rail-btn rail-text ${ctlOpen ? "on" : ""}`}
+              aria-pressed={ctlOpen}
+              aria-label="Indicators and settings"
+              data-tip={
+                ctlOpen ? "Hide indicators & settings" : "Indicators & settings"
+              }
+              onClick={() => setCtlOpen(!ctlOpen)}
+            >
+              ƒx
+            </button>
+            <RailFly
+              label="Theme menu"
+              tip={"Theme"}
+              menuLabel="Themes"
+              content={<>🎨</>}
+            >
+              {THEMES.map(([t, label]) => (
+                <button
+                  type="button"
+                  role="menuitem"
+                  key={t}
+                  className={theme === t ? "on" : ""}
+                  onClick={() => setTheme(t)}
+                >
+                  {label}
+                </button>
+              ))}
+            </RailFly>
+            <a
+              className="rail-btn"
+              href={MULTI_TAB_URL}
+              aria-label="Multi-chart"
+              data-tip="Multi-chart"
+            >
+              ▦
+            </a>
+          </ChartRail>
+        )}
+        {/* full screen on a wide screen: the controls on the left, the order card on the right */}
+        <div className="chart-top">
+          <div className="chart-top-main" data-testid="chart-controls-col">
+            <div className="row wrap chart-controls">
+              {!standalone && (
+                <a
+                  className="button small chart-full-btn"
+                  aria-label="Full screen chart (new tab)"
+                  href={chartTabUrl(sym, res)}
+                  target="_blank"
+                  rel="noopener"
+                >
+                  ⤢ Full screen
+                </a>
+              )}
+              {!standalone && !onSymbol && (
+                <Link
+                  className="button small"
+                  to="/multichart"
+                  aria-label="Multi-chart"
+                >
+                  ▦ Multi-chart
+                </Link>
+              )}
+              {standalone && !orderCard && (
+                <a
+                  className="button small"
+                  href={MULTI_TAB_URL}
+                  aria-label="Multi-chart"
+                >
+                  ▦ Multi-chart
+                </a>
+              )}
+              {standalone && !orderCard && (
+                // full screen has no app menu: the theme is picked here (same setting as the app)
+                <select
+                  aria-label="Theme"
+                  value={theme}
+                  onChange={(e) => setTheme(e.target.value as Theme)}
+                >
+                  {THEMES.map(([t, label]) => (
+                    <option key={t} value={t}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {(!embedded || standalone) && !orderCard && (
+                <select
+                  aria-label="Symbol"
+                  value={sym}
+                  onChange={(e) => {
+                    const s = e.target.value;
+                    if (onSymbol) onSymbol(s);
+                    else if (standalone)
+                      window.location.assign(chartTabUrl(s, res));
+                    else navigate(`/charts/${encodeURIComponent(s)}`);
+                  }}
+                >
+                  {[...new Set([sym, ...cfg.symbols])].map((s) => (
+                    <option key={s}>{s}</option>
+                  ))}
+                </select>
+              )}
+              {!orderCard && (
+                <select
+                  aria-label="Resolution"
+                  value={res}
+                  onChange={(e) => setRes(e.target.value)}
+                >
+                  {cfg.resolutions.map((r) => (
+                    <option key={r}>{r}</option>
+                  ))}
+                </select>
+              )}
+              <Dropdown
+                label={`Indicators (${[showInd, studies.rsi, ...EMAS.map((e) => studies.ema[e.len] ?? true)].filter(Boolean).length})`}
+                className="ind-menu"
+                testId="indicators-menu"
+              >
+                <div className="menu-col">
+                  {cfg.mark_candles && (
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        checked={mark}
+                        onChange={(e) => setMark(e.target.checked)}
+                      />{" "}
+                      Mark price
+                    </label>
+                  )}
+                  <label className="inline">
+                    My trades
+                    <select
+                      aria-label="My trades"
+                      value={own}
+                      onChange={(e) => setOwn(e.target.value as OwnMode)}
+                    >
+                      <option value="trades">trades</option>
+                      <option value="fills">every fill</option>
+                      <option value="off">hide</option>
+                    </select>
+                  </label>
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={showInd}
+                      onChange={(e) => setShowInd(e.target.checked)}
+                    />{" "}
+                    Bayesian + OB
+                  </label>
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={showVA}
+                      onChange={(e) => {
+                        setShowVA(e.target.checked);
+                        saveFlag(VA_KEY, e.target.checked);
+                      }}
+                    />{" "}
+                    Value area (3 days)
+                  </label>
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={showOB}
+                      onChange={(e) => {
+                        setShowOB(e.target.checked);
+                        saveFlag(OB_KEY, e.target.checked);
+                      }}
+                    />{" "}
+                    OB buy / sell ideas ({OB_MINUTES}m)
+                  </label>
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={liveFrvp}
+                      onChange={(e) => {
+                        if (e.target.checked) {
+                          setLiveFrvp(true);
+                          saveFlag(LIVE_FRVP_KEY, true);
+                        } else {
+                          setDrawings(drawings.filter((d) => !isLive(d)));
+                          setLiveFrvp(false);
+                          saveFlag(LIVE_FRVP_KEY, false);
+                        }
+                      }}
+                    />{" "}
+                    FRVP live (last big swing, auto)
+                  </label>
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={showTL}
+                      onChange={(e) => {
+                        setShowTL(e.target.checked);
+                        saveFlag(TL_KEY, e.target.checked);
+                      }}
+                    />{" "}
+                    Trend lines (30m swings, auto)
+                  </label>
+                  {EMAS.map((e) => (
+                    <label key={e.len} className="check">
+                      <input
+                        type="checkbox"
+                        checked={studies.ema[e.len] ?? true}
+                        onChange={(ev) =>
+                          setStudies({
+                            ...studies,
+                            ema: { ...studies.ema, [e.len]: ev.target.checked },
+                          })
+                        }
+                      />{" "}
+                      <span style={{ color: e.color }}>EMA {e.len}</span>
+                    </label>
+                  ))}
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={studies.rsi}
+                      onChange={(ev) =>
+                        setStudies({ ...studies, rsi: ev.target.checked })
+                      }
+                    />{" "}
+                    RSI {RSI_LEN}
+                  </label>
+                </div>
+              </Dropdown>
+              <Dropdown
+                label={
+                  tool === "cursor" ? "Draw" : `Drawing: ${TOOL_LABEL[tool]}`
+                }
+                className="draw-menu"
+                testId="draw-menu"
+              >
+                {(close) => (
+                  <div className="menu-col">
+                    <div className="draw-auto">
+                      <button
+                        type="button"
+                        className="menu-item"
+                        aria-label="FRVP: last big swing (auto, live)"
+                        onClick={() => {
+                          addLiveFrvp();
+                          close();
+                        }}
+                      >
+                        <span className="glyph" aria-hidden="true">
+                          ▤
+                        </span>
+                        FRVP: last big swing (auto, live)
+                      </button>
+                    </div>
+                    {(["cursor", "trend", "hline", "box", "frvp"] as const).map(
+                      (t) => (
+                        <button
+                          type="button"
+                          key={t}
+                          className={`menu-item ${tool === t ? "on" : ""}`}
+                          aria-pressed={tool === t}
+                          aria-label={TOOL_LABEL[t]}
+                          onClick={() => {
+                            pickTool(t);
+                            close();
+                          }}
+                        >
+                          <span className="glyph" aria-hidden="true">
+                            {TOOL_GLYPH[t]}
+                          </span>
+                          {TOOL_LABEL[t]}
+                        </button>
+                      ),
+                    )}
+                    <span
+                      className="draw-colors"
+                      role="radiogroup"
+                      aria-label="Drawing colour"
+                    >
+                      {DRAW_COLORS.map((col) => (
+                        <button
+                          type="button"
+                          key={col}
+                          role="radio"
+                          aria-checked={drawColor === col}
+                          aria-label={`colour ${col}`}
+                          className={`swatch ${drawColor === col ? "on" : ""}`}
+                          style={{ background: col }}
+                          onClick={() => {
+                            setDrawColor(col);
+                            if (selected)
+                              setDrawings(
+                                drawings.map((d) =>
+                                  d.id === selected ? { ...d, color: col } : d,
+                                ),
+                              );
+                          }}
+                        />
+                      ))}
+                    </span>
+                    <button
+                      type="button"
+                      className="menu-item"
+                      disabled={!drawings.length}
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            `Remove all ${drawings.length} drawings on ${sym}?`,
+                          )
+                        ) {
+                          setDrawings([]);
+                          setSelected(null);
+                        }
+                        close();
+                      }}
+                    >
+                      Clear all drawings
+                    </button>
+                  </div>
+                )}
+              </Dropdown>
+              {selected && (
+                <button
+                  type="button"
+                  className="small-btn"
+                  onClick={() => {
+                    setDrawings(drawings.filter((d) => d.id !== selected));
+                    setSelected(null);
+                  }}
+                >
+                  Delete
+                </button>
+              )}
+              {studies.rsi && lastRsi !== null && (
+                <span
+                  className="small rsi-now"
+                  data-testid="rsi-now"
+                  style={{ color: RSI_COLORS[rsiZone(lastRsi)] }}
+                >
+                  {lastRsi.toFixed(1)} · {rsiState(lastRsi)}
+                </span>
+              )}
+            </div>
+            {!orderCard && (
+              <div
+                className="chart-layers chart-controls"
+                role="group"
+                aria-label="Show on the chart"
+              >
+                <span className="muted small">Show:</span>
+                {layers.map(([label, , on, set]) => (
+                  <button
+                    key={label}
+                    type="button"
+                    className={`layer-chip ${on ? "on" : ""}`}
+                    aria-pressed={on}
+                    title={LAYER_NOTE[label]}
+                    onClick={() => toggleLayer(label, on, set)}
+                  >
+                    {label}
+                  </button>
                 ))}
+                <button
+                  type="button"
+                  className={`layer-chip ${guide ? "on" : ""}`}
+                  aria-pressed={guide}
+                  aria-label="Zones guide"
+                  onClick={() => setGuide(!guide)}
+                >
+                  ? Guide
+                </button>
+              </div>
+            )}
+            {guide && (
+              <div
+                className="zone-guide chart-controls"
+                data-testid="zone-guide"
+              >
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Trend</th>
+                      <th>Zone</th>
+                      <th>Price</th>
+                      <th>Means</th>
+                      <th>Do</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {ZONE_GUIDE.map(([trend, zone, price, means, act]) => (
+                      <tr key={`${trend}${zone}${price}`}>
+                        <td>{trend === "down" ? "↓ down" : "↑ up"}</td>
+                        <td
+                          className={
+                            zone === "supply" ? "zone-supply" : "zone-demand"
+                          }
+                        >
+                          {zone}
+                        </td>
+                        <td>→ {price}</td>
+                        <td>→ {means}</td>
+                        <td>
+                          <b>→ {act}</b>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <table data-testid="reversal-guide">
+                  <thead>
+                    <tr>
+                      <th>Trend</th>
+                      <th colSpan={2}>Reversal: price…</th>
+                      <th>Means</th>
+                      <th>Do</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {REVERSAL_GUIDE.map(([trend, what, means, act]) => (
+                      <tr key={`${trend}${what}`}>
+                        <td>{trend === "down" ? "↓ down" : "↑ up"}</td>
+                        <td colSpan={2}>→ {what}</td>
+                        <td>→ {means}</td>
+                        <td>
+                          <b>→ {act}</b>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <p className="muted small">
+                  Every case comes to Mattermost (missed-ideas channel) with its
+                  row of these tables. Trend = the 4h trend (Ideas cards say it)
+                  or the Auto trend lines (LH falling = down, HL rising = up).
+                  Ideas, not orders: your call, your risk.
+                </p>
+              </div>
+            )}
+            {showInd && !bare && (
+              <IndicatorPanel
+                value={settings}
+                saved={saved}
+                onChange={(value) => setEdit({ base: saved, value })}
+                onSaved={() => strategies.reload()}
+              />
+            )}
+            <ErrorText error={candles.error} />
+            {candles.data && candles.data.length === 0 && (
+              <p className="muted">
+                No candles stored for {sym} yet. Only MD_SYMBOLS are recorded.
+              </p>
+            )}
+            {showInd && have > 0 && have < need && (
+              <p
+                className="warn small chart-warmup"
+                data-testid="indicator-warmup"
+              >
+                Only {have} bars of {res} history: the indicator needs about{" "}
+                {need} before its signals match TradingView. Older signals here
+                may differ. More history: backfill 1m candles (README, "Market
+                Data agent").
+              </p>
+            )}
+            <div
+              className={`draw-hint-row chart-controls ${tool === "cursor" && !selected ? "idle" : ""}`}
+            >
+              <span className="muted small" data-testid="draw-hint">
+                {tool === "hline"
+                  ? "Click a price to place the line."
+                  : tool === "trend" || tool === "box" || tool === "frvp"
+                    ? pending
+                      ? tool === "frvp"
+                        ? "Click where the range ends (Esc cancels)."
+                        : "Click the second point (Esc cancels)."
+                      : tool === "frvp"
+                        ? "Click where the range starts (volume profile)."
+                        : "Click the first point."
+                    : selected
+                      ? "Selected: pick a colour, Delete removes it."
+                      : drawings.length
+                        ? `${drawings.length} drawing${drawings.length > 1 ? "s" : ""} · click one to select`
+                        : "Draw trend lines, levels and boxes."}
+              </span>
+            </div>
+          </div>
+          {orderCard && (
+            <ChartOrderCard sym={sym} product={product} levels={levels} />
+          )}
+        </div>
+        <div className={`chart-wrap ${tool !== "cursor" ? "drawing" : ""}`}>
+          {move?.spec.drag && (
+            <div
+              className="move-bar"
+              role="alertdialog"
+              aria-label="Move order"
+            >
+              <span>
+                Move <b>{move.spec.drag.label}</b> from {move.spec.price} to{" "}
+                <b>{move.to}</b>?
               </span>
               <button
                 type="button"
-                className="menu-item"
-                disabled={!drawings.length}
+                className="primary small"
+                disabled={moving}
+                onClick={() => void doMove(move)}
+              >
+                {moving ? "Moving…" : "Move"}
+              </button>
+              <button
+                type="button"
+                className="small"
+                disabled={moving}
                 onClick={() => {
-                  if (
-                    window.confirm(
-                      `Remove all ${drawings.length} drawings on ${sym}?`,
-                    )
-                  ) {
-                    setDrawings([]);
-                    setSelected(null);
-                  }
-                  close();
+                  putBack(move);
+                  setMove(null);
                 }}
               >
-                Clear all drawings
+                Cancel
               </button>
             </div>
           )}
-        </Dropdown>
-        {selected && (
+          <div className="chart" ref={box} data-testid="chart" />
           <button
             type="button"
-            className="small-btn"
+            className="small-btn chart-fit-btn"
+            aria-label="Fit candles to the screen"
+            title="Back to the latest candles with the price scale fitted to them"
             onClick={() => {
-              setDrawings(drawings.filter((d) => d.id !== selected));
-              setSelected(null);
+              const c = chart.current;
+              c?.priceScale("right").applyOptions({ autoScale: true });
+              showRecent(c, view?.length ?? 0);
             }}
           >
-            Delete
+            Fit
           </button>
-        )}
-        {studies.rsi && lastRsi !== null && (
-          <span
-            className="small rsi-now"
-            data-testid="rsi-now"
-            style={{ color: RSI_COLORS[rsiZone(lastRsi)] }}
-          >
-            {lastRsi.toFixed(1)} · {rsiState(lastRsi)}
-          </span>
-        )}
-      </div>
-      <div className="chart-layers chart-controls" role="group" aria-label="Show on the chart">
-        <span className="muted small">Show:</span>
-        {(
-          [
-            ["Trades", own !== "off", (on: boolean) => setOwn(on ? "trades" : "off")],
-            ["Signals", showSig, (on: boolean) => flag(SIG_KEY, setShowSig, on)],
-            ["Ideas", showOB, (on: boolean) => flag(OB_KEY, setShowOB, on)],
-            ["Zones", showZones, (on: boolean) => flag(ZONES_KEY, setShowZones, on)],
-            ["Value area", showVA, (on: boolean) => flag(VA_KEY, setShowVA, on)],
-            ["FRVP", liveFrvp, (on: boolean) => flag(LIVE_FRVP_KEY, setLiveFrvp, on)],
-            ["Auto trend", showTL, (on: boolean) => flag(TL_KEY, setShowTL, on)],
-            ["Drawings", showDrawn, (on: boolean) => flag(DRAWN_KEY, setShowDrawn, on)],
-            ["Table", showTable, (on: boolean) => flag(TABLE_KEY, setShowTable, on)],
-            ["Labels", showLabels, (on: boolean) => flag(LABELS_KEY, setShowLabels, on)],
-          ] as const
-        ).map(([label, on, set]) => (
-          <button
-            key={label}
-            type="button"
-            className={`layer-chip ${on ? "on" : ""}`}
-            aria-pressed={on}
-            title={LAYER_NOTE[label]}
-            onClick={() => {
-              set(!on);
-              if (!on) toast("ok", `${label}: ${LAYER_NOTE[label] ?? ""}`, 12_000, "layer-note");
-            }}
-          >
-            {label}
-          </button>
-        ))}
-        <button
-          type="button"
-          className={`layer-chip ${guide ? "on" : ""}`}
-          aria-pressed={guide}
-          aria-label="Zones guide"
-          onClick={() => setGuide(!guide)}
-        >
-          ? Guide
-        </button>
-      </div>
-      {guide && (
-        <div className="zone-guide chart-controls" data-testid="zone-guide">
-          <table>
-            <thead>
-              <tr>
-                <th>Trend</th>
-                <th>Zone</th>
-                <th>Price</th>
-                <th>Means</th>
-                <th>Do</th>
-              </tr>
-            </thead>
-            <tbody>
-              {ZONE_GUIDE.map(([trend, zone, price, means, act]) => (
-                <tr key={`${trend}${zone}${price}`}>
-                  <td>{trend === "down" ? "↓ down" : "↑ up"}</td>
-                  <td className={zone === "supply" ? "zone-supply" : "zone-demand"}>
-                    {zone}
-                  </td>
-                  <td>→ {price}</td>
-                  <td>→ {means}</td>
-                  <td>
-                    <b>→ {act}</b>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <table data-testid="reversal-guide">
-            <thead>
-              <tr>
-                <th>Trend</th>
-                <th colSpan={2}>Reversal: price…</th>
-                <th>Means</th>
-                <th>Do</th>
-              </tr>
-            </thead>
-            <tbody>
-              {REVERSAL_GUIDE.map(([trend, what, means, act]) => (
-                <tr key={`${trend}${what}`}>
-                  <td>{trend === "down" ? "↓ down" : "↑ up"}</td>
-                  <td colSpan={2}>→ {what}</td>
-                  <td>→ {means}</td>
-                  <td>
-                    <b>→ {act}</b>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <p className="muted small">
-            Every case comes to Mattermost (missed-ideas channel) with its row of these tables.
-            Trend = the 4h trend (Ideas cards say it) or the Auto trend lines (LH falling = down, HL
-            rising = up). Ideas, not orders: your call, your risk.
-          </p>
-        </div>
-      )}
-      {showInd && !bare && (
-        <IndicatorPanel
-          value={settings}
-          saved={saved}
-          onChange={(value) => setEdit({ base: saved, value })}
-          onSaved={() => strategies.reload()}
-        />
-      )}
-      <ErrorText error={candles.error} />
-      {candles.data && candles.data.length === 0 && (
-        <p className="muted">
-          No candles stored for {sym} yet. Only MD_SYMBOLS are recorded.
-        </p>
-      )}
-      {showInd && have > 0 && have < need && (
-        <p className="warn small chart-warmup" data-testid="indicator-warmup">
-          Only {have} bars of {res} history: the indicator needs about {need}{" "}
-          before its signals match TradingView. Older signals here may differ.
-          More history: backfill 1m candles (README, "Market Data agent").
-        </p>
-      )}
-      <div className={`draw-hint-row chart-controls ${tool === "cursor" && !selected ? "idle" : ""}`}>
-        <span className="muted small" data-testid="draw-hint">
-          {tool === "hline"
-            ? "Click a price to place the line."
-            : tool === "trend" || tool === "box" || tool === "frvp"
-              ? pending
-                ? tool === "frvp"
-                  ? "Click where the range ends (Esc cancels)."
-                  : "Click the second point (Esc cancels)."
-                : tool === "frvp"
-                  ? "Click where the range starts (volume profile)."
-                  : "Click the first point."
-              : selected
-                ? "Selected: pick a colour, Delete removes it."
-                : drawings.length
-                  ? `${drawings.length} drawing${drawings.length > 1 ? "s" : ""} · click one to select`
-                  : "Draw trend lines, levels and boxes."}
-        </span>
-      </div>
-      </div>
-      {orderCard && <ChartOrderCard sym={sym} product={product} />}
-      </div>
-      <div className={`chart-wrap ${tool !== "cursor" ? "drawing" : ""}`}>
-        {move?.spec.drag && (
-          <div className="move-bar" role="alertdialog" aria-label="Move order">
-            <span>
-              Move <b>{move.spec.drag.label}</b> from {move.spec.price} to{" "}
-              <b>{move.to}</b>?
-            </span>
-            <button
-              type="button"
-              className="primary small"
-              disabled={moving}
-              onClick={() => void doMove(move)}
-            >
-              {moving ? "Moving…" : "Move"}
-            </button>
-            <button
-              type="button"
-              className="small"
-              disabled={moving}
-              onClick={() => {
-                putBack(move);
-                setMove(null);
-              }}
-            >
-              Cancel
-            </button>
-          </div>
-        )}
-        <div className="chart" ref={box} data-testid="chart" />
-        <button
-          type="button"
-          className="small-btn chart-fit-btn"
-          aria-label="Fit candles to the screen"
-          title="Back to the latest candles with the price scale fitted to them"
-          onClick={() => {
-            const c = chart.current;
-            c?.priceScale("right").applyOptions({ autoScale: true });
-            showRecent(c, view?.length ?? 0);
-          }}
-        >
-          Fit
-        </button>
-        {showInd && t && (
-          <div className="indicator-table" data-testid="indicator-table">
-            <div>
-              Probability of up trend:{" "}
-              <b className={t.posterior > 0.5 ? "pos" : "neg"}>
-                {(t.posterior * 100).toFixed(1)}%
-              </b>
+          {showInd && t && (
+            <div className="indicator-table" data-testid="indicator-table">
+              <div>
+                Probability of up trend:{" "}
+                <b className={t.posterior > 0.5 ? "pos" : "neg"}>
+                  {(t.posterior * 100).toFixed(1)}%
+                </b>
+              </div>
+              {showTable && (
+                <table>
+                  <thead>
+                    <tr>
+                      <th>MA</th>
+                      <th>Slow</th>
+                      <th>Fast</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {t.rows.map(([name, s, f]) => (
+                      <tr key={name}>
+                        <td>{name}</td>
+                        <td>{Number.isFinite(s) ? s.toFixed(2) : "—"}</td>
+                        <td>{Number.isFinite(f) ? f.toFixed(2) : "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
             </div>
-            {showTable && (
-            <table>
-              <thead>
-                <tr>
-                  <th>MA</th>
-                  <th>Slow</th>
-                  <th>Fast</th>
-                </tr>
-              </thead>
-              <tbody>
-                {t.rows.map(([name, s, f]) => (
-                  <tr key={name}>
-                    <td>{name}</td>
-                    <td>{Number.isFinite(s) ? s.toFixed(2) : "—"}</td>
-                    <td>{Number.isFinite(f) ? f.toFixed(2) : "—"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            )}
-          </div>
-        )}
-      </div>
-      <details className="chart-about">
-        <summary className="muted small">About this chart</summary>
-        <p className="muted small">
-        Markers: your trades (L/S arrow at entry, dot with the net result at
-        exit, dashed line between: green win, red loss; details in the Journal)
-        or every fill (B/S); indicator LONG/SHORT (filtered), dots (raw
-        threshold crosses), TP (order-block take-profit). Lines: open orders
-        (dashed = limit, dotted = trigger), position entry and liquidation,
-        order-block bands.
+          )}
+        </div>
+        <details className="chart-about">
+          <summary className="muted small">About this chart</summary>
+          <p className="muted small">
+            Markers: your trades (L/S arrow at entry, dot with the net result at
+            exit, dashed line between: green win, red loss; details in the
+            Journal) or every fill (B/S); indicator LONG/SHORT (filtered), dots
+            (raw threshold crosses), TP (order-block take-profit). Lines: open
+            orders (dashed = limit, dotted = trigger), position entry and
+            liquidation, order-block bands.
+          </p>
+        </details>
+        <p className="muted small chart-credit">
+          <a
+            href="https://www.tradingview.com/"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Charts by TradingView
+          </a>
         </p>
-      </details>
-      <p className="muted small chart-credit">
-        <a
-          href="https://www.tradingview.com/"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Charts by TradingView
-        </a>
-      </p>
-    </Card>
+      </Card>
     </div>
   );
 }

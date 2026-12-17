@@ -444,3 +444,43 @@ async def test_bot_report_table_winner_and_schedule(pg_pool, bus):
                        clock=lambda: now)  # fmt: skip
     await agent2.bot_reports()
     assert ch2["mattermost"].got == []
+
+
+async def test_price_alert_fires_once_when_mark_crosses(pg_pool, bus):
+    agent, ch = make(pg_pool, bus)
+
+    async def mark(p):
+        await pg_pool.execute(
+            "INSERT INTO mark_prices (ts, symbol, price) VALUES (now(), 'BTCUSD', $1)"
+            " ON CONFLICT DO NOTHING",
+            Decimal(p),
+        )
+        await asyncio.sleep(0.002)  # a later ts for the next mark
+
+    up = await pg_pool.fetchval(
+        "INSERT INTO price_alerts (symbol, price, note, created_by)"
+        " VALUES ('BTCUSD', 46000, 'breakout', 'user:t') RETURNING id"
+    )
+    await pg_pool.execute(
+        "INSERT INTO price_alerts (symbol, price, created_by) VALUES ('BTCUSD', 44000, 'user:t')"
+    )
+    await mark("45500")
+    await agent.price_alerts()  # first look: remembers the mark, fires nothing
+    assert ch["mattermost"].got == []
+    await mark("45900")
+    await agent.price_alerts()
+    assert ch["mattermost"].got == []
+    await mark("46050")
+    await agent.price_alerts()  # crossed 46000 up
+    (a,) = ch["mattermost"].got
+    assert a.kind == "price_alert" and a.severity == "important"
+    assert "BTCUSD" in a.title and "46000" in a.title and "breakout" in a.body
+    assert [x.kind for x in ch["webpush"].got] == ["price_alert"]
+    row = await pg_pool.fetchrow(
+        "SELECT active, triggered_price FROM price_alerts WHERE id = $1", up
+    )
+    assert row["active"] is False and row["triggered_price"] == Decimal("46050")
+    await mark("45000")
+    await mark("46100")
+    await agent.price_alerts()  # one-shot: no second notification; 44000 not crossed
+    assert len(ch["mattermost"].got) == 1

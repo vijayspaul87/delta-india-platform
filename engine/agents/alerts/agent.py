@@ -34,6 +34,7 @@ from engine.agents.alerts.weekly import build_weekly
 from engine.common import hoststats
 from engine.common.bus import RedisBus
 from engine.common.trading.limits import LimitStore
+from engine.common.trading.pricealerts import check_price_alerts
 from engine.common.trading.state import latest_mark
 from engine.common.trading.streams import ALERTS, OUTCOMES
 
@@ -122,6 +123,7 @@ class AlertAgent:
         check_interval_s: float = 15,
         hc_interval_s: float = 60,
         health_interval_s: float = 5,
+        price_alert_s: float = 5,
         daily_summary_utc: str = "",
         weekly_report_day: str = "",
         clock: Any = None,
@@ -145,6 +147,7 @@ class AlertAgent:
         self.check_interval_s = check_interval_s
         self.hc_interval_s = hc_interval_s
         self.health_interval_s = health_interval_s
+        self.price_alert_s = price_alert_s
         self.consumer = f"{socket.gethostname()}-{os.getpid()}"
         self._stop = asyncio.Event()
         self._recent: dict[str, float] = {}
@@ -275,6 +278,7 @@ class AlertAgent:
             asyncio.create_task(self._every(60, self.weekly_report)),
             asyncio.create_task(self._every(60, self.bot_reports)),
             asyncio.create_task(self._every(3600, self.server_check)),
+            asyncio.create_task(self._every(self.price_alert_s, self.price_alerts)),
         ]
         log.info("alert agent started")
         await self._stop.wait()
@@ -456,6 +460,26 @@ class AlertAgent:
         )
         log.info("alert", extra={"severity": sev, "kind": kind, "channels": results})
         return results
+
+    async def price_alerts(self) -> None:
+        """Price alerts set on the chart: one notification each when the mark crosses it."""
+        for f in await check_price_alerts(self.pool):
+            arrow = "↑" if f.direction == "up" else "↓"
+            await self.emit(
+                "price_alert",
+                f"{f.symbol} {arrow} {f.level}",
+                f"{f.symbol} crossed {f.level} {'up' if f.direction == 'up' else 'down'}"
+                f" (mark {f.price})." + (f" {f.note}" if f.note else ""),
+                {
+                    "id": f.id,
+                    "symbol": f.symbol,
+                    "level": str(f.level),
+                    "mark": str(f.price),
+                    "note": f.note,
+                },
+                severity="important",
+                subject=str(f.id),
+            )
 
     # ------------------------------------------------------------------ watchdogs
 
