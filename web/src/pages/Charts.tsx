@@ -2212,7 +2212,7 @@ export function Charts({
             </div>
           </div>
           {orderCard && (
-            <ChartOrderCard sym={sym} product={product} levels={levels} />
+            <ChartOrderCard sym={sym} product={product} levels={levels} openKey="ta.co.open.full" />
           )}
         </div>
         <div className={`chart-wrap ${tool !== "cursor" ? "drawing" : ""}`}>

@@ -111,3 +111,43 @@ async def test_notes(world):
     assert (await api.req("PUT", "/journal/nope/note", json={"note": "x"})).status_code == 404
     assert (await api.req("PUT", "/journal/fa/note", json={"rating": 9})).status_code == 422
     assert await api.pool.fetchval("SELECT count(*) FROM audit_log WHERE action = 'journal.note'")
+
+
+async def test_paper_journal(world):
+    api = world
+    pool = api.pool
+    now = datetime.now(UTC)
+    rows = [  # mode, strategy, result, pnl, filled, closed
+        ("paper", "pullback", "tp", "10", True, True),
+        ("paper", "pullback", "sl", "-5", True, True),
+        ("paper", "ob_zones", None, None, True, False),  # still open
+        ("paper", "ob_zones", "refused", None, False, True),  # never filled: left out
+        ("paper", "ob_zones", "cancelled", None, False, True),  # limit entry expired: left out
+        ("live", "pullback", "tp", "10", True, True),  # live: left out
+    ]
+    for i, (mode, strat, res, pnl, filled, closed) in enumerate(rows):
+        t = now - timedelta(hours=i + 1)
+        await pool.execute(
+            "INSERT INTO bot_trades (mode, strategy, symbol, side, size, entry, stop_loss,"
+            " take_profit, risk_usd, setup_id, opened_at, filled_at, closed_at, result, pnl_usd,"
+            " exit_price) VALUES ($1,$2,'BTCUSD','buy',10,50000,49700,50600,5,$3,$4,$5,$6,$7,$8,"
+            " $9)",
+            mode, strat, f"s{i}", t, t if filled else None, t + timedelta(minutes=30) if closed
+            else None, res, None if pnl is None else Decimal(pnl), Decimal(50600) if pnl else None,
+        )  # fmt: skip
+    r = (await api.c.get("/journal/paper?days=7")).json()
+    assert [t["result"] for t in r["trades"]] == ["tp", "sl", None]
+    tp, sl, op = r["trades"]
+    assert tp["r_multiple"] == "2.00" and sl["r_multiple"] == "-1.00"
+    assert tp["side"] == "long" and tp["duration_s"] == 1800 and tp["key"].startswith("paper:")
+    assert op["status"] == "open" and op["r_multiple"] is None
+    assert set(r["strategies"]) == {"pullback", "ob_zones"}
+    only = (await api.c.get("/journal/paper?strategy=ob_zones")).json()["trades"]
+    assert [t["status"] for t in only] == ["open"]
+    # notes on a paper trade
+    res = await api.req("PUT", f"/journal/{tp['key']}/note", json={"note": "clean", "rating": 5})
+    assert res.status_code == 200
+    again = (await api.c.get("/journal/paper")).json()["trades"][0]
+    assert again["note"] == {"note": "clean", "tags": [], "rating": 5}
+    assert (await api.req("PUT", "/journal/paper:999999/note", json={})).status_code == 404
+    assert (await api.req("PUT", "/journal/paper:x/note", json={})).status_code == 404

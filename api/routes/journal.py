@@ -364,9 +364,85 @@ async def journal(
     return [await explain(c, t, ctxd, prods.get(t.symbol, blank)) for t in trades]
 
 
+@router.get("/journal/paper")
+async def paper_journal(
+    strategy: str | None = Query(None, max_length=64),
+    symbol: str | None = Query(None, max_length=40),
+    days: int = Query(30, ge=0, le=3650),  # 0 = all time
+    limit: int = Query(500, ge=1, le=2000),
+    c: Ctx = Depends(ctx),  # noqa: B008
+) -> dict[str, Any]:
+    """Paper (simulated) trades of the bot and the strategies, newest first: the ones that
+    filled (not refused, not cancelled limit entries), with R = PnL / risk and the owner's
+    notes (key `paper:<id>`). `strategies` lists every strategy with paper trades."""
+    since = datetime.now(UTC) - timedelta(days=days) if days else None
+    rows = await c.st.pool.fetch(
+        "SELECT t.id, t.strategy, t.symbol, t.side, t.size, t.entry, t.stop_loss,"
+        " t.take_profit, t.risk_usd, t.setup_id, coalesce(t.filled_at, t.opened_at) AS opened_at,"
+        " t.closed_at, t.exit_price, t.result, t.pnl_usd, t.entry_kind,"
+        " n.note, n.tags, n.rating"
+        " FROM bot_trades t LEFT JOIN journal_notes n ON n.trade_key = 'paper:' || t.id"
+        " WHERE t.mode = 'paper' AND t.filled_at IS NOT NULL"
+        " AND t.result IS DISTINCT FROM 'refused' AND t.result IS DISTINCT FROM 'cancelled'"
+        " AND ($1::timestamptz IS NULL OR coalesce(t.filled_at, t.opened_at) > $1)"
+        " AND ($2::text IS NULL OR t.strategy = $2) AND ($3::text IS NULL OR t.symbol = $3)"
+        " ORDER BY coalesce(t.filled_at, t.opened_at) DESC, t.id DESC LIMIT $4",
+        since,
+        strategy,
+        symbol,
+        limit,
+    )
+    names = await c.st.pool.fetch(
+        "SELECT DISTINCT strategy FROM bot_trades WHERE mode = 'paper' ORDER BY strategy"
+    )
+    trades = []
+    for r in rows:
+        risk = r["risk_usd"]
+        pnl = r["pnl_usd"]
+        closed = r["closed_at"] is not None
+        end = r["closed_at"] or datetime.now(UTC)
+        trades.append(
+            {
+                "key": f"paper:{r['id']}",
+                "id": r["id"],
+                "strategy": r["strategy"],
+                "symbol": r["symbol"],
+                "side": "long" if r["side"] == "buy" else "short",
+                "size": r["size"],
+                "entry": r["entry"],
+                "exit_price": r["exit_price"],
+                "stop_loss": r["stop_loss"],
+                "take_profit": r["take_profit"],
+                "risk_usd": risk,
+                "pnl_usd": pnl,
+                "r_multiple": (pnl / risk).quantize(Decimal("0.01"))
+                if closed and pnl is not None and risk
+                else None,
+                "result": r["result"],
+                "status": "closed" if closed else "open",
+                "setup_id": r["setup_id"],
+                "entry_kind": r["entry_kind"],
+                "opened_at": r["opened_at"],
+                "closed_at": r["closed_at"],
+                "duration_s": int((end - r["opened_at"]).total_seconds()),
+                "note": {"note": r["note"], "tags": list(r["tags"] or []), "rating": r["rating"]}
+                if r["note"] is not None
+                else None,
+            }
+        )
+    return {"trades": trades, "strategies": [n["strategy"] for n in names]}
+
+
 @router.put("/journal/{key}/note")
 async def save_note(key: str, body: NoteBody, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
-    if not await c.st.pool.fetchval("SELECT 1 FROM fills WHERE fill_id = $1", key):
+    if key.startswith("paper:"):
+        pid = key.removeprefix("paper:")
+        known = pid.isdigit() and await c.st.pool.fetchval(
+            "SELECT 1 FROM bot_trades WHERE id = $1 AND mode = 'paper'", int(pid)
+        )
+    else:
+        known = await c.st.pool.fetchval("SELECT 1 FROM fills WHERE fill_id = $1", key)
+    if not known:
         raise HTTPException(404, {"error": "unknown_trade", "detail": key})
     tags = sorted({t.strip().lower()[:32] for t in body.tags if t.strip()})
     await c.st.pool.execute(

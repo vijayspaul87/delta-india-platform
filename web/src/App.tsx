@@ -163,7 +163,7 @@ function Routes({
   if (path === "/positions") return <Positions />;
   if (path === "/orders") return <Orders />;
   if ((m = match("/history/:tab?", path))) return <History tab={m.tab} />;
-  if (match("/journal", path)) return <Journal cfg={cfg} />;
+  if ((m = match("/journal/:tab?", path))) return <Journal cfg={cfg} tab={m.tab} />;
   if (path === "/news")
     return (
       <>

@@ -2,6 +2,26 @@
 
 ## [Unreleased]
 
+### Added (paper-trading journal)
+- Journal has two tabs: Real trades (as before) and **Paper trades** (`/journal/paper`): every
+  simulated trade of the bot and the strategies that filled, with filters (strategy, symbol,
+  period). Stats: net, win rate (won / lost / open), profit factor, expectancy per trade,
+  average R, average win / loss, max drawdown, longest win / loss streaks. An equity curve of
+  the running total, a by-strategy table (click a name to filter) and long vs short, and the
+  trade list (result TP / SL / trail, R, PnL, time held). A row opens its size, stop-loss /
+  TP, risk, setup and notes (note, tags, 1-5 stars, saved as `paper:<id>`).
+- API `GET /journal/paper` (R = PnL ÷ risk; refused ideas and expired limit entries left out);
+  `PUT /journal/{key}/note` takes `paper:<id>` keys. `web/src/paperStats.ts` with tests. The
+  e2e server seeds sample paper trades with `E2E_SEED_PAPER=n`.
+
+### Changed (trading panel is a band across the top; collapsible; on the multi-chart)
+- The full screen's trading panel is now one band under the top line (position | order |
+  daily limits | nearest levels above and below | alerts), so the chart takes the full width.
+  ▴ collapses it to one line (symbol, price, position and its PnL, realized today, loss left);
+  a click opens it again (remembered).
+- The multi-chart window has the same band over the charts, collapsed by default; with
+  several symbols on the panels it has a symbol picker.
+
 ### Added (full-screen chart: icon rail and trading panel)
 - Wide full screen is three columns under the top line. Left: an icon rail like a charting
   app's toolbar, with short forms and the full name in a tooltip on hover. It holds the

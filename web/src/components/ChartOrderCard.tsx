@@ -110,11 +110,30 @@ export function ChartOrderCard({
   sym,
   product,
   levels = [],
+  openKey,
+  startOpen = true,
+  symbols,
+  onSymbol,
 }: {
   sym: string;
   product?: Product;
   levels?: Level[];
+  /** remembers open / collapsed under this key; without it the band can't collapse */
+  openKey?: string;
+  startOpen?: boolean;
+  /** the multi-chart's symbols: a picker in the band when there are several */
+  symbols?: string[];
+  onSymbol?: (s: string) => void;
 }) {
+  const [open, setOpenState] = useState(() => {
+    if (!openKey) return true;
+    const v = store.get(openKey);
+    return v === null ? startOpen : v === "1";
+  });
+  const setOpen = (on: boolean) => {
+    setOpenState(on);
+    if (openKey) store.set(openKey, on ? "1" : "0");
+  };
   const quote = useQuery<Quote>(`/market/quote/${encodeURIComponent(sym)}`, {
     pollMs: 5000,
   });
@@ -208,7 +227,7 @@ export function ChartOrderCard({
     num(limits.data?.daily_loss_pct as Dec),
   );
   const near = mark
-    ? nearestLevels(levels, mark, 4, Math.max(num(tick) ?? 0, mark * 0.0002))
+    ? nearestLevels(levels, mark, 3, Math.max(num(tick) ?? 0, mark * 0.0002))
     : { above: [], below: [] };
   const myAlerts = (alerts.data ?? []).filter((x) => x.symbol === sym);
   const addAlert = (px: number, note = "") =>
@@ -290,8 +309,72 @@ export function ChartOrderCard({
       );
     });
 
+  const realizedToday = num(day.data?.realized_pnl_gross);
+  const picker =
+    symbols && new Set(symbols).size > 1 ? (
+      <select
+        aria-label="Trading panel symbol"
+        value={sym}
+        onClick={(e) => e.stopPropagation()}
+        onChange={(e) => onSymbol?.(e.target.value)}
+      >
+        {[...new Set(symbols)].map((x) => (
+          <option key={x}>{x}</option>
+        ))}
+      </select>
+    ) : null;
+  if (!open)
+    return (
+      <aside className="chart-order collapsed" aria-label="Order card" data-testid="chart-order">
+        {picker}
+        <button
+          type="button"
+          className="co-summary"
+          aria-label="Show trading panel"
+          aria-expanded={false}
+          onClick={() => setOpen(true)}
+        >
+          {!picker && <b>{sym}</b>}
+          <b className="co-sum-px">{mark ? price(String(mark), tick) : "—"}</b>
+          {pos ? (
+            <span>
+              <span className={`co-side ${long ? "buy" : "sell"}`}>{long ? "LONG" : "SHORT"}</span>{" "}
+              {fmt(lots, 0)} @ {price(pos.entry_price, tick)}{" "}
+              <b className={cls(upnl)}>{usd(upnl)}</b>
+            </span>
+          ) : (
+            <span className="muted">No position</span>
+          )}
+          <span>
+            <span className="muted">Realized today</span>{" "}
+            <b className={cls(realizedToday)}>{usd(realizedToday)}</b>
+          </span>
+          {loss && (
+            <span className={loss.close ? "warn" : "muted"}>Loss left ${fmt(loss.left)}</span>
+          )}
+          <span className="co-sum-open">▾ Trade</span>
+        </button>
+      </aside>
+    );
   return (
     <aside className="chart-order" aria-label="Order card" data-testid="chart-order">
+      {(picker || openKey) && (
+        <div className="co-tools">
+          {picker}
+          {openKey && (
+            <button
+              type="button"
+              className="small-btn"
+              aria-label="Collapse trading panel"
+              aria-expanded={true}
+              title="Collapse to one line"
+              onClick={() => setOpen(false)}
+            >
+              ▴
+            </button>
+          )}
+        </div>
+      )}
       {pos ? (
         <div className="co-pos" data-testid="co-position">
           <div className="co-pos-head">
@@ -467,14 +550,20 @@ export function ChartOrderCard({
         {near.above.length + near.below.length === 0 ? (
           <p className="muted small">Turn on FRVP, zones or the value area to list levels.</p>
         ) : (
-          <ul>
-            {[...near.above].reverse().map(levelRow)}
-            <li className="co-lvl co-mark">
-              <span className="co-lvl-name">Price</span>
-              <b className="co-lvl-px">{mark ? price(String(mark), tick) : "—"}</b>
-            </li>
-            {near.below.map(levelRow)}
-          </ul>
+          <>
+            <ul className="co-lvls" aria-label="Levels above the price">
+              <li className="co-dir pos" aria-hidden="true">
+                ↑
+              </li>
+              {near.above.map(levelRow)}
+            </ul>
+            <ul className="co-lvls" aria-label="Levels below the price">
+              <li className="co-dir neg" aria-hidden="true">
+                ↓
+              </li>
+              {near.below.map(levelRow)}
+            </ul>
+          </>
         )}
       </div>
 

@@ -1,5 +1,7 @@
 import { useState } from "react";
-import type { AppConfig } from "../api";
+import type { AppConfig, Product } from "../api";
+import { ChartOrderCard } from "../components/ChartOrderCard";
+import { useQuery } from "../hooks";
 import { Card, Tabs } from "../components/ui";
 import { Charts, MULTI_TAB_URL } from "./Charts";
 
@@ -74,6 +76,11 @@ export function MultiChart({
     }
   };
   const shown = state.panels.slice(0, Number(state.n));
+  // the trading band (full window): collapsed to one line, opens on a click
+  const [tradeSym, setTradeSym] = useState<string | null>(null);
+  const bandSym =
+    tradeSym && shown.some((p) => p.symbol === tradeSym) ? tradeSym : (shown[0]?.symbol ?? "BTCUSD");
+  const products = useQuery<Product[]>(standalone ? "/market/products" : null);
   const tabs = (
     <Tabs
       tabs={LAYOUTS}
@@ -111,6 +118,18 @@ export function MultiChart({
             screen tab). Indicators and drawings are shared settings.
           </p>
         </Card>
+      )}
+      {standalone && (
+        <div className="multi-band">
+          <ChartOrderCard
+            sym={bandSym}
+            product={products.data?.find((p) => p.symbol === bandSym)}
+            openKey="ta.co.open.multi"
+            startOpen={false}
+            symbols={shown.map((p) => p.symbol)}
+            onSymbol={setTradeSym}
+          />
+        </div>
       )}
       <div className={`multi-grid n${state.n}`} data-testid="multichart">
         {shown.map((p, i) => (

@@ -196,6 +196,24 @@ async def seed(pool: asyncpg.Pool) -> str:
                 " ON CONFLICT DO NOTHING",
                 [(s, mark, t, *(Decimal(str(round(v, 1))) for v in vals)) for s, t, *vals in rows],
             )
+    # E2E_SEED_PAPER=n: n closed paper trades over the last days (to look at the Paper journal)
+    for i in range(int(os.environ.get("E2E_SEED_PAPER", "0"))):
+        won = rng.random() < 0.45
+        long_ = rng.random() < 0.5
+        strat = rng.choice(["pullback", "ob_zones", "confluence", "missed_retest"])
+        t = end - timedelta(hours=3 * i + 1)
+        pnl = Decimal(str(round(rng.uniform(8, 12) if won else -rng.uniform(4, 5.5), 2)))
+        entry = Decimal(str(round(50_000 + rng.uniform(-900, 900), 1)))
+        await pool.execute(
+            "INSERT INTO bot_trades (mode, strategy, symbol, side, size, entry, stop_loss,"
+            " take_profit, risk_usd, setup_id, opened_at, filled_at, closed_at, result, pnl_usd,"
+            " exit_price) VALUES ('paper',$1,'BTCUSD',$2,20,$3,$4,$5,5,$6,$7,$7,$8,$9,$10,$11)",
+            strat, "buy" if long_ else "sell", entry, entry - 250 if long_ else entry + 250,
+            entry + 500 if long_ else entry - 500, f"seed{i}", t,
+            t + timedelta(minutes=rng.randint(10, 240)), "tp" if won else "sl", pnl,
+            (entry + 500 if long_ else entry - 500)
+            if won else (entry - 250 if long_ else entry + 250),
+        )  # fmt: skip
     await pool.execute(
         "INSERT INTO alert_log (severity, kind, title, body, channels) VALUES"
         " ('info', 'test', 'E2E seeded alert', 'details', '{\"mattermost\": \"sent\"}'::jsonb)"

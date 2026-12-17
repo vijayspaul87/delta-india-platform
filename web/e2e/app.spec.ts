@@ -1091,7 +1091,7 @@ test("full-screen chart: order card with PnL, LONG through the sheet, close", as
   errs.check();
 });
 
-test("full-screen chart: icon rail, risk-$ sizing, daily limits, price alerts", async ({
+test("full-screen chart: icon rail, trading band, risk-$ sizing, daily limits, price alerts", async ({
   page,
 }) => {
   const errs = watchErrors(page);
@@ -1107,7 +1107,9 @@ test("full-screen chart: icon rail, risk-$ sizing, daily limits, price alerts", 
   const panel = (await card.boundingBox())!;
   expect(railBox.width).toBeLessThan(60);
   expect(railBox.x + railBox.width).toBeLessThanOrEqual(chart.x + 1);
-  expect(chart.x + chart.width).toBeLessThanOrEqual(panel.x + 1);
+  // the trading panel is a band above the chart; the chart takes the rest of the width
+  expect(panel.y + panel.height).toBeLessThanOrEqual(chart.y + 1);
+  expect(chart.width).toBeGreaterThan(1400 - 120);
   // short forms with the full name on hover; a layer toggles from the rail
   const trades = rail.getByRole("button", { name: "Show Trades" });
   await expect(trades).toHaveText("T");
@@ -1143,5 +1145,18 @@ test("full-screen chart: icon rail, risk-$ sizing, daily limits, price alerts", 
   await expect(alerts).toContainText("123,456");
   await alerts.getByRole("button", { name: /Delete alert/ }).click();
   await expect(alerts).not.toContainText("123,456");
+  // the band collapses to one line (symbol, price, PnL) and opens again
+  await card.getByRole("button", { name: "Collapse trading panel" }).click();
+  await expect(card.getByRole("button", { name: "Show trading panel" })).toContainText("BTCUSD");
+  await card.getByRole("button", { name: "Show trading panel" }).click();
+  await expect(card.getByRole("button", { name: "LONG", exact: true })).toBeVisible();
+  // the multi-chart window: the band starts collapsed, a click opens it
+  await page.goto("/app/multichart/full");
+  const band = page.getByTestId("chart-order");
+  await expect(band.getByRole("button", { name: "Show trading panel" })).toBeVisible();
+  await band.getByRole("button", { name: "Show trading panel" }).click();
+  await expect(band.getByRole("button", { name: "SHORT", exact: true })).toBeVisible();
+  await band.getByRole("button", { name: "Collapse trading panel" }).click();
+  await expect(band.getByRole("button", { name: "Show trading panel" })).toBeVisible();
   errs.check();
 });

@@ -1,10 +1,11 @@
 // Trade journal: every trade from opening to flat, explained, with the owner's notes.
 import { useMemo, useState } from "react";
 import { put, type AppConfig, type Dec } from "../api";
-import { Badge, Card, Empty, ErrorText, toast } from "../components/ui";
+import { Badge, Card, Empty, ErrorText, Tabs, toast } from "../components/ui";
+import { PaperJournal } from "../components/PaperJournal";
 import { duration, fmt, num, pnlClass, price, signed, time } from "../format";
 import { useAction, useQuery } from "../hooks";
-import { Link } from "../router";
+import { Link, navigate } from "../router";
 
 export interface JournalTrade {
   key: string;
@@ -68,7 +69,26 @@ export function summarize(trades: JournalTrade[]) {
   };
 }
 
-export function Journal({ cfg }: { cfg: AppConfig }) {
+const JOURNAL_TABS = [
+  ["real", "Real trades"],
+  ["paper", "Paper trades"],
+] as const;
+
+export function Journal({ cfg, tab }: { cfg: AppConfig; tab?: string }) {
+  const current = tab === "paper" ? "paper" : "real";
+  return (
+    <>
+      <Tabs
+        tabs={JOURNAL_TABS}
+        value={current}
+        onChange={(t) => navigate(t === "paper" ? "/journal/paper" : "/journal")}
+      />
+      {current === "paper" ? <PaperJournal symbols={cfg.symbols} /> : <RealJournal cfg={cfg} />}
+    </>
+  );
+}
+
+function RealJournal({ cfg }: { cfg: AppConfig }) {
   const [symbol, setSymbol] = useState("");
   const [status, setStatus] = useState<"" | "open" | "closed">("");
   const q = useQuery<JournalTrade[]>(
