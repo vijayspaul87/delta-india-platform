@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { ideaTotals, type ConfluenceIdea } from "./components/ConfluenceIdeas";
+import { filterIdeas, ideaTotals, type Idea } from "./components/IdeasPanel";
 
-const idea = (paper: ConfluenceIdea["paper"]): ConfluenceIdea => ({
+const idea = (paper: Idea["paper"], type = "confluence", strong = false): Idea => ({
+  type,
   ts: "2026-12-17T10:00:00Z",
   symbol: "BTCUSD",
   side: "buy",
   score: 7,
   max: 8,
-  strong: false,
+  strong,
   entry: 100,
   stop: 95,
   target_2r: 110,
@@ -24,5 +25,15 @@ describe("ideaTotals", () => {
       idea(null),
     ]);
     expect(t).toEqual({ ideas: 4, closed: 2, wins: 1, r: 1 });
+  });
+});
+
+describe("filterIdeas", () => {
+  it("one type, STRONG confluence only, or all", () => {
+    const ideas = [idea(null), idea(null, "confluence", true), idea(null, "missed_near")];
+    expect(filterIdeas(ideas, "all")).toHaveLength(3);
+    expect(filterIdeas(ideas, "confluence")).toHaveLength(2);
+    expect(filterIdeas(ideas, "confluence_strong")).toHaveLength(1);
+    expect(filterIdeas(ideas, "missed_near")).toHaveLength(1);
   });
 });

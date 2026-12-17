@@ -6,15 +6,18 @@ from decimal import Decimal
 import orjson
 
 
-async def _idea(pool, t: int, side: str, strong: bool, ago_h: float) -> None:
+async def _idea(
+    pool, t: int, side: str, strong: bool, ago_h: float, kind: str = "signal.confluence"
+) -> None:
     payload = {"id": f"BTCUSD:7:{t}", "symbol": "BTCUSD", "side": side, "score": 7, "max": 8,
                "strong": strong, "entry": 50000, "stop": 49700, "target_2r": 50600,
                "trend": "up"}  # fmt: skip
     await pool.execute(
         "INSERT INTO alert_log (ts, severity, kind, title, channels, payload)"
-        " VALUES ($1, 'important', 'signal.confluence', 'x', '{}', $2::jsonb)",
+        " VALUES ($1, 'important', $3, 'x', '{}', $2::jsonb)",
         datetime.now(UTC) - timedelta(hours=ago_h),
         orjson.dumps(payload).decode(),
+        kind,
     )
 
 
@@ -43,4 +46,11 @@ async def test_confluence_ideas_with_paper_results(api):
     assert won["strong"] is True and won["score"] == 7
     assert won["paper"]["result"] == "tp" and won["paper"]["r"] == 2.0
     assert Decimal(str(won["paper"]["pnl_usd"])) == 10
-    assert set(r["strategies"]) == {"confluence", "confluence_strong"}
+    assert {"confluence", "confluence_strong", "missed_near"} <= set(r["strategies"])
+    assert {i["type"] for i in ideas} == {"confluence"}
+    # a near miss shows with the rest, and alone with ?type=
+    await _idea(pool, 4000, "sell", False, 0.2, kind="signal.near")
+    every = (await api.c.get("/bot/ideas")).json()["ideas"]
+    assert every[0]["type"] == "missed_near" and len(every) == 3
+    near = (await api.c.get("/bot/ideas?type=missed_near")).json()["ideas"]
+    assert [i["type"] for i in near] == ["missed_near"]

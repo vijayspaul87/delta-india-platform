@@ -141,25 +141,40 @@ async def set_bot_config(body: BotConfigBody, c: Ctx = Depends(ctx)) -> dict[str
     return {"changed": json.loads(json.dumps(changes, default=str))}
 
 
+# idea alert kind -> the paper strategy that measures that idea type (engine/agents/setups)
+IDEA_KINDS = {
+    "signal.confluence": "confluence",
+    "signal.near": "missed_near",
+    "signal.reversal": "missed_reversal",
+    "signal.retest": "missed_retest",
+    "signal.failed": "missed_failed",
+}
+IDEA_STRATEGY_NAMES = [*IDEA_KINDS.values(), "confluence_strong"]
+
+
 @router.get("/bot/ideas")
 async def bot_ideas(
+    type: str | None = Query(None, max_length=40),
     days: int = Query(14, ge=1, le=90),
     limit: int = Query(100, ge=1, le=500),
     c: Ctx = Depends(ctx),  # noqa: B008
 ) -> dict[str, Any]:
-    """Recent 30m confluence ideas (the probable BUY / SELL alerts, score of 8) with the paper
-    trade each one opened in the Confluence strategy (STRONG ones also in Confluence STRONG):
-    open, or how it ended in USD and R. Ideas for manual orders: the bot never trades them."""
+    """Recent idea alerts (confluence, near misses, reversals, retests, false breaks) with the
+    paper trade each one opened in its idea-type strategy: open, or how it ended in USD and
+    R. `type` = one strategy name to filter. Ideas for manual orders: never traded for real."""
+    kinds = [k for k, v in IDEA_KINDS.items() if type in (None, "", v)]
     rows = await c.st.pool.fetch(
-        "SELECT a.ts, a.payload, t.result, t.pnl_usd, t.risk_usd, t.closed_at, t.filled_at,"
+        "SELECT a.ts, a.kind, a.payload, t.result, t.pnl_usd, t.risk_usd, t.closed_at,"
         " t.exit_price FROM alert_log a"
-        " LEFT JOIN bot_trades t ON t.mode = 'paper' AND t.strategy = 'confluence'"
-        "  AND t.setup_id = 'confluence:' || (a.payload->>'symbol') || ':'"
+        " LEFT JOIN bot_trades t ON t.mode = 'paper'"
+        "  AND t.setup_id = ($3::jsonb->>a.kind) || ':' || (a.payload->>'symbol') || ':'"
         "  || split_part(a.payload->>'id', ':', 3)"
-        " WHERE a.kind = 'signal.confluence' AND a.ts > now() - make_interval(days => $1)"
+        " WHERE a.kind = ANY($4::text[]) AND a.ts > now() - make_interval(days => $1)"
         " ORDER BY a.ts DESC LIMIT $2",
         days,
         limit,
+        json.dumps(IDEA_KINDS),
+        kinds,
     )
     ideas = []
     for r in rows:
@@ -168,6 +183,7 @@ async def bot_ideas(
         ideas.append(
             {
                 "ts": r["ts"],
+                "type": IDEA_KINDS[r["kind"]],
                 "symbol": p.get("symbol"),
                 "side": p.get("side"),
                 "score": p.get("score"),
@@ -177,8 +193,9 @@ async def bot_ideas(
                 "stop": p.get("stop"),
                 "target_2r": p.get("target_2r"),
                 "trend": p.get("trend"),
+                "why": p.get("why"),
                 "paper": None
-                if r["result"] is None and r["closed_at"] is None and risk is None
+                if risk is None
                 else {
                     "result": r["result"] or "open",
                     "pnl_usd": pnl,
@@ -190,8 +207,8 @@ async def bot_ideas(
     states = {
         x["name"]: {"state": x["state"], "paused": x["paused"]}
         for x in await c.st.pool.fetch(
-            "SELECT name, state, paused FROM strategies"
-            " WHERE name IN ('confluence', 'confluence_strong')"
+            "SELECT name, state, paused FROM strategies WHERE name = ANY($1::text[])",
+            IDEA_STRATEGY_NAMES,
         )
     }
     return {"ideas": ideas, "strategies": states, "days": days}

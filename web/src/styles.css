@@ -4427,12 +4427,13 @@ tr.selected td {
   margin: 0;
   padding: 0;
 }
-/* Bot -> Confluence: the two paper strategies, then the ideas table */
-.conf-strats {
+/* Bot -> Ideas: each idea type's paper strategy, the type filter, then the ideas table */
+.idea-types {
   display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
   gap: 10px;
 }
-.conf-strat {
+.idea-type {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -4441,14 +4442,32 @@ tr.selected td {
   border: 1px solid var(--line);
   border-radius: 10px;
 }
-.conf-mode {
+.idea-mode {
   display: flex;
   gap: 6px;
   flex-shrink: 0;
 }
-.conf-mode button {
+.idea-mode button {
   margin: 0;
-  min-width: 70px;
+  min-width: 64px;
+}
+.idea-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.idea-filter button {
+  margin: 0;
+}
+.idea-filter button .muted {
+  margin-left: 6px;
+}
+/* the type switches and the ideas list take the page's full width under the scoreboard */
+.grid:has(.idea-types) > .card,
+.grid > .card:has(.idea-types),
+.grid > .card:has(.idea-filter) {
+  grid-column: 1 / -1;
 }
 .conf-strong {
   color: #f59e0b;

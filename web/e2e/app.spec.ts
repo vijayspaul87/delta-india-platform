@@ -903,33 +903,22 @@ test("commands page: every slash command, searchable", async ({ page }) => {
   errs.check();
 });
 
-test("bot: confluence ideas with their paper results", async ({ page }) => {
+test("bot: ideas tab: scoreboard by type, each type on / off, recent ideas with paper results", async ({ page }) => {
   const errs = watchErrors(page);
   await login(page);
   await nav(page, "Bot");
-  await page.getByRole("tab", { name: "Confluence" }).click();
-  await expect(page.getByTestId("conf-confluence")).toContainText("PAPER");
-  await expect(page.getByTestId("conf-totals")).toContainText("2 ideas");
+  await page.getByRole("tab", { name: "Ideas", exact: true }).click();
+  await expect(page.getByTestId("idea-confluence")).toContainText("PAPER");
+  await expect(page.getByTestId("idea-totals")).toContainText("2 ideas");
   await expect(page.getByText("target hit")).toBeVisible();
   await expect(page.getByText("+2.00R").first()).toBeVisible();
-  errs.check();
-});
-
-test("bot: missed ideas have their own leaderboard tab", async ({ page }) => {
-  const errs = watchErrors(page);
-  await login(page);
-  await nav(page, "Bot");
-  await page.getByRole("tab", { name: "Missed ideas" }).click();
+  await page.getByRole("group", { name: "Idea type" }).getByRole("button", { name: /Near miss/ }).click();
+  await expect(page.getByText("No ideas of this type")).toBeVisible();
   await expect(page.getByRole("tab", { name: "By idea type" })).toHaveAttribute(
     "aria-selected",
     "true",
   );
-  await expect(
-    page.getByText("How the missed ideas are measured"),
-  ).toBeVisible();
-  await expect(
-    page.getByText(/Judge a type only after 20 closed trades/),
-  ).toBeVisible();
+  await expect(page.getByText(/Judge a type after 20 closed trades/)).toBeVisible();
   errs.check();
 });
 

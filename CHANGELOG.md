@@ -2,12 +2,13 @@
 
 ## [Unreleased]
 
-### Added (Bot -> Confluence tab)
-- A Confluence tab on the Bot page: the two paper strategies that measure the 30m confluence
-  ideas (Confluence 6/8+ and Confluence STRONG) with their paper results and OFF / PAPER, and
-  the last 14 days of confluence ideas: side, symbol, 4h trend, score (★ STRONG), entry /
-  stop / 2R target and how its paper trade did (open, target hit, stopped, in R). They have
-  no strategy runner, so the Strategies tab never listed them. `GET /bot/ideas`, tested.
+### Added (Bot -> Ideas tab: one place for every idea type)
+- "Missed ideas" and the short-lived "Confluence" tab are one **Ideas** tab: the scoreboard by
+  idea type on top; then each type (Confluence, Confluence STRONG, near miss, reversal,
+  retest, false break) with what it is, its paper results and OFF / PAPER; then the recent
+  ideas (14 days) with a type filter: side, symbol, 4h trend, score (★ STRONG), entry / stop /
+  2R and how its paper trade did (open, target hit, stopped, in R). The idea types have no
+  strategy runner, so the Strategies tab never listed them. `GET /bot/ideas[?type=]`, tested.
 
 ### Fixed (Mattermost buttons, partial close, deploy history)
 - Mattermost "SL -> breakeven" is checked when pressed, not when the alert was sent: it moves

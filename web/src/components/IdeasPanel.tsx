@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { put, type Dec } from "../api";
 import { fmt, price, time } from "../format";
 import { useAction, useQuery } from "../hooks";
@@ -5,8 +6,9 @@ import { BASE } from "../router";
 import { Badge, Card, Empty, ErrorText, toast } from "./ui";
 
 /** GET /bot/ideas (api/routes/bot.py). */
-export interface ConfluenceIdea {
+export interface Idea {
   ts: string;
+  type: string; // the idea-type strategy: confluence, missed_near, ...
   symbol: string;
   side: "buy" | "sell";
   score: number | null;
@@ -16,6 +18,7 @@ export interface ConfluenceIdea {
   stop: number;
   target_2r: number;
   trend: string | null;
+  why?: string | null;
   paper: {
     result: string;
     pnl_usd: Dec | null;
@@ -24,16 +27,30 @@ export interface ConfluenceIdea {
   } | null;
 }
 interface IdeasResp {
-  ideas: ConfluenceIdea[];
+  ideas: Idea[];
   strategies: Record<string, { state: string; paused: boolean }>;
   days: number;
 }
 type Stats = { closed: number; wins: number; total_pnl: Dec; open: number };
 
-const STRATS = [
-  ["confluence", "Confluence (score 6/8+)", "Every confluence idea"],
-  ["confluence_strong", "Confluence STRONG", "8/8, or 7/8 with an OB idea or a retest"],
+/** The idea types: strategy name, short label, what it is. */
+export const IDEA_TYPES = [
+  [
+    "confluence",
+    "Confluence",
+    "Most of the chart's indicators agree on 30m (scored out of 8, 6+ sent)",
+  ],
+  [
+    "confluence_strong",
+    "Confluence STRONG",
+    "8/8, or 7/8 with an OB idea or a retest (a subset of Confluence)",
+  ],
+  ["missed_near", "Near miss", "An OB zone rejection the strategy skipped (one rule failed)"],
+  ["missed_reversal", "Reversal", "A possible 30m trend reversal (change of character)"],
+  ["missed_retest", "Retest", "A missed idea's level came back and held"],
+  ["missed_failed", "False break", "A reversal's level gave way: the old trend goes on"],
 ] as const;
+const LABEL: Record<string, string> = Object.fromEntries(IDEA_TYPES.map(([n, l]) => [n, l]));
 
 const usd = (v: Dec | null | undefined) => {
   const n = Number(v ?? 0);
@@ -48,7 +65,7 @@ const RESULT: Record<string, [string, string]> = {
 };
 
 /** Totals of the ideas listed: closed in paper, won, and R summed. */
-export function ideaTotals(ideas: ConfluenceIdea[]) {
+export function ideaTotals(ideas: Idea[]) {
   const done = ideas.filter(
     (i) => i.paper && i.paper.result !== "open" && i.paper.r !== null,
   );
@@ -62,51 +79,52 @@ export function ideaTotals(ideas: ConfluenceIdea[]) {
   };
 }
 
-/** Bot -> Confluence: the 30m confluence ideas (probable BUY / SELL alerts) and how each did
- * as a paper trade. Ideas for manual orders; the two paper strategies only measure them. */
-export function ConfluenceIdeas({
-  stats,
-}: {
-  stats?: Record<string, Stats | undefined>;
-}) {
-  const q = useQuery<IdeasResp>("/bot/ideas?days=14", { pollMs: 60_000 });
+/** The ideas shown for a filter: one type, "strong" (STRONG confluence only) or all. */
+export function filterIdeas(ideas: Idea[], f: string): Idea[] {
+  if (f === "all") return ideas;
+  if (f === "confluence_strong") return ideas.filter((i) => i.type === "confluence" && i.strong);
+  return ideas.filter((i) => i.type === f);
+}
+
+/** Bot -> Ideas, below the scoreboard by idea type: each type's paper strategy (OFF / PAPER)
+ * and the recent ideas with how each did as a paper trade. Ideas for manual orders; the
+ * paper strategies only measure them, the bot never trades them for real. */
+export function IdeasPanel({ stats }: { stats?: Record<string, Stats | undefined> }) {
+  const q = useQuery<IdeasResp>("/bot/ideas?days=14&limit=300", { pollMs: 60_000 });
   const a = useAction();
+  const [filter, setFilter] = useState("all");
   const setMode = (name: string, on: boolean) =>
     a.run(async () => {
       await put(
         `/strategies/${name}/state`,
         on ? { state: "paper", paused: false } : { paused: true },
       );
-      const label = name === "confluence" ? "Confluence" : "Confluence STRONG";
-      toast("ok", `${label}: ${on ? "PAPER" : "OFF"}`);
+      toast("ok", `${LABEL[name] ?? name}: ${on ? "PAPER" : "OFF"}`);
       q.reload();
     });
-  const ideas = q.data?.ideas ?? [];
+  const all = q.data?.ideas ?? [];
+  const ideas = filterIdeas(all, filter);
   const tot = ideaTotals(ideas);
   const days = q.data?.days ?? 14;
+  const count = (f: string) => filterIdeas(all, f).length;
   return (
     <>
-      <Card title="Confluence ideas">
+      <Card title="Idea types">
         <p className="small">
-          A <b>confluence idea</b> is a probable BUY / SELL when most of the chart&apos;s
-          indicators agree on 30m (the 4h trend, the 30m EMAs, structure, an order-block zone,
-          the value area and more), scored out of 8. They arrive as Mattermost alerts (🎯) and ★
-          markers on the chart. They are <b>ideas for your own orders</b>: the bot never trades
-          them for real.
-        </p>
-        <p className="small muted">
-          Each idea is also traded in <b>paper</b> (entry at the alert, its stop, a 2R target,
-          fees in), so its record shows whether it is worth acting on. Judge after 20 closed.
+          Idea alerts (Mattermost and the chart&apos;s markers) are <b>ideas for your own
+          orders</b>: the bot never trades them for real. Each type is also traded in{" "}
+          <b>paper</b> (entry at the alert, its stop, a 2R target, fees in) so its record shows
+          whether it is worth acting on. Judge a type after 20 closed trades.
         </p>
         <ErrorText error={q.error} />
-        <div className="conf-strats">
-          {STRATS.map(([name, label, hint]) => {
+        <div className="idea-types">
+          {IDEA_TYPES.map(([name, label, hint]) => {
             const st = q.data?.strategies[name];
             const on = !!st && !st.paused && st.state === "paper";
             const s = stats?.[name];
             return (
-              <div key={name} className="conf-strat" data-testid={`conf-${name}`}>
-                <div>
+              <div key={name} className="idea-type" data-testid={`idea-${name}`}>
+                <div className="idea-type-text">
                   <b>{label}</b>{" "}
                   <Badge kind={on ? "info" : ""}>{on ? "PAPER" : "OFF"}</Badge>
                   <div className="muted small">{hint}</div>
@@ -126,11 +144,12 @@ export function ConfluenceIdeas({
                     )}
                   </div>
                 </div>
-                <div className="conf-mode">
+                <div className="idea-mode">
                   <button
                     type="button"
                     className={on ? "" : "primary"}
                     aria-pressed={!on}
+                    aria-label={`${label} off`}
                     disabled={a.busy || !st}
                     onClick={() => void setMode(name, false)}
                   >
@@ -140,6 +159,7 @@ export function ConfluenceIdeas({
                     type="button"
                     className={on ? "primary" : ""}
                     aria-pressed={on}
+                    aria-label={`${label} paper`}
                     disabled={a.busy || !st}
                     onClick={() => void setMode(name, true)}
                   >
@@ -151,10 +171,25 @@ export function ConfluenceIdeas({
           })}
         </div>
       </Card>
-      <Card title={`Recent confluence ideas (${days} days)`}>
+      <Card title={`Recent ideas (${days} days)`}>
+        <div className="idea-filter" role="group" aria-label="Idea type">
+          {[["all", "All"] as const, ...IDEA_TYPES.map(([n, l]) => [n, l] as const)].map(
+            ([f, l]) => (
+              <button
+                key={f}
+                type="button"
+                className={filter === f ? "primary" : ""}
+                aria-pressed={filter === f}
+                onClick={() => setFilter(f)}
+              >
+                {l} <span className="muted">{count(f)}</span>
+              </button>
+            ),
+          )}
+        </div>
         {ideas.length ? (
           <>
-            <p className="small" data-testid="conf-totals">
+            <p className="small" data-testid="idea-totals">
               {tot.ideas} ideas · {tot.closed} closed in paper · {tot.wins} won ·{" "}
               <b className={tot.r >= 0 ? "pos" : "neg"}>
                 {tot.r >= 0 ? "+" : ""}
@@ -162,12 +197,12 @@ export function ConfluenceIdeas({
               </b>{" "}
               in total
             </p>
-            <table className="conf-table">
+            <table className="idea-table">
               <thead>
                 <tr>
                   <th>When</th>
+                  <th>Type</th>
                   <th>Idea</th>
-                  <th>Score</th>
                   <th>Entry · SL · 2R</th>
                   <th>Paper</th>
                 </tr>
@@ -178,19 +213,16 @@ export function ConfluenceIdeas({
                     ? (RESULT[i.paper.result] ?? ["", i.paper.result])
                     : null;
                   return (
-                    <tr key={`${i.symbol}-${i.ts}`}>
+                    <tr key={`${i.type}-${i.symbol}-${i.ts}`}>
                       <td className="small">{time(i.ts)}</td>
-                      <td>
-                        <b className={i.side === "buy" ? "pos" : "neg"}>
-                          {i.side === "buy" ? "BUY" : "SELL"}
-                        </b>{" "}
-                        <a href={`${BASE}/chart/${encodeURIComponent(i.symbol)}`}>{i.symbol}</a>
-                        {i.trend && i.trend !== "none" && (
-                          <span className="muted small"> · 4h {i.trend}</span>
+                      <td className="small" title={i.why ?? undefined}>
+                        {LABEL[i.type] ?? i.type}
+                        {i.score !== null && i.score !== undefined && (
+                          <>
+                            {" "}
+                            {i.score}/{i.max ?? 8}
+                          </>
                         )}
-                      </td>
-                      <td>
-                        {i.score ?? "?"}/{i.max ?? 8}
                         {i.strong && (
                           <span
                             className="conf-strong"
@@ -199,6 +231,15 @@ export function ConfluenceIdeas({
                             {" "}
                             ★
                           </span>
+                        )}
+                      </td>
+                      <td>
+                        <b className={i.side === "buy" ? "pos" : "neg"}>
+                          {i.side === "buy" ? "BUY" : "SELL"}
+                        </b>{" "}
+                        <a href={`${BASE}/chart/${encodeURIComponent(i.symbol)}`}>{i.symbol}</a>
+                        {i.trend && i.trend !== "none" && (
+                          <span className="muted small"> · 4h {i.trend}</span>
                         )}
                       </td>
                       <td className="small">
@@ -224,7 +265,7 @@ export function ConfluenceIdeas({
                         ) : (
                           <span
                             className="muted"
-                            title="Not traded in paper: the strategy was off, or a trade on that symbol was still open"
+                            title="Not traded in paper: the type was off, or a trade on that symbol was still open"
                           >
                             not traded
                           </span>
@@ -237,7 +278,7 @@ export function ConfluenceIdeas({
             </table>
           </>
         ) : (
-          <Empty>No confluence ideas in the last {days} days.</Empty>
+          <Empty>No ideas of this type in the last {days} days.</Empty>
         )}
       </Card>
     </>
