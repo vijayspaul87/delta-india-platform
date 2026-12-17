@@ -79,10 +79,34 @@ def edit_body(m: ModifyParams, product: Product, current_size: int) -> dict[str,
     return body
 
 
+class CannotSplit(ValueError):
+    """A partial close that would close the whole position (e.g. 50 % of 1 contract)."""
+
+
+def split_refusal(position_size: int, percent: Decimal) -> str | None:
+    """Why `percent` of this position cannot be closed on its own, or None. Contracts are
+    whole numbers: 50 % of 1 contract rounds to the whole position, which is not what a
+    partial close asked for."""
+    n = abs(int(position_size))
+    if percent >= 100 or n == 0:
+        return None
+    if max(1, int(n * percent / 100)) >= n:
+        word = "contract" if n == 1 else "contracts"
+        return (
+            f"{percent.normalize():f}% of {n} {word} would close the whole position"
+            " (contracts are whole numbers); use Close to close it all"
+        )
+    return None
+
+
 def close_body(position_size: int, product: Product, percent: Decimal, coid: str) -> dict[str, Any]:
-    """Reduce-only market order that closes `percent` of a position (rounded down, min 1)."""
+    """Reduce-only market order that closes `percent` of a position (rounded down, min 1). A
+    partial close that would close everything is refused (CannotSplit)."""
     if position_size == 0:
         raise ValueError("no position to close")
+    why = split_refusal(position_size, percent)
+    if why:
+        raise CannotSplit(why)
     qty = int(abs(position_size) * percent / 100)
     qty = max(1, min(qty, abs(position_size)))
     side = Side.SELL if position_size > 0 else Side.BUY

@@ -63,5 +63,6 @@ describe("deploy requester", () => {
     expect(requester("mattermost:8weqyqbhffgdjk38989cp7g57h")).toBe(
       "Mattermost",
     );
+    expect(requester("server:vijay")).toBe("vijay (terminal)");
   });
 });

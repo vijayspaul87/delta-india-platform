@@ -42,7 +42,7 @@ from engine.common.trading.models import (
     SetLeverageParams,
     Status,
 )
-from engine.common.trading.orders import close_body, edit_body, place_body
+from engine.common.trading.orders import CannotSplit, close_body, edit_body, place_body
 from engine.common.trading.risk import RISK_REDUCING
 from engine.common.trading.state import upsert_order
 from engine.common.trading.streams import ALERTS, APPROVED, CONTROL, EXECUTION_GROUP, OUTCOMES
@@ -238,6 +238,8 @@ class ExecutionAgent:
             return await self._finish(intent, Status.FAILED, error=f"{e}: {e.error}")
         except (httpx.TransportError, TimeoutError, UncertainOutcomeError) as e:
             return await self._resolve_uncertain(intent, f"{type(e).__name__}: {e}")
+        except CannotSplit as e:  # checked before anything is sent: nothing was placed
+            return await self._finish(intent, Status.FAILED, error=str(e))
         except Exception as e:
             log.exception("execution failed", extra={"intent_id": str(intent.id)})
             if intent.action in (Action.PLACE, Action.CLOSE_POSITION):

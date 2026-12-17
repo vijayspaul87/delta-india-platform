@@ -482,7 +482,12 @@ export function QuickTrade({ cfg, symbol, onAdvanced }: { cfg: AppConfig; symbol
               </div>
             </div>
             <div className="qt-actions">
-              <button type="button" onClick={() => void close(50)} disabled={a.busy}>
+              <button
+                type="button"
+                onClick={() => void close(50)}
+                disabled={a.busy || Math.abs(Number(pos.size)) < 2}
+                title={Math.abs(Number(pos.size)) < 2 ? "1 contract can't be halved: use Close" : "Close half the position"}
+              >
                 Close 50%
               </button>
               <button type="button" className="danger" onClick={() => void close(100)} disabled={a.busy}>

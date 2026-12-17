@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Fixed (Mattermost buttons, partial close, deploy history)
+- Mattermost "SL -> breakeven" is checked when pressed, not when the alert was sent: it moves
+  the stop-loss order open now (an edited stop gets a new id), at the entry on the tick grid
+  (rounded toward profit), and says in plain words when it can't (position closed, no stop,
+  stop already at the entry, price back at the entry so the exchange would refuse it).
+- Mattermost cards no longer show the button data (`mm_actions: [...]`) and `title:` as text.
+- Close 50% of 1 contract closed the whole position (rounded up to the 1-contract minimum).
+  A partial close that would close everything is now refused with the reason (API,
+  Mattermost and Execution); Close 50% is disabled at 1 contract on the chart and Quick Trade,
+  and the +1.5R alert drops its Close 50% button for 1 contract.
+- Settings -> Deployments -> History: `ta update` from the terminal is recorded too (it was
+  missing, so the list stopped at the last Deploy-button run); the Log button sits in the
+  Result column so the table fits its card.
+
 ### Changed (trading band: alerts folded into the levels)
 - The separate "Price alerts" section is gone: alerts are one line under the nearest levels
   (🔔, the active alerts with ×, a small "alert at…" box and +); 🔔 on a level still sets one.

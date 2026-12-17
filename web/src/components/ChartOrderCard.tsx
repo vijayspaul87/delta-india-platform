@@ -472,7 +472,13 @@ export function ChartOrderCard({
             </div>
           </div>
           <div className="co-actions">
-            <button type="button" className="small-btn" onClick={() => void close(50)} disabled={a.busy}>
+            <button
+              type="button"
+              className="small-btn"
+              onClick={() => void close(50)}
+              disabled={a.busy || lots < 2}
+              title={lots < 2 ? "1 contract can't be halved: use Close" : "Close half the position"}
+            >
               Close 50%
             </button>
             <button

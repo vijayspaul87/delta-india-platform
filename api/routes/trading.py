@@ -24,7 +24,7 @@ from engine.common.trading.intents import IntentRecord, IntentStore
 from engine.common.trading.killswitch import get_kill_state, set_kill_state
 from engine.common.trading.limits import FIELDS, LimitStore, RiskLimits, live_environment
 from engine.common.trading.models import Action, OrderIntent, OrderKind, PlaceParams
-from engine.common.trading.orders import notional_usd
+from engine.common.trading.orders import notional_usd, split_refusal
 from engine.common.trading.risk import evaluate
 from engine.common.trading.state import latest_mark, load_risk_context
 from engine.common.trading.streams import ALERTS, CONTROL, submit_intent
@@ -283,6 +283,10 @@ async def close_position(
     c: Ctx = Depends(ctx),  # noqa: B008
 ) -> dict[str, Any]:
     pct = (body or CloseBody()).percent
+    size = await c.st.pool.fetchval("SELECT size FROM positions WHERE symbol = $1", symbol.upper())
+    why = split_refusal(int(size or 0), Decimal(pct))
+    if why:  # e.g. 50 % of 1 contract: refused here, nothing is sent
+        return {"status": "refused", "reject_reason": why}
     return await _submit(c, resp, Action.CLOSE_POSITION, symbol, wait_s, percent=pct)
 
 

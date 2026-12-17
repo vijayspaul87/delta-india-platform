@@ -49,6 +49,8 @@ from engine.common.trading.audit import audit
 from engine.common.trading.intents import IntentStore
 from engine.common.trading.limits import LimitStore, live_environment
 from engine.common.trading.models import Action, OrderIntent, OrderKind
+from engine.common.trading.orders import split_refusal
+from engine.common.trading.state import latest_mark
 from engine.common.trading.streams import ALERTS, submit_intent
 
 log = logging.getLogger("api.mattermost")
@@ -166,6 +168,10 @@ async def place_setup(st: AppState, setup: dict[str, Any], actor: str) -> dict[s
 
 
 async def close_symbol(st: AppState, symbol: str, actor: str, percent: int = 100) -> dict[str, Any]:
+    size = await st.pool.fetchval("SELECT size FROM positions WHERE symbol = $1", symbol)
+    why = split_refusal(int(size or 0), Decimal(percent))
+    if why:  # e.g. 50 % of 1 contract: refused here, nothing is sent
+        return {"status": "refused", "reject_reason": why}
     intent = OrderIntent.create(
         "mattermost",
         Action.CLOSE_POSITION,
@@ -186,7 +192,13 @@ def _result_text(r: dict[str, Any], what: str) -> str:
     if st in ("rejected", "refused"):
         return f":no_entry: {what} refused: {r.get('reject_reason') or r.get('error')}"
     if st == "failed":
-        return f":x: {what} failed at the exchange: {r.get('error')}"
+        err = str(r.get("error") or "")
+        if "immediate_execution_stop_order" in err:
+            return (
+                f":x: {what}: the exchange refused it because price is at or past that stop"
+                " (it would trigger at once). Try again once the trade is further in profit."
+            )
+        return f":x: {what} failed at the exchange: {err}"
     return f":hourglass: {what}: {st} (follow it in the app or the next alerts)."
 
 
@@ -899,21 +911,69 @@ async def _open_bot_dialog(st: AppState, data: dict[str, Any], trigger_id: Any) 
         return {"ephemeral_text": "Type `/bot confirm <code>` with your authenticator code."}
 
 
+def breakeven_stop(entry: Decimal, long: bool, tick: Decimal | None) -> Decimal:
+    """The entry on the exchange's tick grid, rounded toward the winning side (a long's stop
+    up, a short's down), so the stop never sits on the losing side of the entry."""
+    if not tick or tick <= 0:
+        return entry
+    steps = entry / tick
+    n = steps.to_integral_value(rounding="ROUND_CEILING" if long else "ROUND_FLOOR")
+    return (n * tick).quantize(tick)
+
+
+async def _breakeven_plan(st: AppState, sym: str) -> tuple[int, Decimal] | str:
+    """Checked when the button is pressed, not when the alert was sent: the open position,
+    its stop-loss order now (an edited stop has a new id) and the mark. The reason in plain
+    words when the stop cannot move to the entry."""
+    pos = await st.pool.fetchrow(
+        "SELECT p.size, p.entry_price, pr.tick_size FROM positions p"
+        " LEFT JOIN products pr ON pr.symbol = p.symbol WHERE p.symbol = $1 AND p.size <> 0",
+        sym,
+    )
+    if pos is None or not pos["entry_price"]:
+        return "no open position (it was closed)."
+    long = pos["size"] > 0
+    sl = await st.pool.fetchrow(
+        "SELECT id, stop_price FROM orders WHERE symbol = $1 AND state IN ('open', 'pending')"
+        " AND stop_order_type = 'stop_loss_order' ORDER BY id DESC LIMIT 1",
+        sym,
+    )
+    if sl is None:
+        return "there is no stop-loss order open to move."
+    tick = Decimal(pos["tick_size"]) if pos["tick_size"] else None
+    stop = breakeven_stop(Decimal(pos["entry_price"]), long, tick)
+    cur = Decimal(sl["stop_price"]) if sl["stop_price"] is not None else None
+    if cur is not None and (cur >= stop if long else cur <= stop):
+        return f"the stop is already at or past the entry ({cur:,.1f})."
+    mark = await latest_mark(st.pool, sym, datetime.now(UTC))
+    if mark is not None and (mark.price <= stop if long else mark.price >= stop):
+        return (
+            f"price ({mark.price:,.1f}) is back at or past your entry ({stop:,.1f}): a stop there"
+            " would trigger at once, so the exchange refuses it. Try again once the trade is"
+            " in profit."
+        )
+    return int(sl["id"]), stop
+
+
 async def _reduce_action(st: AppState, data: dict[str, Any], who: str) -> dict[str, Any]:
     """Monitor buttons: stop-loss to breakeven, cancel a resting order (through Risk)."""
     sym = str(data["symbol"])
     oid = int(data["order_id"])
     slot = int(time.time()) // 30
     if data["a"] == "breakeven":
+        what = f"{sym} stop-loss to breakeven"
+        plan = await _breakeven_plan(st, sym)
+        if isinstance(plan, str):
+            return {"ephemeral_text": f":information_source: {what}: {plan}"}
+        oid, stop = plan
         intent = OrderIntent.create(
             "mattermost",
             Action.MODIFY,
             sym,
             idempotency_key=f"mm:be:{oid}:{slot}",
             order_id=oid,
-            stop_price=Decimal(str(data["price"])),
+            stop_price=stop,
         )
-        what = f"{sym} stop-loss to breakeven"
     else:
         intent = OrderIntent.create(
             "mattermost", Action.CANCEL, sym, idempotency_key=f"mm:cancel:{oid}", order_id=oid

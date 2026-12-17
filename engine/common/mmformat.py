@@ -165,7 +165,9 @@ def _fields(body: str) -> tuple[list[dict[str, Any]], str]:
     fields, rest = [], []
     for line in body.splitlines():
         m = FIELD.match(line.strip())
-        if m and m.group(1).lower() not in HIDE:
+        if m and m.group(1).lower() in HIDE:
+            continue  # data for the card (title, buttons ...), not a line to show
+        if m:
             fields.append(
                 {
                     "short": True,

@@ -164,7 +164,6 @@ export function Deployments() {
                 <th>What</th>
                 <th>Result</th>
                 <th>By</th>
-                <th />
               </tr>
             </thead>
             <tbody>
@@ -183,15 +182,13 @@ export function Deployments() {
                       {r.status.replace("_", " ")}
                     </Badge>{" "}
                     <span className="small">{r.message}</span>
-                  </td>
-                  <td className="small">{requester(r.requested_by)}</td>
-                  <td>
                     {r.log && (
-                      <button className="small" onClick={() => setLogOf(r)}>
+                      <button className="small link" onClick={() => setLogOf(r)}>
                         Log
                       </button>
                     )}
                   </td>
+                  <td className="small">{requester(r.requested_by)}</td>
                 </tr>
               ))}
             </tbody>
@@ -335,5 +332,6 @@ function Confirm({
 /** "user:vijay" -> "vijay"; "mattermost:<user id>" -> "Mattermost" (the id means nothing to people). */
 export function requester(by: string): string {
   if (by.startsWith("mattermost:")) return "Mattermost";
+  if (by.startsWith("server:")) return `${by.slice(7)} (terminal)`;
   return by.replace(/^user:/, "");
 }

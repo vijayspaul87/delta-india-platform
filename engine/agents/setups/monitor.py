@@ -191,12 +191,15 @@ class TradeMonitor:
                         },
                     )
                 elif ev == "r15":
+                    # one contract cannot be halved (it would close it all): no Close 50 %
+                    half = p.size >= 2
                     await self._post(
                         "watch.progress",
                         {
                             **base,
                             "severity": "info",
-                            "title": f"{p.symbol} {side} +1.5R: consider taking half",
+                            "title": f"{p.symbol} {side} +1.5R: "
+                            + ("consider taking half" if half else "consider taking profit"),
                             "mm_actions": [
                                 button(
                                     "Close 50%",
@@ -205,7 +208,9 @@ class TradeMonitor:
                                         key, {"a": "close", "symbol": p.symbol, "percent": 50}, 3600
                                     ),
                                 )
-                            ],
+                            ]
+                            if half
+                            else [],
                         },
                     )
                 elif ev == "tp_near":

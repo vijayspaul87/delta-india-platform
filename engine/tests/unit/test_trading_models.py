@@ -5,7 +5,14 @@ from pydantic import ValidationError
 
 from engine.common.products import Product
 from engine.common.trading.models import Action, ModifyParams, OrderIntent, PlaceParams, Side
-from engine.common.trading.orders import close_body, edit_body, notional_usd, place_body
+from engine.common.trading.orders import (
+    CannotSplit,
+    close_body,
+    edit_body,
+    notional_usd,
+    place_body,
+    split_refusal,
+)
 
 BTC = Product.model_validate(
     {"id": 84, "symbol": "BTCUSD", "tick_size": "0.1", "contract_value": "0.001",
@@ -86,7 +93,13 @@ def test_close_body():
     assert (b["side"], b["size"], b["reduce_only"], b["order_type"]) == (
         "buy", 3, True, "market_order",
     )  # fmt: skip
-    assert close_body(1, BTC, Decimal(10), "c")["size"] == 1  # at least one contract
+    assert close_body(5, BTC, Decimal(10), "c")["size"] == 1  # at least one contract
+    # a partial close that would close everything (50 % of 1) is refused, not sent as Close
+    with pytest.raises(CannotSplit, match="whole position"):
+        close_body(1, BTC, Decimal(50), "c")
+    assert split_refusal(-1, Decimal(50)) and split_refusal(1, Decimal(10))
+    assert split_refusal(2, Decimal(90)) is None  # 1 of 2
+    assert split_refusal(2, Decimal(50)) is None and split_refusal(1, Decimal(100)) is None
     assert close_body(5, BTC, Decimal(100), "c")["side"] == "sell"
     with pytest.raises(ValueError):
         close_body(0, BTC, Decimal(100), "c")
