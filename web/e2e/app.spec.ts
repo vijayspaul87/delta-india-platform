@@ -1067,9 +1067,9 @@ test("full-screen chart: order card with PnL, LONG through the sheet, close", as
   await page.goto("/app/chart/BTCUSD?res=30m");
   const card = page.getByTestId("chart-order");
   await expect(card).toBeVisible();
-  // today's PnL is always there (realized, open, total)
+  // today's PnL in the top line (realized, open, total)
   await expect(page.getByTestId("co-realized")).toHaveText(/\$|—/);
-  await expect(card).toContainText("Today total");
+  await expect(page.getByTestId("today-pnl")).toContainText("Total");
   await expect(card).toContainText("No BTCUSD position");
   await card.getByRole("button", { name: "Size plus" }).click();
   await card.getByRole("button", { name: "LONG", exact: true }).click();

@@ -71,7 +71,7 @@ import { Card, Dropdown, ErrorText } from "../components/ui";
 import { decimalsOf, num, pct, price } from "../format";
 import { useMark, useQuery } from "../hooks";
 import { Clock } from "../components/Clock";
-import { ChartOrderCard } from "../components/ChartOrderCard";
+import { ChartOrderCard, TodayPnl } from "../components/ChartOrderCard";
 import { useIsPhone } from "./QuickTrade";
 import {
   cleanSettings,
@@ -264,10 +264,13 @@ export function chartTabUrl(symbol: string, res: string): string {
 function FullStrip({
   sym,
   tick,
+  pnl,
   children,
 }: {
   sym: string;
   tick?: Dec;
+  /** today's PnL (wide screens), between "← Trade" and the price */
+  pnl?: ReactNode;
   children?: ReactNode;
 }) {
   const quote = useQuery<Quote>(`/market/quote/${encodeURIComponent(sym)}`, {
@@ -287,6 +290,7 @@ function FullStrip({
       >
         ← Trade
       </a>
+      {pnl}
       <span className="spacer" />
       <span className="full-sym">{sym}</span>
       <span className={`full-price ${dir}`} data-testid="full-price">
@@ -1398,7 +1402,11 @@ export function Charts({
     >
     <Card title={embedded || bare ? undefined : `Chart · ${sym}`}>
       {standalone && (
-        <FullStrip sym={sym} tick={product?.tick_size}>
+        <FullStrip
+          sym={sym}
+          tick={product?.tick_size}
+          pnl={orderCard ? <TodayPnl sym={sym} product={product} /> : null}
+        >
           <button
             type="button"
             className="small-btn chart-bare-btn"

@@ -3065,47 +3065,53 @@ span.inr.inline,
   flex: 1;
   min-width: 0;
 }
+/* the order card: three short columns (PnL | position | new order) beside the controls, no
+   taller than them, so the chart keeps its height */
 .chart-order {
-  flex: 0 0 340px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px;
+  /* the controls keep ~820 px (one line each); the card takes what is left, 470-640 px */
+  flex: 0 0 auto;
+  width: clamp(470px, calc(100% - 820px), 560px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 200px;
+  gap: 12px;
+  padding: 8px 12px;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--panel2);
   font-variant-numeric: tabular-nums;
+  font-size: 13px;
 }
-.co-pnl {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
+.chart-order > * + * {
+  padding-left: 12px;
+  border-left: 1px solid var(--line);
 }
-.co-pnl > span,
-.co-legs > span {
-  display: flex;
-  flex-direction: column;
+/* today's PnL in the full screen's top line */
+.today-pnl {
+  display: inline-flex;
+  gap: 16px;
+  margin-left: 12px;
+  font-size: 13px;
+  white-space: nowrap;
 }
-.co-pnl b {
+.today-pnl b {
   font-size: 15px;
 }
 .co-pos {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding-top: 8px;
-  border-top: 1px solid var(--line);
+  gap: 5px;
+  min-width: 0;
 }
 .co-pos-head {
   display: flex;
   align-items: baseline;
   gap: 6px;
-  flex-wrap: wrap;
+  white-space: nowrap;
 }
 .co-side {
-  padding: 1px 7px;
+  padding: 1px 6px;
   border-radius: 6px;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 700;
   color: #fff;
 }
@@ -3117,63 +3123,66 @@ span.inr.inline,
 }
 .co-upnl {
   margin-left: auto;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 700;
 }
 .co-legs {
   display: flex;
   justify-content: space-between;
-  gap: 10px;
-}
-.chart-order .co-legs > span {
-  flex-direction: row;
-  gap: 4px;
+  gap: 8px;
   white-space: nowrap;
 }
 .co-actions {
   display: flex;
-  gap: 6px;
+  gap: 5px;
 }
 .co-actions button {
   flex: 1;
   margin: 0;
-  padding: 4px 0;
+  padding: 3px 0;
+  font-size: 12px;
 }
 .co-none {
   margin: 0;
-  padding-top: 8px;
-  border-top: 1px solid var(--line);
+  align-self: center;
+}
+.co-new {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
 }
 .co-order {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding-top: 8px;
-  border-top: 1px solid var(--line);
+  gap: 3px;
 }
 .co-size {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
 }
 .co-size input {
-  width: 90px;
+  width: 64px;
   text-align: center;
 }
 .co-size input,
 .co-size button {
-  padding: 3px 0;
+  padding: 2px 0;
 }
 .co-size button {
-  width: 30px;
+  width: 26px;
+}
+.co-brk {
+  white-space: nowrap;
+  font-size: 11px;
 }
 .co-buttons {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 8px;
+  gap: 6px;
 }
 .co-buttons button {
-  padding: 7px 0;
+  padding: 6px 0;
   border: 0;
   border-radius: 8px;
   font-weight: 700;

@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Changed (order card no longer shrinks the chart)
+- The full-screen order card is a short strip beside the controls (position | new order,
+  470-560 px wide, about 120 px tall), so the chart starts where it did without it; today's
+  PnL (realized, open, total) moved into the top line between "← Trade" and the price.
+
 ### Added (order card on the full-screen chart)
 - Full screen, wide screens (not phones, not with the controls hidden): an order card at the
   top right (`web/src/components/ChartOrderCard.tsx`). PnL: today realized (`/pnl?period=day`),

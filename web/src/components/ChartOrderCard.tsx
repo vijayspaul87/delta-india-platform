@@ -25,8 +25,52 @@ export function usd(v: number | null | undefined): string {
 const cls = (v: number | null | undefined) =>
   v === null || v === undefined || Math.abs(v) < 0.005 ? "muted" : v > 0 ? "pos" : "neg";
 
+/** Today's PnL for the full-screen chart's top line: realized today (`/pnl?period=day`), every
+ * open position's live PnL (this symbol at the live mark) and the two together. */
+export function TodayPnl({ sym, product }: { sym: string; product?: Product }) {
+  const mark = useMark(sym);
+  const pnl = useQuery<Pnl>("/pnl?period=day", {
+    topics: ["fills", "positions"],
+    pollMs: 30_000,
+  });
+  const positions = useQuery<Position[]>("/positions", {
+    topics: ["positions"],
+    pollMs: 15_000,
+  });
+  const open = positions.data
+    ? positions.data.reduce((acc, x) => {
+        const v =
+          x.symbol === sym && mark
+            ? unrealizedPnl(x.size, x.entry_price, mark, product)
+            : num(x.unrealized_pnl);
+        return acc + (v ?? 0);
+      }, 0)
+    : null;
+  const realized = num(pnl.data?.realized_pnl_gross);
+  const total = realized === null || open === null ? null : realized + open;
+  return (
+    <span className="today-pnl" data-testid="today-pnl">
+      <span>
+        <span className="muted">Realized today</span>{" "}
+        <b className={cls(realized)} data-testid="co-realized">
+          {usd(realized)}
+        </b>
+      </span>
+      <span>
+        <span className="muted">Open</span>{" "}
+        <b className={cls(open)} data-testid="co-open">
+          {usd(open)}
+        </b>
+      </span>
+      <span>
+        <span className="muted">Total</span> <b className={cls(total)}>{usd(total)}</b>
+      </span>
+    </span>
+  );
+}
+
 /**
- * The full-screen chart's order card (top right): today's PnL, the open position with its
+ * The full-screen chart's order card (top right): the open position with its
  * live PnL, stop-loss / take-profit and Close buttons, and LONG / SHORT. LONG / SHORT open the
  * Quick Trade order sheet (preview, Risk's refusal fixes, hold to confirm); every order goes
  * through Risk -> Execution with its stop-loss and take-profit attached.
@@ -36,10 +80,6 @@ export function ChartOrderCard({ sym, product }: { sym: string; product?: Produc
     pollMs: 5000,
   });
   const mark = useMark(sym) ?? num(quote.data?.mark_price);
-  const pnl = useQuery<Pnl>("/pnl?period=day", {
-    topics: ["fills", "positions"],
-    pollMs: 30_000,
-  });
   const positions = useQuery<Position[]>("/positions", {
     topics: ["positions"],
     pollMs: 15_000,
@@ -72,17 +112,6 @@ export function ChartOrderCard({ sym, product }: { sym: string; product?: Produc
     if (e === null || v === null || !pos) return null;
     return (long ? v - e : e - v) * lots * cv;
   };
-  // every open position's live PnL (this symbol at the live mark)
-  const openAll = (positions.data ?? []).reduce((acc, x) => {
-    const v =
-      x.symbol === sym && mark
-        ? unrealizedPnl(x.size, x.entry_price, mark, product)
-        : num(x.unrealized_pnl);
-    return acc + (v ?? 0);
-  }, 0);
-  const realized = num(pnl.data?.realized_pnl_gross);
-  const total = realized === null ? null : realized + openAll;
-
   const preset = presets.data?.presets.find((p) => p.symbol === sym);
   const stopPct = num(limits.data?.default_stop_pct as Dec) ?? 0.5;
   const rr = num(limits.data?.reward_risk as Dec) ?? 2;
@@ -121,25 +150,6 @@ export function ChartOrderCard({ sym, product }: { sym: string; product?: Produc
 
   return (
     <aside className="chart-order" aria-label="Order card" data-testid="chart-order">
-      <div className="co-pnl">
-        <span>
-          <span className="muted small">Today realized</span>
-          <b className={cls(realized)} data-testid="co-realized">
-            {usd(realized)}
-          </b>
-        </span>
-        <span>
-          <span className="muted small">Open PnL</span>
-          <b className={cls(openAll)} data-testid="co-open">
-            {usd(positions.data ? openAll : null)}
-          </b>
-        </span>
-        <span>
-          <span className="muted small">Today total</span>
-          <b className={cls(total)}>{usd(total)}</b>
-        </span>
-      </div>
-
       {pos ? (
         <div className="co-pos" data-testid="co-position">
           <div className="co-pos-head">
@@ -200,6 +210,7 @@ export function ChartOrderCard({ sym, product }: { sym: string; product?: Produc
         <p className="muted small co-none">No {sym} position.</p>
       )}
 
+      <div className="co-new">
       <div className="co-order">
         <span className="co-size">
           <span className="muted small">Size</span>
@@ -235,6 +246,7 @@ export function ChartOrderCard({ sym, product }: { sym: string; product?: Produc
         </button>
       </div>
       <ErrorText error={a.error} />
+      </div>
       {sheet && (
         <OrderSheet
           side={sheet}
