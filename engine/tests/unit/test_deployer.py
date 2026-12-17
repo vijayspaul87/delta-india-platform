@@ -201,3 +201,13 @@ def test_sql_passes_variables() -> None:
     assert d.sql("SELECT :'x'", x="it's") == '{"ok": 1}'
     args, stdin = seen[0]
     assert "x=it's" in args and stdin == "SELECT :'x'" and "psql" in args
+
+
+def test_outside_update_is_recorded_once() -> None:
+    d = Fake()
+    d.record_outside_update("", B)  # first run: nothing known
+    d.record_outside_update(B, B)  # unchanged
+    assert d.sqls == []
+    d.record_outside_update(A, B)  # moved by `ta update`
+    assert len(d.sqls) == 1 and "INSERT INTO deploy_requests" in d.sqls[0]
+    assert "server:terminal" in d.sqls[0] and "NOT EXISTS" in d.sqls[0]

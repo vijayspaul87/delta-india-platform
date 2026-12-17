@@ -157,42 +157,33 @@ export function Deployments() {
       )}
       <Card title="History">
         {q.data?.requests.length ? (
-          <table>
-            <thead>
-              <tr>
-                <th>When</th>
-                <th>What</th>
-                <th>Result</th>
-                <th>By</th>
-              </tr>
-            </thead>
-            <tbody>
-              {q.data.requests.map((r) => (
-                <tr key={r.id}>
-                  <td>{time(r.requested_at)}</td>
-                  <td>
-                    {r.kind} <code>{short(r.previous)}</code>→
-                    <code>{short(r.target)}</code>
-                    {r.when_flat && (
-                      <span className="muted small"> (when flat)</span>
-                    )}
-                  </td>
-                  <td>
-                    <Badge kind={STATUS_KIND[r.status]}>
-                      {r.status.replace("_", " ")}
-                    </Badge>{" "}
-                    <span className="small">{r.message}</span>
-                    {r.log && (
+          <ul className="deploy-history" data-testid="deploy-history">
+            {q.data.requests.map((r) => (
+              <li key={r.id}>
+                <div>
+                  <b>{time(r.requested_at)}</b>{" "}
+                  <span className="muted">{r.kind}</span> <code>{short(r.previous)}</code>→
+                  <code>{short(r.target)}</code>
+                  {r.when_flat && <span className="muted small"> (when flat)</span>}
+                </div>
+                <div className="small">
+                  <Badge kind={STATUS_KIND[r.status]}>{r.status.replace("_", " ")}</Badge>{" "}
+                  {r.message && !/^running [0-9a-f]{7}$/.test(r.message) && (
+                    <span>{r.message} · </span>
+                  )}
+                  <span className="muted">by {requester(r.requested_by)}</span>
+                  {r.log && (
+                    <>
+                      {" · "}
                       <button className="small link" onClick={() => setLogOf(r)}>
                         Log
                       </button>
-                    )}
-                  </td>
-                  <td className="small">{requester(r.requested_by)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                    </>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
         ) : (
           <Empty>No deploys yet.</Empty>
         )}

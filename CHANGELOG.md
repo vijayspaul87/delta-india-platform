@@ -12,9 +12,10 @@
   A partial close that would close everything is now refused with the reason (API,
   Mattermost and Execution); Close 50% is disabled at 1 contract on the chart and Quick Trade,
   and the +1.5R alert drops its Close 50% button for 1 contract.
-- Settings -> Deployments -> History: `ta update` from the terminal is recorded too (it was
-  missing, so the list stopped at the last Deploy-button run); the Log button sits in the
-  Result column so the table fits its card.
+- Settings -> Deployments -> History: an update made outside the Deploy button (`ta update`,
+  a git pull) is recorded by the deployer's next check, once, "by terminal" (it was missing,
+  so the list stopped at the last Deploy-button run). Each entry is stacked (when, commits,
+  then result, who, Log), so the list fits its narrow card.
 
 ### Changed (trading band: alerts folded into the levels)
 - The separate "Price alerts" section is gone: alerts are one line under the nearest levels

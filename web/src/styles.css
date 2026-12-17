@@ -4406,3 +4406,24 @@ tr.selected td {
   padding: 0 8px;
   line-height: 20px;
 }
+/* Settings -> Deployments -> History: one stacked entry per deploy (fits the narrow card) */
+.deploy-history {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.deploy-history li {
+  display: grid;
+  gap: 3px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.deploy-history li:last-child {
+  border-bottom: 0;
+}
+.deploy-history button.link {
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+}

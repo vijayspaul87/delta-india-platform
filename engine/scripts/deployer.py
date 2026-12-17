@@ -230,6 +230,8 @@ class Deployer:
         head, origin = self.rev("HEAD"), self.rev("origin/main")
         pending = self.commits("HEAD..origin/main", 30)
         recent = self.commits("HEAD", 15)
+        was = self.sql("SELECT head FROM deploy_state WHERE id = 1").strip()
+        self.record_outside_update(was, head)
         old = self.sql("SELECT pending FROM deploy_state WHERE id = 1")
         known = {c["sha"]: c.get("ci") for c in (json.loads(old) if old else [])}
         for i, c in enumerate(pending):
@@ -257,6 +259,25 @@ class Deployer:
             err=fetch_error or "",
         )
         return {"head": head, "origin": origin, "pending": pending, "recent": recent}
+
+    def record_outside_update(self, was: str, head: str) -> None:
+        """The server moved to another commit without the Deploy button (`ta update`, a git
+        pull): add it to the history as done, so Settings -> Deployments shows every change.
+        Skipped while a request is open and when the newest request already put HEAD there."""
+        if not was or was == head:
+            return
+        self.sql(
+            "INSERT INTO deploy_requests (kind, target, previous, status, requested_by,"
+            " requested_at, started_at, finished_at, message)"
+            " SELECT 'deploy', :'head', :'was', 'done', 'server:terminal', now(), now(), now(),"
+            " 'updated from the terminal (ta update)'"
+            " WHERE NOT EXISTS (SELECT 1 FROM deploy_requests"
+            "  WHERE status IN ('pending', 'waiting_flat', 'running'))"
+            " AND COALESCE((SELECT target FROM deploy_requests ORDER BY id DESC LIMIT 1), '')"
+            "  <> :'head'",
+            head=head,
+            was=was,
+        )
 
     def open_request(self) -> dict[str, Any] | None:
         out = self.sql(

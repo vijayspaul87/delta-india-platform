@@ -57,18 +57,6 @@ SELECT 'CREATE DATABASE mattermost OWNER mmuser'
   WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'mattermost') \gexec
 SQL
 }
-# a terminal update shows in Settings -> Deployments -> History like a Deploy-button one
-# (best effort: the deploy itself does not depend on it)
-record_update() {
-  "${COMPOSE[@]}" exec -T postgres psql -q -U delta -d delta -v ON_ERROR_STOP=1 \
-    -v prev="$1" -v target="$2" -v status="$3" -v started="$4" -v by="server:${USER:-terminal}" \
-    >/dev/null 2>&1 <<'SQL' || echo "(could not record the update in the Deployments history)"
-INSERT INTO deploy_requests (kind, target, previous, status, requested_by, requested_at,
-  started_at, finished_at, message)
-VALUES ('deploy', :'target', :'prev', :'status', :'by', :'started'::timestamptz,
-  :'started'::timestamptz, now(), 'ta update (terminal)');
-SQL
-}
 is_live() { [[ "$(envval DELTA_ENV)" == "production" ]]; }
 
 confirm_live() {
@@ -162,15 +150,11 @@ case "${1:-}" in
     git log --oneline HEAD..origin/main
     read -r -p "Deploy these commits? (yes/no) " answer
     [[ "$answer" == "yes" ]] || { echo "Not deployed."; exit 1; }
-    prev=$(git rev-parse HEAD)
     git merge --ff-only origin/main
     confirm_live
     mattermost_db
-    started=$(date -u +%FT%TZ)
-    status=done
-    "${COMPOSE[@]}" "${ALL[@]}" up -d --build || status=failed
-    record_update "$prev" "$(git rev-parse HEAD)" "$status" "$started"
-    [[ "$status" == done ]] || exit 1
+    # the deployer's next check adds this update to Settings -> Deployments -> History
+    "${COMPOSE[@]}" "${ALL[@]}" up -d --build
     ;;
   deployer)
     systemctl list-timers tradearena-deployer.timer --no-pager || true
