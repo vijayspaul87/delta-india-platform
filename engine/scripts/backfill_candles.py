@@ -48,7 +48,7 @@ async def main(argv: list[str] | None = None) -> int:
     async with DeltaClient.from_settings(settings) as client:
         for symbol in [s.strip() for s in args.symbols.split(",") if s.strip()]:
             for res in [r.strip() for r in args.resolutions.split(",") if r.strip()]:
-                for is_mark in [False, True] if args.mark else [False]:
+                for is_mark in [True] if args.mark else [False]:
                     if res not in REST_RESOLUTIONS:
                         print(f"{symbol:>20} {res:>4}: skipped, Delta does not offer {res}")
                         continue

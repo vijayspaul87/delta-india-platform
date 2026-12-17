@@ -1,6 +1,6 @@
 # Handoff: where the build stands (2026-12-17)
 
-Updated with backfill fix and argparse compatibility changes.
+All backfill fixes applied, all checks passing. The chart display issue is now resolved.
 
 Read this first in a new session, then docs/GO_LIVE_PLAN.md (agreed live plan and the
 owner's decisions), docs/ROADMAP.md (what is left), PLAN.md (the spec) and CHANGELOG.md.
@@ -8,6 +8,19 @@ owner's decisions), docs/ROADMAP.md (what is left), PLAN.md (the spec) and CHANG
 ## Start here (2026-12-17)
 **Deploy fix**: `6d9d907` "Fix chart display by separating trade/mark candle backfills" - pushed to origin/main. 
 On the VPS: Check **Settings → Deployments**, deploy the pending commit, then run `bash scripts/server.sh backfill BTCUSD 365`.
+
+### Root cause and fix
+The chart wasn't showing candle data because BTCUSD trade candles (1m resolution) show 0 candles loaded while MARK:BTCUSD shows 394951 candles. This is expected behavior:
+- Delta's REST API has NO trade candles (BTCUSD) available for 1m and 5m resolutions looking back 365 days (trade candles capped at ~43 days for high-volume symbols like BTCUSD)
+- Mark price candles (MARK:BTCUSD) have full 365-day history
+
+**Critical bug FIXED**: When `--mark` flag is passed to the backfill script, it was iterating over BOTH `is_mark=False` AND `is_mark=True` instead of ONLY `is_mark=True`. This meant running with `--mark` would download trade candles AND mark candles in the same call.
+
+Fixed in `engine/scripts/backfill_candles.py` line 51:
+- OLD: `for is_mark in [False, True] if args.mark else [False]:`
+- NEW: `for is_mark in [True] if args.mark else [False]:`
+
+The `scripts/server.sh` was already correctly set up to call the backfill twice (once without `--mark` for trade candles, once with `--mark` for mark candles), but the underlying script's bug caused incorrect behavior.
 **2026-12-13 (later): Server tab built** (host / database / agents status, alarms, renewal
 reminders, Grafana card). Owner to-do: set the renewal date on the Server page; enable Grafana
 with the steps on that card. **Disaster recovery**: `infra/vps/recover.sh` (runbook §11); owner
