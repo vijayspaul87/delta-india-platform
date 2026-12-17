@@ -903,6 +903,18 @@ test("commands page: every slash command, searchable", async ({ page }) => {
   errs.check();
 });
 
+test("bot: confluence ideas with their paper results", async ({ page }) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await nav(page, "Bot");
+  await page.getByRole("tab", { name: "Confluence" }).click();
+  await expect(page.getByTestId("conf-confluence")).toContainText("PAPER");
+  await expect(page.getByTestId("conf-totals")).toContainText("2 ideas");
+  await expect(page.getByText("target hit")).toBeVisible();
+  await expect(page.getByText("+2.00R").first()).toBeVisible();
+  errs.check();
+});
+
 test("bot: missed ideas have their own leaderboard tab", async ({ page }) => {
   const errs = watchErrors(page);
   await login(page);

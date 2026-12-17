@@ -1,0 +1,46 @@
+"""Bot -> Confluence tab: recent confluence ideas with their paper trade."""
+
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+
+import orjson
+
+
+async def _idea(pool, t: int, side: str, strong: bool, ago_h: float) -> None:
+    payload = {"id": f"BTCUSD:7:{t}", "symbol": "BTCUSD", "side": side, "score": 7, "max": 8,
+               "strong": strong, "entry": 50000, "stop": 49700, "target_2r": 50600,
+               "trend": "up"}  # fmt: skip
+    await pool.execute(
+        "INSERT INTO alert_log (ts, severity, kind, title, channels, payload)"
+        " VALUES ($1, 'important', 'signal.confluence', 'x', '{}', $2::jsonb)",
+        datetime.now(UTC) - timedelta(hours=ago_h),
+        orjson.dumps(payload).decode(),
+    )
+
+
+async def test_confluence_ideas_with_paper_results(api):
+    await api.create_user()
+    await api.login()
+    pool = api.pool
+    now = datetime.now(UTC)
+    await _idea(pool, 1000, "buy", True, 1)  # won in paper
+    await _idea(pool, 2000, "sell", False, 0.5)  # paper strategy was off: no trade
+    await _idea(pool, 3000, "buy", False, 24 * 40)  # too old
+    await pool.execute(
+        "INSERT INTO bot_trades (mode, strategy, symbol, side, size, entry, stop_loss,"
+        " take_profit, risk_usd, setup_id, opened_at, filled_at, closed_at, result, pnl_usd)"
+        " VALUES ('paper','confluence','BTCUSD','buy',1,50000,49700,50600,5,"
+        " 'confluence:BTCUSD:1000',$1,$1,$1,'tp',10)",
+        now,
+    )
+    res = await api.c.get("/bot/ideas?days=14")
+    assert res.status_code == 200, res.text
+    r = res.json()
+    ideas = r["ideas"]
+    assert [i["side"] for i in ideas] == ["sell", "buy"]  # newest first, old one left out
+    assert ideas[0]["paper"] is None
+    won = ideas[1]
+    assert won["strong"] is True and won["score"] == 7
+    assert won["paper"]["result"] == "tp" and won["paper"]["r"] == 2.0
+    assert Decimal(str(won["paper"]["pnl_usd"])) == 10
+    assert set(r["strategies"]) == {"confluence", "confluence_strong"}

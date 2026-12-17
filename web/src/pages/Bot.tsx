@@ -11,6 +11,7 @@ import {
 } from "../components/ui";
 import { BotAnalysis } from "../components/BotAnalysis";
 import { BotLeaderboard } from "../components/BotLeaderboard";
+import { ConfluenceIdeas } from "../components/ConfluenceIdeas";
 import { STRATEGY_NAMES } from "../strategyNames";
 import { Inr } from "../components/Inr";
 import { RangeBar, rMultiple, rangeProgress } from "../components/RangeBar";
@@ -940,6 +941,7 @@ const BOT_TABS = [
   ["strategies", "Strategies"],
   ["trades", "Trades"],
   ["analysis", "Analysis"],
+  ["confluence", "Confluence"],
   ["ideas", "Missed ideas"],
 ] as const;
 
@@ -955,6 +957,7 @@ export function BotPage() {
           <StrategyLibrary b={b} onDone={q.reload} />
         )}
         {tab === "overview" && <BotLeaderboard />}
+        {tab === "confluence" && <ConfluenceIdeas stats={b?.by_strategy} />}
         {tab === "ideas" && (
           <>
             <BotLeaderboard initialGroup="ideas" />

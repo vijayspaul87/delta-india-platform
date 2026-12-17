@@ -4427,3 +4427,30 @@ tr.selected td {
   margin: 0;
   padding: 0;
 }
+/* Bot -> Confluence: the two paper strategies, then the ideas table */
+.conf-strats {
+  display: grid;
+  gap: 10px;
+}
+.conf-strat {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.conf-mode {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.conf-mode button {
+  margin: 0;
+  min-width: 70px;
+}
+.conf-strong {
+  color: #f59e0b;
+  font-weight: 700;
+}

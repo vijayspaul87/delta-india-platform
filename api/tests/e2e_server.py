@@ -250,6 +250,26 @@ async def seed(pool: asyncpg.Pool) -> str:
             for t, p in (("a772b21" + "0" * 33, "f6c6544"), ("7c5a2a8" + "0" * 33, "a772b21"))
         ],
     )
+    # Confluence ideas (Bot -> Confluence): a STRONG buy that won in paper, an open sell
+    ideas = ((1000, "buy", True, 5, "tp"), (2000, "sell", False, 1, None))
+    for t, side, strong, hours, res in ideas:
+        await pool.execute(
+            "INSERT INTO alert_log (ts, severity, kind, title, channels, payload) VALUES"
+            " (now() - make_interval(hours => $1), 'important', 'signal.confluence', 'idea',"
+            " '{}', $2::jsonb)",
+            hours,
+            orjson.dumps({"id": f"BTCUSD:7:{t}", "symbol": "BTCUSD", "side": side,
+                        "score": 8 if strong else 6, "max": 8, "strong": strong,
+                        "entry": 50000, "stop": 49700 if side == "buy" else 50300,
+                        "target_2r": 50600 if side == "buy" else 49400, "trend": "up"}).decode(),
+        )  # fmt: skip
+        await pool.execute(
+            "INSERT INTO bot_trades (mode, strategy, symbol, side, size, entry, stop_loss,"
+            " take_profit, risk_usd, setup_id, opened_at, filled_at, closed_at, result, pnl_usd)"
+            " VALUES ('paper','confluence','XRPUSD',$1,1,50000,49700,50600,5,$2,now(),now(),"
+            " CASE WHEN $3::text IS NULL THEN NULL ELSE now() END, $3, $4)",
+            side, f"confluence:BTCUSD:{t}", res, 10 if res else None,
+        )  # fmt: skip
     settings = Settings()
     _, secret = await AuthStore(pool, settings).create_user(USER)
     return secret
