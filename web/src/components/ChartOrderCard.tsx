@@ -17,7 +17,15 @@ import { useAction, useMark, useQuery } from "../hooks";
 import { BASE } from "../router";
 import { OrderSheet } from "../pages/QuickTrade";
 import { ErrorText, toast } from "./ui";
-import { dailyLoss, lotsForRisk, nearestLevels, type Level } from "../levels";
+import {
+  dailyLoss,
+  freshSignal,
+  levelIdeas,
+  lotsForRisk,
+  nearestLevels,
+  type Level,
+} from "../levels";
+import type { ObSignals } from "../obSignals";
 
 export interface PriceAlert {
   id: number;
@@ -231,6 +239,22 @@ export function ChartOrderCard({
     ? nearestLevels(levels, mark, 3, Math.max(num(tick) ?? 0, mark * 0.0002))
     : { above: [], below: [] };
   const myAlerts = (alerts.data ?? []).filter((x) => x.symbol === sym);
+  // ideas: long / short from the nearest levels, and the newest OB-zone signal (7m candles)
+  const ob = useQuery<ObSignals>(
+    `/market/ob-signals?symbol=${encodeURIComponent(sym)}&minutes=7&days=1`,
+    { pollMs: 60_000 },
+  );
+  const ideas = mark ? levelIdeas(near.above, near.below, mark) : [];
+  const bestRR = Math.max(0, ...ideas.map((x) => x.rr));
+  const trend = ob.data?.trend ?? "none";
+  // age counted to the newest candle (ages refresh with each poll)
+  const lastBar = ob.data?.last_bar;
+  const sig = mark && ob.data && lastBar ? freshSignal(ob.data.signals, mark, lastBar) : null;
+  const applyIdea = (side: "buy" | "sell", sl: number, tp: number) => {
+    setSlSet(sl);
+    setTpSet(tp);
+    setSheet(side);
+  };
   const addAlert = (px: number, note = "") =>
     a.run(async () => {
       const v = roundToTick(px, tick);
@@ -622,6 +646,69 @@ export function ChartOrderCard({
               </ul>
             </div>
           </div>
+        )}
+      </div>
+
+      <div className="co-ideas" data-testid="co-ideas">
+        <div className="co-h" title="Built from the levels and the OB-zone signals: ideas, not advice. Use opens the order sheet with that stop-loss and take-profit; nothing is sent until you hold to confirm.">
+          Ideas{" "}
+          {trend !== "none" && (
+            <span className={`co-trend ${trend === "up" ? "pos" : "neg"}`}>
+              4h trend {trend === "up" ? "↑ up" : "↓ down"}
+            </span>
+          )}
+        </div>
+        {sig && (
+          <div className={`co-idea sig ${sig.live ? "" : "stale"}`}>
+            <span className={sig.sig.side === "buy" ? "pos" : "neg"}>
+              ★ {sig.sig.side === "buy" ? "Buy" : "Sell"} signal
+            </span>
+            <span className="muted small">
+              {sig.ageS < 60 ? "now" : `${Math.round(sig.ageS / 60)}m ago`} @ {price(String(sig.sig.entry), tick)}
+            </span>
+            {sig.live ? (
+              <button
+                type="button"
+                className="small-btn"
+                title={`SL ${price(String(sig.sig.stop), tick)} · TP (2R) ${price(String(sig.sig.target_2r), tick)}`}
+                onClick={() => applyIdea(sig.sig.side, sig.slPts, sig.tpPts)}
+              >
+                Use
+              </button>
+            ) : (
+              <span className="muted small">price moved past it</span>
+            )}
+          </div>
+        )}
+        {ideas.length === 0 && !sig ? (
+          <p className="muted small">Ideas show once there are levels on both sides of the price.</p>
+        ) : (
+          ideas.map((x) => {
+            const withTrend = (x.side === "long" && trend === "up") || (x.side === "short" && trend === "down");
+            return (
+              <div key={x.side} className="co-idea">
+                <span className={x.side === "long" ? "pos" : "neg"}>{x.side === "long" ? "Long" : "Short"}</span>
+                <span
+                  className="co-idea-legs small"
+                  title={`Stop-loss at ${x.sl.label} ${price(String(x.sl.price), tick)} (${fmt(x.slPts, 0)} pts), take-profit at ${x.tp.label} ${price(String(x.tp.price), tick)} (${fmt(x.tpPts, 0)} pts)`}
+                >
+                  SL <b>{fmt(x.slPts, 0)}</b> · TP <b>{fmt(x.tpPts, 0)}</b> pts
+                </span>
+                <span className={`co-rr ${x.rr >= 1.5 ? "good" : x.rr < 1 ? "poor" : ""}`}>
+                  {fmt(x.rr, 1)}R{x.rr === bestRR && ideas.length > 1 ? " ★" : ""}
+                </span>
+                {withTrend && <span className="co-tag">with trend</span>}
+                <button
+                  type="button"
+                  className="small-btn"
+                  aria-label={`Use the ${x.side} idea`}
+                  onClick={() => applyIdea(x.side === "long" ? "buy" : "sell", x.slPts, x.tpPts)}
+                >
+                  Use
+                </button>
+              </div>
+            );
+          })
         )}
       </div>
 

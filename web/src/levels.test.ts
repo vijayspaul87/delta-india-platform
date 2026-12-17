@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { collectLevels, dailyLoss, lotsForRisk, nearestLevels } from "./levels";
+import {
+  collectLevels,
+  dailyLoss,
+  freshSignal,
+  levelIdeas,
+  lotsForRisk,
+  nearestLevels,
+  type Level,
+  type LevelIdea,
+} from "./levels";
 
 describe("collectLevels", () => {
   it("takes FRVP POCs and gaps, zones and the value area", () => {
@@ -69,5 +78,48 @@ describe("dailyLoss", () => {
   it("null without data", () => {
     expect(dailyLoss(null, 1, 1, 1)).toBeNull();
     expect(dailyLoss(1, 1, null, null)).toBeNull();
+  });
+});
+
+describe("levelIdeas", () => {
+  const L = (price: number, label: string): Level => ({ price, label, kind: "poc" });
+  it("long stops at support and targets the first resistance paying 1.5R", () => {
+    const [long, short] = levelIdeas([L(105, "a1"), L(116, "a2")], [L(90, "b1")], 100) as [
+      LevelIdea,
+      LevelIdea,
+    ];
+    expect(long.side).toBe("long");
+    expect(long.sl.label).toBe("b1");
+    expect(long.tp.label).toBe("a2"); // 5 pts is only 0.5R; 16 pts is 1.6R
+    expect(long.rr).toBe(1.6);
+    expect(short.sl.label).toBe("a1");
+    expect(short.tp.label).toBe("b1");
+    expect(short.rr).toBe(2);
+  });
+  it("falls back to the nearest target and needs both sides", () => {
+    expect(levelIdeas([L(102, "a")], [L(90, "b")], 100)[0]?.tp.label).toBe("a");
+    expect(levelIdeas([L(102, "a")], [], 100)).toEqual([]);
+  });
+});
+
+describe("freshSignal", () => {
+  const s = (time: number, side: "buy" | "sell", status = "idea") => ({
+    time,
+    side,
+    entry: 100,
+    stop: side === "buy" ? 95 : 105,
+    target_2r: side === "buy" ? 110 : 90,
+    status,
+  });
+  it("takes the newest idea or confluence within the age limit", () => {
+    const r = freshSignal([s(1000, "buy"), s(2000, "sell", "filtered"), s(1500, "sell")], 101, 3000);
+    expect(r?.sig.time).toBe(1500);
+    expect(r?.slPts).toBe(4);
+    expect(r?.tpPts).toBe(11);
+    expect(r?.live).toBe(true);
+  });
+  it("drops old signals and flags ones price has run past", () => {
+    expect(freshSignal([s(0, "buy")], 100, 99_999)).toBeNull();
+    expect(freshSignal([s(1000, "buy")], 111, 1100)?.live).toBe(false);
   });
 });

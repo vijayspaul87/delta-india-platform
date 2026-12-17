@@ -103,3 +103,65 @@ export function dailyLoss(
   const left = Math.max(0, cap - used);
   return { used, cap, left, close: left <= cap * 0.25 };
 }
+
+export interface LevelIdea {
+  side: "long" | "short";
+  sl: Level;
+  tp: Level;
+  slPts: number;
+  tpPts: number;
+  /** reward / risk: tpPts / slPts */
+  rr: number;
+}
+
+/** Trade ideas from the nearest levels (nearest first, as `nearestLevels` gives them): a long
+ * stops at the nearest support and targets the first resistance that pays at least `minRR`
+ * (else the nearest); a short the other way round. Ideas only: the trader decides. */
+export function levelIdeas(
+  above: Level[],
+  below: Level[],
+  mark: number,
+  minRR = 1.5,
+): LevelIdea[] {
+  const make = (side: "long" | "short", stops: Level[], targets: Level[]) => {
+    const sl = stops[0];
+    const first = targets[0];
+    if (!sl || !first) return null;
+    const slPts = Math.abs(mark - sl.price);
+    if (!(slPts > 0)) return null;
+    const pts = (t: Level) => Math.abs(t.price - mark);
+    const tp = targets.find((t) => pts(t) / slPts >= minRR) ?? first;
+    const tpPts = pts(tp);
+    return { side, sl, tp, slPts, tpPts, rr: Math.round((tpPts / slPts) * 100) / 100 };
+  };
+  return [make("long", below, above), make("short", above, below)].filter(
+    (x): x is LevelIdea => x !== null,
+  );
+}
+
+export interface SignalLike {
+  time: number;
+  side: "buy" | "sell";
+  entry: number;
+  stop: number;
+  target_2r: number;
+  status?: string;
+}
+
+/** The newest OB-zone signal ("idea" or "confluence") no older than `maxAgeS`, with its stop and
+ * 2R target as distances from `mark`; `live` is false once price is past the stop or target. */
+export function freshSignal<T extends SignalLike>(
+  signals: T[],
+  mark: number,
+  nowS: number,
+  maxAgeS = 2 * 3600,
+): { sig: T; slPts: number; tpPts: number; live: boolean; ageS: number } | null {
+  const sig = [...signals]
+    .filter((s) => (s.status ?? "idea") === "idea" || s.status === "confluence")
+    .sort((a, b) => b.time - a.time)[0];
+  if (!sig || nowS - sig.time > maxAgeS) return null;
+  const buy = sig.side === "buy";
+  const slPts = buy ? mark - sig.stop : sig.stop - mark;
+  const tpPts = buy ? sig.target_2r - mark : mark - sig.target_2r;
+  return { sig, slPts, tpPts, live: slPts > 0 && tpPts > 0, ageS: Math.max(0, nowS - sig.time) };
+}

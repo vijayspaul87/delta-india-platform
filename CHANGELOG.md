@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Added (trading band: Ideas)
+- An "Ideas" section beside the nearest levels (wide screens, 1700px+, and the phone sheet):
+  a long (stop at the nearest support, take-profit at the first resistance paying 1.5R, else
+  the nearest) and a short the other way round, each with its reward / risk (★ the better
+  one, "with trend" when it agrees with the 4h trend); the newest OB-zone signal of the last
+  two hours with its stop and 2R target. Use opens the order sheet with that stop-loss and
+  take-profit; nothing is sent until hold-to-confirm, and every order still goes Risk ->
+  Execution. `levelIdeas` / `freshSignal` in web/src/levels.ts, tested.
+
 ### Changed (trading band: position and nearest levels)
 - Position is laid out in two columns: side, size and entry over the live PnL on the left,
   the stop-loss and take-profit (price and $) on the right, the buttons under both.

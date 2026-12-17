@@ -4304,3 +4304,72 @@ tr.selected td {
     flex-wrap: wrap;
   }
 }
+/* ideas beside the nearest levels: long / short from the levels with their reward / risk, and
+   the newest OB-zone signal; Use opens the order sheet with that stop-loss and take-profit */
+.chart-order > .co-ideas {
+  flex: 1 1 auto;
+  min-width: 250px;
+  max-width: 360px;
+}
+.co-ideas p {
+  margin: 0;
+}
+.co-trend {
+  margin-left: 6px;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.co-idea {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.co-idea > :first-child {
+  width: 40px;
+  font-weight: 700;
+}
+.co-idea.sig > :first-child {
+  width: auto;
+}
+.co-idea.stale {
+  opacity: 0.6;
+}
+.co-idea button {
+  min-height: 0;
+  height: 20px;
+  margin: 0 0 0 auto;
+  padding: 0 8px;
+  font-size: 11px;
+  line-height: 18px;
+}
+.co-rr {
+  font-weight: 700;
+}
+.co-rr.good {
+  color: var(--pos, #16a34a);
+}
+.co-rr.poor {
+  color: var(--neg, #dc2626);
+}
+.co-tag {
+  padding: 0 5px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 10px;
+  color: var(--muted);
+}
+@media (min-width: 701px) and (max-width: 1699px) {
+  .chart-order > .co-ideas {
+    display: none; /* the band has room for the ideas on wide screens */
+  }
+}
+@media (max-width: 700px) {
+  .chart-order > .co-ideas {
+    max-width: none;
+    min-width: 0;
+  }
+}

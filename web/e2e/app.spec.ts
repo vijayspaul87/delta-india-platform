@@ -1146,6 +1146,12 @@ test("full-screen chart: icon rail, trading band, risk-$ sizing, daily limits, p
   // daily limits
   await expect(card.getByTestId("co-day")).toContainText("Closed today");
   await expect(card.getByRole("link", { name: "set on Risk ↗" })).toHaveAttribute("href", "/app/risk");
+  // ideas beside the levels on a wide screen (hidden on a laptop-width band)
+  await expect(page.getByTestId("co-ideas")).toBeHidden();
+  await page.setViewportSize({ width: 2000, height: 860 });
+  await expect(page.getByTestId("co-ideas")).toBeVisible();
+  await expect(page.getByTestId("co-ideas")).toContainText("Ideas");
+  await page.setViewportSize({ width: 1400, height: 860 });
   // a price alert: add, listed, delete
   const alerts = card.getByTestId("co-alerts");
   await alerts.getByLabel("Alert price").fill("123456");
