@@ -3049,12 +3049,167 @@ span.inr.inline,
     display: none;
   }
 }
-/* phones (upright or sideways) need no clock: the phone shows the time itself */
-@media (max-width: 700px), (max-height: 500px) {
-  .clock {
-    display: none;
-  }
+/* full screen, wide: the controls (left) and the order card (right) side by side */
+.chart-top,
+.chart-top-main {
+  display: contents;
 }
+.chart-full.with-order .chart-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  margin-bottom: 6px;
+}
+.chart-full.with-order .chart-top-main {
+  display: block;
+  flex: 1;
+  min-width: 0;
+}
+.chart-order {
+  flex: 0 0 340px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel2);
+  font-variant-numeric: tabular-nums;
+}
+.co-pnl {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.co-pnl > span,
+.co-legs > span {
+  display: flex;
+  flex-direction: column;
+}
+.co-pnl b {
+  font-size: 15px;
+}
+.co-pos {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.co-pos-head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.co-side {
+  padding: 1px 7px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #fff;
+}
+.co-side.buy {
+  background: var(--pos, #16a34a);
+}
+.co-side.sell {
+  background: var(--neg, #dc2626);
+}
+.co-upnl {
+  margin-left: auto;
+  font-size: 16px;
+  font-weight: 700;
+}
+.co-legs {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.chart-order .co-legs > span {
+  flex-direction: row;
+  gap: 4px;
+  white-space: nowrap;
+}
+.co-actions {
+  display: flex;
+  gap: 6px;
+}
+.co-actions button {
+  flex: 1;
+  margin: 0;
+  padding: 4px 0;
+}
+.co-none {
+  margin: 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.co-order {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.co-size {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.co-size input {
+  width: 90px;
+  text-align: center;
+}
+.co-size input,
+.co-size button {
+  padding: 3px 0;
+}
+.co-size button {
+  width: 30px;
+}
+.co-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.co-buttons button {
+  padding: 7px 0;
+  border: 0;
+  border-radius: 8px;
+  font-weight: 700;
+  color: #fff;
+}
+.co-buy {
+  background: var(--pos, #16a34a);
+}
+.co-sell {
+  background: var(--neg, #dc2626);
+}
+/* the order sheet opened from the card: a panel on the right, not a phone bottom sheet */
+.chart-full .qt-sheet-wrap {
+  z-index: 80;
+  align-items: flex-start;
+  justify-content: flex-end;
+}
+.chart-full .qt-two {
+  grid-template-columns: 1fr 1fr;
+}
+.chart-full .qt-two > * {
+  min-width: 0;
+}
+.chart-full .qt-two .qt-step-row button {
+  width: 32px;
+}
+.chart-full .qt-sheet {
+  width: 440px;
+  max-height: calc(100dvh - 24px);
+  margin: 12px;
+  border-radius: 14px;
+}
+.chart-full .qt-grab {
+  display: none;
+}
+
 /* the date and time (top right of the app, and the full screen): a quiet pill */
 .clock {
   display: inline-flex;
@@ -3083,6 +3238,12 @@ span.inr.inline,
   font-size: 11px;
   font-weight: 600;
   color: var(--muted);
+}
+/* phones (upright or sideways) need no clock: the phone shows the time itself */
+@media (max-width: 700px), (max-height: 500px) {
+  .clock {
+    display: none;
+  }
 }
 .chart-full > .card {
   position: relative;

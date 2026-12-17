@@ -71,6 +71,8 @@ import { Card, Dropdown, ErrorText } from "../components/ui";
 import { decimalsOf, num, pct, price } from "../format";
 import { useMark, useQuery } from "../hooks";
 import { Clock } from "../components/Clock";
+import { ChartOrderCard } from "../components/ChartOrderCard";
+import { useIsPhone } from "./QuickTrade";
 import {
   cleanSettings,
   computeBayes,
@@ -512,6 +514,7 @@ export function Charts({
   const sym = symbol ?? cfg.symbols[0] ?? "BTCUSD";
   // "⤢ Full screen" opens the chart in its own browser tab (standalone)
   const full = standalone;
+  const narrow = useIsPhone(1000);
   // full screen on a phone (upright or sideways): the controls start hidden (☰ shows them),
   // the chart gets the room
   const [bare, setBare] = useState(
@@ -1380,13 +1383,19 @@ export function Charts({
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected, drawings, sym]);
+  // the order card: full screen with the controls showing, on a screen wide enough for it
+  const orderCard = !!standalone && !bare && !narrow;
   const pickTool = (t: Tool) => {
     setPending(null);
     setTool(tool === t ? "cursor" : t);
   };
 
   return (
-    <div className={full ? `chart-full${bare ? " bare" : ""}` : undefined}>
+    <div
+      className={
+        full ? `chart-full${bare ? " bare" : ""}${orderCard ? " with-order" : ""}` : undefined
+      }
+    >
     <Card title={embedded || bare ? undefined : `Chart · ${sym}`}>
       {standalone && (
         <FullStrip sym={sym} tick={product?.tick_size}>
@@ -1401,6 +1410,9 @@ export function Charts({
           </button>
         </FullStrip>
       )}
+      {/* full screen on a wide screen: the controls on the left, the order card on the right */}
+      <div className="chart-top">
+      <div className="chart-top-main">
       <div className="row wrap chart-controls">
         {!standalone && (
           <a
@@ -1821,6 +1833,9 @@ export function Charts({
                   ? `${drawings.length} drawing${drawings.length > 1 ? "s" : ""} · click one to select`
                   : "Draw trend lines, levels and boxes."}
         </span>
+      </div>
+      </div>
+      {orderCard && <ChartOrderCard sym={sym} product={product} />}
       </div>
       <div className={`chart-wrap ${tool !== "cursor" ? "drawing" : ""}`}>
         {move?.spec.drag && (

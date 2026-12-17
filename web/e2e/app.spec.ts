@@ -1058,3 +1058,35 @@ test("chart: drag a limit order's line to modify the order", async ({
   await expect(row).toHaveCount(0, { timeout: 15_000 });
   errs.check();
 });
+
+test("full-screen chart: order card with PnL, LONG through the sheet, close", async ({
+  page,
+}) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await page.goto("/app/chart/BTCUSD?res=30m");
+  const card = page.getByTestId("chart-order");
+  await expect(card).toBeVisible();
+  // today's PnL is always there (realized, open, total)
+  await expect(page.getByTestId("co-realized")).toHaveText(/\$|—/);
+  await expect(card).toContainText("Today total");
+  await expect(card).toContainText("No BTCUSD position");
+  await card.getByRole("button", { name: "Size plus" }).click();
+  await card.getByRole("button", { name: "LONG", exact: true }).click();
+  // the Quick Trade order sheet (preview, refusal fixes), hold to confirm
+  const hold = page.locator(".qt-hold");
+  await expect(hold).toBeEnabled();
+  const box = (await hold.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(1200);
+  await page.mouse.up();
+  await expect(page.getByText(/Placed ✓/).first()).toBeVisible();
+  // the position with its live PnL, then Close
+  const pos = page.getByTestId("co-position");
+  await expect(pos).toContainText("LONG", { timeout: 15_000 });
+  await expect(pos.locator(".co-upnl")).toHaveText(/\$/);
+  await pos.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(card).toContainText("No BTCUSD position", { timeout: 15_000 });
+  errs.check();
+});

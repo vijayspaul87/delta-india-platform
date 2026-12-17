@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Added (order card on the full-screen chart)
+- Full screen, wide screens (not phones, not with the controls hidden): an order card at the
+  top right (`web/src/components/ChartOrderCard.tsx`). PnL: today realized (`/pnl?period=day`),
+  open PnL (all positions, this symbol at the live mark) and today's total. The symbol's
+  position: side, lots, entry, live PnL (and % of margin), its stop-loss / take-profit with
+  what each makes or loses, Close 50% / Close / SL -> breakeven. A size stepper (starts at the
+  Risk page default) with the stop-loss / take-profit points and $ for that size, then LONG /
+  SHORT: they open the Quick Trade order sheet (preview, Risk's refusal fixes, hold to confirm)
+  as a panel on the right; orders go Risk -> Execution with the bracket attached.
+
+### Fixed
+- The clock showed on phones again after the 12 h clock change (a later CSS rule overrode the
+  phone one).
+
 ### Changed (3 FRVPs; broken swings dropped)
 - The automatic FRVP chain is FRVP 1 (the last big swing) plus the 2 nearest earlier swings
   (`SWING_CHAIN` = 2), and a swing price has gone past since (a lower low after a swing low, a

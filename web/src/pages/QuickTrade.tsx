@@ -188,7 +188,7 @@ function LeveragePicker({
   );
 }
 
-function OrderSheet({
+export function OrderSheet({
   side: side0,
   sym,
   product,
