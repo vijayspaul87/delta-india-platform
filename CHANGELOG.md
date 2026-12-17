@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Changed (server.sh backfill commands)
+- `scripts/server.sh backfill` now loads all chart resolutions (1m, 5m, 15m, 30m, 1h, 4h, 1d) with
+  365-day default history and mark price candles; 1m is still API-limited to ~43 days for high-volume
+  symbols (BTCUSD/ETHUSD).
+- `scripts/server.sh backfill-flow` now fetches 1m/5m BTC candles (365 days) plus funding/OI history
+  (5m resolution) for order-flow research. Default changed from 180 to 365 days.
+
 ### Added (tracking the idea types; why a strategy isn't trading)
 - Leaderboard: "By strategy | By idea type" switch (the paper-traded idea types,
   `missed_*` / `confluence*`, have their own board) and readable strategy names (it showed

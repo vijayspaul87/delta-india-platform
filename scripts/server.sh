@@ -7,8 +7,8 @@
 #   bash scripts/server.sh status        containers + agent health + which exchange (TESTNET/LIVE)
 #   bash scripts/server.sh logs [svc]    follow a service's logs (default market_data)
 #   bash scripts/server.sh report [h]    market data check (default 24 h)
-#   bash scripts/server.sh backfill SYMS [d]  1m / 5m / 1h candles for symbols, e.g. XAUTUSD (90 d)
-#   bash scripts/server.sh backfill-flow [d]  1m BTC candles + funding / open-interest history (180 d)
+#   bash scripts/server.sh backfill SYMS [d]  all candles 1m..1d for symbols, e.g. BTCUSD 365
+#   bash scripts/server.sh backfill-flow [d]  BTC 1m/5m candles + funding/OI history (365 d)
 #   bash scripts/server.sh research [d]  order-flow filters research on the real data (read-only)
 #   bash scripts/server.sh strategies    each strategy's state, last runner event, open trades
 #   bash scripts/server.sh kill          KILL SWITCH: cancel all orders, close all positions
@@ -94,17 +94,19 @@ case "${1:-}" in
     "${COMPOSE[@]}" run --rm market_data python -m engine.scripts.md_gap_report --hours "${2:-24}"
     ;;
   backfill)
-    # a symbol's chart history (e.g. a newly added MD_SYMBOLS one): 1m, 5m and 1h candles
-    [[ -n "${2:-}" ]] || { echo "usage: bash scripts/server.sh backfill SYMBOLS [days], e.g. XAUTUSD 90"; exit 1; }
+    # a symbol's chart history: all resolutions for charting (1m through 1d)
+    # 1m is limited by API depth for high-volume symbols (~43 days for BTCUSD/ETHUSD)
+    # higher resolutions (5m, 15m, 30m, 1h, 4h, 1d) fetch full requested range
+    [[ -n "${2:-}" ]] || { echo "usage: bash scripts/server.sh backfill SYMBOLS [days], e.g. BTCUSD 365"; exit 1; }
     "${COMPOSE[@]}" run --rm market_data python -m engine.scripts.backfill_candles \
-      --symbols "$2" --resolutions 1m,5m,1h --days "${3:-90}"
+      --symbols "$2" --resolutions 1m,5m,15m,30m,1h,4h,1d --days "${3:-365}" --mark
     ;;
   backfill-flow)
-    # real 1m BTC candles (with volume) and Delta's funding / open-interest history, 5m
+    # real 1m candles (with volume) and Delta's funding / open-interest history across all resolutions
     "${COMPOSE[@]}" run --rm market_data python -m engine.scripts.backfill_candles \
-      --symbols BTCUSD --resolutions 1m --days "${2:-180}"
+      --symbols BTCUSD --resolutions 1m,5m --days "${2:-365}"
     "${COMPOSE[@]}" run --rm market_data python -m engine.scripts.backfill_candles \
-      --symbols FUNDING:BTCUSD,OI:BTCUSD --resolutions 5m --days "${2:-180}"
+      --symbols FUNDING:BTCUSD,OI:BTCUSD --resolutions 5m --days "${2:-365}"
     ;;
   strategies)
     # read-only: why a strategy is (not) trading
