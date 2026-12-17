@@ -69,6 +69,8 @@ install -d -o root -g root -m 700 /etc/tradearena
 
 echo "== nightly encrypted backup (restic)"
 install -m 750 "${here}/backup.sh" /usr/local/sbin/tradearena-backup
+# `ta`: the server commands in one word / a numbered menu (SSH from a phone)
+install -m 755 "${here}/ta.sh" /usr/local/bin/ta
 if [[ ! -f /etc/tradearena/backup.env ]]; then
   cat > /etc/tradearena/backup.env <<'CONF'
 # Off-site backup target and password (docs/SERVER_RUNBOOK.md, step 6). Keep a copy of

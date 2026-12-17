@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Added (`ta`: server commands from the phone)
+- `infra/vps/ta.sh`, installed by `provision.sh` as `/usr/local/bin/ta`: `ta` alone is a
+  numbered menu (status, logs, strategies, report, deployer, update, backup, host, kill; the
+  kill item asks y/N against a mis-tap), `ta <command>` runs one. Runs `scripts/server.sh` as
+  the tradearena user from root or tradearena; `ta host` shows disk / memory / load.
+  Runbook §9 "From the phone (Termius)": a phone key, the host and snippets.
+
 ### Changed (FRVP chain on 30m swings, nearest first; 12 h clock)
 - The automatic FRVP (last big swing and FRVP 2, 3, ...) finds its swings on 30m candles on
   every timeframe (a 2h chart showed FRVP 2 from a swing a month back). Each earlier swing is

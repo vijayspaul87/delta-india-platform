@@ -218,6 +218,27 @@ Access application**: Mattermost's own login protects it (turn on MFA, no open s
    orders, risk limits and running strategies; it cannot place or change orders. Only the API
    container gets the key. `AI_DAILY_LIMIT` (default 40 questions a day) caps the bill.
 
+### From the phone (Termius) and the `ta` command
+
+`ta` runs the server commands as the tradearena user in the app folder, from root or
+tradearena: `ta` alone shows a numbered menu (status, logs, strategies, report, deployer,
+update, backup, host, kill); `ta status`, `ta logs api`, `ta host`, ... run one directly; any
+other word goes to `scripts/server.sh`. Installed by `provision.sh`; on a server set up before
+it, once as root after the next deploy:
+`install -m 755 /opt/tradearena/delta-india-platform/infra/vps/ta.sh /usr/local/bin/ta`.
+
+Termius on the phone (SSH keys only, so the phone needs its own key):
+1. Termius -> Keychain -> + -> Generate Key (Ed25519, name it "phone"). Open it and copy the
+   public key (one line starting `ssh-ed25519`). A public key is not a secret.
+2. Add it to the server from the Mac (which can already log in):
+   `ssh root@<VPS-IP> "cat >> ~/.ssh/authorized_keys"`, paste the line, Enter, Ctrl-D.
+3. Termius -> Hosts -> + : address = the VPS IP, username `root`, key = "phone". Connect.
+4. Termius -> Snippets -> + : one per command, e.g. "ta status", "ta logs api", "ta" (menu).
+   In a session tap the snippet to run it.
+5. If the phone cannot connect but the Mac can: the firewall allows SSH only from ADMIN_IP
+   (provision.sh). Check with `sudo ufw status`; to allow any address (rate-limited, keys only):
+   `sudo ufw delete allow from <ADMIN_IP> to any port 22 proto tcp && sudo ufw limit 22/tcp`.
+
 ### Market news
 
 The `news` agent (starts with the API) reads public RSS feeds every 5 minutes and keeps the
