@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Changed (FRVP chain on 30m swings, nearest first; 12 h clock)
+- The automatic FRVP (last big swing and FRVP 2, 3, ...) finds its swings on 30m candles on
+  every timeframe (a 2h chart showed FRVP 2 from a swing a month back). Each earlier swing is
+  the nearest one: before a low, the highest swing high of the 5 days before it (where the
+  leg down started); before a high, the lowest swing low. A swing must be the highest high
+  (lowest low) within 6 h either side, so the edge of the look-back never counts.
+- Clock: 12 h with AM / PM, a little bigger, in a pill. Full screen: the price moved to the
+  right, next to the clock.
+
 ### Added (FRVP chain: one per broken swing, named FRVP 1, 2, ...)
 - The automatic FRVP no longer drops the swing it leaves behind: every time a big swing
   breaks (price comes back 61.8 % of the leg, and at least half the last 3 days' range), the

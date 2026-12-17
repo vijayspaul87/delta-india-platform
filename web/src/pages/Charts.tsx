@@ -256,8 +256,8 @@ export function chartTabUrl(symbol: string, res: string): string {
 }
 
 /**
- * The full-screen chart's top line (its own tab has no app menu): back to Trade, the live
- * price with its 24 h change / high / low, and the date and time.
+ * The full-screen chart's top line (its own tab has no app menu): back to Trade on the left;
+ * on the right the live price with its 24 h change / high / low, and the date and time.
  */
 function FullStrip({
   sym,
@@ -285,6 +285,7 @@ function FullStrip({
       >
         ← Trade
       </a>
+      <span className="spacer" />
       <span className="full-sym">{sym}</span>
       <span className={`full-price ${dir}`} data-testid="full-price">
         {price(mark ?? undefined, tick)}
@@ -293,7 +294,6 @@ function FullStrip({
       <span className="full-stat full-extra muted">
         H {price(q?.high_24h, tick)} · L {price(q?.low_24h, tick)}
       </span>
-      <span className="spacer" />
       <Clock />
     </div>
   );
@@ -1249,6 +1249,27 @@ export function Charts({
     () => (showTL && minutes !== 30 ? autoTrendLines(ohlcv, minutes) : []),
     [showTL, minutes, ohlcv],
   );
+  // the automatic FRVP finds its swings on 30m candles whatever the chart's timeframe, so the
+  // last big swing and the earlier ones (FRVP 2, 3, ...) are the same on every timeframe
+  const hasLiveFrvp = drawings.some(isLive);
+  const s30 = useQuery<Candle[]>(
+    hasLiveFrvp
+      ? `/market/candles${qs({ symbol: sym, resolution: "30m", mark, limit: 1000 })}`
+      : null,
+    { pollMs: 60_000 },
+  );
+  useEffect(() => {
+    drawPrim.current.setSwingCandles(
+      (s30.data ?? []).map((b) => ({
+        time: b.time as number,
+        open: Number(b.open),
+        high: Number(b.high),
+        low: Number(b.low),
+        close: Number(b.close),
+        volume: Number(b.volume ?? 0),
+      })),
+    );
+  }, [s30.data]);
   const shown = useMemo(
     () => [
       ...(showDrawn ? drawings : drawings.filter(isLive)),

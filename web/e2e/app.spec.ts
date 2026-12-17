@@ -875,7 +875,7 @@ test("multi-chart: 2 then 4 charts, each with its own symbol", async ({
     "/app/trade/BTCUSD",
   );
   await expect(page.getByTestId("full-price")).toHaveText(/\d/);
-  await expect(page.getByTestId("clock")).toHaveText(/\d\d:\d\d:\d\d/);
+  await expect(page.getByTestId("clock")).toHaveText(/\d:\d\d:\d\d(AM|PM)/);
   await page.getByRole("link", { name: "Multi-chart" }).click();
   await expect(page).toHaveURL(/\/app\/multichart\/full$/);
   await expect(page.getByTestId("multichart").getByTestId("chart")).toHaveCount(

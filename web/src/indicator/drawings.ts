@@ -184,6 +184,8 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
   private times: number[] = [];
   private step = 60;
   private candles: OHLCV[] = [];
+  /** 30m candles for finding the swings (any chart timeframe); the chart's own until loaded */
+  private swingBars: OHLCV[] = [];
   private labels = true; // text labels on drawings (the "Labels" chip)
   private profiles = new Map<string, Profile | null>();
   private chart: IChartApi | null = null;
@@ -237,11 +239,21 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     this.request?.();
   }
 
+  /** The 30m candles the automatic FRVP finds its swings on, whatever the chart's timeframe. */
+  setSwingCandles(c: OHLCV[]): void {
+    this.swingBars = c;
+    this.request?.();
+  }
+
+  private swingSource(): OHLCV[] {
+    return this.swingBars.length ? this.swingBars : this.candles;
+  }
+
   /** A drawing with its anchors as of now: a live FRVP gets today's range (null until the
    * chart holds yesterday's and today's candles); anything else as it is. */
   resolve(d: Drawing): Drawing | null {
     if (!d.auto) return d;
-    const s = swingLeg(this.candles); // the last big swing (auto, live)
+    const s = swingLeg(this.swingSource()); // the last big swing (auto, live)
     if (!s) return null;
     return { ...d, a: { t: s.from, p: s.high }, b: { t: s.to, p: s.low } };
   }
@@ -262,7 +274,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
       autos.push({ ...d, owner: item.id, note: "last big swing (auto, live)" });
       const last = this.candles[this.candles.length - 1];
       if (!last) continue;
-      for (const p of swingChain(this.candles).reverse())
+      for (const p of swingChain(this.swingSource()).reverse())
         autos.push({
           ...d,
           id: `${item.id}~${p.time}`,
