@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Changed (more room for the candles on phones)
+- Phones: smaller price-scale text, EMA tags show just the length (150, 50, 20, 13) and the RSI
+  pane drops its "RSI 14" / "overbought" / "oversold" words (the lines and values stay), so
+  the price scale and its tags take less of the width. The docked line at the bottom is
+  smaller and starts at the symbol (it was cut off on the left).
+
 ### Changed (multi-chart on phones, like an exchange app)
 - Phones: one chart (the layout tabs are hidden: side by side does not fit), the icon rail on
   the left instead of the control rows and the card title, ƒx opens the settings over the top

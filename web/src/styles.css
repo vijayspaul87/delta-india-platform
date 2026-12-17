@@ -4144,8 +4144,17 @@ tr.selected td {
     padding: 6px;
   }
   .multi-phone .co-summary {
-    gap: 10px;
+    justify-content: flex-start;
+    gap: 8px;
     overflow: hidden;
+    font-size: 12px;
+  }
+  .multi-phone .co-summary .co-sum-px {
+    font-size: 14px;
+  }
+  .multi-phone .co-summary .co-side {
+    font-size: 10px;
+    padding: 1px 4px;
   }
   .multi-phone .co-summary > span:nth-of-type(2),
   .multi-phone .co-summary > span:nth-of-type(3) {
@@ -4195,5 +4204,10 @@ tr.selected td {
   }
   .multi-phone .co-lvl-act {
     display: inline-flex; /* no hover on a phone */
+  }
+}
+@media (max-width: 700px) {
+  .multi-phone .co-sum-word {
+    display: none;
   }
 }

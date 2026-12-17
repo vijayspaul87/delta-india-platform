@@ -201,6 +201,11 @@ export function recentBars(width: number): number {
     ? Math.round(Math.min(VIEW_BARS, Math.max(40, width / 7)))
     : VIEW_BARS;
 }
+/** "EMA 150", or "150" on a phone (the label sits over the candles by the price scale). */
+const emaTitle = (len: number) =>
+  typeof window !== "undefined" && window.matchMedia("(max-width: 700px)").matches
+    ? String(len)
+    : `EMA ${len}`;
 function showRecent(c: IChartApi | null, n: number): void {
   if (!c || n === 0) return;
   const k = recentBars(c.timeScale().width());
@@ -819,9 +824,12 @@ export function Charts({
   // create the chart once
   useEffect(() => {
     if (!box.current) return;
+    // a phone: smaller axis text and short labels, so the price scale leaves the candles room
+    const small = window.matchMedia("(max-width: 700px)").matches;
     const c = createChart(box.current, {
       autoSize: true,
       layout: {
+        fontSize: small ? 10 : 12,
         background: {
           type: ColorType.Solid,
           color: chartColors(getTheme()).bg,
@@ -868,7 +876,7 @@ export function Charts({
           priceLineVisible: false,
           lastValueVisible: false,
           crosshairMarkerVisible: false,
-          title: `EMA ${e.len}`,
+          title: emaTitle(e.len),
         }),
       );
     }
@@ -879,7 +887,7 @@ export function Charts({
         color: RSI_COLORS.mid,
         lineWidth: 2,
         priceLineVisible: false,
-        title: `RSI ${RSI_LEN}`,
+        title: small ? "" : `RSI ${RSI_LEN}`,
         autoscaleInfoProvider: () => ({
           priceRange: { minValue: 0, maxValue: 100 },
         }),
@@ -892,7 +900,7 @@ export function Charts({
       lineWidth: 1,
       lineStyle: LineStyle.Dashed,
       axisLabelVisible: true,
-      title: "overbought",
+      title: small ? "" : "overbought",
     });
     r.createPriceLine({
       price: 50,
@@ -908,7 +916,7 @@ export function Charts({
       lineWidth: 1,
       lineStyle: LineStyle.Dashed,
       axisLabelVisible: true,
-      title: "oversold",
+      title: small ? "" : "oversold",
     });
     r.attachPrimitive(rsiZones.current);
     r.priceScale().applyOptions({ scaleMargins: { top: 0.06, bottom: 0.06 } });
@@ -1068,7 +1076,7 @@ export function Charts({
   // the "Labels" chip: EMA names and the drawings' text (lines stay)
   useEffect(() => {
     for (const [len, sr] of emaSeries.current)
-      sr.applyOptions({ title: showLabels ? `EMA ${len}` : "" });
+      sr.applyOptions({ title: showLabels ? emaTitle(len) : "" });
     drawPrim.current.setLabels(showLabels);
   }, [showLabels]);
 

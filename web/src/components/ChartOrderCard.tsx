@@ -367,7 +367,9 @@ export function ChartOrderCard({
           {loss && (
             <span className={loss.close ? "warn" : "muted"}>Loss left ${fmt(loss.left)}</span>
           )}
-          <span className="co-sum-open">▾ Trade</span>
+          <span className="co-sum-open">
+            ▾<span className="co-sum-word"> Trade</span>
+          </span>
         </button>
         {/* phones: Short / Long right in the docked line, as on the exchange's app */}
         <div className="co-quick">
