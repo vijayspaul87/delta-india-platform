@@ -3,11 +3,14 @@
 ## [Unreleased]
 
 ### Changed (server.sh backfill commands)
-- `scripts/server.sh backfill` now loads all chart resolutions (1m, 5m, 15m, 30m, 1h, 4h, 1d) with
-  365-day default history and mark price candles; 1m is still API-limited to ~43 days for high-volume
-  symbols (BTCUSD/ETHUSD).
-- `scripts/server.sh backfill-flow` now fetches 1m/5m BTC candles (365 days) plus funding/OI history
-  (5m resolution) for order-flow research. Default changed from 180 to 365 days.
+- `scripts/server.sh backfill` now loads trade candles first (40 days for 1m/5m, full range for
+  higher resolutions), then mark candles (365-day range by default). This ensures the chart shows
+  data correctly: trade candles (BTCUSD) are limited by Delta's REST API (~43 days for 1m/5m on
+  high-volume symbols), while mark candles (MARK:BTCUSD) have full 365-day history.
+- `scripts/server.sh backfill-flow` now fetches trade candles (40 days for 1m/5m), then mark candles
+  (full range), then funding/OI history (5m resolution). Default changed from 180 to 365 days.
+  Change made by vijaypaul to fix chart display (trade candles were showing 0 for 1m resolution
+  due to API limit).
 
 ### Fixed (argparse Python 3.15 compatibility)
 - Fixed two argparse help strings in `engine/scripts/backtest_mtf.py` that contained `%` characters

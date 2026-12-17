@@ -95,18 +95,27 @@ case "${1:-}" in
     ;;
   backfill)
     # a symbol's chart history: all resolutions for charting (1m through 1d)
-    # 1m is limited by API depth for high-volume symbols (~43 days for BTCUSD/ETHUSD)
-    # higher resolutions (5m, 15m, 30m, 1h, 4h, 1d) fetch full requested range
+    # 1m is limited by API depth for high-volume symbols (~43 days for BTCUSD/ETHUSD); use 40d to be safe
+    # TRADE candles first (limited window), then MARK candles (full 365-day history)
     [[ -n "${2:-}" ]] || { echo "usage: bash scripts/server.sh backfill SYMBOLS [days], e.g. BTCUSD 365"; exit 1; }
+    local_days="${3:-365}"
+    # For trade candles: limit to 40 days for 1m/5m on high-volume symbols, otherwise full range
     "${COMPOSE[@]}" run --rm market_data python -m engine.scripts.backfill_candles \
-      --symbols "$2" --resolutions 1m,5m,15m,30m,1h,4h,1d --days "${3:-365}" --mark
+      --symbols "$2" --resolutions 1m,5m,15m,30m,1h,4h,1d --days 40
+    # For mark candles: full range (365 days by default, overrides the 40-day limit above)
+    "${COMPOSE[@]}" run --rm market_data python -m engine.scripts.backfill_candles \
+      --symbols "$2" --resolutions 1m,5m,15m,30m,1h,4h,1d --days "$local_days" --mark
     ;;
   backfill-flow)
-    # real 1m candles (with volume) and Delta's funding / open-interest history across all resolutions
+    # real 1m candles (with volume): trade candles for 40 days (API limit), mark candles full range
+    # Delta's funding / open-interest history across all resolutions
+    local_days="${2:-365}"
     "${COMPOSE[@]}" run --rm market_data python -m engine.scripts.backfill_candles \
-      --symbols BTCUSD --resolutions 1m,5m --days "${2:-365}"
+      --symbols BTCUSD --resolutions 1m,5m --days 40
     "${COMPOSE[@]}" run --rm market_data python -m engine.scripts.backfill_candles \
-      --symbols FUNDING:BTCUSD,OI:BTCUSD --resolutions 5m --days "${2:-365}"
+      --symbols BTCUSD --resolutions 1m,5m --days "$local_days" --mark
+    "${COMPOSE[@]}" run --rm market_data python -m engine.scripts.backfill_candles \
+      --symbols FUNDING:BTCUSD,OI:BTCUSD --resolutions 5m --days "$local_days"
     ;;
   strategies)
     # read-only: why a strategy is (not) trading
