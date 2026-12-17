@@ -9,6 +9,12 @@
 - `scripts/server.sh backfill-flow` now fetches 1m/5m BTC candles (365 days) plus funding/OI history
   (5m resolution) for order-flow research. Default changed from 180 to 365 days.
 
+### Fixed (argparse Python 3.15 compatibility)
+- Fixed two argparse help strings in `engine/scripts/backtest_mtf.py` that contained `%` characters
+  causing `ValueError: badly formed help string` on Python 3.15:
+  - Line 68: "out-of-sample share" → "out-of-sample share (default 0.33)"
+  - Line 67: "risk per trade, % of equity" → "risk per trade (percent of equity)"
+
 ### Added (tracking the idea types; why a strategy isn't trading)
 - Leaderboard: "By strategy | By idea type" switch (the paper-traded idea types,
   `missed_*` / `confluence*`, have their own board) and readable strategy names (it showed
