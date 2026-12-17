@@ -1,9 +1,13 @@
-# Handoff: where the build stands (2026-12-12)
+# Handoff: where the build stands (2026-12-17)
+
+Updated with backfill fix and argparse compatibility changes.
 
 Read this first in a new session, then docs/GO_LIVE_PLAN.md (agreed live plan and the
 owner's decisions), docs/ROADMAP.md (what is left), PLAN.md (the spec) and CHANGELOG.md.
 
-## Start here (end of the 2026-12-12 session)
+## Start here (2026-12-17)
+**Deploy fix**: `6d9d907` "Fix chart display by separating trade/mark candle backfills" - pushed to origin/main. 
+On the VPS: Check **Settings → Deployments**, deploy the pending commit, then run `bash scripts/server.sh backfill BTCUSD 365`.
 **2026-12-13 (later): Server tab built** (host / database / agents status, alarms, renewal
 reminders, Grafana card). Owner to-do: set the renewal date on the Server page; enable Grafana
 with the steps on that card. **Disaster recovery**: `infra/vps/recover.sh` (runbook §11); owner
