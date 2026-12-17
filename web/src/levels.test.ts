@@ -118,6 +118,9 @@ describe("freshSignal", () => {
     expect(r?.tpPts).toBe(11);
     expect(r?.live).toBe(true);
   });
+  it("takes a FRVP POC retest too", () => {
+    expect(freshSignal([s(1000, "buy"), s(1500, "sell", "frvp")], 101, 3000)?.sig.status).toBe("frvp");
+  });
   it("drops old signals and flags ones price has run past", () => {
     expect(freshSignal([s(0, "buy")], 100, 99_999)).toBeNull();
     expect(freshSignal([s(1000, "buy")], 111, 1100)?.live).toBe(false);

@@ -139,6 +139,7 @@ STRATEGY_NAMES = {
     "ob_zones_tp": "OB zones (3m, fixed 1:4 target)",
     "confluence": "Confluence (30m, 2R)",
     "confluence_strong": "Confluence STRONG (2R)",
+    "frvp_poc": "FRVP POC retest (2R)",
     "missed_near": "Missed: near miss (2R)",
     "missed_reversal": "Missed: trend reversal (2R)",
     "missed_retest": "Missed: retest (2R)",
@@ -150,6 +151,7 @@ STRATEGY_NAMES = {
 # retest is traded).
 IDEA_STRATEGIES = {
     "confluence": "confluence",
+    "frvp": "frvp_poc",
     "filtered": "missed_near",
     "reversal": "missed_reversal",
     "retest": "missed_retest",

@@ -11,10 +11,11 @@ export const STRATEGY_NAMES: Record<string, string> = {
   missed_reversal: "Missed: trend reversal (2R)",
   missed_retest: "Missed: retest (2R)",
   missed_failed: "Missed: false break (2R)",
+  frvp_poc: "FRVP POC retest (2R)",
 };
 
 /** The idea types paper-traded to measure them (migration 0032): their own leaderboard. */
 export const isIdeaStrategy = (name: string) =>
-  name.startsWith("missed_") || name.startsWith("confluence");
+  name.startsWith("missed_") || name.startsWith("confluence") || name === "frvp_poc";
 
 export const strategyLabel = (name: string) => STRATEGY_NAMES[name] ?? name;

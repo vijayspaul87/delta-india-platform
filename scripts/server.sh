@@ -10,6 +10,7 @@
 #   bash scripts/server.sh backfill SYMS [d]  all candles 1m..1d for symbols, e.g. BTCUSD 365
 #   bash scripts/server.sh backfill-flow [d]  BTC 1m/5m candles + funding/OI history (365 d)
 #   bash scripts/server.sh research [d]  order-flow filters research on the real data (read-only)
+#   bash scripts/server.sh frvp-backtest [d]  FRVP POC retest backtest, BTC + ETH (read-only)
 #   bash scripts/server.sh strategies    each strategy's state, last runner event, open trades
 #   bash scripts/server.sh errors [n]    last n refused / failed order actions and why, open SL / TP
 #   bash scripts/server.sh kill          KILL SWITCH: cancel all orders, close all positions
@@ -136,6 +137,12 @@ case "${1:-}" in
     "${COMPOSE[@]}" exec -T postgres psql -U delta -d delta -P pager=off \
       -c "SELECT to_char(created_at AT TIME ZONE 'Asia/Kolkata', 'DD Mon HH24:MI') AS ist, action, symbol, status, left(coalesce(reject_reason, error, ''), 200) AS why FROM order_intents WHERE status IN ('failed', 'rejected', 'unknown') ORDER BY created_at DESC LIMIT $n" \
       -c "SELECT id, symbol, stop_order_type, size, unfilled_size, stop_price, bracket_order, state FROM orders WHERE stop_order_type IS NOT NULL AND state IN ('open', 'pending') ORDER BY id DESC"
+    ;;
+  frvp-backtest)
+    # FRVP POC retest ideas backtested on the server's real data (read-only)
+    d="${2:-180}"
+    [[ "$d" =~ ^[0-9]+$ ]] || { echo "usage: server.sh frvp-backtest [days]"; exit 1; }
+    "${COMPOSE[@]}" run --rm market_data python -m engine.scripts.frvp_backtest --days "$d"
     ;;
   research)
     # order-flow filters research on the server's real data (read-only)

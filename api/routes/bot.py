@@ -148,6 +148,7 @@ IDEA_KINDS = {
     "signal.reversal": "missed_reversal",
     "signal.retest": "missed_retest",
     "signal.failed": "missed_failed",
+    "signal.frvp": "frvp_poc",
 }
 IDEA_STRATEGY_NAMES = [*IDEA_KINDS.values(), "confluence_strong"]
 

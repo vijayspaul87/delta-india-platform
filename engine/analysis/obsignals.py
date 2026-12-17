@@ -23,6 +23,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from engine.analysis.confluence import confluence
+from engine.analysis.frvp import frvp_series, poc_retests
 from engine.strategies.bayes import BayesSettings, OrderBlock, compute_bayes
 from engine.strategies.data import load_1m
 from engine.strategies.mtf import VA_SHARE, VA_STEP, MtfParams, evaluate, zone_at
@@ -504,6 +505,11 @@ def signals_from(one: list[Bar], minutes: int, days: float) -> dict[str, Any]:
     out += retests(
         ltf, [x for x in out if x["status"] in ("filtered", "reversal", "break")], minutes
     )
+    # FRVP 1 (the chart's automatic profile of the last big swing) at each 30m close since the
+    # window: its POC retests, and its POC as one of the confluence levels
+    k0 = max(0, bisect.bisect_left([b.time for b in closed30], since - 3600))
+    fr = frvp_series(closed30, resample(one, 15), from_k=k0)
+    out += poc_retests(ltf, minutes, closed30, fr, ev.htf_trend, since)
     # confluence: the indicators' checklist on each closed 30m candle (probable BUY / SELL)
     sub = closed30[-400:]
     off = len(closed30) - len(sub)
@@ -519,6 +525,7 @@ def signals_from(one: list[Bar], minutes: int, days: float) -> dict[str, Any]:
         lambda k: (zb.demand[k + off], zb.supply[k + off]),
         lambda k: value_area_levels(list(sub[max(0, k - 143) : k + 1])),
         since,
+        frvp_poc_at=lambda k: fr[k + off]["poc"] if fr[k + off] else None,
     )
     out.sort(key=lambda x: int(x["close_time"]))
     z30 = closed30[-144:]

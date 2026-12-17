@@ -158,8 +158,10 @@ class SetupsAgent:
                     "break": "signal.zone",
                     "failed": "signal.failed",
                     "confluence": "signal.confluence",
+                    "frvp": "signal.frvp",
                 }.get(status, "signal.ob")
                 conf = status == "confluence"
+                fr = status == "frvp"  # a retest of the FRVP 1 POC
                 sid = f"{sym}:{self.ob_minutes}:{s['time']}"
                 if await self.pool.fetchval(
                     "SELECT 1 FROM alert_log WHERE kind = $2 AND payload->>'id' = $1",
@@ -176,6 +178,11 @@ class SetupsAgent:
                         f"{'STRONG ' if strong else ''}PROBABLE {'BUY' if long else 'SELL'}"
                         f" {sym} (30m confluence {s.get('score')}/{s.get('max')}):"
                         f" {s['entry']:,.1f}"
+                    )
+                elif fr:
+                    title = (
+                        f"FRVP POC {'BUY' if long else 'SELL'} {sym}: retest of the POC"
+                        f" {s.get('level', 0):,.1f} held at {s['entry']:,.1f}"
                     )
                 elif brk:
                     kind_z = s.get("zone_kind", "zone")
@@ -207,6 +214,7 @@ class SetupsAgent:
                         "id": sid,
                         "title": title,
                         "zone": s.get("zone"),
+                        "level": s.get("level"),
                         "why": s.get("why"),
                         "value_area_then": s.get("value_area_then"),
                         "symbol": sym,
@@ -230,6 +238,10 @@ class SetupsAgent:
                             "Confluence of the chart's indicators: an idea for a manual order,"
                             " not a strategy signal. Your call, your risk. Not placed by the bot."
                             if conf
+                            else "A retest of the FRVP 1 POC (volume profile of the last big"
+                            " swing) with the 4h trend: an idea for a manual order, measured in"
+                            " paper. Your call, your risk. Not placed by the bot."
+                            if fr
                             else "A zone price closed through flips: wait for the retest (an alert"
                             " follows if it comes). Not a strategy signal; not placed by the bot."
                             if brk

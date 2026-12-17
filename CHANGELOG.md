@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Added (FRVP POC retest: a new idea type, paper-traded and backtestable)
+- The chart's FRVP 1 (volume profile of the last big swing) is now computed on the server.
+  With the 4h trend, a 7m candle that pulls back to its POC and rejects it is an idea: a
+  Mattermost / app alert ("FRVP POC BUY BTCUSD: retest of the POC ... held at ..."), an amber
+  "POC BUY / SELL" chart marker, the order card's signal ("Buy at FRVP POC", Use it fills SL
+  and TP), and its own row in Bot -> Ideas, paper-traded as `frvp_poc` (migration 0034, 2R).
+- The FRVP POC counts as a confluence level, like the value area's POC.
+- `bash scripts/server.sh frvp-backtest [days]` (`ta frvp-backtest`): the idea backtested on
+  the server's real BTC and ETH candles with fees, four exit variants, both halves of the
+  period. Read-only. Tested (engine/tests/unit/test_frvp.py, web marker tests).
+
 ### Added (Bot -> Ideas tab: one place for every idea type)
 - "Missed ideas" and the short-lived "Confluence" tab are one **Ideas** tab: the scoreboard by
   idea type on top; then each type (Confluence, Confluence STRONG, near miss, reversal,

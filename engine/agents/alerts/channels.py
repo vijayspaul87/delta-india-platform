@@ -28,6 +28,7 @@ IDEA_KINDS = (
     "signal.zone",
     "signal.failed",
     "signal.confluence",
+    "signal.frvp",
 )
 
 

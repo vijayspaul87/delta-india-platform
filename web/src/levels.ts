@@ -148,7 +148,7 @@ export interface SignalLike {
   status?: string;
 }
 
-/** The newest OB-zone signal ("idea" or "confluence") no older than `maxAgeS`, with its stop and
+/** The newest trade signal ("idea", "confluence" or "frvp") no older than `maxAgeS`, with its stop and
  * 2R target as distances from `mark`; `live` is false once price is past the stop or target. */
 export function freshSignal<T extends SignalLike>(
   signals: T[],
@@ -157,7 +157,7 @@ export function freshSignal<T extends SignalLike>(
   maxAgeS = 2 * 3600,
 ): { sig: T; slPts: number; tpPts: number; live: boolean; ageS: number } | null {
   const sig = [...signals]
-    .filter((s) => (s.status ?? "idea") === "idea" || s.status === "confluence")
+    .filter((s) => ["idea", "confluence", "frvp"].includes(s.status ?? "idea"))
     .sort((a, b) => b.time - a.time)[0];
   if (!sig || nowS - sig.time > maxAgeS) return null;
   const buy = sig.side === "buy";

@@ -342,6 +342,16 @@ trades). A type is only considered for orders after a profitable paper record, t
 `live_small` by the owner with step-up, through Risk -> Execution; the paper-trading code itself
 never sends orders.
 
+**FRVP POC retest (2026-12-17):** the chart's automatic FRVP 1 (volume profile of the last big
+swing) is computed on the server too (`engine/analysis/frvp.py`). With the 4h trend, a 7m
+candle that pulls back to its POC from the trend's side and rejects it (trend colour, closed in
+its outer 40 %, back beyond the POC) is an idea: `signal.frvp`, an amber "POC BUY / SELL"
+marker, its own row in the Ideas tab and the paper strategy `frvp_poc` (migration 0034; stop
+just beyond the POC or the candle, 0.3-1.5 %, 2R; one per side per 2 h). The FRVP POC also
+counts as a confluence location. `bash scripts/server.sh frvp-backtest [days]` backtests it on
+the server's real candles (BTC, ETH; 2R, 2R + breakeven, 3R, 1.5R; both halves shown). It is
+judged by those numbers and its paper record before anything else.
+
 ---
 
 ## 11. CI/CD

@@ -417,6 +417,14 @@ describe("OB ideas on the chart", () => {
     const d = { minutes: 7, trend: "down" as const, value_area: null, signals: [near], last_bar: null };
     expect(obLines(d, false, true, near.close_time + 60)).toEqual([]);
   });
+  it("a FRVP POC retest is an amber POC BUY / SELL with its levels", () => {
+    const fr = { ...sig, status: "frvp" as const, level: 45300 };
+    const [m] = obMarkers([fr], 7);
+    expect(m!.text).toBe("POC SELL 45,100");
+    expect(m!.color).toBe("#d97706");
+    const d = { minutes: 7, trend: "down" as const, value_area: null, signals: [fr], last_bar: null };
+    expect(obLines(d, true, true, fr.close_time + 60).map((l) => l.price)).toContain(45500);
+  });
   it("a retest is a bold probable BUY / SELL with its levels", () => {
     const rt = { ...sig, status: "retest" as const, why: "held" };
     const [m] = obMarkers([rt], 7);

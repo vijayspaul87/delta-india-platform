@@ -19,10 +19,13 @@ export interface ObSignal {
     | "retest"
     | "break"
     | "failed"
-    | "confluence";
+    | "confluence"
+    | "frvp";
   score?: number;
   max?: number;
   why?: string | null;
+  /** the level a FRVP POC retest bounced from */
+  level?: number | null;
   /** the 30m order block price was rejected from */
   zone?: { top: number; btm: number; since: number } | null;
 }
@@ -69,6 +72,15 @@ export function obMarkers(
         color: buy ? "#059669" : "#e11d48",
         size: 2,
         text: `★ ${buy ? "BUY" : "SELL"} ${fmtPx(s.entry)} (${s.score ?? "?"}/${s.max ?? 8})`,
+      };
+    if (s.status === "frvp")
+      // with the 4h trend, a pullback to the FRVP 1 POC held: amber, like the profile box
+      return {
+        time,
+        position: buy ? "belowBar" : "aboveBar",
+        shape: buy ? "arrowUp" : "arrowDown",
+        color: "#d97706",
+        text: `POC ${buy ? "BUY" : "SELL"} ${fmtPx(s.entry)}`,
       };
     if (s.status === "break")
       // a zone closed through: it flips; the retest decides (no levels)
@@ -168,7 +180,8 @@ export function obLines(
       s.status === "idea" ||
       s.status === "retest" ||
       s.status === "failed" ||
-      s.status === "confluence",
+      s.status === "confluence" ||
+      s.status === "frvp",
   );
   const last = ideas[ideas.length - 1]; // entry / stop / target lines: ideas and retests
   if (showOB && last && now - last.close_time <= freshS) {

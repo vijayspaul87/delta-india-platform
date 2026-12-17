@@ -718,7 +718,8 @@ export function ChartOrderCard({
         {sig && (
           <div className={`co-idea sig ${sig.live ? "" : "stale"}`}>
             <span className={sig.sig.side === "buy" ? "pos" : "neg"}>
-              ★ {sig.sig.side === "buy" ? "Buy" : "Sell"} signal
+              ★ {sig.sig.side === "buy" ? "Buy" : "Sell"}{" "}
+              {sig.sig.status === "frvp" ? "at FRVP POC" : "signal"}
             </span>
             <span className="muted small">
               {sig.ageS < 60 ? "now" : `${Math.round(sig.ageS / 60)}m ago`} @ {price(String(sig.sig.entry), tick)}

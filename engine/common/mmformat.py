@@ -54,6 +54,7 @@ ICON = {
     "signal.zone": ":construction:",
     "signal.failed": ":leftwards_arrow_with_hook:",
     "signal.confluence": ":dart:",
+    "signal.frvp": ":bar_chart:",
     "bot.open": ":robot_face:",
     "bot.close": ":robot_face:",
     "watch.progress": ":eyes:",
@@ -119,7 +120,7 @@ def color_for(kind: str, severity: str, payload: dict[str, Any]) -> str:
     if kind == "summary.weekly":
         net = num(payload.get("net")) if payload.get("trades") else num(payload.get("change_7d"))
         return GREY if not net else GREEN if net > 0 else RED
-    if kind in ("signal.ob", "signal.retest", "signal.failed", "signal.confluence"):
+    if kind in ("signal.ob", "signal.retest", "signal.failed", "signal.confluence", "signal.frvp"):
         return GREEN if payload.get("side") == "buy" else RED
     if kind == "signal.zone":
         return "#8b5cf6"  # violet: a zone flipped, wait for the retest
@@ -280,6 +281,7 @@ def alert_message(
         "signal.zone",
         "signal.failed",
         "signal.confluence",
+        "signal.frvp",
     ):
         att["title"] = f"{icon} {title}"
         e, sl = num(payload.get("entry")), num(payload.get("stop"))
@@ -316,6 +318,9 @@ def alert_message(
                 )
                 + "\n"
             )
+        elif kind == "signal.frvp":
+            side = "BUY" if payload.get("side") == "buy" else "SELL"
+            story = f":bar_chart: **FRVP POC retest, {side}**: {payload.get('why', '')}."
         elif kind == "signal.zone":
             story = f":construction: **Zone broken**: {payload.get('why', '')}."
             rows = []  # nothing to trade yet: the retest decides
@@ -349,6 +354,7 @@ def alert_message(
             "signal.failed": "30m market structure (swing highs / lows)",
             "signal.zone": "30m supply / demand zones",
             "signal.retest": f"the retest of a {payload.get('after') or 'missed idea'}",
+            "signal.frvp": "the chart's FRVP 1 (volume profile of the last big swing)",
             "signal.confluence": "the chart's indicators on 30m (trend, EMAs, structure,"
             " zones / trend lines / value area, candle, RSI)",
         }.get(kind, "")

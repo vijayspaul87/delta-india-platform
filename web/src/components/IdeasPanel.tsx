@@ -49,6 +49,11 @@ export const IDEA_TYPES = [
   ["missed_reversal", "Reversal", "A possible 30m trend reversal (change of character)"],
   ["missed_retest", "Retest", "A missed idea's level came back and held"],
   ["missed_failed", "False break", "A reversal's level gave way: the old trend goes on"],
+  [
+    "frvp_poc",
+    "FRVP POC",
+    "With the 4h trend, a pullback to the FRVP 1 POC rejected by a 7m candle",
+  ],
 ] as const;
 const LABEL: Record<string, string> = Object.fromEntries(IDEA_TYPES.map(([n, l]) => [n, l]));
 

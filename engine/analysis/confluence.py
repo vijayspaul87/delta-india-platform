@@ -93,10 +93,12 @@ def confluence(
     zones_at: Callable[[int], tuple[Any, Any]],
     va_at: Callable[[int], dict[str, float] | None],
     since: float,
+    frvp_poc_at: Callable[[int], float | None] | None = None,
 ) -> list[dict[str, Any]]:
     """Probable BUY / SELL ideas on closed 30m candles from `since` on. `trend_at(k)`: the 4h
     trend at candle k's close (+1 / -1 / 0); `zones_at(k)`: (demand, supply) order blocks;
-    `va_at(k)`: the 3-day value area then."""
+    `va_at(k)`: the 3-day value area then; `frvp_poc_at(k)`: the FRVP 1 POC then (a level
+    like the value area's POC)."""
     close = [b.close for b in z30]
     e20, e50, r = ema(close, 20), ema(close, 50), rsi(close)
     out: list[dict[str, Any]] = []
@@ -140,6 +142,13 @@ def confluence(
                 and ((b.close > va["poc"]) if buy else (b.close < va["poc"]))
             ):
                 where.append((f"POC {va['poc']:,.0f}", va["poc"]))
+            fpoc = frvp_poc_at(k) if frvp_poc_at else None
+            if (
+                fpoc is not None
+                and _near(edge, fpoc)
+                and ((b.close > fpoc) if buy else (b.close < fpoc))
+            ):
+                where.append((f"FRVP POC {fpoc:,.0f}", fpoc))
             colour = (b.close > b.open) if buy else (b.close < b.open)
             outer = rng > 0 and ((b.close - b.low) if buy else (b.high - b.close)) >= 0.6 * rng
             t = trend_at(k)
