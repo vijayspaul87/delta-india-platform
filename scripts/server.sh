@@ -11,6 +11,7 @@
 #   bash scripts/server.sh backfill-flow [d]  BTC 1m/5m candles + funding/OI history (365 d)
 #   bash scripts/server.sh research [d]  order-flow filters research on the real data (read-only)
 #   bash scripts/server.sh strategies    each strategy's state, last runner event, open trades
+#   bash scripts/server.sh errors [n]    last n refused / failed order actions and why, open SL / TP
 #   bash scripts/server.sh kill          KILL SWITCH: cancel all orders, close all positions
 #   bash scripts/server.sh update        git pull, rebuild, restart (asks first; the app's
 #                                        Settings -> Deployments does the same, see the runbook)
@@ -126,6 +127,15 @@ case "${1:-}" in
       -c "SELECT strategy, mode, side, size, entry, stop_loss, take_profit,
             to_char(opened_at, 'DD Mon HH24:MI') AS opened_utc FROM bot_trades
             WHERE closed_at IS NULL ORDER BY opened_at"
+    ;;
+  errors)
+    # read-only: recent refused / failed order actions with the reason (Risk's or the
+    # exchange's), and the open stop-loss / take-profit orders as Delta reported them
+    n="${2:-10}"
+    [[ "$n" =~ ^[0-9]+$ ]] || { echo "usage: server.sh errors [count]"; exit 1; }
+    "${COMPOSE[@]}" exec -T postgres psql -U delta -d delta -P pager=off \
+      -c "SELECT to_char(created_at AT TIME ZONE 'Asia/Kolkata', 'DD Mon HH24:MI') AS ist, action, symbol, status, left(coalesce(reject_reason, error, ''), 200) AS why FROM order_intents WHERE status IN ('failed', 'rejected', 'unknown') ORDER BY created_at DESC LIMIT $n" \
+      -c "SELECT id, symbol, stop_order_type, size, unfilled_size, stop_price, bracket_order, state FROM orders WHERE stop_order_type IS NOT NULL AND state IN ('open', 'pending') ORDER BY id DESC"
     ;;
   research)
     # order-flow filters research on the server's real data (read-only)

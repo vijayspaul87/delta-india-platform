@@ -7,6 +7,7 @@
 #   ta status          containers, agent health, TESTNET / LIVE
 #   ta logs [svc]      follow a service's logs (Ctrl-C stops), e.g. ta logs api
 #   ta strategies      each strategy's state and open trades
+#   ta errors          refused / failed order actions and why, open SL / TP orders
 #   ta report [h]      market data check (default 24 h)
 #   ta deployer        what the Deploy button last did
 #   ta update          git pull, rebuild, restart (asks first)
@@ -44,6 +45,7 @@ menu() {
     "status      containers + agent health"
     "logs        follow a service's logs"
     "strategies  strategy state + open trades"
+    "errors      failed / refused orders + why"
     "report      market data check (24 h)"
     "deployer    last deploy"
     "update      pull, rebuild, restart"
@@ -64,12 +66,13 @@ menu() {
       app logs "${svc:-market_data}"
       ;;
     3) app strategies ;;
-    4) app report ;;
-    5) app deployer ;;
-    6) app update ;;
-    7) app backup ;;
-    8) host ;;
-    9)
+    4) app errors ;;
+    5) app report ;;
+    6) app deployer ;;
+    7) app update ;;
+    8) app backup ;;
+    9) host ;;
+    10)
       # a typo-guard for a menu tap, not a code: the kill switch never needs step-up
       read -r -p "Cancel ALL orders and close ALL positions? (y/N) " yn
       [[ "$yn" == [yY] ]] && app kill "kill switch (ta menu)" || echo "Not done."
