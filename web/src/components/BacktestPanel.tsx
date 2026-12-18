@@ -73,6 +73,7 @@ interface Backtest {
 }
 
 const DAYS = [30, 60, 90, 180, 365];
+const BYBIT_DAYS = [...DAYS, 730, 1095]; // Bybit history: up to three years
 const START_EQUITY = 10_000; // the simulator's starting equity (USD)
 const date = (t: number | null) =>
   t ? new Date(t * 1000).toISOString().slice(0, 10) : "—";
@@ -175,9 +176,11 @@ function Result({ bt }: { bt: Backtest }) {
   return (
     <div data-testid="backtest-result">
       <p className="small">
-        <b>{bt.strategy}</b> on {c.symbol} ({c.price} price), {date(c.from)} →{" "}
-        {date(c.to)}, {c.bars} bars of {String(c.params.ltf_minutes)}m, risk{" "}
-        {c.risk_pct}% per trade, after fees (incl. GST) and slippage.
+        <b>{bt.strategy}</b> on {c.symbol} (
+        {c.price === "bybit" ? "Bybit history" : `${c.price} price`}),{" "}
+        {date(c.from)} → {date(c.to)}, {c.bars} bars of{" "}
+        {String(c.params.ltf_minutes)}m, risk {c.risk_pct}% per trade, after
+        fees (incl. GST) and slippage.
       </p>
       {c.short_history && (
         <p className="warn small">
@@ -375,9 +378,9 @@ export function BacktestPanel({ strategies }: { strategies: Strategy[] }) {
             value={days}
             onChange={(e) => setDays(Number(e.target.value))}
           >
-            {DAYS.map((d) => (
+            {(price === "bybit" ? BYBIT_DAYS : DAYS).map((d) => (
               <option key={d} value={d}>
-                last {d} days
+                {d > 365 ? `last ${d / 365} years` : `last ${d} days`}
               </option>
             ))}
           </select>
@@ -387,10 +390,14 @@ export function BacktestPanel({ strategies }: { strategies: Strategy[] }) {
           <select
             aria-label="Backtest prices"
             value={price}
-            onChange={(e) => setPrice(e.target.value)}
+            onChange={(e) => {
+              setPrice(e.target.value);
+              if (e.target.value !== "bybit" && days > 365) setDays(365);
+            }}
           >
             <option value="mark">mark price (recommended)</option>
             <option value="traded">traded price</option>
+            <option value="bybit">Bybit history (years)</option>
           </select>
         </label>
         <label>
@@ -417,7 +424,9 @@ export function BacktestPanel({ strategies }: { strategies: Strategy[] }) {
         Uses {current?.name}'s saved settings (its Settings box above) on the 1m
         candles stored on this server, with Delta's fees plus GST and slippage.
         Places no orders. Testnet traded prices have unrealistic spikes; mark
-        price is the honest test.
+        price is the honest test. Bybit history (BTC and gold only) is years of
+        Bybit's own prices, checked against Delta's: load it on the server with
+        bybit-load.
       </p>
       <ErrorText error={a.error ?? history.error} />
       {sel?.status === "running" && (

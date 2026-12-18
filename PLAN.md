@@ -404,7 +404,17 @@ docs/JARVIS.md.
 
 - **Live**: Market Data agent records ticks, order book snapshots and candles 24/7 into TimescaleDB.
 - **Historical (free)**: `scripts/backfill_candles.py` — pull Delta REST historical OHLC candles (confirm endpoint/limits in docs) for chosen symbols/resolutions; idempotent, resumable.
-- **Historical (paid, tick-level)**: optional Tardis.dev `delta-india` feed (same message format as live WS) → loader in `/backtest`.
+- **Historical (paid, tick-level)**: optional Tardis.dev `delta-india` feed (same message format as live WS) → loader in `/backtest`. Only since 2026-10-29; `server.sh tardis-check` compares it with Delta first.
+- **Historical (free, years, proxy)**: Bybit's public trade archive (public.bybit.com/trading;
+  BTCUSDT since 2020-03-25, XAUTUSDT since 2025-04-03) → 1m candles as `BYBIT:<Delta symbol>`,
+  source `bybit` (`engine/scripts/bybit_history.py`, `server.sh bybit-load`). Never mixed with
+  Delta's candles; used only by backtests (Strategies page price "bybit", up to 3 years; CLI
+  `--symbol BYBIT:BTCUSD`). `bybit-check` must say CLOSE against Delta's production 1m candles
+  (median close difference past the average gap ≤ 0.05%, 15m return correlation ≥ 0.98, 15m
+  direction ≥ 93%) before results are trusted. Binance Vision was rejected (its licence forbids
+  live-trading use); Dukascopy now needs requester-pays AWS. Bybit's API terms forbid
+  commercial exploitation: personal backtests only, data stays on the server, `bybit-forget`
+  deletes it.
 - Core tables: `products, candles, ticks, orderbook_snapshots, signals, order_intents, orders, order_events, fills, positions, closed_positions, funding_payments, wallet_snapshots, strategies, risk_limits, audit_log, users, sessions, devices`.
 - Hypertables for ticks/candles; retention + compression policies.
 

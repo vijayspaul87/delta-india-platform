@@ -381,6 +381,13 @@ test("strategies board lists the registered strategies", async ({ page }) => {
     page.getByText(/Backtest failed: only \d+ stored 1m mark candles/),
   ).toBeVisible({ timeout: 15000 });
   await expect(page.getByRole("cell", { name: "failed" })).toBeVisible();
+  // Bybit history offers years; back on Delta's prices the period drops to a year
+  await page.getByLabel("Backtest prices").selectOption("bybit");
+  await page
+    .getByLabel("Backtest period")
+    .selectOption({ label: "last 3 years" });
+  await page.getByLabel("Backtest prices").selectOption("mark");
+  await expect(page.getByLabel("Backtest period")).toHaveValue("365");
   errs.check();
 });
 

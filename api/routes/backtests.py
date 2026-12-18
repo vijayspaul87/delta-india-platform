@@ -2,7 +2,9 @@
 
 A run uses the strategy's saved settings (optionally with overrides from the form, validated
 like a save), the 1m candles stored in the database (mark price by default: testnet trade
-prices spike), and runs in a worker thread in the background; the page polls for the result.
+prices spike; or "bybit": years of Bybit history stored as BYBIT:<symbol> by
+engine/scripts/bybit_history.py, checked against Delta's real prices), and runs in a worker
+thread in the background; the page polls for the result.
 One run at a time per user. Nothing here places orders or calls Delta.
 """
 
@@ -30,6 +32,8 @@ log = logging.getLogger(__name__)
 router = APIRouter(tags=["backtests"])
 
 MIN_BARS = 1440  # one day of 1m candles
+MAX_DAYS = 365  # Delta's own stored history
+MAX_DAYS_BYBIT = 1095  # three years of 1m bars is ~300 MB in the API process; Bybit has more
 STALE_RUN = timedelta(minutes=15)  # a "running" row older than this no longer blocks
 _tasks: set[asyncio.Task[None]] = set()  # keep references so runs are not collected
 
@@ -37,8 +41,8 @@ _tasks: set[asyncio.Task[None]] = set()  # keep references so runs are not colle
 class BacktestBody(BaseModel):
     strategy: str = Field(min_length=1, max_length=40)
     symbol: str | None = Field(default=None, max_length=40)
-    days: int = Field(default=90, ge=1, le=365)
-    price: Literal["mark", "traded"] = "mark"
+    days: int = Field(default=90, ge=1, le=MAX_DAYS_BYBIT)
+    price: Literal["mark", "traded", "bybit"] = "mark"
     risk_pct: float = Field(default=1.0, gt=0, le=5)
     params: dict[str, str | int | float | bool | list[str] | None] = Field(
         default_factory=dict, max_length=100
@@ -54,19 +58,38 @@ def summary(out: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def series(symbol: str, price: str) -> tuple[str, bool]:
+    """(candles.symbol, is_mark) for a backtest's price choice."""
+    if price == "bybit":
+        from engine.scripts.bybit_history import PAIRS, proxy
+
+        if symbol not in PAIRS:
+            raise ValueError(f"no Bybit history for {symbol} (only {', '.join(PAIRS)})")
+        return proxy(symbol), False
+    return symbol, price == "mark"
+
+
 async def load_candles(st: AppState, symbol: str, days: int, mark: bool) -> list[Bar]:
-    rows = await st.pool.fetch(
-        "SELECT ts, open, high, low, close, volume FROM candles WHERE symbol = $1"
-        " AND resolution = '1m' AND is_mark = $2 AND ts > $3 ORDER BY ts",
-        symbol,
-        mark,
-        datetime.now(UTC) - timedelta(days=days),
-    )
-    return [
-        Bar(int(r["ts"].timestamp()), float(r["open"]), float(r["high"]), float(r["low"]),
-            float(r["close"]), float(r["volume"] or 0))
-        for r in rows
-    ]  # fmt: skip
+    """1m bars, oldest first, read a month at a time as floats (years of Bybit history would
+    otherwise sit in memory as Decimal rows)."""
+    end = datetime.now(UTC)
+    t = end - timedelta(days=days)
+    out: list[Bar] = []
+    while t < end:
+        nxt = min(t + timedelta(days=30), end)
+        rows = await st.pool.fetch(
+            "SELECT extract(epoch FROM ts)::bigint AS t, open::float8 AS o, high::float8 AS h,"
+            " low::float8 AS l, close::float8 AS c, coalesce(volume, 0)::float8 AS v FROM candles"
+            " WHERE symbol = $1 AND resolution = '1m' AND is_mark = $2 AND ts > $3 AND ts <= $4"
+            " ORDER BY ts",
+            symbol,
+            mark,
+            t,
+            nxt,
+        )
+        out += [Bar(r["t"], r["o"], r["h"], r["l"], r["c"], r["v"]) for r in rows]
+        t = nxt
+    return out
 
 
 def contract_value(st: AppState, symbol: str) -> float:
@@ -80,12 +103,18 @@ def contract_value(st: AppState, symbol: str) -> float:
 async def _run(st: AppState, bt_id: uuid.UUID, body: BacktestBody, params: dict[str, Any]) -> None:
     symbol = str(params["symbol"])
     try:
-        bars = await load_candles(st, symbol, body.days, body.price == "mark")
+        name, mark = series(symbol, body.price)
+        bars = await load_candles(st, name, body.days, mark)
         if len(bars) < MIN_BARS:
+            how = (
+                "load it first: bash scripts/server.sh bybit-load"
+                if body.price == "bybit"
+                else "backfill history first (README: Market Data agent, backfill_candles with"
+                " --mark)"
+            )
             raise ValueError(
                 f"only {len(bars)} stored 1m {body.price} candles for {symbol} in the last "
-                f"{body.days} days; backfill history first (README: Market Data agent, "
-                "backfill_candles with --mark)"
+                f"{body.days} days; {how}"
             )
         p = MtfParams.from_params(params)
         out = await asyncio.to_thread(
@@ -93,6 +122,7 @@ async def _run(st: AppState, bt_id: uuid.UUID, body: BacktestBody, params: dict[
         )
         out["config"]["price"] = body.price
         out["config"]["symbol"] = symbol
+        out["config"]["first_bar"] = bars[0].time
         await st.pool.execute(
             "UPDATE backtests SET status = 'done', summary = $2::jsonb, result = $3::jsonb,"
             " finished_at = now() WHERE id = $1",
@@ -113,6 +143,11 @@ async def _run(st: AppState, bt_id: uuid.UUID, body: BacktestBody, params: dict[
 @router.post("/backtests", status_code=202)
 async def create_backtest(body: BacktestBody, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
     symbols = c.st.settings.md_symbol_list
+    if body.price != "bybit" and body.days > MAX_DAYS:
+        raise HTTPException(
+            422,
+            {"error": "too_long", "detail": f"at most {MAX_DAYS} days on Delta's prices"},
+        )
     if strategy_schema(body.strategy, symbols) is None:
         raise HTTPException(
             422, {"error": "no_backtest", "detail": "this strategy has no backtest"}

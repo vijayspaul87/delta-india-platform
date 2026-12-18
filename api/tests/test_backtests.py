@@ -10,8 +10,8 @@ import pytest
 from api.tests.test_phase5_api import BTC, ETH, add_products
 
 
-async def add_1m(pool, symbol, minutes, *, mark=True):
-    end = datetime.now(UTC).replace(second=0, microsecond=0)
+async def add_1m(pool, symbol, minutes, *, mark=True, days_ago=0):
+    end = datetime.now(UTC).replace(second=0, microsecond=0) - timedelta(days=days_ago)
     rows = []
     px = 50_000.0
     for i in range(minutes):
@@ -89,6 +89,44 @@ async def test_backtest_explains_missing_history_and_validates(ready):
     assert (
         await api.req("POST", "/backtests", json={"strategy": "mtf_trend", "days": 999})
     ).status_code == 422
+
+
+async def test_backtest_on_bybit_history(ready):
+    api = ready
+    await add_1m(api.pool, "BYBIT:BTCUSD", 2 * 1440, mark=False, days_ago=500)  # years back
+    await add_1m(api.pool, "BTCUSD", 2 * 1440)  # Delta's own: not used
+    r = await api.req(
+        "POST",
+        "/backtests",
+        json={"strategy": "mtf_trend", "days": 730, "price": "bybit", "params": FAST},
+    )
+    assert r.status_code == 202, r.text
+    bt = await wait_done(api, r.json()["id"])
+    assert bt["status"] == "done", bt["error"]
+    cfg = bt["result"]["config"]
+    assert cfg["price"] == "bybit" and cfg["symbol"] == "BTCUSD"
+    assert datetime.fromtimestamp(cfg["first_bar"], UTC) < datetime.now(UTC) - timedelta(days=400)
+    # ETH has no Bybit history
+    r = await api.req(
+        "POST",
+        "/backtests",
+        json={"strategy": "mtf_trend", "symbol": "ETHUSD", "price": "bybit", "params": FAST},
+    )
+    bt = await wait_done(api, r.json()["id"])
+    assert bt["status"] == "failed" and "no Bybit history for ETHUSD" in bt["error"]
+    # more than a year only with Bybit history, at most three years
+    for price, days in (("mark", 730), ("bybit", 1500)):
+        r = await api.req(
+            "POST", "/backtests", json={"strategy": "mtf_trend", "days": days, "price": price}
+        )
+        assert r.status_code == 422, (price, days)
+
+
+async def test_bybit_missing_history_says_how_to_load(ready):
+    api = ready
+    r = await api.req("POST", "/backtests", json={"strategy": "mtf_trend", "price": "bybit"})
+    bt = await wait_done(api, r.json()["id"])
+    assert bt["status"] == "failed" and "bybit-load" in bt["error"]
 
 
 async def test_one_run_at_a_time_and_private(ready):

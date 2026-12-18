@@ -13,6 +13,9 @@
 #   bash scripts/server.sh frvp-backtest [d]  FRVP POC retest backtest, BTC + ETH (read-only)
 #   bash scripts/server.sh autopilot-review   autopilot: re-learn playbook + exits, readiness now
 #   bash scripts/server.sh tardis-check [day] [SYMBOLS]  Tardis data vs Delta's candles (read-only)
+#   bash scripts/server.sh bybit-load [SYMS] [from]  years of Bybit 1m history, for backtests
+#   bash scripts/server.sh bybit-check [SYMS] [d]    Bybit history vs Delta's real candles
+#   bash scripts/server.sh bybit-forget [SYMS]       delete the Bybit history
 #   bash scripts/server.sh jarvis-bench       Jarvis: right tool for 28 owner requests (cents)
 #   bash scripts/server.sh jarvis-ideas       Jarvis: its build list, to paste into Claude Code
 #   bash scripts/server.sh strategies    each strategy's state, last runner event, open trades
@@ -164,6 +167,22 @@ case "${1:-}" in
     # read-only: is Tardis.dev's Delta India data accurate? its trades for one day as 1m
     # candles vs Delta's own 1m candles (default: the 1st of this month, free on Tardis)
     "${COMPOSE[@]}" run --rm market_data python -m engine.scripts.tardis_check ${2:+"$2"} ${3:+"$3"}
+    ;;
+  bybit-load)
+    # Bybit's public trade archive -> 1m candles as BYBIT:<symbol> (backtests only; resumable:
+    # run it again after a break and it loads only what is missing). Default BTCUSD,XAUTUSD.
+    "${COMPOSE[@]}" run --rm market_data python -m engine.scripts.bybit_history load \
+      ${2:+"$2"} ${3:+"$3"}
+    ;;
+  bybit-check)
+    # read-only: stored Bybit history vs Delta's production 1m candles (last 30 days)
+    "${COMPOSE[@]}" run --rm market_data python -m engine.scripts.bybit_history check \
+      ${2:+"$2"} ${3:+"$3"}
+    ;;
+  bybit-forget)
+    read -r -p "Delete the stored Bybit history (${2:-BTCUSD,XAUTUSD})? Type yes: " ok
+    [[ "$ok" == "yes" ]] || { echo "kept"; exit 0; }
+    "${COMPOSE[@]}" run --rm market_data python -m engine.scripts.bybit_history forget ${2:+"$2"}
     ;;
   research)
     # order-flow filters research on the server's real data (read-only)

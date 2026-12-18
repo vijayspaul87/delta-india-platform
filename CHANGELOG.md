@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+### Added (years of Bybit history for backtests, checked against Delta)
+- `bash scripts/server.sh bybit-load [SYMBOLS] [FROM]`: downloads Bybit's free public trade
+  archive day by day (bitcoin since March 2020, XAUT gold since April 2025), turns it into
+  1-minute candles and stores them as `BYBIT:BTCUSD` / `BYBIT:XAUTUSD`, kept apart from
+  Delta's own candles (the chart, live agents and bot never see them). Resumable: run it again
+  after a break and it loads only what is missing. All of bitcoin takes roughly 1-2 hours.
+- `bash scripts/server.sh bybit-check [SYMBOLS] [DAYS]` (read-only): compares the stored Bybit
+  candles with Delta's real (production) 1-minute candles over the last 30 days and says
+  CLOSE or DIFFERENT. Checked on 2026-11-18 to 12-17: bitcoin within 0.006% of Delta
+  (median), 15-minute moves correlation 0.9996; gold a steady 0.12% below Delta and within
+  0.013% past that gap, correlation 0.996.
+- Strategies -> backtest: new Prices choice "Bybit history (years)", with periods of 2 and 3
+  years (BTC and gold only).
+- `bash scripts/server.sh bybit-forget [SYMBOLS]` deletes it all (asks first). Personal
+  backtesting only: Bybit's API terms forbid commercial use, so the data stays on the server.
+
 ### Added (check Tardis.dev data before using it)
 - `bash scripts/server.sh tardis-check [day] [SYMBOLS]` (read-only): downloads Tardis.dev's
   Delta India trades for one UTC day, builds 1-minute candles and compares them minute by

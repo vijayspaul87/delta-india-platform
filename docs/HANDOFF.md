@@ -55,6 +55,12 @@ Bring these up at the start of the next chat until done:
     Next: watch the paper record grow on the server; after the first live trades on testnet,
     compare live R against paper R before raising caps.
 
+11. **Bybit history** (2026-12-18, PLAN §5): after deploy run `ta bybit-load` (1-2 hours
+    for all of bitcoin since 2020, a few minutes for gold; resumable), then `ta bybit-check`
+    and paste the output: both should say CLOSE. Then Strategies -> backtest with Prices
+    "Bybit history (years)". Also still open: `ta tardis-check 2026-12-01`. Next: a Jarvis
+    tool to backtest every strategy on this history by one command or voice.
+
 ## Autopilot (2026-12-17, PLAN §4.9)
 Agent trading BTCUSD and XAUTUSD as separate books, with a journal (why in / out, MFE / MAE,
 R) and a nightly review (playbook, exits, readiness). Paper by default; LIVE built 2026-12-18
