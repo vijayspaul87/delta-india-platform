@@ -409,7 +409,8 @@ export function BotCard() {
         t.result !== "refused" &&
         t.result !== "cancelled" &&
         !isIdeaStrategy(t.strategy ?? "") &&
-        t.strategy !== "autopilot", // the idea types and the autopilot have their own tabs
+        t.strategy !== "autopilot" &&
+        t.strategy !== "jarvis", // the idea types, the autopilot and Jarvis have their own screens
     )
     .slice(0, 3);
   return (

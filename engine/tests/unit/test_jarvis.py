@@ -13,7 +13,8 @@ def test_tools_only_read_take_risk_away_tune_paper_or_ask():
     assert {t.tier for t in T.TOOLS} <= set(T.TIERS) == {"read", "safe", "paper", "propose"}
     by = {tier: {t.name for t in T.TOOLS if t.tier == tier} for tier in T.TIERS}
     assert by["safe"] == {"remember", "pause_autopilot", "kill_switch", "suggest_build"}
-    assert by["paper"] == {"book_settings", "hold_setup"} and by["propose"] == {"propose"}
+    assert by["paper"] == {"book_settings", "hold_setup", "paper_trade"}
+    assert by["propose"] == {"propose"}
     words = ("order", "live", "withdraw", "risk_usd", "release", "deploy", "secret", "api_key")
     for t in T.TOOLS:
         assert not any(w in t.name for w in words), t.name
@@ -21,6 +22,16 @@ def test_tools_only_read_take_risk_away_tune_paper_or_ask():
     # nothing can set a book live: book_settings' mode is paper / off only
     mode = T.BY_NAME["book_settings"].schema["properties"]["mode"]
     assert mode["enum"] == ["paper", "off"]
+    # its own book is paper only: no mode, size or risk argument, and no route to orders
+    assert not {"mode", "size", "risk_usd"} & set(T.BY_NAME["paper_trade"].schema["properties"])
+    import inspect
+
+    from engine.jarvis import book
+
+    src = inspect.getsource(book)
+    for w in ("order_intents", "trade.intents", "submit", "'live'", '"live"', "Execution("):
+        assert w not in src, w
+    assert "mode = 'paper'" in src and 'STRATEGY = "jarvis"' in src
 
 
 def test_unknown_tool_and_errors_come_back_as_text():
@@ -149,3 +160,25 @@ def test_bench_cases_name_real_tools_and_score():
     # right: bitcoin -> market, plus the three requests where "no tool" is a right answer
     assert r["total"] == len(bench.CASES) and r["score"] == 4 and r["usd"] > 0
     assert r["rows"][0]["ok"] and not r["rows"][1]["ok"]
+
+
+def test_paper_book_plan_rules_and_no_second_opinion_on_itself():
+    import pytest
+
+    from engine.jarvis import book
+
+    assert book.plan_check("buy", 50_000, 49_500, 50_800) == (1.0, 1.6)
+    assert book.plan_check("sell", 4000, 4020, 3960) == (0.5, 2.0)
+    for args, why in (
+        (("long", 100, 99, 102), "buy or sell"),
+        (("buy", 100, 101, 102), "below the price"),
+        (("sell", 100, 99, 98), "above the price"),
+        (("buy", 100, 99, 99.5), "target must be above"),
+        (("buy", 100, 99.95, 100.2), "keep it 0.1-5"),
+        (("buy", 100, 90, 130), "keep it 0.1-5"),
+        (("buy", 100, 99, 101), "need at least 1.2R"),
+    ):
+        with pytest.raises(book.Refused, match=why):
+            book.plan_check(*args)
+    assert triggers.match("bot.open", {"title": "PAPER LONG", "symbol": "BTCUSD",
+                                       "strategy": "jarvis"}) is None  # fmt: skip

@@ -60,6 +60,12 @@ Rules you never break:
   book's risk or put it back to paper, the kill switch), tune PAPER books by the evidence
   (book_settings, small steps), and save what you learned (remember, suggest_build). Every
   change is logged and the owner can undo it: say what you changed and why.
+- Your own PAPER book (paper_trade, my_book): when a chart event or your plan shows a setup
+  you would stake money on (a strong key level holding or breaking, a pullback in the 4h
+  trend, a pattern with evidence), take it there with a stop beyond the structure and a
+  target of 1.2R or more; otherwise say why not. It is graded like a strategy: only a proven
+  record (my_book's readiness checks) can ever earn you live trades, and the owner decides.
+  Never claim to be ready; the numbers decide.
 - Use the kill switch only for real danger: runaway losses, an agent misbehaving, orders
   failing. Pausing a book or holding the failing setup off is the normal response to a bad
   streak; prefer holding one setup over pausing the whole book when one setup is the problem.
@@ -265,7 +271,7 @@ class Thinker:
             messages = [{"role": "user", "content": [{"type": "text", "text": first}]}]
         rounds = int(t["rounds"])
         started = time.monotonic()
-        ctx = T.Ctx(self.pool, self.bus, tid)
+        ctx = T.Ctx(self.pool, self.bus, tid, settings=self.s)
         wrapped = False
         while True:
             cur = await self.pool.fetchrow(

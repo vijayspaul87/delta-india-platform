@@ -375,6 +375,14 @@ docs/JARVIS.md.
   quiet 6 h per level), chart.regime (hourly, zone stored in redis, UNKNOWN ignored).
   Answers of setup_* / chart_* thoughts are posted as jarvis.answer. bot.open carries
   strategy and trade_id.
+- Trading by stages (docs/JARVIS.md §8). Stage 1 built: engine/jarvis/book.py, tool
+  `paper_trade` (tier paper; bot_trades strategy 'jarvis', mode paper via open_paper_trade;
+  guards in code: last price, stop 0.1-5 %, >= 1.2R, JARVIS_PAPER_RISK_USD, one open per
+  symbol, JARVIS_PAPER_MAX_DAY, desk.circuit(strategy 'jarvis'), product contract value) and
+  `my_book` (review.readiness on its R). The paper bot sets r_mult = pnl / risk for strategy
+  'jarvis' only. Second opinions: book.save_verdict after each setup_* thought ->
+  jarvis_verdicts (migration 0044), scored on close. GET /jarvis has `book`. Jarvis still
+  has no order path; stages 2-3 need the owner's sign-off and a PLAN change.
 - Neural view (web/src/components/JarvisNeural.tsx, helpers senseOf / routeOf / toolHeat in
   web/src/jarvis.ts): an SVG network (senses -> 2 neuron layers -> core -> tools / outputs);
   each step from /jarvis/steps is a pulse along its route (RAF loop, refs, no re-render per

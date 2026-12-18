@@ -43,6 +43,7 @@ class Ctx:
     task_id: int | None = None
     actor: str = "jarvis"
     change: int | None = None  # the jarvis_changes row the last tool wrote (for undo)
+    settings: Any = None  # Settings (paper book caps); None = the defaults
 
 
 Fn = Callable[[Ctx, dict[str, Any]], Awaitable[str]]
@@ -746,6 +747,44 @@ async def playbook(c: Ctx, a: dict[str, Any]) -> str:
     return (Path(__file__).parent / "playbooks" / f"{name}.md").read_text()
 
 
+# ------------------------------------------------------------------ its own paper book
+
+
+def _settings(c: Ctx) -> Any:
+    if c.settings is not None:
+        return c.settings
+    from engine.common.config import Settings
+
+    return Settings()
+
+
+async def paper_trade(c: Ctx, a: dict[str, Any]) -> str:
+    from engine.jarvis import book
+
+    sym = _sym(a)
+    try:
+        t = await book.open_trade(
+            c.pool, c.bus, _settings(c), symbol=sym, side=str(a.get("side") or ""),
+            stop=float(a["stop"]), target=float(a["target"]), setup=str(a.get("setup") or ""),
+            reason=str(a.get("reason") or ""), confidence=a.get("confidence"), task_id=c.task_id,
+        )  # fmt: skip
+    except book.Refused as e:
+        return f"Not opened: {e}."
+    return (
+        f"PAPER trade #{t['id']} opened (your book, never real money): {sym} {t['side']}"
+        f" {t['size']} @ {t['price']:,.2f}, stop {float(t['stop_loss']):,.2f}"
+        f" ({t['stop_pct']}%), target {float(t['take_profit']):,.2f} ({t['rr']}R), risk"
+        f" ${float(t['risk_usd']):.2f}. It closes at the stop or the target; it counts in your"
+        " record (my_book)."
+    )
+
+
+async def my_book(c: Ctx, a: dict[str, Any]) -> str:
+    from engine.jarvis import book
+
+    return book.record_text(await book.record(c.pool))
+
+
 TOOLS: tuple[Tool, ...] = (
     Tool("market", "read", "Price, % changes, ranges, 4h trend, value area and recent setups for"
          " one symbol: the analyst's market snapshot.", _obj({"symbol": SYM}, ["symbol"]), market),
@@ -794,6 +833,9 @@ TOOLS: tuple[Tool, ...] = (
          " own analysis for bias and blind spots), postmortem (classify a closed trade),"
          " daily_check (regime + circuit breaker -> posture; the morning plan's first step).",
          _obj({"name": {"type": "string", "enum": list(PLAYBOOKS)}}, ["name"]), playbook),
+    Tool("my_book", "read", "YOUR OWN paper book (strategy jarvis, not the autopilot): record,"
+         " the live-readiness checks, results by setup, open trades, and how right your second"
+         " opinions on other bots' trades were.", _obj(), my_book),
     Tool("recall", "read", "Search what you remembered before (patterns, mistakes, notes).",
          _obj({"query": {"type": "string"}}), recall),
     Tool("remember", "safe", "Save something you learned so later thoughts can use it: a pattern"
@@ -823,6 +865,21 @@ TOOLS: tuple[Tool, ...] = (
                "mode": {"type": "string", "enum": ["paper", "off"]},
                "resume": {"type": "boolean"}, "reason": {"type": "string"}},
               ["symbol", "reason"]), book_settings),
+    Tool("paper_trade", "paper", "Open a PAPER trade in YOUR OWN book (strategy jarvis; never real"
+         " money, no order is sent) when you see a setup you would stake money on: a strong key"
+         " level holding or breaking, a pullback in the 4h trend, a pattern with evidence. Market"
+         " entry at the last price; stop beyond the level / structure (0.1-5%), target at least"
+         " 1.2R; sized to the book's risk; one open per symbol, a few a day; refused while your"
+         " circuit breaker is halted. Closed at the stop or target. Your record (my_book) is what"
+         " decides if you are ever trusted with live trades, so take only real setups.",
+         _obj({"symbol": SYM, "side": {"type": "string", "enum": ["buy", "sell"]},
+               "stop": {"type": "number"}, "target": {"type": "number"},
+               "setup": {"type": "string", "enum": ["key_level_bounce", "key_level_break",
+                                                    "trend_pullback", "range", "momentum",
+                                                    "reversal", "other"]},
+               "reason": {"type": "string", "description": "why, in one or two sentences"},
+               "confidence": {"type": "number", "minimum": 0, "maximum": 1}},
+              ["symbol", "side", "stop", "target", "setup", "reason"]), paper_trade),
     Tool("hold_setup", "paper", "Hold one setup type off on one book for 1-168 hours (e.g. gold"
          " pullbacks before London), or release your hold (paper books). The nightly playbook is"
          " kept; the hold sits on top. Logged; the owner can undo it.",

@@ -41,7 +41,8 @@ origin `autopilot`): the autopilot container holds no keys and never calls Delta
   posting) and test_jarvis_changes.py (paper tools, undo, proposals, ideas), unit + integration
   test_jarvis_desk.py (regime, circuit, pre-trade gate, coach; playbooks in
   engine/jarvis/playbooks/), integration test_jarvis_watch.py (chart watch, setup review;
-  rules in engine/jarvis/watch.py), web voice.test.ts, api
+  rules in engine/jarvis/watch.py), test_jarvis_book.py (its own paper book: guards, close
+  with R, record, graded second opinions; engine/jarvis/book.py), web voice.test.ts, api
   test_jarvis_api.py, e2e "jarvis: ...". After changing the system prompt or
   a tool description, run `python -m engine.jarvis.bench` (real API, cents) and don't ship a
   lower score. Learning thresholds live in engine/jarvis/learn.py only.

@@ -37,6 +37,8 @@ async def test_page_feed_ask_steer_finish_cancel(api):
     assert d["today"] == {"thoughts": 1, "asked": 0, "actions": 1}
     assert d["tasks"][0]["title"] == "Losing streak" and d["memory"]["counts"] == {"pattern": 1}
     assert [m["symbol"] for m in d["market"]] == ["BTCUSD", "XAUTUSD"]
+    assert d["book"]["trades"] == 0 and not d["book"]["ready"] and d["book"]["open"] == []
+    assert d["book"]["verdicts"]["text"] == "none graded yet"
     desk = {x["symbol"]: x for x in d["desk"]["symbols"]}
     assert desk["BTCUSD"]["regime"]["zone"] == "UNKNOWN"  # no price history in the test
     assert desk["XAUTUSD"]["circuit"]["state"] == "TRADING_ALLOWED"

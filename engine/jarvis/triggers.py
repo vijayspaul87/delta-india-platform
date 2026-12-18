@@ -87,6 +87,8 @@ def match(kind: str, data: dict[str, Any]) -> Trigger | None:
             " and positions; say whether trading is at risk and what the owner should do.",
         )
     if kind == "bot.open":
+        if data.get("strategy") == "jarvis":
+            return None  # its own paper trade: no second opinion on itself
         sym = str(data.get("symbol") or "")
         live = _live(data)
         return Trigger(
@@ -120,8 +122,9 @@ def match(kind: str, data: dict[str, Any]) -> Trigger | None:
             " the regime, open trades and the autopilot book for this symbol. Is this a setup"
             " (bounce, break, pullback) or noise? Answer in three short lines for a phone:"
             " **Read:** what the chart says; **If:** the trigger that would make it a trade and"
-            " where the stop goes; **Books:** whether an open trade or book is exposed. Act only"
-            " if a book is exposed to a danger its stops cannot handle.",
+            " where the stop goes; **Books:** whether an open trade or book is exposed. If it is"
+            " a setup you would take now, open it in your paper book (paper_trade) and say so."
+            " Act on the books only if one is exposed to a danger its stops cannot handle.",
         )
     if kind == "btc.move" or (kind == "news.major" and data.get("critical")):
         return Trigger(

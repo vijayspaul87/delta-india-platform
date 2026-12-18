@@ -31,6 +31,10 @@ import {
   coreMood,
   type Mood,
   type Voice,
+  bookLine,
+  readyLine,
+  SETUP_LABEL,
+  type JBook,
   type JState,
   type JStep,
   type JTask,
@@ -301,6 +305,56 @@ function NeedsYou({
           )}
         </div>
       ))}
+    </Panel>
+  );
+}
+
+function PaperBook({ book }: { book: JBook | undefined }) {
+  return (
+    <Panel n="10" title="Its own paper book" testid="jv-book">
+      <p className="small muted">
+        Stage 1 of trading: Jarvis takes the setups it would stake money on (key levels, pullbacks, patterns) in its own paper book, never
+        real money. Only a proven record can ever earn it live trades, and you decide.
+      </p>
+      {!book ? (
+        <p className="muted small">Loading…</p>
+      ) : (
+        <>
+          <div className="jv-book-head">
+            <b data-testid="jv-book-line">{bookLine(book)}</b>
+            <span className={book.ready ? "pos" : "muted"}>{readyLine(book)}</span>
+          </div>
+          <ul className="jv-checks">
+            {book.checks.map((c) => (
+              <li key={c.name} className={c.ok ? "ok" : "no"}>
+                <span aria-hidden="true">{c.ok ? "✓" : "·"}</span> {c.text}
+              </li>
+            ))}
+          </ul>
+          <p className="small">
+            <span className="muted">Its second opinions on other bots' trades:</span> {book.verdicts.text}
+          </p>
+          {book.by_setup.length > 0 && (
+            <p className="small">
+              <span className="muted">By setup:</span>{" "}
+              {book.by_setup.map((b) => `${SETUP_LABEL[b.setup] ?? b.setup} ${b.trades} (${rText(b.total_r)})`).join(" · ")}
+            </p>
+          )}
+          {[...book.open, ...book.recent].map((t) => (
+            <div key={t.id} className="jv-book-trade small" title={t.reason ?? ""}>
+              <span className={t.side === "buy" ? "pos" : "neg"}>
+                {t.side === "buy" ? "LONG" : "SHORT"} {NAMES[t.symbol] ?? t.symbol}
+              </span>
+              <span className="mono">
+                @ {fmt(t.entry, 2)} · SL {fmt(t.stop, 2)} · TP {fmt(t.target, 2)}
+              </span>
+              <span className="muted">{SETUP_LABEL[t.setup ?? ""] ?? t.setup}</span>
+              <span className={t.r === null ? "jv-open" : t.r >= 0 ? "pos" : "neg"}>{t.r === null ? "open" : rText(t.r)}</span>
+              {t.reason && <span className="jv-book-why muted">{t.reason}</span>}
+            </div>
+          ))}
+        </>
+      )}
     </Panel>
   );
 }
@@ -650,6 +704,7 @@ export function JarvisPage() {
         <NeedsYou proposals={s?.proposals ?? []} changes={s?.changes ?? []} busy={act.busy} onDecide={decide} onUndo={undo} />
         <BuildList ideas={s?.ideas ?? []} busy={act.busy} onSet={setIdea} />
       </div>
+      <PaperBook book={s?.book} />
 
       {picked && (
         <section className="jv-panel jv-picked" data-testid="jv-picked">

@@ -5017,6 +5017,15 @@ tr.selected td {
 .jv-steer { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .jv-steer input { flex: 1; min-width: 180px; }
 
+/* ---- its own paper book */
+.jv-book-head { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; margin: 6px 0; }
+.jv-checks { list-style: none; padding: 0; margin: 0 0 8px; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 2px 14px; font-size: 12px; }
+.jv-checks li.ok { color: var(--pos); }
+.jv-checks li.no { color: var(--muted); }
+.jv-book-trade { display: flex; flex-wrap: wrap; gap: 2px 10px; padding: 5px 0; border-top: 1px solid var(--border); align-items: baseline; }
+.jv-book-why { flex-basis: 100%; }
+.jv-open { color: var(--jv); }
+
 /* ---- the neural view */
 .jv-neural-panel header { flex-wrap: wrap; }
 .jvn { color: var(--jv); }

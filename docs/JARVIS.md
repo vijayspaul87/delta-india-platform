@@ -142,3 +142,21 @@ One living screen, our own look (dark, cyan accent), works on the phone.
 
 Tests with each phase (unit: tier gate, budget cut-off, resume after restart; integration:
 a trigger -> thought -> safe action with a fake model; API; e2e page with seeded steps).
+
+## 8. Trading by stages (owner's goal, 2026-12-18)
+
+The owner's goal: once Jarvis has matured and proven itself, it trades by itself (patterns,
+key levels, profit). It is earned in stages; each needs the one before and the evidence.
+
+| Stage | What | Status |
+|---|---|---|
+| 1 | Its own PAPER book: `paper_trade` (tier paper; strategy `jarvis`, mode paper, no order path) from chart events and the morning plan; closed at stop / target by the paper bot; R recorded; `my_book` shows the record and the autopilot's readiness checks; its second opinions on other bots' trades are graded (jarvis_verdicts) | built |
+| 2 | "I'm ready": when every readiness check passes on its own record, a proposal card with the record; the owner approves with step-up | next |
+| 3 | Live through Risk -> Execution like the autopilot's live mode (order intents, origin jarvis; no Delta key in the jarvis container), small size caps first, kill switch as always; testnet until Phase 6. Open question for the owner: Jarvis's own trades, or Jarvis steering the autopilot | later |
+
+Stage 1 guards (engine/jarvis/book.py, all in code): market entry at the last price; stop on
+the right side 0.1-5 % away; target >= 1.2R; sized to JARVIS_PAPER_RISK_USD (5); one open
+trade per symbol; JARVIS_PAPER_MAX_DAY (4) a day per symbol; refused while its own circuit
+breaker is halted / cooling down; refused without the product's contract value. A unit test
+checks the module has no route to order intents.
+

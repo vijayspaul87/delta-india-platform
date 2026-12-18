@@ -238,6 +238,9 @@ Access application**: Mattermost's own login protects it (turn on MFA, no open s
    Jarvis gives a second opinion on every bot trade that opens and watches the charts every
    minute (gold moves, strong key levels, regime changes), posting its short verdict to
    Mattermost; `JARVIS_SETUP_REVIEW=false` / `JARVIS_WATCH=false` turn these off.
+   Jarvis also keeps its own PAPER book (never real money): the Jarvis screen shows its record
+   and how far it is from the live bar. `JARVIS_PAPER=false` turns it off;
+   `JARVIS_PAPER_RISK_USD` (5) and `JARVIS_PAPER_MAX_DAY` (4) size and cap it.
    Voice on the Jarvis screen uses the browser's own speech (no key): it needs the site on
    HTTPS and microphone permission; on iPhone use Safari (the installed app may not listen).
 

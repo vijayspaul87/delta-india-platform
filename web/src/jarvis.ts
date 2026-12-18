@@ -99,6 +99,7 @@ export interface JState {
   changes?: JChange[];
   ideas?: JIdea[];
   desk?: { symbols: JDeskSymbol[] };
+  book?: JBook;
 }
 
 export type Mood = "off" | "watching" | "thinking" | "acting" | "alert" | "listening" | "speaking";
@@ -333,3 +334,56 @@ export function toolHeat(steps: JStep[]): Record<string, number> {
   }
   return out;
 }
+
+// ---- Jarvis's own paper book (stage 1 of trading: earn a record)
+export interface JBookTrade {
+  id: number;
+  symbol: string;
+  side: string;
+  entry: number;
+  stop: number;
+  target: number;
+  opened_at: string;
+  closed_at: string | null;
+  result: string | null;
+  r: number | null;
+  setup: string | null;
+  reason: string | null;
+}
+export interface JBook {
+  ready: boolean;
+  checks: { name: string; text: string; ok: boolean }[];
+  trades: number;
+  avg_r: number | null;
+  total_r: number;
+  win_rate: number | null;
+  pf: number | null;
+  by_setup: { setup: string; trades: number; total_r: number }[];
+  open: JBookTrade[];
+  recent: JBookTrade[];
+  verdicts: { agree: number; agree_right: number; disagree: number; disagree_right: number; accuracy: number | null; text: string };
+}
+
+/** The headline of its record, e.g. "12 trades · +3.4R · 58% won · PF 1.62". */
+export function bookLine(b: JBook): string {
+  if (!b.trades) return b.open.length ? "First trade open: no closed trades yet" : "No trades yet";
+  const win = b.win_rate !== null ? ` · ${Math.round(b.win_rate * 100)}% won` : "";
+  const pf = b.pf !== null ? ` · PF ${b.pf.toFixed(2)}` : "";
+  return `${b.trades} trade${b.trades === 1 ? "" : "s"} · ${b.total_r >= 0 ? "+" : ""}${b.total_r.toFixed(2)}R${win}${pf}`;
+}
+
+/** How far it is from the live bar: "4 of 6 checks pass". */
+export function readyLine(b: JBook): string {
+  const ok = b.checks.filter((c) => c.ok).length;
+  return b.ready ? "Every readiness check passes: it may ask you to go live (stage 2)" : `${ok} of ${b.checks.length} readiness checks pass`;
+}
+
+export const SETUP_LABEL: Record<string, string> = {
+  key_level_bounce: "key level bounce",
+  key_level_break: "key level break",
+  trend_pullback: "trend pullback",
+  range: "range",
+  momentum: "momentum",
+  reversal: "reversal",
+  other: "other",
+};

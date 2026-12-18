@@ -618,6 +618,57 @@ async def seed_jarvis(pool: asyncpg.Pool) -> None:
         " 'Skip pullbacks at a level tested twice', 'They lost 3 of 4 times this week',"
         " 'trades 41, 44, 47')", t1,
     )  # fmt: skip
+    # its own paper book: two closed trades and one open, and graded second opinions
+    for sym, side, entry, stop, tp, setup, why, r, hours in (
+        (
+            "XAUTUSD",
+            "buy",
+            3990,
+            3978,
+            4014,
+            "key_level_bounce",
+            "Held the 3,990 level for the third time with London buying",
+            2.0,
+            30,
+        ),
+        (
+            "BTCUSD",
+            "sell",
+            50600,
+            50900,
+            50150,
+            "key_level_break",
+            "Broke 50,650 support on volume; retest failed",
+            -1.04,
+            20,
+        ),
+        (
+            "BTCUSD",
+            "buy",
+            50210,
+            49900,
+            50700,
+            "trend_pullback",
+            "Pullback to the 4h rising average in an uptrend",
+            None,
+            1,
+        ),
+    ):
+        tid = await pool.fetchval(
+            "INSERT INTO bot_trades (mode, strategy, symbol, side, size, entry, stop_loss,"
+            " take_profit, risk_usd, setup_id, opened_at, closed_at, result, r_mult, context)"
+            " VALUES ('paper', 'jarvis', $1, $2, 10, $3, $4, $5, 5, $6,"
+            " now() - make_interval(hours => $7), CASE WHEN $8::numeric IS NOT NULL THEN"
+            " now() - make_interval(hours => $7 - 2) END, CASE WHEN $8::numeric > 0 THEN 'tp'"
+            " WHEN $8::numeric < 0 THEN 'sl' END, $8, $9::jsonb) RETURNING id",
+            sym, side, entry, stop, tp, f"jarvis:e2e:{hours}", hours, r,
+            orjson.dumps({"setup": setup, "reason": why}).decode(),
+        )  # fmt: skip
+        if r is not None:
+            await pool.execute(
+                "INSERT INTO jarvis_verdicts (trade_id, symbol, strategy, verdict)"
+                " VALUES ($1, $2, 'autopilot', $3)", tid, sym, "AGREE" if r > 0 else "DISAGREE",
+            )  # fmt: skip
 
 
 async def jarvis_heartbeat(pool: asyncpg.Pool, bus: RedisBus) -> None:

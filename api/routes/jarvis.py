@@ -18,8 +18,8 @@ from pydantic import BaseModel, Field
 from api.deps import Ctx, ctx
 from engine.common.trading.killswitch import get_kill_state
 from engine.common.trading.state import latest_mark
+from engine.jarvis import book, desk, learn
 from engine.jarvis import changes as CH
-from engine.jarvis import desk, learn
 from engine.jarvis import engine as E
 from engine.jarvis import ideas as IDEAS
 from engine.jarvis import tools as T
@@ -175,6 +175,7 @@ async def jarvis(c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
         "tools": [{"name": t.name, "tier": t.tier, "about": t.description} for t in T.TOOLS],
         **(await _owner_lists(pool)),
         "desk": await _desk(pool),
+        "book": await book.record(pool),  # its own paper book (stage 1: earn a record)
     }
 
 

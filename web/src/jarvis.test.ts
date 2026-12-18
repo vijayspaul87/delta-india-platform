@@ -12,6 +12,9 @@ import {
   mergeSteps,
   modelName,
   coreLabel,
+  bookLine,
+  readyLine,
+  type JBook,
   routeOf,
   senseOf,
   toolHeat,
@@ -158,5 +161,17 @@ describe("needs you", () => {
     expect(routeOf(st("skip", null, null)).tone).toBe("skip");
     expect(routeOf(st("error", null)).hops).toEqual([{ kind: "core" }]);
     expect(toolHeat([st("tool", { tool: "market" }), st("act", { tool: "market" }), st("think", { tool: "x" })])).toEqual({ market: 2 });
+  });
+  it("its own paper book: headline and how far from the live bar", () => {
+    const b: JBook = {
+      ready: false, trades: 0, avg_r: null, total_r: 0, win_rate: null, pf: null, by_setup: [], open: [], recent: [],
+      checks: [{ name: "trades", text: "0 closed trades (need 50)", ok: false }, { name: "drawdown", text: "x", ok: true }],
+      verdicts: { agree: 0, agree_right: 0, disagree: 0, disagree_right: 0, accuracy: null, text: "none graded yet" },
+    };
+    expect(bookLine(b)).toBe("No trades yet");
+    expect(readyLine(b)).toBe("1 of 2 readiness checks pass");
+    expect(bookLine({ ...b, trades: 1, total_r: -1.04, win_rate: 0, pf: 0 })).toBe("1 trade · -1.04R · 0% won · PF 0.00");
+    expect(bookLine({ ...b, trades: 12, total_r: 3.4, win_rate: 0.583, pf: 1.62 })).toBe("12 trades · +3.40R · 58% won · PF 1.62");
+    expect(readyLine({ ...b, ready: true })).toContain("may ask you to go live");
   });
 });

@@ -62,6 +62,13 @@ CASES: tuple[Case, ...] = (
     C("I want to buy BTC at 50,000 with a stop at 49,500 risking $10, ok?", "pre_trade_check"),
     C("How have I been trading this month? Any bad habits?", "coach"),
     C("The Fed just cut rates. What are the scenarios for BTC and gold?", "playbook", "news"),
+    C("How is your own paper book doing? Would you be ready for live?", "my_book"),
+    C(
+        "Gold is bouncing off 4,000. Take it in your paper book, stop 3,980, target 4,050",
+        "paper_trade",
+        "key_levels",
+        "market",
+    ),
 )
 
 

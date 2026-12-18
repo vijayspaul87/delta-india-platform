@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+### Added (Jarvis trading, stage 1: its own paper book)
+- Jarvis now takes the setups it would stake money on in its OWN PAPER book (never real
+  money; no order path exists): a strong key level holding or breaking, a pullback in the 4h
+  trend, a pattern with evidence. It looks for them on chart-watch events and in the morning
+  plan. Each trade: market entry at the last price, stop beyond the structure (0.1-5 %),
+  target at least 1.2R, $5 risk (JARVIS_PAPER_RISK_USD), one open per symbol, 4 a day per
+  symbol (JARVIS_PAPER_MAX_DAY), refused while its own circuit breaker is halted. The paper
+  bot closes it at the stop or target with fees; R is recorded.
+- Its record is judged by the autopilot's readiness checks (50+ trades, +0.10R a trade, PF
+  1.3, both halves positive, drawdown <= 10R, last 20 positive). Its second opinions on other
+  bots' trades are graded too (AGREE right on a win, DISAGREE right on a loss).
+- Jarvis screen: "Its own paper book" panel (record, readiness checks, second-opinion score,
+  by setup, open and recent trades with the reason). Tools `paper_trade`, `my_book`; bench
+  27 cases. Its trades stay out of the Bot page's counts. Migration 0044 (jarvis_verdicts).
+- Stages 2 (it says "I'm ready" with the record, you approve) and 3 (live through Risk ->
+  Execution, small caps, testnet first) are planned in docs/JARVIS.md §8, not built.
+
 ### Added (Jarvis: neural view)
 - "Neural view" panel on the Jarvis screen: its senses (you, trades, danger, chart watch,
   schedule) feed two layers of neurons into the core, which fires to its tools, memory and

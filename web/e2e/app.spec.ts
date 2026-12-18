@@ -729,6 +729,12 @@ test("jarvis: the core, panels, thoughts with answers and the live behind-the-sc
   await expect(neural).toContainText("Chart watch");
   await expect(neural).toContainText("pause_autopilot");
   await expect(page.getByTestId("jv-neural-trace").locator("li").first()).not.toBeEmpty();
+  const bk = page.getByTestId("jv-book");
+  await expect(page.getByTestId("jv-book-line")).toHaveText("2 trades · +0.96R · 50% won · PF 1.92");
+  await expect(bk).toContainText("2 closed trades (need 50)");
+  await expect(bk).toContainText("AGREE right 1 of 1, DISAGREE right 1 of 1 (100% right)");
+  await expect(bk).toContainText("trend pullback");
+  await expect(bk).toContainText("open");
   await expect(page.getByTestId("jv-memory")).toContainText("1 rules · 1 patterns · 1 mistakes · 1 notes");
   await expect(page.getByTestId("jv-mem-check").first()).toContainText("19 of 22 trades agreed (a proven rule)");
   await expect(page.getByTestId("jv-schedule")).toContainText("Morning plan 08:30 IST · evening report 23:30 IST");

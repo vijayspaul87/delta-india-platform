@@ -12,7 +12,7 @@
 #   bash scripts/server.sh research [d]  order-flow filters research on the real data (read-only)
 #   bash scripts/server.sh frvp-backtest [d]  FRVP POC retest backtest, BTC + ETH (read-only)
 #   bash scripts/server.sh autopilot-review   autopilot: re-learn playbook + exits, readiness now
-#   bash scripts/server.sh jarvis-bench       Jarvis: right tool for 25 owner requests (cents)
+#   bash scripts/server.sh jarvis-bench       Jarvis: right tool for 27 owner requests (cents)
 #   bash scripts/server.sh jarvis-ideas       Jarvis: its build list, to paste into Claude Code
 #   bash scripts/server.sh strategies    each strategy's state, last runner event, open trades
 #   bash scripts/server.sh errors [n]    last n refused / failed order actions and why, open SL / TP

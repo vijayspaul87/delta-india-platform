@@ -25,8 +25,8 @@ from typing import Any
 from engine.common.bus import RedisBus
 from engine.common.config import Settings
 from engine.common.trading.streams import ALERTS
+from engine.jarvis import book, learn, triggers, watch
 from engine.jarvis import engine as E
-from engine.jarvis import learn, triggers, watch
 
 log = logging.getLogger("jarvis")
 AGENT = "jarvis"
@@ -37,7 +37,8 @@ PLAN = (
     " key levels that matter today, what the market journal's calls are worth lately, the"
     " autopilot books (paused? losing?), open trades, and news / economic events today. Then:"
     " what you will watch today and the one or two things the owner should decide, if any."
-    " Use your rules. Answer format: **Bitcoin:** ... **Gold:** ... **Today I watch:** ..."
+    " Use your rules. If a setup is ready now, take it in your paper book (paper_trade); look at"
+    " my_book for your record. Answer format: **Bitcoin:** ... **Gold:** ... **Today I watch:** ..."
     " **For you:** ..."
 )
 REPORT = (
@@ -127,7 +128,8 @@ class JarvisAgent:
         model = triggers.model_for(t, self.s.jarvis_model, self.s.jarvis_deep_model)
         return await E.create_task(
             self.pool, origin="event", trigger_kind=t.name, title=t.title, prompt=t.prompt,
-            model=model, detail={"alert": kind},
+            model=model, detail={"alert": kind, **{k: data[k] for k in ("trade_id", "symbol",
+                                 "strategy") if k in data}},
         )  # fmt: skip
 
     async def schedules(self, now: datetime | None = None) -> int | None:
@@ -229,6 +231,7 @@ class JarvisAgent:
             return
         self.stats["tasks"] += 1
         await self.thinker.work(tid)
+        await book.save_verdict(self.pool, tid)
         await self.post(tid)
 
     async def run(self) -> None:

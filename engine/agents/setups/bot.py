@@ -46,7 +46,7 @@ log = logging.getLogger("bot")
 D = Decimal
 # paper trades in bot_trades that are not the bot's: the idea types' and the autopilot's (their
 # own records and caps; never the bot's trades today or its daily cap)
-NOT_BOT = [*IDEA_STRATEGIES.values(), "confluence_strong", "autopilot"]
+NOT_BOT = [*IDEA_STRATEGIES.values(), "confluence_strong", "autopilot", "jarvis"]
 
 
 def bot_size(risk_usd: D, stop_points: D, usd_per_point_per_lot: D, max_size: int) -> int:
@@ -562,7 +562,10 @@ class Bot:
                                   taker, "closed" if market else result)  # fmt: skip
         await self.pool.execute(
             "UPDATE bot_trades SET closed_at = now(), exit_price = $2, result = $3,"
-            " pnl_usd = $4, fees_usd = $5, note = $6 WHERE id = $1",
+            " pnl_usd = $4, fees_usd = $5, note = $6,"
+            # Jarvis's own book is graded in R (its circuit breaker and readiness need it)
+            " r_mult = CASE WHEN strategy = 'jarvis' AND risk_usd > 0 AND $4::numeric IS NOT NULL"
+            " THEN round($4::numeric / risk_usd, 3) ELSE r_mult END WHERE id = $1",
             t["id"],
             price,
             result,

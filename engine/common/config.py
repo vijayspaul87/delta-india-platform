@@ -191,6 +191,10 @@ class Settings(BaseSettings):
     jarvis_gold_move_pct: float = Field(default=0.6, ge=0)  # |change| in 15 min; 0 = off
     jarvis_level_pad_pct: float = Field(default=0.1, ge=0)  # "at a level": zone +- this %
     jarvis_setup_review: bool = True  # a second opinion on every bot trade that opens
+    # Jarvis's own PAPER book (stage 1 of trading: earn a record; never real orders)
+    jarvis_paper: bool = True
+    jarvis_paper_risk_usd: float = Field(default=5.0, gt=0, le=100)
+    jarvis_paper_max_day: int = Field(default=4, ge=0, le=20)  # per symbol per UTC day
     ai_review_digest_utc: str = "19:00"  # daily digest of the last 7 days (HH:MM UTC); "" = off
     # Weekly performance report: day (mon..sun, "" = off), sent at the daily summary's time.
     alert_weekly_report_day: str = "sun"

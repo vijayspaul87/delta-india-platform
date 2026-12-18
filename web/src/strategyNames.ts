@@ -13,6 +13,7 @@ export const STRATEGY_NAMES: Record<string, string> = {
   missed_failed: "Missed: false break (2R)",
   frvp_poc: "FRVP POC retest (2R)",
   autopilot: "Autopilot (paper: BTC, gold)",
+  jarvis: "Jarvis (its own paper book)",
 };
 
 /** The idea types paper-traded to measure them (migration 0032): their own leaderboard. */
