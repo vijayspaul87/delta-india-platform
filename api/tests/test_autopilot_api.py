@@ -1,4 +1,4 @@
-"""Autopilot in the app: books per symbol, journal, playbook; book settings (paper only)."""
+"""Autopilot in the app: books per symbol, journal, playbook; book settings; going live."""
 
 import orjson
 
@@ -51,8 +51,48 @@ async def test_books_journal_playbook_and_settings(api, bus):
         await pool.fetchval("SELECT paused_until FROM autopilot_books WHERE symbol = 'BTCUSD'")
         is None
     )
-    assert (await api.req("PUT", "/autopilot/BTCUSD", json={"mode": "live"})).status_code == 422
+    assert (await api.req("PUT", "/autopilot/BTCUSD", json={"mode": "demo"})).status_code == 422
     assert (await api.req("PUT", "/autopilot/ETHUSD", json={"mode": "off"})).status_code == 404
     assert (
         await pool.fetchval("SELECT count(*) FROM audit_log WHERE action = 'autopilot.book'") == 2
     )
+
+
+async def test_going_live_needs_readiness_and_stepup(api, bus):
+    await api.create_user()
+    await api.login()
+    pool = api.pool
+    # not ready (no paper record): refused with the checks that failed
+    r = await api.req("PUT", "/autopilot/BTCUSD", json={"mode": "live"})
+    assert r.status_code == 409 and r.json()["detail"]["error"] == "not_ready"
+    assert "closed trades" in r.json()["detail"]["detail"]
+    # 60 paper trades that pass every readiness check
+    for i in range(60):
+        await pool.execute(
+            "INSERT INTO bot_trades (mode, strategy, symbol, side, size, entry, stop_loss,"
+            " take_profit, risk_usd, setup_id, opened_at, closed_at, result, pnl_usd, r_mult)"
+            " VALUES ('paper','autopilot','BTCUSD','buy',1,100,99,103,5,$1,"
+            " now() - make_interval(hours => $2), now() - make_interval(hours => $2),"
+            " 'tp', 10, $3)",
+            f"p{i}",
+            100 - i,
+            2.0 if i % 2 else -1.0,
+        )
+    # ready, but real orders need the owner's code
+    await api.expire_stepup()
+    r = await api.req("PUT", "/autopilot/BTCUSD", json={"mode": "live"})
+    assert r.status_code == 403 and r.json()["detail"]["error"] == "step_up_required"
+    assert (
+        await pool.fetchval("SELECT mode FROM autopilot_books WHERE symbol = 'BTCUSD'") == "paper"
+    )
+    await api.step_up()
+    r = await api.req("PUT", "/autopilot/BTCUSD", json={"mode": "live"})
+    assert r.status_code == 200 and r.json()["changed"] == {"mode": "live"}
+    btc = {b["symbol"]: b for b in (await api.c.get("/autopilot")).json()["books"]}["BTCUSD"]
+    assert btc["mode"] == "live" and btc["live_record"]["trades"] == 0
+    # while live, raising the risk needs the code again; lowering it or turning off does not
+    await api.expire_stepup()
+    r = await api.req("PUT", "/autopilot/BTCUSD", json={"risk_usd": 50})
+    assert r.status_code == 403
+    assert (await api.req("PUT", "/autopilot/BTCUSD", json={"risk_usd": 2})).status_code == 200
+    assert (await api.req("PUT", "/autopilot/BTCUSD", json={"mode": "off"})).status_code == 200

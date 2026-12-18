@@ -18,6 +18,8 @@ export interface ApTrade {
   sl_units: number;
   tp_units: number;
   symbol: string;
+  mode?: "paper" | "live";
+  filled?: boolean;
   side: "buy" | "sell";
   size: number;
   entry: Dec;
@@ -48,7 +50,7 @@ interface Check {
 export interface ApBook {
   symbol: string;
   label: string;
-  mode: "off" | "paper";
+  mode: "off" | "paper" | "live";
   risk_usd: Dec;
   max_trades_day: number;
   daily_loss_r: Dec;
@@ -67,6 +69,7 @@ export interface ApBook {
     pf: number | null;
     total_r: number;
   };
+  live_record?: ApBook["record"];
   ready: { ready: boolean; checks: Check[] };
   today: { trades: number; r: Dec; pnl_usd: Dec };
   open: ApTrade | null;
@@ -122,15 +125,31 @@ export function exitsText(e: ApExits): string {
   return parts.join(" · ");
 }
 
-/** OFF / PAUSED / PAPER for a book. */
+/** OFF / PAUSED / PAPER / LIVE for a book. */
 export function bookState(
   b: Pick<ApBook, "mode" | "paused_until">,
   now = Date.now(),
-): "OFF" | "PAUSED" | "PAPER" {
+): "OFF" | "PAUSED" | "PAPER" | "LIVE" {
   if (b.mode === "off") return "OFF";
   if (b.paused_until && new Date(b.paused_until).getTime() > now)
     return "PAUSED";
-  return "PAPER";
+  return b.mode === "live" ? "LIVE" : "PAPER";
+}
+
+/** The LIVE button: why it is disabled (null: it can be pressed). */
+export function liveBlock(b: Pick<ApBook, "mode" | "ready">): string | null {
+  if (b.mode === "live") return null;
+  if (!b.ready.ready) return "Live opens when every readiness check passes";
+  return null;
+}
+
+/** The confirmation shown before a book goes live. */
+export function liveConfirmText(b: Pick<ApBook, "label" | "risk_usd" | "max_trades_day">): string {
+  return (
+    `Turn the ${b.label} autopilot LIVE? It will place REAL orders by itself ` +
+    `(risk $${fmt(b.risk_usd)} a trade, max ${b.max_trades_day} a day), ` +
+    "through Risk like every order. You can turn it off any time."
+  );
 }
 
 const STATE_KIND: Record<string, string> = {
@@ -157,11 +176,21 @@ function Book({
         <div>
           <b>{b.label}</b> <span className="muted small">{b.symbol}</span>{" "}
           <Badge
-            kind={st === "PAPER" ? "info" : st === "PAUSED" ? "important" : ""}
+            kind={
+              st === "LIVE"
+                ? "critical"
+                : st === "PAPER"
+                  ? "info"
+                  : st === "PAUSED"
+                    ? "important"
+                    : ""
+            }
           >
             {st}
           </Badge>
-          {b.ready.ready && <Badge kind="ok">READY FOR LIVE · your call</Badge>}
+          {b.ready.ready && b.mode !== "live" && (
+            <Badge kind="ok">READY FOR LIVE · your call</Badge>
+          )}
         </div>
         <div className="idea-mode">
           <button
@@ -188,6 +217,21 @@ function Book({
           >
             PAPER
           </button>
+          <button
+            type="button"
+            className={b.mode === "live" ? "danger" : ""}
+            aria-pressed={b.mode === "live"}
+            aria-label={`${b.symbol} autopilot live`}
+            title={liveBlock(b) ?? "Real orders through Risk -> Execution (needs your code)"}
+            disabled={busy || liveBlock(b) !== null}
+            onClick={() => {
+              if (b.mode === "live") return;
+              if (window.confirm(liveConfirmText(b)))
+                onChange({ mode: "live" }, `${b.symbol} autopilot LIVE`);
+            }}
+          >
+            LIVE
+          </button>
         </div>
       </header>
       {st === "PAUSED" && (
@@ -207,7 +251,7 @@ function Book({
         <div>
           <dt>Today</dt>
           <dd>
-            {b.today.trades} trades ·{" "}
+            {b.today.trades} {b.today.trades === 1 ? "trade" : "trades"} ·{" "}
             <span className={Number(b.today.r) >= 0 ? "pos" : "neg"}>
               {fmtR(b.today.r)}
             </span>
@@ -223,6 +267,17 @@ function Book({
             </span>
           </dd>
         </div>
+        {(b.mode === "live" || (b.live_record?.trades ?? 0) > 0) && b.live_record && (
+          <div>
+            <dt>Live record</dt>
+            <dd>
+              {b.live_record.trades} closed · {fmtR(b.live_record.avg_r)} / trade · total{" "}
+              <span className={b.live_record.total_r >= 0 ? "pos" : "neg"}>
+                {fmtR(b.live_record.total_r)}
+              </span>
+            </dd>
+          </div>
+        )}
         <div>
           <dt>Risk</dt>
           <dd>
@@ -254,6 +309,9 @@ function Book({
       </dl>
       {o ? (
         <div className="ap-open" data-testid={`ap-open-${b.symbol}`}>
+          {o.mode === "live" && (
+            <Badge kind="critical">{o.filled ? "LIVE" : "LIVE · waiting for the fill"}</Badge>
+          )}{" "}
           <b className={o.side === "buy" ? "pos" : "neg"}>
             {o.side === "buy" ? "LONG" : "SHORT"} {o.size}
           </b>{" "}
@@ -291,8 +349,8 @@ function Book({
           ))}
         </ul>
         <p className="muted small">
-          When all pass you get a message; going live stays your decision (with
-          your code), at minimum size.
+          When all pass the LIVE button opens. Going live stays your decision
+          (with your code); four losses in a row put it back to paper.
         </p>
       </details>
       {b.log.length > 0 && (
@@ -326,10 +384,12 @@ export function AutopilotPanel() {
   );
   return (
     <>
-      <Card title="Autopilot (paper)">
+      <Card title="Autopilot">
         <p className="small">
-          The autopilot trades <b>bitcoin and gold separately</b>, by itself, in
-          paper (no orders). It takes the idea types that pay on each symbol,
+          The autopilot trades <b>bitcoin and gold separately</b>, by itself: in
+          paper (no orders) until a book passes its readiness checks and you
+          turn it LIVE (real orders, always through Risk; you can turn it off
+          any time). It takes the idea types that pay on each symbol,
           puts the stop-loss beyond the setup&apos;s structure (never inside the
           noise), <b>cuts losers</b> (break-even at +1R, a time stop, a 4h trend
           turning against it, a daily loss cap and a pause after a losing

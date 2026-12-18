@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { bookState, exitsText, fmtR } from "./components/AutopilotPanel";
+import {
+  bookState,
+  exitsText,
+  fmtR,
+  liveBlock,
+  liveConfirmText,
+} from "./components/AutopilotPanel";
 
 describe("autopilot panel helpers", () => {
   it("formats R with its sign", () => {
@@ -38,6 +44,17 @@ describe("autopilot panel helpers", () => {
     expect(
       bookState({ mode: "paper", paused_until: "2026-12-17T08:00:00Z" }, now),
     ).toBe("PAPER");
+    expect(bookState({ mode: "live", paused_until: null }, now)).toBe("LIVE");
+  });
+  it("opens LIVE only when every readiness check passes, and says it is real", () => {
+    const ready = { ready: true, checks: [] };
+    const notReady = { ready: false, checks: [] };
+    expect(liveBlock({ mode: "paper", ready: notReady })).toMatch(/readiness/);
+    expect(liveBlock({ mode: "paper", ready })).toBeNull();
+    expect(liveBlock({ mode: "live", ready: notReady })).toBeNull();
+    const t = liveConfirmText({ label: "Bitcoin", risk_usd: "5", max_trades_day: 3 });
+    expect(t).toMatch(/REAL orders/);
+    expect(t).toMatch(/\$5\.00 a trade, max 3 a day/);
   });
 });
 

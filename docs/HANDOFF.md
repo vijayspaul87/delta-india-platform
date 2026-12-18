@@ -19,12 +19,16 @@ Bring these up at the start of the next chat until done:
 6. **AI trade reviews** (2026-12-18, PLAN §4.10): deploy brings migration 0037 and the new
    `reviewer` container. It needs ANTHROPIC_API_KEY in the server's .env (same key as /ask).
    After a day: Journal -> Analysis should list reviews; the first digest comes at 00:30 IST.
+7. **Autopilot LIVE** (2026-12-18, PLAN §4.9): built and gated. Deploy brings migration 0038.
+   The LIVE button opens only when a book passes its readiness checks (50+ paper trades ...),
+   then needs your code. Orders follow the server's testnet / production setting; keep testnet
+   until Phase 6 sign-off. Decide the live risk per trade before pressing it (default $5).
 
 ## Autopilot (2026-12-17, PLAN §4.9)
-Paper-only agent trading BTCUSD and XAUTUSD as separate books, with a journal (why in / out,
-MFE / MAE, R) and a nightly review (playbook, exits, readiness). Next, when a book is ready:
-the live path in PLAN §4.9 (owner step-up, `live_small`, intents through Risk -> Execution,
-auto-demote to paper on a breach). Not built yet; needs the owner's decision on live caps.
+Agent trading BTCUSD and XAUTUSD as separate books, with a journal (why in / out, MFE / MAE,
+R) and a nightly review (playbook, exits, readiness). Paper by default; LIVE built 2026-12-18
+(live.py: intents through Risk -> Execution, bracket SL / TP, stop MODIFY, auto-demote to paper
+after 4 losses). Possible next: demote on live-vs-paper drift or drawdown, a smaller live size.
 
 ## Start here (2026-12-17)
 **Deploy fix**: `6d9d907` "Fix chart display by separating trade/mark candle backfills" - pushed to origin/main. 

@@ -1,9 +1,11 @@
 """Autopilot in the app: each symbol's book (paper), its open trade, its decisions, the
 playbook it learned, its journal (why in / why out) and its readiness for live.
 
-Changes: book on / off, risk per trade, trades per day, daily loss cap, resume after a pause.
-All paper (no orders), so no step-up; every change is audited. Going live is not offered
-here: it will be a separate, owner-approved step (step-up) through Risk -> Execution.
+Changes: book off / paper / live, risk per trade, trades per day, daily loss cap, resume after
+a pause; every change is audited. Paper changes need no step-up. Going LIVE needs step-up and a
+book that passed its readiness checks (on its paper record); raising risk, trades per day or
+the loss cap of a live book needs step-up too. A live book trades real orders through
+Risk -> Execution (engine/agents/autopilot/live.py); turning it off never needs step-up.
 """
 
 from __future__ import annotations
@@ -23,7 +25,7 @@ router = APIRouter(tags=["autopilot"])
 
 
 class BookBody(BaseModel):
-    mode: Literal["off", "paper"] | None = None
+    mode: Literal["off", "paper", "live"] | None = None
     risk_usd: Decimal | None = Field(default=None, gt=0, le=Decimal(100))
     max_trades_day: int | None = Field(default=None, ge=0, le=50)
     daily_loss_r: Decimal | None = Field(default=None, gt=0, le=Decimal(20))
@@ -42,6 +44,8 @@ def _trade(r: Any) -> dict[str, Any]:
         "sl_units": sl_units,  # the original stop's distance, in the symbol's units
         "tp_units": tp_units,
         "id": r["id"],
+        "mode": r["mode"],
+        "filled": r["filled_at"] is not None,
         "symbol": r["symbol"],
         "side": r["side"],
         "size": r["size"],
@@ -87,15 +91,24 @@ async def autopilot(
                 sym,
             )
         ]
+        live_rs = [
+            float(x["r_mult"])
+            for x in await pool.fetch(
+                "SELECT r_mult FROM bot_trades WHERE strategy = 'autopilot' AND symbol = $1"
+                " AND mode = 'live' AND r_mult IS NOT NULL ORDER BY closed_at",
+                sym,
+            )
+        ]
         today = await pool.fetchrow(
             "SELECT count(*) AS n, coalesce(sum(r_mult), 0) AS r,"
             " coalesce(sum(pnl_usd), 0) AS pnl FROM bot_trades WHERE strategy = 'autopilot'"
-            " AND symbol = $1 AND mode = 'paper' AND opened_at >= date_trunc('day', now())",
+            " AND symbol = $1 AND opened_at >= date_trunc('day', now())"
+            " AND result IS DISTINCT FROM 'refused'",
             sym,
         )
         open_ = await pool.fetchrow(
             "SELECT * FROM bot_trades WHERE strategy = 'autopilot' AND symbol = $1"
-            " AND mode = 'paper' AND closed_at IS NULL",
+            " AND closed_at IS NULL",
             sym,
         )
         last = await redis.get(f"{prefix}autopilot:last:{sym}")
@@ -131,6 +144,7 @@ async def autopilot(
                 "exits": exits.as_dict(),
                 "exits_learned": b["exits"] is not None,
                 "record": stats(rs),
+                "live_record": stats(live_rs),
                 "ready": readiness(rs),
                 "today": {"trades": today["n"], "r": today["r"], "pnl_usd": today["pnl"]},
                 "open": _trade(open_) if open_ else None,
@@ -169,6 +183,32 @@ async def set_book(symbol: str, body: BookBody, c: Ctx = Depends(ctx)) -> dict[s
     for k, v in changes.items():
         vals.append(v)
         sets.append(f"{k} = ${len(vals)}")
+    live_now, live_after = cur["mode"] == "live", changes.get("mode", cur["mode"]) == "live"
+    riskier = []
+    if live_after and not live_now:
+        rs = [
+            float(x["r_mult"])
+            for x in await c.st.pool.fetch(
+                "SELECT r_mult FROM bot_trades WHERE strategy = 'autopilot' AND symbol = $1"
+                " AND mode = 'paper' AND r_mult IS NOT NULL ORDER BY closed_at",
+                symbol,
+            )
+        ]
+        ready = readiness(rs)
+        if not ready["ready"]:
+            failed = "; ".join(x["text"] for x in ready["checks"] if not x["ok"])
+            raise HTTPException(
+                409,
+                {"error": "not_ready", "detail": f"{symbol} is not ready for live: {failed}"},
+            )
+        riskier.append(f"turning the {symbol} autopilot LIVE (real orders)")
+    if live_after:
+        for k, what in (("risk_usd", "risk per trade"), ("max_trades_day", "trades per day"),
+                        ("daily_loss_r", "daily loss cap")):  # fmt: skip
+            if k in changes and changes[k] > cur[k]:
+                riskier.append(f"raising the live {what}")
+    if riskier:
+        c.require_stepup(" and ".join(riskier))
     if body.resume and cur["paused_until"] is not None:
         sets.append("paused_until = NULL, pause_reason = NULL")
         changes["resume"] = True

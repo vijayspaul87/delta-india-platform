@@ -26,6 +26,7 @@ from typing import Any
 
 import orjson
 
+from engine.agents.autopilot.live import LiveDesk
 from engine.agents.setups.bot import open_paper_trade, trade_pnl
 from engine.analysis.obsignals import ob_signals
 from engine.autopilot.data import product_info
@@ -88,6 +89,7 @@ class AutopilotAgent:
         self._stop = False
         self._bucket: dict[str, int] = {}
         self._reviewed: str = ""
+        self.desk = LiveDesk(pool, bus)
         self.stats: dict[str, int] = {"cycles": 0, "opened": 0, "closed": 0, "errors": 0}
 
     # ---- decisions log (why a trade was / was not taken), shown in the app
@@ -102,8 +104,7 @@ class AutopilotAgent:
 
     async def open_trade(self, sym: str) -> Any:
         return await self.pool.fetchrow(
-            "SELECT * FROM bot_trades WHERE strategy = $1 AND symbol = $2 AND mode = 'paper'"
-            " AND closed_at IS NULL",
+            "SELECT * FROM bot_trades WHERE strategy = $1 AND symbol = $2 AND closed_at IS NULL",
             STRATEGY,
             sym,
         )
@@ -130,15 +131,84 @@ class AutopilotAgent:
                 closed.append(await self.close(t, live, hit[0], hit[1], n_events))
             else:
                 await self._save(t, live, seen, n_events)
+        for t in await self.pool.fetch(
+            "SELECT * FROM bot_trades WHERE strategy = $1 AND mode = 'live' AND closed_at IS NULL",
+            STRATEGY,
+        ):
+            done = await self._manage_live(t)
+            if done:
+                closed.append(done)
         return closed
 
-    async def _save(self, t: Any, live: Live, seen: int, n_events: int) -> None:
+    async def _manage_live(self, t: Any) -> dict[str, Any] | None:
+        """A live trade: the entry's fate, then the same break-even / trailing / time rules as
+        paper, carried out on Delta through Risk -> Execution (live.py). The bracket stop and
+        target close it on Delta; this records the close when the position is gone."""
+        sym = t["symbol"]
+        st = _j(t["trail"]) or {}
+        live = Live.from_json(st)
+        s = await self.desk.status(t)
+        if s.state == "pending":
+            return None
+        if s.state == "refused":
+            await self.pool.execute(
+                "UPDATE bot_trades SET closed_at = now(), result = 'refused',"
+                " exit_reason = 'refused', note = $2 WHERE id = $1",
+                t["id"],
+                s.reason,
+            )
+            await self.note(sym, f"live entry refused by Risk / Delta: {s.reason}", trade=t["id"])
+            await self.bus.publish_json(
+                ALERTS,
+                "bot.refused",
+                {"severity": "important", "agent": f"autopilot:{t['id']}:refused",
+                 "title": f"AUTOPILOT LIVE {sym}: entry refused", "note": s.reason,
+                 "symbol": sym},
+            )  # fmt: skip
+            return {"id": t["id"], "reason": "refused", "r": None}
+        if t["filled_at"] is None and s.entry is not None:
+            live.entry = live.best = live.worst = s.entry  # R from the real fill
+            await self.pool.execute(
+                "UPDATE bot_trades SET filled_at = now(), entry = $2 WHERE id = $1",
+                t["id"],
+                Decimal(str(s.entry)),
+            )
+            t = await self.pool.fetchrow("SELECT * FROM bot_trades WHERE id = $1", t["id"])
+            await self.note(sym, f"live entry filled @ {s.entry:g}", trade=t["id"])
+        if s.state == "flat":
+            assert s.exit is not None
+            reason = st.get("closing") or (
+                "tp" if abs(s.exit - live.tp) < abs(s.exit - live.stop) else live.stop_reason()
+            )
+            return await self.close(t, live, reason, s.exit, len(live.events))
+        seen = int(st.get("seen") or live.opened)
+        n_events, old_stop = len(live.events), live.stop
+        info = await product_info(self.pool, sym)
+        closing = st.get("closing")
+        for b in await candles(self.pool, sym, datetime.fromtimestamp(seen, UTC)):
+            seen = b.time + 60
+            hit = manage_bar(live, b.time, b.high, b.low, b.close, info["tick"])
+            if hit:
+                if hit[0] == "time" and not closing:
+                    closing = "time"
+                    await self.desk.close(t, "time stop")
+                break  # stop / target: Delta's bracket orders close it
+        if live.stop != old_stop:
+            await self.desk.move_stop(t, Decimal(str(live.stop)))
+        await self._save(t, live, seen, n_events, closing=closing)
+        return None
+
+    async def _save(
+        self, t: Any, live: Live, seen: int, n_events: int, closing: str | None = None
+    ) -> None:
         new_events = live.events[n_events:]
         await self.pool.execute(
             "UPDATE bot_trades SET trail = $2::jsonb, stop_loss = $3, mfe_r = $4, mae_r = $5,"
             " events = events || $6::jsonb WHERE id = $1",
             t["id"],
-            orjson.dumps({**live.to_json(), "seen": seen}).decode(),
+            orjson.dumps(
+                {**live.to_json(), "seen": seen, **({"closing": closing} if closing else {})}
+            ).decode(),
             Decimal(str(live.stop)),
             round(live.mfe_r, 3),
             round(live.mae_r, 3),
@@ -186,11 +256,11 @@ class AutopilotAgent:
             {
                 "severity": "info",
                 "agent": f"autopilot:{t['id']}:close",
-                "title": f"AUTOPILOT PAPER {sym} {why}: {r_mult:+}R"
+                "title": f"AUTOPILOT {str(t['mode']).upper()} {sym} {why}: {r_mult:+}R"
                 f" ({'+' if pnl >= 0 else '-'}${abs(pnl):.2f})",
                 "strategy": STRATEGY,
                 "strategy_name": "Autopilot",
-                "mode": "paper",
+                "mode": t["mode"],
                 "symbol": sym,
                 "side": t["side"],
                 "size": t["size"],
@@ -211,7 +281,7 @@ class AutopilotAgent:
             r["r_mult"]
             for r in await self.pool.fetch(
                 "SELECT r_mult FROM bot_trades WHERE strategy = $1 AND symbol = $2"
-                " AND mode = 'paper' AND r_mult IS NOT NULL ORDER BY closed_at DESC LIMIT $3",
+                " AND r_mult IS NOT NULL ORDER BY closed_at DESC LIMIT $3",
                 STRATEGY,
                 sym,
                 n,
@@ -228,13 +298,29 @@ class AutopilotAgent:
                 why,
             )
             await self.note(sym, why)
+            if book and book["mode"] == "live":  # a live book that keeps losing goes back to paper
+                await self.pool.execute(
+                    "UPDATE autopilot_books SET mode = 'paper', updated_by = 'autopilot',"
+                    " updated_at = now() WHERE symbol = $1",
+                    sym,
+                )
+                text = f"{sym} LIVE turned off: {n} losses in a row; back to paper"
+                await self.note(sym, text)
+                await self.bus.publish_json(
+                    ALERTS,
+                    "autopilot.demote",
+                    {"severity": "critical", "agent": f"autopilot:demote:{sym}",
+                     "title": f"AUTOPILOT {text}",
+                     "note": "Turn live back on in Bot -> Autopilot (needs your code)."},
+                )  # fmt: skip
 
     # ---- taking trades
     async def today(self, sym: str) -> tuple[int, float]:
         start = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
         r = await self.pool.fetchrow(
             "SELECT count(*) AS n, coalesce(sum(r_mult), 0) AS r FROM bot_trades"
-            " WHERE strategy = $1 AND symbol = $2 AND mode = 'paper' AND opened_at >= $3",
+            " WHERE strategy = $1 AND symbol = $2 AND opened_at >= $3"
+            " AND result IS DISTINCT FROM 'refused'",
             STRATEGY,
             sym,
             start,
@@ -244,7 +330,7 @@ class AutopilotAgent:
     async def blocked(self, book: dict[str, Any], now: datetime) -> str | None:
         """Why the book takes no new trade now, else None."""
         prof = PROFILES[book["symbol"]]
-        if book["mode"] != "paper":
+        if book["mode"] not in ("paper", "live"):
             return "book is off"
         if book.get("paused_until") and book["paused_until"] > now:
             return f"paused: {book.get('pause_reason') or 'by the owner'}"
@@ -333,11 +419,27 @@ class AutopilotAgent:
         }
         live = Live(s["side"], price, plan["stop"], plan["stop"], plan["tp"], atr or 0.0,
                     int(now_s) // 60 * 60, exits)  # fmt: skip
-        row = await open_paper_trade(
-            self.pool, self.bus, STRATEGY, sym, s["side"], size, Decimal(str(price)),
-            Decimal(str(plan["stop"])), Decimal(str(plan["tp"])), ref,
-            {**live.to_json(), "seen": int(now_s) // 60 * 60}, runner_managed=True,
-        )  # fmt: skip
+        state = {**live.to_json(), "seen": int(now_s) // 60 * 60}
+        is_live = book["mode"] == "live"
+        if is_live:
+            nope = await self.desk.why_not(sym)
+            if nope:
+                msg = f"skipped {name} (live): {nope}"
+                await self.note(sym, msg)
+                return msg
+            risk = (Decimal(str(plan["risk_pts"])) * size * Decimal(str(info["cv"]))).quantize(
+                Decimal("0.01")
+            )
+            row = await self.desk.open(
+                sym, s["side"], size, Decimal(str(price)), Decimal(str(plan["stop"])),
+                Decimal(str(plan["tp"])), ref, risk, orjson.dumps(state).decode(),
+            )  # fmt: skip
+        else:
+            row = await open_paper_trade(
+                self.pool, self.bus, STRATEGY, sym, s["side"], size, Decimal(str(price)),
+                Decimal(str(plan["stop"])), Decimal(str(plan["tp"])), ref, state,
+                runner_managed=True,
+            )  # fmt: skip
         if row is None:
             return "a trade is already open"
         await self.pool.execute(
@@ -348,7 +450,8 @@ class AutopilotAgent:
         )
         self.stats["opened"] += 1
         msg = (
-            f"opened {s['side'].upper()} {size} @ {price:g}: {name} ({context['trend_4h']} 4h"
+            f"opened {'LIVE ' if is_live else ''}{s['side'].upper()} {size} @ {price:g}:"
+            f" {name} ({context['trend_4h']} 4h"
             f" trend); stop {plan['stop']:g} ({plan['risk_units']:,g} {plan['unit']},"
             f" {plan['risk_pct']}%, {plan['stop_method']}), target {plan['tp']:g}"
             f" ({plan['tp_units']:,g} {plan['unit']}, {exits.tp_r:g}R)"
@@ -382,7 +485,12 @@ class AutopilotAgent:
         at least half the gain while winning."""
         if not against_trend(t["side"], trend):
             return "trade open, with the trend"
+        is_live = t["mode"] == "live"
+        if is_live and t["filled_at"] is None:
+            return "live entry not filled yet"
         st = _j(t["trail"]) or {}
+        if st.get("closing"):
+            return f"closing ({st['closing']})"
         live = Live.from_json(st)
         bars = await candles(self.pool, t["symbol"], datetime.now(UTC) - timedelta(minutes=5))
         if not bars:
@@ -392,14 +500,21 @@ class AutopilotAgent:
         act = trend_reaction(live, price, trend, info["tick"])
         if act is None:
             return "trade open: the 4h trend turned, the stop already protects it"
+        seen = int(st.get("seen") or live.opened)
         if act[0] == "close":
+            if is_live:  # close on Delta; the close is recorded when the position is gone
+                await self.desk.close(t, "the 4h trend turned against a losing trade")
+                await self._save(t, live, seen, len(live.events), closing="invalidated")
+                return "closing live: the 4h trend turned against a losing trade"
             await self.close(t, live, "invalidated", price)
             return "closed: the 4h trend turned against a losing trade"
         n = len(live.events)
         live.stop = float(act[1] or live.stop)
         live.events.append({"t": int(time.time()), "e": "trend", "stop": live.stop,
                             "r": round(live.r_at(price), 2)})  # fmt: skip
-        await self._save(t, live, int(st.get("seen") or live.opened), n)
+        if is_live:
+            await self.desk.move_stop(t, Decimal(str(live.stop)))
+        await self._save(t, live, seen, n)
         return f"4h trend turned: stop moved to {live.stop:g} to lock profit"
 
     # ---- the loop

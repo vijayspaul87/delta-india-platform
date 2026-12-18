@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### Added (Autopilot can trade live, once you turn it on)
+- Bot -> Autopilot: each book has a LIVE button next to OFF / PAPER. It stays disabled until
+  the book's paper record passes every readiness check; then it asks you to confirm and for
+  your code. A live book places real orders by itself: a market entry with Delta's bracket
+  stop-loss and take-profit at the designed SL / TP, moves the stop on Delta for break-even,
+  trailing and the trend lock, and closes at market for the time stop or the trend cut. Every
+  order goes through Risk like any other (limits, kill switch, testnet / production setting).
+- It only opens when the symbol has no position or working entry order of yours, and never
+  with the kill switch on. Raising the risk of a live book needs your code; lowering it or
+  turning it off does not. Four losses in a row put a live book back to paper (critical alert).
+- The book shows a "Live record", an open live trade shows LIVE (or "waiting for the fill"),
+  and a refused entry is posted with Risk's reason. Migration 0038.
+
 ### Added (every trade analysed: run -> analyse -> get better)
 - New agent `reviewer` (own container, no Delta keys, read-only): every trade, live or paper
   (strategies and autopilot), gets an AI review when it opens and when it closes: a grade

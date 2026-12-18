@@ -973,6 +973,8 @@ test("bot: autopilot tab: a book per symbol, playbook, journal with why in / why
   await expect(gold).toContainText("OFF");
   await page.getByRole("button", { name: "XAUTUSD autopilot paper" }).click();
   await expect(gold.locator(".badge").first()).toHaveText("PAPER");
+  // real orders only once every readiness check passes (then with the owner's code)
+  await expect(page.getByRole("button", { name: "XAUTUSD autopilot live" })).toBeDisabled();
   errs.check();
 });
 

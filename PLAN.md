@@ -175,7 +175,7 @@ Alerts are read in a self-hosted Mattermost (compose profile `chat`) on the phon
   channel (MATTERMOST_BTC_WEBHOOK_URL). Read-only.
 - Summarizes news/sentiment into a score feature. Read-only. Never places orders.
 
-### 4.9 Autopilot agent (paper; 2026-12-17)
+### 4.9 Autopilot agent (paper 2026-12-17; live 2026-12-18)
 Owner's goal: trades taken by the platform itself, learned from the paper and live journal,
 cutting losses and letting profits run; BTCUSD and XAUTUSD paper-traded **separately**.
 Design: an **agent** for the real-time part (take trades, run SL / TP every minute) and a
@@ -215,12 +215,24 @@ the other is batch work over the journal.
   trades, > 0.05R / trade gain and a gain in both halves; readiness checks (>= 50 trades,
   >= +0.10R / trade after fees, PF >= 1.3, both halves positive, drawdown <= 10R, last 20
   positive).
-- **Going live (not built; the rules for when it is)**: the autopilot never goes live by
-  itself. When a book passes every readiness check the owner is told; live needs the owner's
-  step-up, starts at minimum size (`live_small`), sends each entry as an intent with a bracket
-  SL / TP through Risk -> Execution like every order (Risk's limits and the kill switch apply),
-  and drops back to paper by itself on a breach (daily loss, drawdown, live results far below
-  paper): moving to less risk never needs step-up.
+- **Going live (built 2026-12-18; engine/agents/autopilot/live.py)**: the autopilot never goes
+  live by itself. A book can be set LIVE (PUT /autopilot/{symbol} mode "live", the LIVE button)
+  only when its paper record passes every readiness check (else 409 `not_ready`) and with the
+  owner's step-up; raising risk / trades a day / daily loss cap on a live book needs step-up
+  again, less risk never does. The autopilot container still holds no keys: a live book sends
+  - the entry as a PLACE intent (market, with Delta bracket stop-loss and take-profit at the
+    designed SL / TP; size from the book's risk per trade, default $5),
+  - break-even, trailing and the trend lock as a MODIFY of that stop order (only towards
+    profit), the time stop and the trend cut as a CLOSE_POSITION,
+  all through Risk -> Execution (origin `autopilot`), so Risk's limits, the kill switch and the
+  testnet / production setting apply as for every order. The bracket works on Delta even when
+  the platform is down. It opens only when the symbol has no position and no working entry
+  order (Delta nets per symbol) and the kill switch is off. The trade is a bot_trades row with
+  mode 'live' (intent_id; entry and R from the real fill; the close found from the fills when
+  the position is gone); a refused entry is recorded as result 'refused' and posted. The
+  global trailing stop skips a live autopilot position. Caps (trades a day, daily loss in R)
+  count paper and live together; four losses in a row pause the book and put a live book back
+  to paper (critical alert). The journal and the reviewer cover live trades like any other.
 
 ---
 
