@@ -76,6 +76,8 @@ async def test_security_headers(api):
     assert r.headers["x-content-type-options"] == "nosniff"
     assert "default-src 'none'" in r.headers["content-security-policy"]
     assert "max-age" in r.headers["strict-transport-security"]
+    # the app's own pages may use the microphone (Jarvis voice), nothing else may
+    assert r.headers["permissions-policy"] == "geolocation=(), camera=(), microphone=(self)"
     ui = await api.c.get("/ui")
     assert ui.status_code == 200 and "script-src 'self'" in ui.headers["content-security-policy"]
 

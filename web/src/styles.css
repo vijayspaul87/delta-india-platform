@@ -4933,6 +4933,7 @@ tr.selected td {
 
 .jv-tasks { display: flex; flex-direction: column; gap: 4px; max-height: 300px; overflow: auto; }
 .jv-task {
+  flex-shrink: 0; /* in the fixed-height list a squashed row overlapped the next */
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 2px 8px;

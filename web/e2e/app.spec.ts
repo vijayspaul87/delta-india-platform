@@ -759,6 +759,12 @@ test("jarvis: the core, panels, thoughts with answers and the live behind-the-sc
   await expect(page.getByTestId("jv-book-live")).toHaveCount(0); // never went live
   await expect(bk.getByRole("button", { name: "Live (real orders)" })).toBeDisabled(); // not ready
   await expect(page.getByTestId("jv-watching")).toContainText("Jarvis watches");
+  // thoughts keep their full height in the scrolling list (a squashed row overlapped the next)
+  const squashed = await page
+    .getByTestId("jv-tasks")
+    .locator(".jv-task")
+    .evaluateAll((els) => els.filter((e) => e.scrollHeight > e.clientHeight + 1).length);
+  expect(squashed).toBe(0);
   const labPanel = page.getByTestId("jv-lab");
   await expect(labPanel).toContainText("#1 · 2 years of Bybit history · BTCUSD, XAUTUSD");
   await expect(labPanel.getByTestId("jv-lab-row")).toHaveCount(4);

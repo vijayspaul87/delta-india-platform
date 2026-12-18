@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Fixed (voice and the Jarvis screen)
+- "Microphone blocked" when tapping Jarvis to talk: the server's own security header forbade
+  the microphone on every page (Permissions-Policy microphone=()). The app's own pages may use
+  it now; other sites still may not. The browser asks once; allow it.
+- Jarvis -> Thoughts: two-line titles overlapped the line under them when the list was full;
+  rows keep their height and the list scrolls.
+
 ### Added (Jarvis backtests every strategy by one command)
 - Say or type "backtest all our strategies" to Jarvis, or press **Backtest everything** in the
   new Jarvis panel 12, "Backtest lab". It tests the four bot strategies (with their saved
