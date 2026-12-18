@@ -65,6 +65,7 @@ ICON = {
     "test": ":bell:",
 }
 HIDE = {
+    "pnl",  # shown once, formatted, as the PnL field
     "severity",
     "agent",
     "title",
@@ -475,7 +476,9 @@ def alert_message(
         att["title"] = f"{icon} {title.split(': ', 1)[-1]}"
         if str(payload.get("link", "")).startswith(("https://", "http://")):
             att["title_link"] = payload["link"]
-        att["text"] = f"_Why it matters for BTC / ETH:_ {payload.get('why', '')}"
+        att["text"] = f"**Why it matters for BTC and gold:** {payload.get('why', '')}"
+        if payload.get("terms"):
+            att["text"] += f"\n_Matched: {payload['terms']}_"
     else:
         sev = {"critical": "**CRITICAL** · ", "important": ""}.get(severity, "")
         att["title"] = f"{icon} {sev}{title}"

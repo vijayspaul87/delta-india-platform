@@ -104,3 +104,48 @@ def test_rupees_on_the_summary_cards() -> None:
         "attachments"
     ]
     assert "₹" not in str(att["fields"])  # no rate: no rupees
+
+
+def test_news_card_explains_in_plain_words_for_btc_and_gold() -> None:
+    from engine.agents.news import explain, score
+
+    _, _, terms = score("BoJ raises rate; ECB rate cut, interest rates, dollar, euro", "forex")
+    why = explain(terms)
+    assert "central bank" in why and "stronger dollar" in why and "gold" in why
+    assert explain([]).startswith("It matched")
+    p = {"topic": "forex", "source": "FXStreet", "why": why, "terms": ", ".join(terms)}
+    a = att("important", "news.major", "Forex: AUD weakens", "", p)
+    assert "Why it matters for BTC and gold:" in a["text"] and "_Matched: ecb" in a["text"]
+    assert "BTC / ETH" not in a["text"]
+
+
+def test_watch_status_says_which_account_and_shows_pnl_once() -> None:
+    body = (
+        "symbol: BTCUSD\naccount: LIVE · Delta testnet (test money)\nopened_by: Autopilot"
+        "\npnl: 3427.64"
+    )
+    a = att("info", "watch.status", "LIVE TESTNET BTCUSD SHORT 2000: +$3427.64", body,
+            {"pnl": "3427.64", "account": "x"})  # fmt: skip
+    titles = [f["title"] for f in a["fields"]]
+    assert titles.count("PnL") == 1 and "Pnl" not in titles
+    assert "Account" in titles and "Opened by" in titles and a["title"].startswith(":eyes: LIVE")
+
+
+def test_monitor_names_the_account_and_who_opened_the_position() -> None:
+    import asyncio
+
+    from engine.agents.setups.monitor import TradeMonitor
+
+    class Pool:
+        def __init__(self, row):
+            self.row = row
+
+        async def fetchrow(self, *_a):
+            return self.row
+
+    m = TradeMonitor(Pool({"strategy": "autopilot"}), None, "", env="testnet")  # type: ignore[arg-type]
+    assert m.tag() == "LIVE TESTNET" and "test money" in m.account()
+    assert asyncio.run(m.opened_by("BTCUSD")) == "Autopilot"
+    prod = TradeMonitor(Pool(None), None, "", env="production")  # type: ignore[arg-type]
+    assert prod.tag() == "LIVE REAL" and "real money" in prod.account()
+    assert asyncio.run(prod.opened_by("BTCUSD")) == "you (manual order)"

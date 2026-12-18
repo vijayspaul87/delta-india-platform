@@ -30,7 +30,9 @@ async def main() -> None:
         ob_minutes=s.ob_signal_minutes,
     )
     if s.watch_enabled:
-        agent.monitor = TradeMonitor(pool, bus, agent.action_url, status_min=s.watch_status_min)
+        agent.monitor = TradeMonitor(
+            pool, bus, agent.action_url, status_min=s.watch_status_min, env=s.delta_env.value
+        )
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(sig, agent.stop)

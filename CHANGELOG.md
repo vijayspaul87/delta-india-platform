@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Changed (Mattermost messages say clearly what they are about)
+- Position messages (status, +1R, near stop / target, trend turned) start with LIVE TESTNET or
+  LIVE REAL and show the account and who opened it (Autopilot, a bot strategy, or you). P&L
+  shows once; R is explained ("profit ÷ the risk to the stop").
+- Bot trade messages say LIVE or PAPER every time (live ones had no label).
+- News: "Why it matters for BTC and gold" is now a plain sentence (e.g. "A central bank is
+  moving interest rates ... BTC often falls on hikes and rises on cuts; gold usually likes
+  cuts."), with the matched words underneath.
+
 ### Changed (market journal runs on Sonnet)
 - The 15-minute market check-ins now use Claude Sonnet 5.5 (half the price of Opus per token).
   Trade reviews, the digest and /ask stay on Opus. Set `AI_CHECKIN_MODEL` to change it.

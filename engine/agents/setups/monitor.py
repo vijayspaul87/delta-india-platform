@@ -95,11 +95,14 @@ def events_for(p: PositionView) -> list[str]:
 
 
 class TradeMonitor:
-    def __init__(self, pool: Any, bus: RedisBus, action_url: str, status_min: int = 30) -> None:
+    def __init__(
+        self, pool: Any, bus: RedisBus, action_url: str, status_min: int = 30, env: str = "testnet"
+    ) -> None:
         self.pool = pool
         self.bus = bus
         self.action_url = action_url
         self.status_s = status_min * 60
+        self.env = env  # testnet / production: every message says which account it is
         self.stats = {"checks": 0, "posted": 0}
 
     async def _once(self, key: str, ttl: int) -> bool:
@@ -150,12 +153,15 @@ class TradeMonitor:
         for p in await self.positions():
             pid = f"{p.symbol}:{'L' if p.long else 'S'}:{p.entry}"
             side = "LONG" if p.long else "SHORT"
+            who = await self.opened_by(p.symbol)
             base = {
                 "symbol": p.symbol,
                 "agent": f"watch:{pid}",
                 "side": "buy" if p.long else "sell",
+                "account": self.account(),
+                "opened_by": who,
                 "pnl": f"{p.pnl:.2f}",
-                "r": f"{p.r:.2f}" if p.r is not None else None,
+                "r": f"{p.r:+.2f}R (profit ÷ the risk to the stop)" if p.r is not None else None,
             }
             for ev in events_for(p):
                 if not await self._once(f"{pid}:{ev}", DAY):
@@ -185,7 +191,7 @@ class TradeMonitor:
                         {
                             **base,
                             "severity": "info",
-                            "title": f"{p.symbol} {side} +1R: consider the stop to breakeven",
+                            "title": f"{self.label(p)} {side} +1R: consider the stop to breakeven",
                             "entry": str(p.entry),
                             "mm_actions": acts,
                         },
@@ -198,7 +204,7 @@ class TradeMonitor:
                         {
                             **base,
                             "severity": "info",
-                            "title": f"{p.symbol} {side} +1.5R: "
+                            "title": f"{self.label(p)} {side} +1.5R: "
                             + ("consider taking half" if half else "consider taking profit"),
                             "mm_actions": [
                                 button(
@@ -219,7 +225,7 @@ class TradeMonitor:
                         {
                             **base,
                             "severity": "info",
-                            "title": f"{p.symbol} {side}: take-profit is close ({p.tp})",
+                            "title": f"{self.label(p)} {side}: take-profit is close ({p.tp})",
                         },
                     )
                 elif ev == "sl_near":
@@ -228,7 +234,7 @@ class TradeMonitor:
                         {
                             **base,
                             "severity": "important",
-                            "title": f"{p.symbol} {side}: price is near your stop ({p.sl})",
+                            "title": f"{self.label(p)} {side}: price is near your stop ({p.sl})",
                             "mm_actions": [
                                 button(
                                     f"Close {p.symbol}",
@@ -244,6 +250,29 @@ class TradeMonitor:
                 await self._status(p, side, base)
         await self._orders(key)
 
+    def account(self) -> str:
+        """Every watched position is a real Delta position: say which account."""
+        if self.env == "production":
+            return "LIVE · real money (Delta production)"
+        return "LIVE · Delta testnet (test money)"
+
+    async def opened_by(self, symbol: str) -> str:
+        row = await self.pool.fetchrow(
+            "SELECT strategy FROM bot_trades WHERE symbol = $1 AND mode = 'live'"
+            " AND closed_at IS NULL ORDER BY opened_at DESC LIMIT 1",
+            symbol,
+        )
+        if row is None:
+            return "you (manual order)"
+        name = str(row["strategy"])
+        return "Autopilot" if name == "autopilot" else f"bot strategy '{name}'"
+
+    def tag(self) -> str:
+        return "LIVE REAL" if self.env == "production" else "LIVE TESTNET"
+
+    def label(self, p: PositionView) -> str:
+        return f"{self.tag()} {p.symbol}"
+
     async def _trend(self, p: PositionView, pid: str, side: str, base: dict[str, Any]) -> None:
         rep = await load_report(self.pool, p.symbol)
         h1 = next((f for f in rep.frames if f.tf == "1h"), None) if rep else None
@@ -253,7 +282,7 @@ class TradeMonitor:
                 {
                     **base,
                     "severity": "important",
-                    "title": f"{p.symbol}: the 1h trend has turned against your {side}",
+                    "title": f"{self.label(p)}: the 1h trend has turned against your {side}",
                     "close": f"{h1.close:,.1f}",
                     "ema20": f"{h1.ema20:,.1f}",
                 },
@@ -267,7 +296,7 @@ class TradeMonitor:
             {
                 **base,
                 "severity": "info",
-                "title": f"{p.symbol} {side} {p.size}: {'+' if p.pnl >= 0 else '-'}"
+                "title": f"{self.label(p)} {side} {p.size}: {'+' if p.pnl >= 0 else '-'}"
                 f"${abs(p.pnl):.2f}",
                 "price": f"{p.mark:,.1f}",
                 "to_stop": to_sl,

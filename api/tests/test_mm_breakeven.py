@@ -27,12 +27,12 @@ def test_breakeven_stop_on_the_tick_grid_toward_profit() -> None:
 
 def test_card_hides_title_and_button_data() -> None:
     body = 'symbol: BTCUSD\ntitle: X\nmm_actions: [{"id": "a"}]\npnl: 0.52'
-    att = alert_message("info", "watch.progress", "X", body, {"mm_actions": [{"id": "a"}]})[
-        "attachments"
-    ][0]
+    att = alert_message(
+        "info", "watch.progress", "X", body, {"mm_actions": [{"id": "a"}], "pnl": "0.52"}
+    )["attachments"][0]
     assert "mm_actions" not in att["text"] and "title:" not in att["text"]
     assert att["actions"] == [{"id": "a"}]
-    assert [f["title"] for f in att["fields"]][:2] == ["Symbol", "Pnl"]
+    assert [f["title"] for f in att["fields"]] == ["Symbol", "PnL"]  # P&L once, formatted
 
 
 async def _setup(pool, mark: int, sl_ids: tuple[int, ...] = (7,)) -> None:

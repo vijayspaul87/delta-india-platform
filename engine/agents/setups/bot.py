@@ -285,7 +285,7 @@ class Bot:
             {
                 "severity": "important",
                 "agent": f"bot:{row['id']}",
-                "title": f"{'PAPER ' if mode == 'paper' else ''}"
+                "title": f"{'PAPER ' if mode == 'paper' else 'LIVE '}"
                 + ("LIMIT " if limit else "")
                 + f"{'LONG' if s.side == 'buy' else 'SHORT'} {size} {s.symbol} @ {entry}"
                 + (f" (waits {wait_min} min)" if limit else ""),
@@ -416,7 +416,7 @@ class Bot:
             {
                 "severity": "important",
                 "agent": f"bot:{t['id']}:filled",
-                "title": f"{'PAPER ' if t['mode'] == 'paper' else ''}LIMIT FILLED "
+                "title": f"{'PAPER ' if t['mode'] == 'paper' else 'LIVE '}LIMIT FILLED "
                 f"{'LONG' if t['side'] == 'buy' else 'SHORT'} {t['size']} {t['symbol']}"
                 f" @ {t['entry']}",
                 "side": t["side"],
@@ -584,7 +584,7 @@ class Bot:
             {
                 "severity": "important",
                 "agent": f"bot:{t['id']}:close",
-                "title": f"{'PAPER ' if t['mode'] == 'paper' else ''}{t['symbol']} {label}"
+                "title": f"{'PAPER ' if t['mode'] == 'paper' else 'LIVE '}{t['symbol']} {label}"
                 + f" · {strategy_name(t.get('strategy'))}"
                 + (f": {'+' if pnl >= 0 else '-'}${abs(pnl):.2f}" if pnl is not None else "")
                 + (

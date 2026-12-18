@@ -149,6 +149,100 @@ def score(text: str, feed_topic: str = "world") -> tuple[int, str, list[str]]:
     return sum(by.values()), topic, hits
 
 
+# Plain-English reasons, by matched term (label substrings), most important first. What the
+# owner trades: BTC and gold, so every line says what it tends to do to those two.
+WHY: tuple[tuple[tuple[str, ...], str], ...] = (
+    (
+        ("rate cut", "rate hike", "rate decision", "federal reserve", "ecb", "interest rate"),
+        "A central bank is moving interest rates. Higher rates make cash and bonds pay more, so"
+        " money tends to leave risky assets: BTC often falls on hikes and rises on cuts; gold"
+        " usually likes cuts.",
+    ),
+    (
+        ("inflation", "nonfarm", "payrolls", "gdp"),
+        "Big economic data changes what traders expect the Fed to do next, so BTC and gold can"
+        " jump either way within minutes of the number.",
+    ),
+    (
+        ("dollar", "eur/usd", "euro", "intervention"),
+        "Currency moves shift the US dollar. A stronger dollar usually pushes BTC and gold down;"
+        " a weaker dollar helps both.",
+    ),
+    (
+        ("treasury yield", "tariff", "oil price"),
+        "Rising yields, tariffs or oil prices tighten money and raise costs: usually bad for BTC,"
+        " often good for gold as a safe haven.",
+    ),
+    (
+        (
+            "war",
+            "inva",
+            "missile",
+            "air strike",
+            "nuclear",
+            "coup",
+            "martial law",
+            "blockade",
+            "terror",
+            "state of emergency",
+            "sanction",
+            "embargo",
+            "escalat",
+            "strait of hormuz",
+        ),
+        "A conflict or political shock makes traders nervous: gold usually rises as a safe haven,"
+        " BTC often drops first and stays volatile.",
+    ),
+    (
+        ("debt default", "bank run"),
+        "A financial-system scare: expect big swings; gold tends to gain, BTC can move hard"
+        " either way.",
+    ),
+    (
+        ("etf", "halving", "all-time high"),
+        "Direct news on bitcoin demand: it can start a strong move in BTC.",
+    ),
+    (
+        ("liquidat", "crash", "exchange hack", "hack", "outage", "crypto ban", "regulat", "sec"),
+        "Bad news for the crypto market itself (losses, hacks or rules): BTC can drop fast;"
+        " check your stops.",
+    ),
+    (
+        ("ceasefire",),
+        "A conflict is easing: gold may give back its safe-haven gains and BTC often recovers.",
+    ),
+    (
+        ("china", "russia", "iran", "taiwan", "north korea", "india"),
+        "Tension involving a major country: a surprise can send gold up and BTC down quickly.",
+    ),
+    (
+        (
+            "bitcoin",
+            "ethereum",
+            "cryptocurrency",
+            "stablecoin",
+            "whale",
+            "funding rate",
+            "binance",
+            "tds",
+            "plunge",
+        ),
+        "News about the crypto market itself: it can move BTC directly.",
+    ),
+)
+
+
+def explain(terms: list[str]) -> str:
+    """Why a headline matters for BTC and gold, in plain words (at most two reasons)."""
+    out: list[str] = []
+    for keys, text in WHY:
+        if any(k in t for t in terms for k in keys) and text not in out:
+            out.append(text)
+    if not out:
+        return "It matched market-moving words; watch BTC and gold for a sudden move."
+    return " ".join(out[:2])
+
+
 def level(points: int, feed_topic: str = "world") -> str | None:
     notable = NOTABLE if feed_topic == "world" else NOTABLE_TOPIC
     return "major" if points >= MAJOR else "notable" if points >= notable else None
@@ -294,7 +388,8 @@ class NewsAgent:
                 "source": item.source,
                 "link": item.link,
                 "topic": topic,
-                "why": ", ".join(terms),
+                "why": explain(terms),
+                "terms": ", ".join(terms),
                 "score": points,
             },
         )
