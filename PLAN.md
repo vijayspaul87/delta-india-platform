@@ -376,13 +376,25 @@ docs/JARVIS.md.
   Answers of setup_* / chart_* thoughts are posted as jarvis.answer. bot.open carries
   strategy and trade_id.
 - Trading by stages (docs/JARVIS.md §8). Stage 1 built: engine/jarvis/book.py, tool
-  `paper_trade` (tier paper; bot_trades strategy 'jarvis', mode paper via open_paper_trade;
+  `take_trade` (tier trade; bot_trades strategy 'jarvis', mode paper via open_paper_trade;
   guards in code: last price, stop 0.1-5 %, >= 1.2R, JARVIS_PAPER_RISK_USD, one open per
   symbol, JARVIS_PAPER_MAX_DAY, desk.circuit(strategy 'jarvis'), product contract value) and
   `my_book` (review.readiness on its R). The paper bot sets r_mult = pnl / risk for strategy
   'jarvis' only. Second opinions: book.save_verdict after each setup_* thought ->
-  jarvis_verdicts (migration 0044), scored on close. GET /jarvis has `book`. Jarvis still
-  has no order path; stages 2-3 need the owner's sign-off and a PLAN change.
+  jarvis_verdicts (migration 0044), scored on close. GET /jarvis has `book`.
+- Stages 2-3 (owner's go-ahead 2026-12-18; migration 0045): jarvis_book (mode off / paper /
+  live, live_risk_usd, live_max_day); book.propose_ready raises a `jarvis_live` proposal when
+  the paper record passes readiness. Only the owner turns it live: PUT /jarvis/book (readiness
+  + step-up; more live risk needs step-up; less never) or approving that card. Live trades are
+  order intents (origin 'jarvis', actor agent:jarvis) through Risk -> Execution via the
+  autopilot's LiveDesk (now taking origin / actor); Execution stays the only key holder.
+  book.sync_live follows them (intent, fills, positions) and grades R; 3 live losses in a row
+  or -2R in a day -> back to paper. The global trailing stop treats its live position like a
+  manual one (its paper trades trail the same way).
+- The owner's own positions (docs/JARVIS.md §9): position.opened -> position_<SYM> thought
+  (only when watch.held_by_bot is false); the chart watch's position.nostop / near_stop /
+  near_target -> pos_* thoughts; answers posted and served by GET /jarvis/heads-up, read
+  aloud by the app's heads-up card. JARVIS_POSITIONS.
 - Neural view (web/src/components/JarvisNeural.tsx, helpers senseOf / routeOf / toolHeat in
   web/src/jarvis.ts): an SVG network (senses -> 2 neuron layers -> core -> tools / outputs);
   each step from /jarvis/steps is a pulse along its route (RAF loop, refs, no re-render per

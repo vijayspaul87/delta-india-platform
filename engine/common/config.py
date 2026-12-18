@@ -192,6 +192,7 @@ class Settings(BaseSettings):
     jarvis_level_pad_pct: float = Field(default=0.1, ge=0)  # "at a level": zone +- this %
     jarvis_setup_review: bool = True  # a second opinion on every bot trade that opens
     # Jarvis's own PAPER book (stage 1 of trading: earn a record; never real orders)
+    jarvis_positions: bool = True  # check / watch the owner's own positions (heads-ups)
     jarvis_paper: bool = True
     jarvis_paper_risk_usd: float = Field(default=5.0, gt=0, le=100)
     jarvis_paper_max_day: int = Field(default=4, ge=0, le=20)  # per symbol per UTC day

@@ -1,9 +1,10 @@
 // Jarvis: the platform's operator (docs/JARVIS.md). One living screen: the core shows what it
 // is doing, panels around it show the market, the agents, its thoughts and memory, and the
 // feed below shows every trigger, thought, tool call and action as it happens. The owner can
-// ask, steer a running thought, ask for the answer now, or cancel. Jarvis never places orders.
+// ask, steer a running thought, ask for the answer now, or cancel. Jarvis places no order except
+// in its own book, and only after the owner turned that book live (panel 10).
 import { useEffect, useRef, useState } from "react";
-import { get, post } from "../api";
+import { get, post, put } from "../api";
 import { fmt, time } from "../format";
 import { useAction, useQuery } from "../hooks";
 import {
@@ -32,7 +33,10 @@ import {
   type Mood,
   type Voice,
   bookLine,
+  liveLine,
   readyLine,
+  watchStop,
+  type JWatch,
   SETUP_LABEL,
   type JBook,
   type JState,
@@ -309,17 +313,56 @@ function NeedsYou({
   );
 }
 
-function PaperBook({ book }: { book: JBook | undefined }) {
+function PaperBook({
+  book,
+  env,
+  busy,
+  onMode,
+}: {
+  book: JBook | undefined;
+  env: string | undefined;
+  busy: boolean;
+  onMode: (mode: "off" | "paper" | "live") => void;
+}) {
+  const mode = book?.mode ?? "paper";
+  const live = book ? liveLine(book) : null;
   return (
-    <Panel n="10" title="Its own paper book" testid="jv-book">
+    <Panel n="10" title="Its own book" testid="jv-book">
       <p className="small muted">
-        Stage 1 of trading: Jarvis takes the setups it would stake money on (key levels, pullbacks, patterns) in its own paper book, never
-        real money. Only a proven record can ever earn it live trades, and you decide.
+        Jarvis takes the setups it would stake money on (key levels, pullbacks, patterns) in its own book. It is paper until its record passes
+        every readiness check; then it asks you, and only you can turn it live (your code). Live orders go Risk → Execution with small caps,
+        on {env === "production" ? "PRODUCTION" : "testnet"}; three live losses in a row put it back to paper by itself.
       </p>
       {!book ? (
         <p className="muted small">Loading…</p>
       ) : (
         <>
+          <div className="jv-book-modes" role="group" aria-label="Jarvis's book">
+            {(["off", "paper", "live"] as const).map((m) => (
+              <button
+                key={m}
+                className={`btn small ${mode === m ? `on ${m}` : ""}`}
+                data-testid={`jv-mode-${m}`}
+                disabled={busy || mode === m || (m === "live" && !book.ready)}
+                title={m === "live" && !book.ready ? "Its paper record must pass every readiness check first" : undefined}
+                onClick={() => onMode(m)}
+              >
+                {m === "live" ? "Live (real orders)" : m === "paper" ? "Paper" : "Off"}
+              </button>
+            ))}
+            <span className={`jv-book-mode ${mode}`} data-testid="jv-book-mode">
+              {mode.toUpperCase()}
+            </span>
+          </div>
+          {live && (
+            <p className="small" data-testid="jv-book-live">
+              <b className={book.live && book.live.total_r < 0 ? "neg" : "pos"}>{live}</b>
+              {book.live && <span className="muted"> · caps ${book.live.risk_usd} a trade, {book.live.max_day} a day</span>}
+            </p>
+          )}
+          {book.live?.demote_reason && mode !== "live" && (
+            <p className="small warn">Put back to paper: {book.live.demote_reason}</p>
+          )}
           <div className="jv-book-head">
             <b data-testid="jv-book-line">{bookLine(book)}</b>
             <span className={book.ready ? "pos" : "muted"}>{readyLine(book)}</span>
@@ -340,9 +383,10 @@ function PaperBook({ book }: { book: JBook | undefined }) {
               {book.by_setup.map((b) => `${SETUP_LABEL[b.setup] ?? b.setup} ${b.trades} (${rText(b.total_r)})`).join(" · ")}
             </p>
           )}
-          {[...book.open, ...book.recent].map((t) => (
+          {[...book.open, ...(book.live?.recent ?? []), ...book.recent].map((t) => (
             <div key={t.id} className="jv-book-trade small" title={t.reason ?? ""}>
               <span className={t.side === "buy" ? "pos" : "neg"}>
+                {t.mode === "live" && <b className="jv-live-tag">LIVE </b>}
                 {t.side === "buy" ? "LONG" : "SHORT"} {NAMES[t.symbol] ?? t.symbol}
               </span>
               <span className="mono">
@@ -354,6 +398,33 @@ function PaperBook({ book }: { book: JBook | undefined }) {
             </div>
           ))}
         </>
+      )}
+    </Panel>
+  );
+}
+
+function Watching({ list }: { list: JWatch[] }) {
+  return (
+    <Panel n="11" title="Your positions: Jarvis watches" testid="jv-watching">
+      <p className="small muted">
+        Every position you open by hand (here, on Delta or from TradingView) gets a check from Jarvis, then a heads-up when it has no stop, gets
+        close to its stop or to its target. With "Read answers aloud" on, the app says them out loud on any screen.
+      </p>
+      {list.length === 0 ? (
+        <p className="muted small">No positions of yours open.</p>
+      ) : (
+        list.map((p) => (
+          <div key={p.symbol} className="jv-watch small" data-testid="jv-watch">
+            <span className={p.long ? "pos" : "neg"}>
+              {p.long ? "LONG" : "SHORT"} {NAMES[p.symbol] ?? p.symbol} {p.size}
+            </span>
+            <span className="mono">
+              @ {fmt(p.entry, 2)} · now {fmt(p.price, 2)}
+            </span>
+            <span className={p.stop === null ? "neg" : "muted"}>{watchStop(p)}</span>
+            <span className="muted">{p.target !== null ? `Target ${p.target.toLocaleString("en-US")}` : "no target"}</span>
+          </div>
+        ))
       )}
     </Panel>
   );
@@ -547,6 +618,15 @@ export function JarvisPage() {
       toast("ok", how === "approve" ? `Approved: ${p.title}` : "Rejected");
       q.reload();
     });
+  const setBookMode = (mode: "off" | "paper" | "live") => {
+    if (mode === "live" && !window.confirm("Turn Jarvis's book LIVE? It will place real orders (small caps) through Risk -> Execution."))
+      return;
+    void act.run(async () => {
+      await put("/jarvis/book", { mode });
+      toast("ok", mode === "live" ? "Jarvis's book is LIVE" : `Jarvis's book: ${mode}`);
+      q.reload();
+    });
+  };
   const setIdea = (i: JIdea, status: "done" | "dismissed") =>
     act.run(async () => {
       await post(`/jarvis/ideas/${i.id}`, { status });
@@ -704,7 +784,10 @@ export function JarvisPage() {
         <NeedsYou proposals={s?.proposals ?? []} changes={s?.changes ?? []} busy={act.busy} onDecide={decide} onUndo={undo} />
         <BuildList ideas={s?.ideas ?? []} busy={act.busy} onSet={setIdea} />
       </div>
-      <PaperBook book={s?.book} />
+      <div className="jv-row2">
+        <PaperBook book={s?.book} env={s?.env} busy={act.busy} onMode={setBookMode} />
+        <Watching list={s?.watching ?? []} />
+      </div>
 
       {picked && (
         <section className="jv-panel jv-picked" data-testid="jv-picked">

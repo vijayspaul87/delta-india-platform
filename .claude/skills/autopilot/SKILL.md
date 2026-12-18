@@ -50,6 +50,9 @@ origin `autopilot`): the autopilot container holds no keys and never calls Delta
 - Anything that changes paper management must also work for live rows (mode 'live'): the
   stop moves on Delta via `desk.move_stop`, never only in the row. Test both
   (engine/tests/integration/test_autopilot_live.py fakes intents, fills and positions).
+- LiveDesk is shared: Jarvis's live book uses it with origin / actor `jarvis`
+  (engine/jarvis/book.py). A change to why_not / open / status must keep
+  engine/tests/integration/test_jarvis_book.py passing too.
 - Going live / more risk while live needs step-up and readiness (api/routes/autopilot.py);
   less risk never does. Live trades are covered by the TrailManager skip in trail.py.
 - Idea/autopilot trades are excluded from the Bot card counts (NOT_BOT in

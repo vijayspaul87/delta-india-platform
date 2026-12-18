@@ -42,7 +42,7 @@ async def test_page_feed_ask_steer_finish_cancel(api):
     desk = {x["symbol"]: x for x in d["desk"]["symbols"]}
     assert desk["BTCUSD"]["regime"]["zone"] == "UNKNOWN"  # no price history in the test
     assert desk["XAUTUSD"]["circuit"]["state"] == "TRADING_ALLOWED"
-    assert {x["tier"] for x in d["tools"]} == {"read", "safe", "paper", "propose"} and d[
+    assert {x["tier"] for x in d["tools"]} == {"read", "safe", "paper", "trade", "propose"} and d[
         "kill"
     ] is False
 
@@ -196,3 +196,65 @@ async def test_needs_you_undo_approve_with_step_up_reject_and_build_list(api):
     iid = ideas["items"][0]["id"]
     r = await api.req("POST", f"/jarvis/ideas/{iid}", json={"status": "done"})
     assert r.json()["status"] == "done" and (await api.c.get("/jarvis/ideas")).json()["items"] == []
+
+
+async def test_jarvis_book_switch_ready_card_and_heads_up(api):
+    """Jarvis's own book: live is refused without a ready record, needs step-up with one (the
+    "I'm ready" card approves through the same checks); paper / off and lower caps never ask;
+    the heads-up feed returns its position checks and the ready card after `since`."""
+    from engine.jarvis import book
+
+    await api.create_user()
+    await api.login()
+    pool = api.pool
+    d = (await api.c.get("/jarvis")).json()
+    assert d["book"]["mode"] == "paper" and d["env"] == "testnet" and d["watching"] == []
+    r = await api.req("PUT", "/jarvis/book", json={"mode": "live"})
+    assert r.status_code == 409 and "not ready for live" in r.json()["detail"]["detail"]
+    t0 = datetime.now(UTC) - timedelta(days=20)
+    for i in range(60):
+        await pool.execute(
+            "INSERT INTO bot_trades (mode, strategy, symbol, side, size, entry, stop_loss,"
+            " take_profit, risk_usd, setup_id, opened_at, closed_at, result, r_mult)"
+            " VALUES ('paper', 'jarvis', 'BTCUSD', 'buy', 1, 100, 99, 102, 5, $1, $2, $2, 'tp',"
+            " $3)",
+            f"j{i}", t0 + timedelta(hours=i), 1.5 if i % 3 else -1.0,
+        )  # fmt: skip
+    since = (await api.c.get("/jarvis/heads-up")).json()["now"]
+    assert (await api.c.get("/jarvis/heads-up", params={"since": since})).json()["items"] == []
+
+    class Bus:
+        async def publish_json(self, *a, **k):
+            return None
+
+    pid = await book.propose_ready(pool, Bus())
+    tid = await E.create_task(
+        pool, origin="event", trigger_kind="position_BTCUSD", title="Your position: BTCUSD long",
+        prompt="p", model="m",
+    )  # fmt: skip
+    await pool.execute(
+        "UPDATE jarvis_tasks SET status = 'done', answer = 'No stop. Put one at 49,400.',"
+        " finished_at = now() WHERE id = $1",
+        tid,
+    )
+    items = (await api.c.get("/jarvis/heads-up", params={"since": since})).json()["items"]
+    assert [i["key"] for i in items] == [f"p{pid}", f"t{tid}"]
+    assert items[1]["text"].startswith("No stop") and items[0]["proposal"] == pid
+
+    await api.expire_stepup()
+    r = await api.req("POST", f"/jarvis/proposals/{pid}/approve")
+    assert r.status_code == 403  # going live always asks for the code
+    await api.step_up()
+    r = await api.req("POST", f"/jarvis/proposals/{pid}/approve")
+    assert r.status_code == 200 and r.json()["changed"] == {"mode": "live"}
+    assert (await book.state(pool))["mode"] == "live"
+    await api.expire_stepup()
+    r = await api.req("PUT", "/jarvis/book", json={"live_risk_usd": 10})
+    assert r.status_code == 403  # more live risk asks again
+    r = await api.req("PUT", "/jarvis/book", json={"live_max_day": 1})
+    assert r.status_code == 200 and r.json()["changed"] == {"live_max_day": 1}
+    r = await api.req("PUT", "/jarvis/book", json={"mode": "paper"})
+    assert r.status_code == 200 and (await book.state(pool))["mode"] == "paper"
+    actions = {r["action"] for r in await pool.fetch("SELECT action FROM audit_log")}
+    assert {"jarvis.book", "jarvis.approve"} <= actions
+    assert (await api.req("PUT", "/jarvis/book", json={"live_risk_usd": 99})).status_code == 422

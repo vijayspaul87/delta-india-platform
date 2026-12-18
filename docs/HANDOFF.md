@@ -47,9 +47,13 @@ Bring these up at the start of the next chat until done:
     ~220 daily closes, so backfill daily candles for BTCUSD and XAUTUSD; run `ta jarvis-bench`.
     Then: setup review on every bot.open and the chart watch (engine/jarvis/watch.py); both
     post Jarvis's verdict to Mattermost. Watch the $3/day budget once it runs for a few days.
-    Stage 1 of Jarvis trading built (migration 0044): its own paper book (paper_trade,
-    my_book, graded second opinions; docs/JARVIS.md §8). Stage 2 (it proposes going live
-    when its record passes readiness) waits for a record; stage 3 needs the owner's sign-off.
+    Jarvis trading stages 1-3 built (migrations 0044-0045; docs/JARVIS.md §8): its own book
+    (take_trade, my_book, graded second opinions); an "I'm ready" card when its paper record
+    passes readiness; live only when the owner switches it (step-up), intents origin jarvis
+    through Risk -> Execution, small caps, back to paper after 3 live losses. It also checks
+    the owner's own positions and gives spoken heads-ups (no stop, near stop / target; §9).
+    Next: watch the paper record grow on the server; after the first live trades on testnet,
+    compare live R against paper R before raising caps.
 
 ## Autopilot (2026-12-17, PLAN §4.9)
 Agent trading BTCUSD and XAUTUSD as separate books, with a journal (why in / out, MFE / MAE,

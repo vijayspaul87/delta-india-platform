@@ -123,8 +123,42 @@ def match(kind: str, data: dict[str, Any]) -> Trigger | None:
             " (bounce, break, pullback) or noise? Answer in three short lines for a phone:"
             " **Read:** what the chart says; **If:** the trigger that would make it a trade and"
             " where the stop goes; **Books:** whether an open trade or book is exposed. If it is"
-            " a setup you would take now, open it in your paper book (paper_trade) and say so."
+            " a setup you would take now, open it in your book (take_trade) and say so."
             " Act on the books only if one is exposed to a danger its stops cannot handle.",
+        )
+    if kind == "position.opened":  # the agent passes only the owner's own (not a bot's)
+        sym = str(data.get("symbol") or "")
+        return Trigger(
+            f"position_{sym}",
+            True,
+            f"Your position: {title}",
+            f"{facts}\n\nThe OWNER just opened this position by hand (real money). Check it:"
+            " positions (is a stop-loss working? a target?), pre_trade_check with its side,"
+            " entry and stop if there is one, the regime, the 4h trend and the key levels near"
+            " it. You cannot change it. Answer for the owner's ears, in at most four short plain"
+            " sentences (it is read aloud): first your verdict (looks fine / risky / no stop),"
+            " then the one thing to do or watch, with the price. If there is NO stop, say so"
+            " first and suggest where it should go.",
+        )
+    if kind in ("position.nostop", "position.near_stop", "position.near_target"):
+        sym = str(data.get("symbol") or "")
+        flag = kind.split(".")[1]
+        ask = {
+            "nostop": "It has no stop-loss. Say where the stop should go (beyond the nearest"
+            " key level / structure) and how much is at risk without one.",
+            "near_stop": "The price is close to the stop. Is the reason for the trade still"
+            " valid (trend, key level)? Say whether to let the stop do its job; never advise"
+            " moving the stop further away.",
+            "near_target": "The price is close to the target. Is there a strong level just"
+            " before it, or room to run? Say whether to take it, trail the stop, or let it be.",
+        }[flag]
+        return Trigger(
+            f"pos_{flag}_{sym}",
+            False,
+            f"Your position: {title}",
+            f"{facts}\n\nThe owner's own position (opened by hand). {ask} Look at positions,"
+            " key_levels and market first. You cannot change it. Answer for the owner's ears in"
+            " at most three short plain sentences (read aloud), with the prices.",
         )
     if kind == "btc.move" or (kind == "news.major" and data.get("critical")):
         return Trigger(

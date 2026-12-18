@@ -11,7 +11,12 @@
   (engine/jarvis/learn.py: patterns become rules or are retired). Answers to the plan, the
   report, Mattermost `/jarvis` questions and thoughts that acted are posted (`jarvis.answer`).
 
-No Delta keys. Its tools take risk away or only read (engine/jarvis/tools.py).
+- Its own book (engine/jarvis/book.py): follows its live trades, says "I'm ready" when the paper
+  record passes the readiness checks; live orders only after the owner turned the book live.
+- The owner's own positions: checks each new one (position.opened) and gives heads-ups (no
+  stop, near the stop / target) from the watch; the app reads them aloud.
+
+No Delta keys: its one order path is take_trade, an intent through Risk -> Execution.
 """
 
 from __future__ import annotations
@@ -37,7 +42,7 @@ PLAN = (
     " key levels that matter today, what the market journal's calls are worth lately, the"
     " autopilot books (paused? losing?), open trades, and news / economic events today. Then:"
     " what you will watch today and the one or two things the owner should decide, if any."
-    " Use your rules. If a setup is ready now, take it in your paper book (paper_trade); look at"
+    " Use your rules. If a setup is ready now, take it in your book (take_trade); look at"
     " my_book for your record. Answer format: **Bitcoin:** ... **Gold:** ... **Today I watch:** ..."
     " **For you:** ..."
 )
@@ -77,6 +82,7 @@ class JarvisAgent:
         self._stop = False
         self.watch = watch.ChartWatch(pool, bus.redis, bus.prefix, settings)
         self._watched = 0.0
+        self._booked = 0.0
 
     @property
     def on(self) -> bool:
@@ -112,6 +118,11 @@ class JarvisAgent:
         t = triggers.match(kind, data)
         if t is not None and t.name.startswith("setup_") and not self.s.jarvis_setup_review:
             return None
+        if t is not None and t.name.startswith(("position_", "pos_")):
+            if not self.s.jarvis_positions or await watch.held_by_bot(
+                self.pool, str(data.get("symbol") or "")
+            ):
+                return None  # a bot's / the autopilot's / its own: covered elsewhere
         if t is None or not self.on:
             return None
         if await E.spent_today(self.pool) >= self.s.jarvis_daily_usd:
@@ -172,6 +183,27 @@ class JarvisAgent:
                 out.append(tid)
         return out
 
+    async def keep_book(self, now: float | None = None) -> None:
+        """Every 15 s: follow its live trades (fills, closes, losses -> paper); every 10 min
+        (in the same pass): say "I'm ready" when the paper record passes (rules, no AI)."""
+        now = time.time() if now is None else now
+        if now - self._booked < 15:
+            return
+        first = self._booked == 0.0
+        self._booked = now
+        await book.sync_live(self.pool, self.bus)
+        if first or int(now) // 600 != int(now - 15) // 600:
+            pid = await book.propose_ready(self.pool, self.bus)
+            if pid is not None:
+                await E.step(
+                    self.pool,
+                    None,
+                    "act",
+                    "My paper record passed every readiness"
+                    " check: I asked the owner to turn my book live",
+                    {"proposal": pid},
+                )
+
     async def learn(self) -> list[learn.Change]:
         changes = await learn.update_all(self.pool)
         for c in changes:
@@ -189,7 +221,8 @@ class JarvisAgent:
         )
         by = str(t["created_by"])
         kind = str(t["trigger_kind"] or "")
-        verdict = kind.startswith(("setup_", "chart_"))  # the owner asked to hear these
+        # the owner asked to hear these (position heads-ups are also read aloud in the app)
+        verdict = kind.startswith(("setup_", "chart_", "position_", "pos_"))
         if not (t["origin"] == "schedule" or by.startswith("mattermost:") or acted or verdict):
             return False
         title = str(t["title"])
@@ -199,7 +232,9 @@ class JarvisAgent:
             ALERTS,
             "jarvis.answer",
             {
-                "severity": "important" if t["origin"] == "schedule" else "info",
+                "severity": "important"
+                if t["origin"] == "schedule" or kind.startswith(("position_", "pos_"))
+                else "info",
                 "agent": f"jarvis:answer:{tid}",
                 "title": f"JARVIS · {title}",
                 "note": t["answer"],
@@ -218,6 +253,10 @@ class JarvisAgent:
             await self.bus.ack(stream, GROUP, entry_id)
         await self.schedules()
         await self.watch_charts()
+        try:
+            await self.keep_book()
+        except Exception:
+            log.exception("jarvis book failed")
         tid = await E.next_task(self.pool)
         if tid is None:
             return

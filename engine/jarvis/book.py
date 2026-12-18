@@ -1,19 +1,28 @@
-"""Jarvis's own PAPER book: stage 1 of trading (docs/JARVIS.md, "Trading by stages").
+"""Jarvis's own book: trading by stages (docs/JARVIS.md §8).
 
-Jarvis opens paper trades with the `paper_trade` tool when it sees a setup worth taking (a
-strong key level holding or breaking, a pullback in the trend, a pattern it has evidence
-for). They are bot_trades rows with strategy 'jarvis', mode 'paper', closed at the stop or the
-target from 1m candles by the setups agent's paper bot, with fees; R = PnL / risk. No order is
-ever sent: there is no live path here at all.
+Stage 1, PAPER: Jarvis opens trades with the `take_trade` tool when it sees a setup worth
+taking (a strong key level holding or breaking, a pullback in the trend, a pattern it has
+evidence for). They are bot_trades rows with strategy 'jarvis', mode 'paper', closed at the stop
+or the target from 1m candles by the setups agent's paper bot, with fees; R = PnL / risk.
 
-Guards (all in code, not in the prompt): market entry at the last price; stop on the right
-side, 0.1-5 % away; target at least MIN_RR; sized to JARVIS_PAPER_RISK_USD; one open trade
-per symbol; JARVIS_PAPER_MAX_DAY a day per symbol; refused while its own circuit breaker
-(desk.circuit, strategy 'jarvis') is halted or cooling down.
+Stage 2, READY: when the paper record passes the autopilot's readiness checks (review.readiness:
+50+ trades, +0.10R a trade after fees, profit factor 1.3, both halves positive, drawdown <= 10R,
+the last 20 positive), `propose_ready` puts an "I'm ready" card on the owner's screen (a
+jarvis_live proposal). Rules decide this, not the model.
 
-Its record is judged by the autopilot's readiness checks (review.readiness: 50+ trades,
-+0.10R a trade after fees, profit factor 1.3, both halves positive, drawdown <= 10R, the last
-20 positive). Its second opinions on other bots' trades are graded too (jarvis_verdicts).
+Stage 3, LIVE: only when the owner turned the book live (the card approved with step-up, or the
+switch on the Jarvis screen; api/routes/jarvis.py checks readiness again). Then the same tool
+sends an order intent (origin 'jarvis', market entry with its bracket stop and target) through
+Risk -> Execution, exactly like the autopilot's live desk (engine/agents/autopilot/live.py):
+Risk's limits, the kill switch and the testnet / production setting apply as always, and Jarvis
+holds no keys. Live has its own small caps (jarvis_book: risk a trade, trades a day), never
+opens on a symbol that has a position or a working entry, and goes back to paper by itself
+after LIVE_STREAK losses in a row or LIVE_DAY_LOSS_R in a day.
+
+Guards for every trade (all in code, not in the prompt): market entry at the last price; stop on
+the right side, 0.1-5 % away; target at least MIN_RR; one open trade per symbol; a daily cap;
+refused while its own circuit breaker (desk.circuit, strategy 'jarvis') is halted or cooling.
+Its second opinions on other bots' trades are graded too (jarvis_verdicts).
 """
 
 from __future__ import annotations
@@ -28,10 +37,15 @@ import orjson
 from engine.autopilot.data import product_info
 from engine.autopilot.policy import size_for
 from engine.autopilot.review import readiness
+from engine.common.trading.streams import ALERTS
 from engine.jarvis import desk, watch
 
 STRATEGY = "jarvis"
+ACTOR = "agent:jarvis"
 MIN_RR = 1.2
+LIVE_STREAK = 3  # live losses in a row -> back to paper
+LIVE_DAY_LOSS_R = 2.0  # live R lost in a UTC day -> back to paper
+REPROPOSE_DAYS = 3  # after a rejected / expired "I'm ready", ask again at most this often
 MIN_STOP_PCT, MAX_STOP_PCT = 0.1, 5.0
 SETUPS = ("key_level_bounce", "key_level_break", "trend_pullback", "range", "momentum",
           "reversal", "other")  # fmt: skip
@@ -68,13 +82,44 @@ async def last_price(pool: Any, symbol: str) -> float | None:
     return closes[-1] if closes else None
 
 
+async def state(pool: Any) -> dict[str, Any]:
+    """The book's switch and live caps (jarvis_book; paper if the row is missing)."""
+    r = await pool.fetchrow("SELECT * FROM jarvis_book WHERE id = 1")
+    if r is None:
+        return {"mode": "paper", "live_risk_usd": 2.0, "live_max_day": 2, "demoted_at": None,
+                "demote_reason": None}  # fmt: skip
+    return {"mode": r["mode"], "live_risk_usd": float(r["live_risk_usd"]),
+            "live_max_day": int(r["live_max_day"]), "demoted_at": r["demoted_at"],
+            "demote_reason": r["demote_reason"]}  # fmt: skip
+
+
+async def paper_rs(pool: Any) -> list[float]:
+    rows = await pool.fetch(
+        "SELECT r_mult FROM bot_trades WHERE strategy = $1 AND mode = 'paper'"
+        " AND r_mult IS NOT NULL AND result IS DISTINCT FROM 'refused' ORDER BY closed_at",
+        STRATEGY,
+    )
+    return [float(r["r_mult"]) for r in rows]
+
+
+def _desk(pool: Any, bus: Any) -> Any:
+    from engine.agents.autopilot.live import LiveDesk
+
+    return LiveDesk(pool, bus, origin=STRATEGY, actor=ACTOR)
+
+
 async def open_trade(
     pool: Any, bus: Any, settings: Any, *, symbol: str, side: str, stop: float, target: float,
     setup: str, reason: str, confidence: float | None = None, task_id: int | None = None,
     now: datetime | None = None,
 ) -> dict[str, Any]:  # fmt: skip
-    """Open one paper trade in Jarvis's book, or raise Refused."""
-    if not settings.jarvis_paper:
+    """Open one trade in Jarvis's book (paper, or live if the owner turned it live), or raise
+    Refused."""
+    st = await state(pool)
+    live = st["mode"] == "live"
+    if st["mode"] == "off":
+        raise Refused("the owner turned your book off")
+    if not live and not settings.jarvis_paper:
         raise Refused("your paper book is turned off (JARVIS_PAPER=false)")
     now = now or datetime.now(UTC)
     price = await last_price(pool, symbol)
@@ -85,15 +130,26 @@ async def open_trade(
         "SELECT 1 FROM bot_trades WHERE strategy = $1 AND symbol = $2 AND closed_at IS NULL",
         STRATEGY, symbol,
     ):  # fmt: skip
-        raise Refused(f"you already have an open {symbol} paper trade (one at a time)")
-    today = await pool.fetchval(
-        "SELECT count(*) FROM bot_trades WHERE strategy = $1 AND symbol = $2"
-        " AND opened_at >= date_trunc('day', $3::timestamptz)",
-        STRATEGY, symbol, now,
-    )  # fmt: skip
-    if today >= settings.jarvis_paper_max_day:
-        raise Refused(f"{today} {symbol} paper trades today: the cap is"
-                      f" {settings.jarvis_paper_max_day}")  # fmt: skip
+        raise Refused(f"you already have an open {symbol} trade (one at a time)")
+    mode = "live" if live else "paper"
+    if live:
+        today = await pool.fetchval(
+            "SELECT count(*) FROM bot_trades WHERE strategy = $1 AND mode = 'live'"
+            " AND opened_at >= date_trunc('day', $2::timestamptz)"
+            " AND result IS DISTINCT FROM 'refused'",
+            STRATEGY, now,
+        )  # fmt: skip
+        cap = st["live_max_day"]
+    else:
+        today = await pool.fetchval(
+            "SELECT count(*) FROM bot_trades WHERE strategy = $1 AND symbol = $2"
+            " AND mode = 'paper' AND opened_at >= date_trunc('day', $3::timestamptz)",
+            STRATEGY, symbol, now,
+        )  # fmt: skip
+        cap = settings.jarvis_paper_max_day
+    if today >= cap:
+        raise Refused(f"{today} {mode} trades today{'' if live else ' on ' + symbol}: the cap"
+                      f" is {cap}")  # fmt: skip
     cb = await desk.circuit(pool, strategy=STRATEGY, symbol=symbol, now=now)
     if cb.state != "TRADING_ALLOWED":
         raise Refused(f"your circuit breaker says {cb.state}: {cb.text()}")
@@ -102,27 +158,204 @@ async def open_trade(
     ):
         raise Refused(f"no contract details for {symbol} yet (products): cannot size")
     info = await product_info(pool, symbol)
-    size = size_for(settings.jarvis_paper_risk_usd, abs(price - stop), info["cv"])
+    risk_usd = st["live_risk_usd"] if live else settings.jarvis_paper_risk_usd
+    size = size_for(risk_usd, abs(price - stop), info["cv"])
     if size < 1:
-        raise Refused(f"${settings.jarvis_paper_risk_usd:g} risk is less than one contract with"
-                      " that stop: move the stop closer")  # fmt: skip
-    from engine.agents.setups.bot import open_paper_trade
-
-    row = await open_paper_trade(
-        pool, bus, STRATEGY, symbol, side, size, D(str(price)), D(str(stop)), D(str(target)),
-        f"jarvis:{task_id or 0}:{int(now.timestamp())}",
-    )  # fmt: skip
-    if row is None:
-        raise Refused(f"you already have an open {symbol} paper trade")
+        raise Refused(f"${risk_usd:g} risk is less than one contract with that stop: move the"
+                      " stop closer")  # fmt: skip
+    ref = f"jarvis:{task_id or 0}:{symbol}:{int(now.timestamp())}"
     reg = await desk.regime(pool, symbol)
     ctx = {"setup": setup if setup in SETUPS else "other", "setup_name": setup,
            "reason": reason[:500], "confidence": confidence, "task": task_id,
            "regime": reg.zone, "rr": rr, "stop_pct": pct}  # fmt: skip
+    if live:
+        d = _desk(pool, bus)
+        why = await d.why_not(symbol)
+        if why:
+            raise Refused(f"no live order: {why}")
+        coins = D(size) * D(str(info["cv"]))
+        row = await d.open(
+            symbol, side, size, D(str(price)), D(str(stop)), D(str(target)), ref,
+            (abs(D(str(price)) - D(str(stop))) * coins).quantize(D("0.0001")), "{}",
+        )  # fmt: skip
+        if row is None:
+            raise Refused(f"you already have an open live {symbol} trade")
+        await bus.publish_json(ALERTS, "bot.open", {
+            "severity": "important", "agent": f"jarvis:{row['id']}:open",
+            "title": f"JARVIS LIVE {side.upper()} {size} {symbol} @ ~{price:,.2f}",
+            "note": f"stop {stop:,.2f}, target {target:,.2f} ({rr}R). {reason[:300]}",
+            "strategy": STRATEGY, "mode": "live", "trade_id": row["id"], "symbol": symbol,
+            "side": side, "size": size, "entry": str(price), "stop": str(stop),
+            "target": str(target),
+        })  # fmt: skip
+    else:
+        from engine.agents.setups.bot import open_paper_trade
+
+        row = await open_paper_trade(
+            pool, bus, STRATEGY, symbol, side, size, D(str(price)), D(str(stop)),
+            D(str(target)), ref,
+        )  # fmt: skip
+        if row is None:
+            raise Refused(f"you already have an open {symbol} paper trade")
     await pool.execute(
         "UPDATE bot_trades SET context = $2::jsonb WHERE id = $1",
         row["id"], orjson.dumps(ctx).decode(),
     )  # fmt: skip
-    return {**row, "context": ctx, "price": price, "rr": rr, "stop_pct": pct}
+    return {**row, "context": ctx, "price": price, "rr": rr, "stop_pct": pct, "mode": mode}
+
+
+# ------------------------------------------------------------------ live: follow and grade
+
+
+async def sync_live(pool: Any, bus: Any) -> list[dict[str, Any]]:
+    """Follow open live trades on Delta (through the platform's own records: intents, fills,
+    positions): a refused entry, the real fill price, the close by the bracket stop / target.
+    Grades the close in R and puts the book back to paper after too many losses."""
+    d = _desk(pool, bus)
+    out = []
+    for t in await pool.fetch(
+        "SELECT * FROM bot_trades WHERE strategy = $1 AND mode = 'live' AND closed_at IS NULL",
+        STRATEGY,
+    ):
+        s = await d.status(t)
+        sym = t["symbol"]
+        if s.state == "refused":
+            await pool.execute(
+                "UPDATE bot_trades SET closed_at = now(), result = 'refused',"
+                " exit_reason = 'refused', note = $2 WHERE id = $1",
+                t["id"], s.reason,
+            )  # fmt: skip
+            await bus.publish_json(ALERTS, "bot.refused", {
+                "severity": "important", "agent": f"jarvis:{t['id']}:refused",
+                "title": f"JARVIS LIVE {sym}: entry refused", "note": s.reason, "symbol": sym,
+            })  # fmt: skip
+            out.append({"id": t["id"], "state": "refused"})
+            continue
+        if s.entry is not None and t["filled_at"] is None:
+            await pool.execute(
+                "UPDATE bot_trades SET filled_at = now(), entry = $2 WHERE id = $1",
+                t["id"], D(str(s.entry)),
+            )  # fmt: skip
+            t = await pool.fetchrow("SELECT * FROM bot_trades WHERE id = $1", t["id"])
+        if s.state != "flat" or s.exit is None:
+            continue
+        out.append(await _close_live(pool, bus, t, s.exit))
+    if out:
+        await _demote_if_losing(pool, bus)
+    return out
+
+
+async def _close_live(pool: Any, bus: Any, t: Any, exit_px: float) -> dict[str, Any]:
+    from engine.agents.setups.bot import trade_pnl
+
+    info = await product_info(pool, t["symbol"])
+    tp, sl = float(t["take_profit"]), float(t["stop_loss"])
+    result = "tp" if abs(exit_px - tp) < abs(exit_px - sl) else "sl"
+    pnl, fees = trade_pnl(
+        t["side"], D(str(t["entry"])), D(str(exit_px)), int(t["size"]), D(str(info["cv"])),
+        D(str(info["maker"])), D(str(info["taker"])), result,
+    )  # fmt: skip
+    risk = D(str(t["risk_usd"] or 0)) or D(1)
+    r = (pnl / risk).quantize(D("0.001"))
+    await pool.execute(
+        "UPDATE bot_trades SET closed_at = now(), exit_price = $2, result = $3, pnl_usd = $4,"
+        " fees_usd = $5, exit_reason = $3, r_mult = $6 WHERE id = $1",
+        t["id"], D(str(exit_px)), result, pnl, fees, r,
+    )  # fmt: skip
+    why = "target" if result == "tp" else "stop"
+    await bus.publish_json(ALERTS, "bot.close", {
+        "severity": "important", "agent": f"jarvis:{t['id']}:close",
+        "title": f"JARVIS LIVE {t['symbol']} {why}: {r:+}R ({'+' if pnl >= 0 else '-'}"
+                 f"${abs(pnl):.2f})",
+        "strategy": STRATEGY, "strategy_name": "Jarvis", "mode": "live", "symbol": t["symbol"],
+        "side": t["side"], "size": t["size"], "entry": str(t["entry"]), "exit": str(exit_px),
+        "result": why, "pnl": str(pnl), "trade_id": t["id"],
+    })  # fmt: skip
+    return {"id": t["id"], "state": "closed", "result": result, "r": float(r)}
+
+
+def losing(rs_recent: list[float], today_r: float) -> str | None:
+    """Why a live book should go back to paper (None: keep going). Pure.
+    rs_recent: the last live results, newest last."""
+    last = rs_recent[-LIVE_STREAK:]
+    if len(last) == LIVE_STREAK and all(x <= 0 for x in last):
+        return f"{LIVE_STREAK} live losses in a row"
+    if today_r <= -LIVE_DAY_LOSS_R:
+        return f"{today_r:+.2f}R lost live today (limit -{LIVE_DAY_LOSS_R:g}R)"
+    return None
+
+
+async def _demote_if_losing(pool: Any, bus: Any) -> str | None:
+    if (await state(pool))["mode"] != "live":
+        return None
+    rows = await pool.fetch(
+        "SELECT r_mult, closed_at >= date_trunc('day', now()) AS today FROM bot_trades"
+        " WHERE strategy = $1 AND mode = 'live' AND r_mult IS NOT NULL"
+        " ORDER BY closed_at DESC LIMIT 20",
+        STRATEGY,
+    )
+    rs = [float(r["r_mult"]) for r in rows][::-1]
+    why = losing(rs, sum(float(r["r_mult"]) for r in rows if r["today"]))
+    if why is None:
+        return None
+    await pool.execute(
+        "UPDATE jarvis_book SET mode = 'paper', demoted_at = now(), demote_reason = $1,"
+        " updated_by = 'agent:jarvis', updated_at = now() WHERE id = 1",
+        why,
+    )
+    await bus.publish_json(ALERTS, "jarvis.demote", {
+        "severity": "critical", "agent": "jarvis:demote",
+        "title": f"JARVIS back to PAPER: {why}",
+        "note": "No new live orders. Open trades keep their stop and target on Delta. Turn"
+                " live back on from the Jarvis screen (needs your code and a ready record).",
+    })  # fmt: skip
+    return why
+
+
+# ------------------------------------------------------------------ stage 2: "I'm ready"
+
+
+async def propose_ready(pool: Any, bus: Any) -> int | None:
+    """Rules, not the model: when the paper record passes every readiness check and the book is
+    paper, put one "I'm ready" card (a jarvis_live proposal) on the owner's screen. Asks again
+    only REPROPOSE_DAYS after a rejected / expired one. Returns the proposal id."""
+    st = await state(pool)
+    if st["mode"] != "paper":
+        return None
+    rs = await paper_rs(pool)
+    ready = readiness(rs)
+    if not ready["ready"]:
+        return None
+    if await pool.fetchval(
+        "SELECT 1 FROM jarvis_proposals WHERE kind = 'jarvis_live'"
+        " AND (status = 'pending' AND expires_at > now()"
+        "      OR ts > now() - make_interval(days => $1))",
+        REPROPOSE_DAYS,
+    ):
+        return None
+    rec = await record(pool)
+    win = round((rec["win_rate"] or 0) * 100)
+    why = (
+        f"My paper book passed every readiness check: {rec['trades']} trades,"
+        f" {rec['avg_r'] or 0:+.2f}R a trade, {rec['total_r']:+.2f}R in all, {win}% won,"
+        f" profit factor {rec['pf'] or 0:.2f}. I am ready to place real orders, small:"
+        f" ${st['live_risk_usd']:g} a trade, {st['live_max_day']} a day, through Risk ->"
+        f" Execution. I go back to paper by myself after {LIVE_STREAK} live losses in a row."
+    )
+    ev = "\n".join(f"{'ok' if c['ok'] else 'no'}  {c['text']}" for c in rec["checks"])
+    pid = await pool.fetchval(
+        "INSERT INTO jarvis_proposals (kind, symbol, args, title, why, evidence, expires_at)"
+        " VALUES ('jarvis_live', 'ALL', '{}'::jsonb, $1, $2, $3, now() + interval '3 days')"
+        " ON CONFLICT DO NOTHING RETURNING id",
+        "Jarvis: I'm ready to place real orders (turn my book LIVE)", why, ev,
+    )  # fmt: skip
+    if pid is not None:
+        await bus.publish_json(ALERTS, "jarvis.proposal", {
+            "severity": "important", "agent": f"jarvis:proposal:{pid}",
+            "title": "JARVIS: I'm ready to place real orders", "note": why + " Approve or"
+            " reject on the Jarvis screen (approving needs your code).",
+        })  # fmt: skip
+    return int(pid) if pid is not None else None
 
 
 # ------------------------------------------------------------------ the record
@@ -140,6 +373,15 @@ async def record(pool: Any) -> dict[str, Any]:
     closed = [r for r in rows if r["closed_at"] is not None and r["r_mult"] is not None]
     rs = [float(r["r_mult"]) for r in closed]
     ready = readiness(rs)
+    st = await state(pool)
+    live_rows = await pool.fetch(
+        "SELECT id, symbol, side, entry, stop_loss, take_profit, opened_at, closed_at, result,"
+        " r_mult, pnl_usd, context, mode FROM bot_trades WHERE strategy = $1 AND mode = 'live'"
+        " AND result IS DISTINCT FROM 'refused' ORDER BY opened_at",
+        STRATEGY,
+    )
+    live_closed = [r for r in live_rows if r["closed_at"] is not None and r["r_mult"] is not None]
+    live_rs = [float(r["r_mult"]) for r in live_closed]
     by: dict[str, list[float]] = {}
     for r in closed:
         ctx = _ctx(r["context"])
@@ -156,9 +398,24 @@ async def record(pool: Any) -> dict[str, Any]:
             {"setup": k, "trades": len(v), "total_r": round(sum(v), 2)}
             for k, v in sorted(by.items(), key=lambda kv: -sum(kv[1]))
         ],
-        "open": [_trade(r) for r in rows if r["closed_at"] is None],
+        "open": [_trade(r) for r in rows if r["closed_at"] is None]
+        + [_trade(r) for r in live_rows if r["closed_at"] is None],
         "recent": [_trade(r) for r in closed[-8:]][::-1],
         "verdicts": await verdict_score(pool),
+        "mode": st["mode"],
+        "live": {
+            "risk_usd": st["live_risk_usd"],
+            "max_day": st["live_max_day"],
+            "trades": len(live_rs),
+            "total_r": round(sum(live_rs), 2),
+            "win_rate": round(sum(1 for x in live_rs if x > 0) / len(live_rs), 3)
+            if live_rs
+            else None,
+            "pnl_usd": round(sum(float(r["pnl_usd"] or 0) for r in live_closed), 2),
+            "recent": [_trade(r) for r in live_closed[-5:]][::-1],
+            "demoted_at": st["demoted_at"].isoformat() if st["demoted_at"] else None,
+            "demote_reason": st["demote_reason"],
+        },
     }
 
 
@@ -177,6 +434,7 @@ def _trade(r: Any) -> dict[str, Any]:
         "closed_at": r["closed_at"].isoformat() if r["closed_at"] else None,
         "result": r["result"], "r": float(r["r_mult"]) if r["r_mult"] is not None else None,
         "setup": ctx.get("setup"), "reason": ctx.get("reason"),
+        "mode": r.get("mode") or "paper",
     }  # fmt: skip
 
 
@@ -187,12 +445,14 @@ def record_text(rec: dict[str, Any]) -> str:
     )
     opened = "; ".join(
         f"{t['symbol']} {t['side']} @ {t['entry']:,.2f} SL {t['stop']:,.2f}"
-        f" TP {t['target']:,.2f} ({t['setup']})"
+        f" TP {t['target']:,.2f} ({t['setup']}{', LIVE' if t['mode'] == 'live' else ''})"
         for t in rec["open"]
     )
     win = round((rec["win_rate"] or 0) * 100)
     out = [
-        f"Your paper book (strategy jarvis): {rec['trades']} closed trades, total"
+        f"Your book is {rec['mode'].upper()} (paper = practice; live = real orders, only the"
+        " owner switches it).",
+        f"Paper record (strategy jarvis): {rec['trades']} closed trades, total"
         f" {rec['total_r']:+.2f}R, {rec['avg_r'] or 0:+.2f}R a trade, win rate {win}%,"
         f" profit factor {rec['pf'] or 0:.2f}.",
         "Ready for live by the numbers: " + ("YES" if rec["ready"] else "not yet") + ".",
@@ -201,6 +461,13 @@ def record_text(rec: dict[str, Any]) -> str:
         "Open: " + (opened or "none"),
         f"Second opinions: {v['text']}",
     ]
+    lv = rec["live"]
+    if lv["trades"] or rec["mode"] == "live":
+        out.append(f"Live: {lv['trades']} closed trades, {lv['total_r']:+.2f}R,"
+                   f" ${lv['pnl_usd']:+.2f}; caps ${lv['risk_usd']:g} a trade,"
+                   f" {lv['max_day']} a day.")  # fmt: skip
+    if lv["demote_reason"]:
+        out.append(f"Last put back to paper: {lv['demote_reason']}.")
     return "\n".join(out)
 
 

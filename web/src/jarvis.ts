@@ -100,6 +100,46 @@ export interface JState {
   ideas?: JIdea[];
   desk?: { symbols: JDeskSymbol[] };
   book?: JBook;
+  env?: string;
+  watching?: JWatch[];
+}
+
+/** One of the owner's own positions (opened by hand) that Jarvis watches. */
+export interface JWatch {
+  symbol: string;
+  long: boolean;
+  size: number;
+  entry: number | null;
+  price: number | null;
+  stop: number | null;
+  target: number | null;
+}
+
+/** A heads-up the app reads aloud (GET /jarvis/heads-up). */
+export interface JHeadsUp {
+  key: string;
+  ts: string;
+  title: string;
+  text: string;
+  task?: number;
+  proposal?: number;
+}
+
+/** "Stop 59,200 (1.3% away)" / "NO STOP" for a watched position. */
+export function watchStop(p: JWatch): string {
+  if (p.stop === null) return "NO STOP";
+  if (!p.price) return `Stop ${p.stop.toLocaleString("en-US")}`;
+  const pct = (Math.abs(p.price - p.stop) / p.price) * 100;
+  return `Stop ${p.stop.toLocaleString("en-US")} (${pct.toFixed(1)}% away)`;
+}
+
+/** Where to start the heads-up feed: the saved time, but never more than 15 minutes back
+ * (a phone opened hours later should not read out old news). */
+export function headsUpSince(saved: string | null, serverNow: string): string {
+  if (!saved) return serverNow;
+  const floor = Date.parse(serverNow) - 15 * 60_000;
+  const t = Date.parse(saved);
+  return Number.isFinite(t) && t > floor ? saved : new Date(floor).toISOString();
 }
 
 export type Mood = "off" | "watching" | "thinking" | "acting" | "alert" | "listening" | "speaking";
@@ -293,7 +333,7 @@ export function senseOf(s: JStep): Sense {
 export type Hop = { kind: "sense"; id: Sense } | { kind: "h1" } | { kind: "h2" } | { kind: "core" } | { kind: "tool"; name: string } | { kind: "out"; id: Output };
 export interface Route {
   hops: Hop[];
-  tone: "sense" | "read" | "safe" | "paper" | "propose" | "answer" | "learn" | "error" | "skip" | "think";
+  tone: "sense" | "read" | "safe" | "paper" | "trade" | "propose" | "answer" | "learn" | "error" | "skip" | "think";
 }
 
 /** The path a step's pulse takes through the network. */
@@ -310,7 +350,7 @@ export function routeOf(s: JStep, skipSense: Sense = "trades"): Route {
       return tool ? { hops: [core, { kind: "tool", name: tool }, core], tone: "read" } : { hops: [core], tone: "think" };
     case "act": {
       const tier = String(d.tier ?? "safe");
-      const tone = tier === "paper" || tier === "propose" ? tier : "safe";
+      const tone = tier === "paper" || tier === "trade" || tier === "propose" ? tier : "safe";
       const out: Hop[] = tier === "propose" ? [{ kind: "out", id: "needs" }] : d.change ? [{ kind: "out", id: "changes" }] : [];
       return { hops: [core, ...(tool ? [{ kind: "tool", name: tool } as Hop] : []), core, ...out], tone };
     }
@@ -349,8 +389,22 @@ export interface JBookTrade {
   r: number | null;
   setup: string | null;
   reason: string | null;
+  mode?: "paper" | "live";
+}
+export interface JBookLive {
+  risk_usd: number;
+  max_day: number;
+  trades: number;
+  total_r: number;
+  win_rate: number | null;
+  pnl_usd: number;
+  recent: JBookTrade[];
+  demoted_at: string | null;
+  demote_reason: string | null;
 }
 export interface JBook {
+  mode?: "off" | "paper" | "live";
+  live?: JBookLive;
   ready: boolean;
   checks: { name: string; text: string; ok: boolean }[];
   trades: number;
@@ -375,7 +429,17 @@ export function bookLine(b: JBook): string {
 /** How far it is from the live bar: "4 of 6 checks pass". */
 export function readyLine(b: JBook): string {
   const ok = b.checks.filter((c) => c.ok).length;
-  return b.ready ? "Every readiness check passes: it may ask you to go live (stage 2)" : `${ok} of ${b.checks.length} readiness checks pass`;
+  return b.ready ? "Every readiness check passes: it may ask you to go live" : `${ok} of ${b.checks.length} readiness checks pass`;
+}
+
+/** Its live results, e.g. "LIVE · 3 trades · +1.20R · +$2.40" (null when it never went live). */
+export function liveLine(b: JBook): string | null {
+  const l = b.live;
+  if (!l || (!l.trades && b.mode !== "live")) return null;
+  if (!l.trades) return `LIVE · no closed trades yet · $${l.risk_usd} a trade, ${l.max_day} a day`;
+  const r = `${l.total_r >= 0 ? "+" : ""}${l.total_r.toFixed(2)}R`;
+  const usd = `${l.pnl_usd >= 0 ? "+" : "-"}$${Math.abs(l.pnl_usd).toFixed(2)}`;
+  return `LIVE · ${l.trades} trade${l.trades === 1 ? "" : "s"} · ${r} · ${usd}`;
 }
 
 export const SETUP_LABEL: Record<string, string> = {

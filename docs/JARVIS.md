@@ -150,13 +150,30 @@ key levels, profit). It is earned in stages; each needs the one before and the e
 
 | Stage | What | Status |
 |---|---|---|
-| 1 | Its own PAPER book: `paper_trade` (tier paper; strategy `jarvis`, mode paper, no order path) from chart events and the morning plan; closed at stop / target by the paper bot; R recorded; `my_book` shows the record and the autopilot's readiness checks; its second opinions on other bots' trades are graded (jarvis_verdicts) | built |
-| 2 | "I'm ready": when every readiness check passes on its own record, a proposal card with the record; the owner approves with step-up | next |
-| 3 | Live through Risk -> Execution like the autopilot's live mode (order intents, origin jarvis; no Delta key in the jarvis container), small size caps first, kill switch as always; testnet until Phase 6. Open question for the owner: Jarvis's own trades, or Jarvis steering the autopilot | later |
+| 1 | Its own PAPER book: `take_trade` (tier trade; strategy `jarvis`, mode paper) from chart events and the morning plan; closed at stop / target by the paper bot; R recorded; `my_book` shows the record and the autopilot's readiness checks; its second opinions on other bots' trades are graded (jarvis_verdicts) | built |
+| 2 | "I'm ready": `book.propose_ready` (rules, every 10 min) puts one `jarvis_live` proposal up when its paper record passes every readiness check and the book is paper; again at most every 3 days. Approving goes through PUT /jarvis/book (readiness again + step-up) | built |
+| 3 | Live: when the owner turned the book live (`jarvis_book.mode`), `take_trade` sends an order intent (origin `jarvis`, market + bracket) through Risk -> Execution with the autopilot's LiveDesk; no Delta key in the jarvis container. Caps: live_risk_usd (2, max 50), live_max_day (2 a day across symbols, max 10); never on a symbol with a position or a working entry; kill switch, Risk limits and testnet / production as always. `book.sync_live` (every 15 s) records the refused entry / the fill / the bracket's exit and R; 3 live losses in a row or -2R in a day put it back to paper (jarvis.demote) | built |
 
 Stage 1 guards (engine/jarvis/book.py, all in code): market entry at the last price; stop on
 the right side 0.1-5 % away; target >= 1.2R; sized to JARVIS_PAPER_RISK_USD (5); one open
 trade per symbol; JARVIS_PAPER_MAX_DAY (4) a day per symbol; refused while its own circuit
 breaker is halted / cooling down; refused without the product's contract value. A unit test
-checks the module has no route to order intents.
+checks its only order path is the LiveDesk entry behind `mode == "live"`, that it never
+modifies, cancels or closes, and that nothing in the engine sets the book live (only the
+owner, through the API with step-up). Jarvis's own trades are one book of its own; it does not
+steer the autopilot's orders.
+
+## 9. The owner's own positions
+
+Every position the owner opens by hand (not a bot's, a strategy's, the autopilot's or its
+own: `watch.held_by_bot`) gets a check: the alerts agent's `position.opened` becomes a
+`position_<SYM>` thought (deep model; positions, pre_trade_check, regime, key levels; four
+short sentences meant to be read aloud). The chart watch then checks each such position every
+minute (`watch.position_flags`): no stop-loss order 2 minutes after it opened
+(`position.nostop`), 75 % of the way to its stop (`near_stop`), 80 % of the way to its target
+(`near_target`); once an hour each, then the usual cooldown and budget. The answers are posted
+(Mattermost) and served by GET /jarvis/heads-up; the app's heads-up card
+(web/src/components/JarvisHeadsUp.tsx) shows them on every screen and reads them out when
+"Read answers aloud" is on. Jarvis cannot change the owner's positions. JARVIS_POSITIONS=false
+turns this off.
 

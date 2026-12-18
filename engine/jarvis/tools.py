@@ -6,9 +6,13 @@ Tiers (docs/JARVIS.md §3):
             remember, an idea to build);
   paper   - tunes a PAPER book (risk, caps), holds a setup off, or lowers a live book's risk;
             logged with an undo;
+  trade   - take_trade only: a trade in Jarvis's OWN book. Paper, unless the owner turned that
+            book live (stage 3, after its record passed readiness and with step-up); then an
+            order intent through Risk -> Execution with the book's small caps (book.py);
   propose - asks the owner (go live, more live risk, resume a live book): a card they
             approve with step-up or reject. The tool itself changes nothing.
-No tool places or changes an order, goes live, raises live risk or reads a secret. Changes
+No other tool places or changes an order; none goes live, raises live risk, touches the
+owner's or the autopilot's positions, or reads a secret. Changes
 (pause, paper settings, holds) are written to jarvis_changes with the values before, so the
 owner can undo them (engine/jarvis/changes.py).
 A tool returns a short text (the model reads it) and never raises: an error
@@ -52,7 +56,7 @@ Fn = Callable[[Ctx, dict[str, Any]], Awaitable[str]]
 @dataclass(frozen=True)
 class Tool:
     name: str
-    tier: str  # read | safe | paper | propose
+    tier: str  # read | safe | paper | trade | propose
     description: str
     schema: dict[str, Any]
     fn: Fn
@@ -119,6 +123,18 @@ async def positions(c: Ctx, a: dict[str, Any]) -> str:
     out += [f"- {r['symbol']} size {r['size']} entry {_n(r['entry_price'], 1)}" for r in rows]
     if not rows:
         out.append("- none")
+    from engine.jarvis import watch
+
+    mine = await watch.owner_positions(c.pool)
+    if mine:
+        out.append("The owner's own (opened by hand), with their working orders:")
+        out += [
+            f"- {p['symbol']} {'long' if p['long'] else 'short'} {p['size']:g} entry"
+            f" {_n(p['entry'], 1)} now {_n(p['price'], 1)}; stop-loss"
+            f" {_n(p['stop'], 1) if p['stop'] is not None else 'NONE'}; target"
+            f" {_n(p['target'], 1) if p['target'] is not None else 'none'}"
+            for p in mine
+        ]
     bots = await c.pool.fetch(
         "SELECT mode, strategy, symbol, side, entry, stop_loss, take_profit, opened_at"
         " FROM bot_trades WHERE closed_at IS NULL ORDER BY opened_at DESC LIMIT 20"
@@ -758,7 +774,7 @@ def _settings(c: Ctx) -> Any:
     return Settings()
 
 
-async def paper_trade(c: Ctx, a: dict[str, Any]) -> str:
+async def take_trade(c: Ctx, a: dict[str, Any]) -> str:
     from engine.jarvis import book
 
     sym = _sym(a)
@@ -770,12 +786,17 @@ async def paper_trade(c: Ctx, a: dict[str, Any]) -> str:
         )  # fmt: skip
     except book.Refused as e:
         return f"Not opened: {e}."
+    what = (
+        "LIVE order sent through Risk -> Execution (real money; Risk can still refuse it; the"
+        " bracket stop and target sit on Delta)"
+        if t["mode"] == "live"
+        else "PAPER trade opened (practice, no order sent)"
+    )
     return (
-        f"PAPER trade #{t['id']} opened (your book, never real money): {sym} {t['side']}"
-        f" {t['size']} @ {t['price']:,.2f}, stop {float(t['stop_loss']):,.2f}"
-        f" ({t['stop_pct']}%), target {float(t['take_profit']):,.2f} ({t['rr']}R), risk"
-        f" ${float(t['risk_usd']):.2f}. It closes at the stop or the target; it counts in your"
-        " record (my_book)."
+        f"{what}: #{t['id']} {sym} {t['side']} {t['size']} @ ~{t['price']:,.2f}, stop"
+        f" {float(t['stop_loss']):,.2f} ({t['stop_pct']}%), target"
+        f" {float(t['take_profit']):,.2f} ({t['rr']}R), risk ${float(t['risk_usd']):.2f}."
+        " It closes at the stop or the target and counts in your record (my_book)."
     )
 
 
@@ -833,9 +854,10 @@ TOOLS: tuple[Tool, ...] = (
          " own analysis for bias and blind spots), postmortem (classify a closed trade),"
          " daily_check (regime + circuit breaker -> posture; the morning plan's first step).",
          _obj({"name": {"type": "string", "enum": list(PLAYBOOKS)}}, ["name"]), playbook),
-    Tool("my_book", "read", "YOUR OWN paper book (strategy jarvis, not the autopilot): record,"
-         " the live-readiness checks, results by setup, open trades, and how right your second"
-         " opinions on other bots' trades were.", _obj(), my_book),
+    Tool("my_book", "read", "YOUR OWN book (strategy jarvis, not the autopilot): paper or live,"
+         " the paper record and the live-readiness checks, live results, results by setup, open"
+         " trades, and how right your second opinions on other bots' trades were.", _obj(),
+         my_book),
     Tool("recall", "read", "Search what you remembered before (patterns, mistakes, notes).",
          _obj({"query": {"type": "string"}}), recall),
     Tool("remember", "safe", "Save something you learned so later thoughts can use it: a pattern"
@@ -865,13 +887,16 @@ TOOLS: tuple[Tool, ...] = (
                "mode": {"type": "string", "enum": ["paper", "off"]},
                "resume": {"type": "boolean"}, "reason": {"type": "string"}},
               ["symbol", "reason"]), book_settings),
-    Tool("paper_trade", "paper", "Open a PAPER trade in YOUR OWN book (strategy jarvis; never real"
-         " money, no order is sent) when you see a setup you would stake money on: a strong key"
-         " level holding or breaking, a pullback in the 4h trend, a pattern with evidence. Market"
-         " entry at the last price; stop beyond the level / structure (0.1-5%), target at least"
-         " 1.2R; sized to the book's risk; one open per symbol, a few a day; refused while your"
-         " circuit breaker is halted. Closed at the stop or target. Your record (my_book) is what"
-         " decides if you are ever trusted with live trades, so take only real setups.",
+    Tool("take_trade", "trade", "Take a trade in YOUR OWN book (strategy jarvis, not the"
+         " autopilot) when you see a setup you would stake money on: a strong key level holding"
+         " or breaking, a pullback in the 4h trend, a pattern with evidence. The book is PAPER"
+         " (practice) unless the owner turned it LIVE after your record passed readiness; then"
+         " this sends a REAL order through Risk -> Execution (small caps, testnet unless the owner"
+         " chose production). my_book says which. Market entry at the last price; stop beyond"
+         " the level / structure (0.1-5%), target at least 1.2R; sized by the book's risk; one"
+         " open per symbol, a few a day; refused while your circuit breaker is halted. Closed at"
+         " the stop or target. Your record decides if you are trusted with live trades, so take"
+         " only real setups.",
          _obj({"symbol": SYM, "side": {"type": "string", "enum": ["buy", "sell"]},
                "stop": {"type": "number"}, "target": {"type": "number"},
                "setup": {"type": "string", "enum": ["key_level_bounce", "key_level_break",
@@ -879,7 +904,7 @@ TOOLS: tuple[Tool, ...] = (
                                                     "reversal", "other"]},
                "reason": {"type": "string", "description": "why, in one or two sentences"},
                "confidence": {"type": "number", "minimum": 0, "maximum": 1}},
-              ["symbol", "side", "stop", "target", "setup", "reason"]), paper_trade),
+              ["symbol", "side", "stop", "target", "setup", "reason"]), take_trade),
     Tool("hold_setup", "paper", "Hold one setup type off on one book for 1-168 hours (e.g. gold"
          " pullbacks before London), or release your hold (paper books). The nightly playbook is"
          " kept; the hold sits on top. Logged; the owner can undo it.",
@@ -897,8 +922,9 @@ TOOLS: tuple[Tool, ...] = (
                "daily_loss_r": {"type": "number"}}, ["kind", "symbol", "why"]), propose),
 )  # fmt: skip
 BY_NAME = {t.name: t for t in TOOLS}
-TIERS = ("read", "safe", "paper", "propose")  # the only tiers a tool may have
-ACTS = ("safe", "paper", "propose")  # tiers whose calls are actions (shown as "act")
+# trade: take_trade only; paper unless the OWNER turned Jarvis's book live (book.py)
+TIERS = ("read", "safe", "paper", "trade", "propose")  # the only tiers a tool may have
+ACTS = ("safe", "paper", "trade", "propose")  # tiers whose calls are actions (shown as "act")
 
 
 async def run_tool(c: Ctx, name: str, args: dict[str, Any]) -> tuple[str, str, bool]:

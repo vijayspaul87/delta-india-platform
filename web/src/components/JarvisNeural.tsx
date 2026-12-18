@@ -88,6 +88,7 @@ const TONE: Record<Route["tone"], string> = {
   read: "#4fd1ff",
   safe: "#f5b93d",
   paper: "#3ddc97",
+  trade: "#ff9f43",
   propose: "#a78bfa",
   answer: "#ffffff",
   learn: "#c084fc",
@@ -380,6 +381,7 @@ export function JarvisNeural({ s, steps, mood }: { s: JState | undefined; steps:
         <span><i className="jvn-k jvn-k-read" /> reads</span>
         <span><i className="jvn-k jvn-k-safe" /> takes risk away</span>
         <span><i className="jvn-k jvn-k-paper" /> paper change</span>
+        <span><i className="jvn-k jvn-k-trade" /> its own trade</span>
         <span><i className="jvn-k jvn-k-propose" /> asks you</span>
         <span><i className="jvn-k jvn-k-answer" /> answer</span>
       </div>

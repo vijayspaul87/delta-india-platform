@@ -708,6 +708,19 @@ test("journal: market journal check-ins every 15 minutes, graded, with the score
   errs.check();
 });
 
+test("jarvis: a heads-up about your own position shows on any screen", async ({ page }) => {
+  // the card reads out what Jarvis said since the last visit (at most 15 minutes back)
+  await page.addInitScript(() => localStorage.setItem("jv-heard", new Date(Date.now() - 14 * 60_000).toISOString()));
+  await login(page);
+  await nav(page, "Positions");
+  const card = page.getByTestId("jv-headsup");
+  await expect(card).toContainText("Your position: Position opened: BTCUSD long 10");
+  await expect(card).toContainText("Put one under 49,400.");
+  await card.getByRole("link", { name: "Open Jarvis" }).click();
+  await expect(page).toHaveURL(/\/jarvis$/);
+  await expect(card).toHaveCount(0);
+});
+
 test("jarvis: the core, panels, thoughts with answers and the live behind-the-scenes feed", async ({ page }) => {
   const errs = watchErrors(page);
   await login(page);
@@ -735,6 +748,10 @@ test("jarvis: the core, panels, thoughts with answers and the live behind-the-sc
   await expect(bk).toContainText("AGREE right 1 of 1, DISAGREE right 1 of 1 (100% right)");
   await expect(bk).toContainText("trend pullback");
   await expect(bk).toContainText("open");
+  await expect(page.getByTestId("jv-book-mode")).toHaveText("PAPER");
+  await expect(page.getByTestId("jv-book-live")).toHaveCount(0); // never went live
+  await expect(bk.getByRole("button", { name: "Live (real orders)" })).toBeDisabled(); // not ready
+  await expect(page.getByTestId("jv-watching")).toContainText("Jarvis watches");
   await expect(page.getByTestId("jv-memory")).toContainText("1 rules · 1 patterns · 1 mistakes · 1 notes");
   await expect(page.getByTestId("jv-mem-check").first()).toContainText("19 of 22 trades agreed (a proven rule)");
   await expect(page.getByTestId("jv-schedule")).toContainText("Morning plan 08:30 IST · evening report 23:30 IST");

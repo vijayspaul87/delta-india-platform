@@ -1,9 +1,14 @@
 """Jarvis in the app (docs/JARVIS.md): what it is doing now, the live behind-the-scenes feed,
 its tasks and memory, and the owner's controls (ask, steer, write it up now, cancel).
 
-Nothing here places, changes or cancels an order, and Jarvis's own tools only take risk away,
-so no step-up. Asking queues a task for the jarvis agent (audited); it counts against
-JARVIS_DAILY_USD like every other thought.
+Nothing here places, changes or cancels an order. Asking queues a task for the jarvis agent
+(audited); it counts against JARVIS_DAILY_USD like every other thought.
+
+Jarvis's own book (docs/JARVIS.md §8): PUT /jarvis/book switches it off / paper / live. Going
+LIVE needs a paper record that passes the readiness checks and step-up; raising its live caps
+needs step-up; less risk (paper, off, lower caps) never does. Its "I'm ready" card (a
+jarvis_live proposal) is approved through the same route. GET /jarvis/heads-up feeds the
+app's spoken heads-ups about the owner's own positions.
 """
 
 from __future__ import annotations
@@ -16,9 +21,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from api.deps import Ctx, ctx
+from engine.autopilot.review import readiness
 from engine.common.trading.killswitch import get_kill_state
 from engine.common.trading.state import latest_mark
-from engine.jarvis import book, desk, learn
+from engine.jarvis import book, desk, learn, watch
 from engine.jarvis import changes as CH
 from engine.jarvis import engine as E
 from engine.jarvis import ideas as IDEAS
@@ -175,8 +181,98 @@ async def jarvis(c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
         "tools": [{"name": t.name, "tier": t.tier, "about": t.description} for t in T.TOOLS],
         **(await _owner_lists(pool)),
         "desk": await _desk(pool),
-        "book": await book.record(pool),  # its own paper book (stage 1: earn a record)
+        "book": await book.record(pool),  # its own book: paper record, live, the switch
+        "env": str(getattr(s.delta_env, "value", s.delta_env)),
+        "watching": [
+            {k: (v.isoformat() if isinstance(v, datetime) else v) for k, v in p.items()}
+            for p in await watch.owner_positions(pool)
+        ],
     }
+
+
+class JBookBody(BaseModel):
+    mode: Literal["off", "paper", "live"] | None = None
+    live_risk_usd: float | None = Field(default=None, gt=0, le=50)
+    live_max_day: int | None = Field(default=None, ge=0, le=10)
+
+
+@router.put("/jarvis/book")
+async def set_jarvis_book(body: JBookBody, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
+    """Jarvis's own book: off / paper / live and its live caps (see the module notes)."""
+    pool = c.st.pool
+    cur = await book.state(pool)
+    changes: dict[str, Any] = {}
+    for k in ("mode", "live_risk_usd", "live_max_day"):
+        v = getattr(body, k)
+        if v is not None and v != cur[k]:
+            changes[k] = v
+    if not changes:
+        return {"changed": {}}
+    after = {**cur, **changes}
+    riskier = []
+    if after["mode"] == "live" and cur["mode"] != "live":
+        ready = readiness(await book.paper_rs(pool))
+        if not ready["ready"]:
+            failed = "; ".join(x["text"] for x in ready["checks"] if not x["ok"])
+            raise HTTPException(
+                409, {"error": "not_ready", "detail": f"Jarvis is not ready for live: {failed}"}
+            )
+        riskier.append("turning Jarvis's book LIVE (real orders)")
+    if after["mode"] == "live":
+        for k, what in (("live_risk_usd", "risk a trade"), ("live_max_day", "trades a day")):
+            if k in changes and changes[k] > cur[k]:
+                riskier.append(f"raising Jarvis's live {what}")
+    if riskier:
+        c.require_stepup(" and ".join(riskier))
+    await pool.execute(
+        "UPDATE jarvis_book SET mode = $1, live_risk_usd = $2, live_max_day = $3,"
+        " updated_by = $4, updated_at = now() WHERE id = 1",
+        after["mode"], after["live_risk_usd"], after["live_max_day"], c.actor,
+    )  # fmt: skip
+    await c.audit("jarvis.book", "jarvis", changes=changes)
+    if "mode" in changes:
+        await E.step(pool, None, "act", f"The owner turned my book {changes['mode'].upper()}",
+                     {"by": c.actor, "changes": changes})  # fmt: skip
+    return {"changed": changes}
+
+
+@router.get("/jarvis/heads-up")
+async def heads_up(
+    since: str | None = Query(None, max_length=40),
+    c: Ctx = Depends(ctx),  # noqa: B008
+) -> dict[str, Any]:
+    """What the app should say aloud since `since` (ISO time): Jarvis's checks of the owner's
+    own positions and its "I'm ready" card. Without `since`: nothing, just the server time."""
+    now = datetime.now(UTC)
+    if not since:
+        return {"now": now.isoformat(), "items": []}
+    try:
+        t0 = datetime.fromisoformat(since.replace("Z", "+00:00"))
+    except ValueError as e:
+        raise HTTPException(422, {"error": "bad_since", "detail": "since: an ISO time"}) from e
+    if t0.tzinfo is None:
+        t0 = t0.replace(tzinfo=UTC)
+    rows = await c.st.pool.fetch(
+        "SELECT id, title, answer, trigger_kind, finished_at FROM jarvis_tasks"
+        " WHERE status = 'done' AND answer IS NOT NULL AND finished_at > $1"
+        " AND (trigger_kind LIKE 'position\\_%' OR trigger_kind LIKE 'pos\\_%')"
+        " ORDER BY finished_at LIMIT 5",
+        t0,
+    )
+    items = [
+        {"key": f"t{r['id']}", "ts": r["finished_at"].isoformat(), "title": r["title"],
+         "text": r["answer"], "task": r["id"]}
+        for r in rows
+    ]  # fmt: skip
+    for p in await c.st.pool.fetch(
+        "SELECT id, ts, title, why FROM jarvis_proposals WHERE kind = 'jarvis_live'"
+        " AND status = 'pending' AND ts > $1 ORDER BY ts LIMIT 1",
+        t0,
+    ):
+        items.append({"key": f"p{p['id']}", "ts": p["ts"].isoformat(), "title": p["title"],
+                      "text": p["why"], "proposal": p["id"]})  # fmt: skip
+    items.sort(key=lambda x: x["ts"])
+    return {"now": now.isoformat(), "items": items}
 
 
 async def _desk(pool: Any) -> dict[str, Any]:
@@ -394,6 +490,18 @@ async def approve(pid: int, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B
 
     r = await _pending(c, pid)
     args = json.loads(r["args"]) if isinstance(r["args"], str) else dict(r["args"] or {})
+    if r["kind"] == "jarvis_live":  # "I'm ready": the same checks as the switch on the screen
+        try:
+            out = await set_jarvis_book(JBookBody(mode="live"), c)
+        except HTTPException as e:
+            if e.status_code == 403:
+                raise
+            detail = e.detail.get("detail") if isinstance(e.detail, dict) else str(e.detail)
+            await _decide(c, pid, "failed", str(detail))
+            raise
+        await _decide(c, pid, "approved", json.dumps(out["changed"]))
+        await c.audit("jarvis.approve", str(pid), title=r["title"])
+        return {"id": pid, "status": "approved", "changed": out["changed"]}
     if r["kind"] == "go_live":
         body = BookBody(mode="live")
     elif r["kind"] == "live_risk":

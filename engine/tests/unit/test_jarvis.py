@@ -9,11 +9,13 @@ from engine.jarvis import tools as T
 from engine.jarvis import triggers
 
 
-def test_tools_only_read_take_risk_away_tune_paper_or_ask():
-    assert {t.tier for t in T.TOOLS} <= set(T.TIERS) == {"read", "safe", "paper", "propose"}
+def test_tools_only_read_take_risk_away_tune_paper_trade_own_book_or_ask():
+    assert {t.tier for t in T.TOOLS} <= set(T.TIERS) == {"read", "safe", "paper", "trade",
+                                                         "propose"}  # fmt: skip
     by = {tier: {t.name for t in T.TOOLS if t.tier == tier} for tier in T.TIERS}
     assert by["safe"] == {"remember", "pause_autopilot", "kill_switch", "suggest_build"}
-    assert by["paper"] == {"book_settings", "hold_setup", "paper_trade"}
+    assert by["paper"] == {"book_settings", "hold_setup"}
+    assert by["trade"] == {"take_trade"}  # its own book; live only when the owner said so
     assert by["propose"] == {"propose"}
     words = ("order", "live", "withdraw", "risk_usd", "release", "deploy", "secret", "api_key")
     for t in T.TOOLS:
@@ -22,16 +24,23 @@ def test_tools_only_read_take_risk_away_tune_paper_or_ask():
     # nothing can set a book live: book_settings' mode is paper / off only
     mode = T.BY_NAME["book_settings"].schema["properties"]["mode"]
     assert mode["enum"] == ["paper", "off"]
-    # its own book is paper only: no mode, size or risk argument, and no route to orders
-    assert not {"mode", "size", "risk_usd"} & set(T.BY_NAME["paper_trade"].schema["properties"])
+    # its own trades: no mode, size or risk argument; the book's switch decides
+    assert not {"mode", "size", "risk_usd"} & set(T.BY_NAME["take_trade"].schema["properties"])
     import inspect
 
     from engine.jarvis import book
 
     src = inspect.getsource(book)
-    for w in ("order_intents", "trade.intents", "submit", "'live'", '"live"', "Execution("):
+    # its only order path: the autopilot's live desk (an intent through Risk -> Execution),
+    # with its own origin; never a modify / cancel / close, never another strategy's trade
+    for w in ("Execution(", "Action.", "CLOSE_POSITION", "MODIFY", "cancel", "withdraw"):
         assert w not in src, w
-    assert "mode = 'paper'" in src and 'STRATEGY = "jarvis"' in src
+    assert "LiveDesk(pool, bus, origin=STRATEGY, actor=ACTOR)" in src
+    assert 'live = st["mode"] == "live"' in src and "if live:" in src
+    # only the owner turns it live: nothing in the engine writes mode = 'live'
+    for mod in (book, T, E):
+        assert "mode = 'live'," not in inspect.getsource(mod)
+        assert "SET mode = 'live'" not in inspect.getsource(mod)
 
 
 def test_unknown_tool_and_errors_come_back_as_text():
@@ -182,3 +191,33 @@ def test_paper_book_plan_rules_and_no_second_opinion_on_itself():
             book.plan_check(*args)
     assert triggers.match("bot.open", {"title": "PAPER LONG", "symbol": "BTCUSD",
                                        "strategy": "jarvis"}) is None  # fmt: skip
+
+
+def test_live_book_goes_back_to_paper_on_losses():
+    from engine.jarvis import book
+
+    assert book.losing([1.0, -1.0, -1.0], 0.0) is None
+    assert book.losing([2.0, -1.0, -0.5, 0.0], 0.0) == "3 live losses in a row"
+    assert book.losing([1.0, -1.0], -2.1) == "-2.10R lost live today (limit -2R)"
+    assert book.losing([], -1.9) is None
+
+
+def test_owner_position_heads_ups_and_triggers():
+    from engine.jarvis import watch
+
+    f = watch.position_flags
+    assert f(True, 100, 101, None, None) == ["nostop"]
+    assert f(True, 100, 99.3, 99, 104) == []  # 70% of the way to the stop
+    assert f(True, 100, 99.2, 99, 104) == ["near_stop"]
+    assert f(False, 100, 100.8, 101, 96) == ["near_stop"]
+    assert f(True, 100, 103.3, 99, 104) == ["near_target"]
+    assert f(False, 100, 96.7, 101, 96) == ["near_target"]
+    assert f(True, 100, 100.5, 100.2, None) == []  # a stop already in profit: no "near stop"
+    t = triggers.match("position.opened", {"title": "Position opened: BTCUSD long 10",
+                                           "symbol": "BTCUSD"})  # fmt: skip
+    assert t is not None and t.name == "position_BTCUSD" and t.deep
+    assert "read aloud" in t.prompt and "NO stop" in t.prompt
+    t = triggers.match("position.nostop", {"title": "x", "symbol": "XAUTUSD"})
+    assert t is not None and t.name == "pos_nostop_XAUTUSD" and not t.deep
+    t = triggers.match("position.near_stop", {"title": "x", "symbol": "BTCUSD"})
+    assert t is not None and "never advise moving the stop further away" in t.prompt

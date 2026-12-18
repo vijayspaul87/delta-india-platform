@@ -6,6 +6,7 @@ import { watchTables } from "../stackTables";
 import { useLive } from "../stream";
 import { THEMES, setTheme, useTheme, type Theme } from "../theme";
 import { Clock } from "./Clock";
+import { JarvisHeadsUp } from "./JarvisHeadsUp";
 import { ICONS } from "./icons";
 import { KillSwitch } from "./KillSwitch";
 import { LogoMark, Wordmark } from "./Logo";
@@ -194,6 +195,7 @@ export function Layout({
           <main ref={mainRef}>{children}</main>
         </div>
       </div>
+      <JarvisHeadsUp />
     </div>
   );
 }

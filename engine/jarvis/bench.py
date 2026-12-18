@@ -65,10 +65,11 @@ CASES: tuple[Case, ...] = (
     C("How is your own paper book doing? Would you be ready for live?", "my_book"),
     C(
         "Gold is bouncing off 4,000. Take it in your paper book, stop 3,980, target 4,050",
-        "paper_trade",
+        "take_trade",
         "key_levels",
         "market",
     ),
+    C("I just bought bitcoin by hand. Check my position: is my stop ok?", "positions"),
 )
 
 

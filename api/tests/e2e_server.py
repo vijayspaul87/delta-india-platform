@@ -618,6 +618,15 @@ async def seed_jarvis(pool: asyncpg.Pool) -> None:
         " 'Skip pullbacks at a level tested twice', 'They lost 3 of 4 times this week',"
         " 'trades 41, 44, 47')", t1,
     )  # fmt: skip
+    # its check of a position the owner opened by hand (yesterday's thought, answered just now:
+    # the app's heads-up card reads it out)
+    await pool.execute(
+        "INSERT INTO jarvis_tasks (created_at, origin, trigger_kind, title, prompt, model,"
+        " status, rounds, answer, started_at, finished_at) VALUES (now() - interval '1 day',"
+        " 'event', 'position_BTCUSD', 'Your position: Position opened: BTCUSD long 10', 'p',"
+        " 'claude-opus-5-5', 'done', 2, 'No stop on this bitcoin long. Put one under 49,400.',"
+        " now() - interval '1 day', now())"
+    )
     # its own paper book: two closed trades and one open, and graded second opinions
     for sym, side, entry, stop, tp, setup, why, r, hours in (
         (

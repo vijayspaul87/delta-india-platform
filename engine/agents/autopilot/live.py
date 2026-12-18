@@ -43,8 +43,9 @@ class Status:
 
 
 class LiveDesk:
-    def __init__(self, pool: Any, bus: RedisBus) -> None:
+    def __init__(self, pool: Any, bus: RedisBus, origin: str = ORIGIN, actor: str = ACTOR) -> None:
         self.pool, self.bus = pool, bus
+        self.origin, self.actor = origin, actor  # Jarvis's live book uses its own (jarvis)
 
     async def why_not(self, sym: str) -> str | None:
         """Why a live entry cannot be sent now (None: it can)."""
@@ -74,7 +75,7 @@ class LiveDesk:
     ) -> Any:
         """Send the entry (market + bracket) and record the trade (mode 'live')."""
         intent = OrderIntent.create(
-            ORIGIN,
+            self.origin,
             Action.PLACE,
             sym,
             idempotency_key=f"{ref}:entry",
@@ -84,13 +85,13 @@ class LiveDesk:
             bracket_stop_loss_price=stop,
             bracket_take_profit_price=tp,
         )
-        await submit_intent(self.pool, self.bus, intent, actor=ACTOR)
+        await submit_intent(self.pool, self.bus, intent, actor=self.actor)
         return await self.pool.fetchrow(
             "INSERT INTO bot_trades (mode, strategy, symbol, side, size, entry, stop_loss,"
             " take_profit, risk_usd, setup_id, intent_id, entry_kind, trail, runner_managed)"
             " VALUES ('live', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'market', $11::jsonb, TRUE)"
             " ON CONFLICT DO NOTHING RETURNING *",
-            ORIGIN, sym, side, size, price, stop, tp, risk_usd, ref, intent.id, trail,
+            self.origin, sym, side, size, price, stop, tp, risk_usd, ref, intent.id, trail,
         )  # fmt: skip
 
     async def status(self, t: Any) -> Status:
@@ -144,20 +145,23 @@ class LiveDesk:
         if better <= 0:
             return False  # a stop only ever moves towards profit
         intent = OrderIntent.create(
-            ORIGIN,
+            self.origin,
             Action.MODIFY,
             t["symbol"],
-            idempotency_key=f"autopilot:{t['id']}:stop:{new_stop}",
+            idempotency_key=f"{self.origin}:{t['id']}:stop:{new_stop}",
             order_id=int(row["id"]),
             stop_price=new_stop,
         )
-        await submit_intent(self.pool, self.bus, intent, actor=ACTOR)
+        await submit_intent(self.pool, self.bus, intent, actor=self.actor)
         return True
 
     async def close(self, t: Any, why: str) -> None:
         """Close the position at market (time stop, trend cut)."""
         intent = OrderIntent.create(
-            ORIGIN, Action.CLOSE_POSITION, t["symbol"], idempotency_key=f"autopilot:{t['id']}:close"
+            self.origin,
+            Action.CLOSE_POSITION,
+            t["symbol"],
+            idempotency_key=f"{self.origin}:{t['id']}:close",
         )
-        await submit_intent(self.pool, self.bus, intent, actor=ACTOR)
+        await submit_intent(self.pool, self.bus, intent, actor=self.actor)
         log.info("live close", extra={"symbol": t["symbol"], "why": why})

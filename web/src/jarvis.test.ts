@@ -13,7 +13,10 @@ import {
   modelName,
   coreLabel,
   bookLine,
+  headsUpSince,
+  liveLine,
   readyLine,
+  watchStop,
   type JBook,
   routeOf,
   senseOf,
@@ -173,5 +176,26 @@ describe("needs you", () => {
     expect(bookLine({ ...b, trades: 1, total_r: -1.04, win_rate: 0, pf: 0 })).toBe("1 trade · -1.04R · 0% won · PF 0.00");
     expect(bookLine({ ...b, trades: 12, total_r: 3.4, win_rate: 0.583, pf: 1.62 })).toBe("12 trades · +3.40R · 58% won · PF 1.62");
     expect(readyLine({ ...b, ready: true })).toContain("may ask you to go live");
+  });
+  it("its live line: none until it went live, then trades, R and dollars", () => {
+    const live = { risk_usd: 2, max_day: 2, trades: 0, total_r: 0, win_rate: null, pnl_usd: 0, recent: [], demoted_at: null, demote_reason: null };
+    const b: JBook = {
+      ready: true, trades: 60, avg_r: 0.7, total_r: 40, win_rate: 0.66, pf: 2.9, by_setup: [], open: [], recent: [], checks: [],
+      verdicts: { agree: 0, agree_right: 0, disagree: 0, disagree_right: 0, accuracy: null, text: "" },
+      mode: "paper", live,
+    };
+    expect(liveLine(b)).toBeNull();
+    expect(liveLine({ ...b, mode: "live" })).toBe("LIVE · no closed trades yet · $2 a trade, 2 a day");
+    expect(liveLine({ ...b, live: { ...live, trades: 3, total_r: -1.234, pnl_usd: -2.5 } })).toBe("LIVE · 3 trades · -1.23R · -$2.50");
+    expect(liveLine({ ...b, live: { ...live, trades: 1, total_r: 1.5, pnl_usd: 3 } })).toBe("LIVE · 1 trade · +1.50R · +$3.00");
+  });
+  it("your positions: the stop line and where the spoken heads-ups start", () => {
+    const p = { symbol: "BTCUSD", long: true, size: 10, entry: 50000, price: 50000, stop: null, target: null };
+    expect(watchStop(p)).toBe("NO STOP");
+    expect(watchStop({ ...p, stop: 49350 })).toBe("Stop 49,350 (1.3% away)");
+    const now = "2026-12-18T10:00:00.000Z";
+    expect(headsUpSince(null, now)).toBe(now); // first visit: nothing old is read out
+    expect(headsUpSince("2026-12-18T09:55:00.000Z", now)).toBe("2026-12-18T09:55:00.000Z");
+    expect(headsUpSince("2026-12-18T06:00:00.000Z", now)).toBe("2026-12-18T09:45:00.000Z"); // 15 min at most
   });
 });

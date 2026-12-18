@@ -2,6 +2,31 @@
 
 ## [Unreleased]
 
+### Added (Jarvis trading, stages 2 and 3; Jarvis watches your own positions)
+- Stage 2, "I'm ready": when Jarvis's paper record passes every readiness check, rules (not
+  the model) put one card on the Jarvis screen and in Mattermost: "I'm ready to place real
+  orders", with the record. Approve it (needs your code) or reject it; it asks again at most
+  every 3 days.
+- Stage 3, live: only after you turn its book live (the card, or the new Off / Paper / Live
+  switch on the Jarvis screen; live needs a ready record and your code, more live risk needs
+  your code, less never does). The tool is now `take_trade` (tier "trade"): paper, or when
+  live an order intent (origin `jarvis`, market entry with its bracket stop and target)
+  through Risk -> Execution, exactly like the autopilot's live desk. Small caps of its own
+  ($2 a trade, 2 live trades a day by default, at most $50 / 10), never on a symbol with a
+  position or a working entry, testnet unless the server is set to production. It follows
+  its live trades (refused entry, the real fill, the bracket's exit), grades them in R, and
+  goes back to paper by itself after 3 live losses in a row or -2R in a day.
+- Your own positions: every position you open by hand (in the app, on Delta, from
+  TradingView) gets a check from Jarvis (stop set? size, reward:risk, trend, key levels), and
+  the watch gives a heads-up when one has no stop after 2 minutes, gets close to its stop
+  (75 % of the way) or to its target (80 %). A card shows on every screen of the app and
+  is read out loud with "Read answers aloud" on; the answers also go to Mattermost.
+  JARVIS_POSITIONS=false turns it off. A new "Your positions: Jarvis watches" panel lists
+  them with their stop and target.
+- Migration 0045 (jarvis_book, proposal kind jarvis_live). API: PUT /jarvis/book,
+  GET /jarvis/heads-up; GET /jarvis has `env`, `watching` and the book's mode and live record.
+  Bench 28 cases.
+
 ### Added (Jarvis trading, stage 1: its own paper book)
 - Jarvis now takes the setups it would stake money on in its OWN PAPER book (never real
   money; no order path exists): a strong key level holding or breaking, a pullback in the 4h
@@ -16,8 +41,7 @@
 - Jarvis screen: "Its own paper book" panel (record, readiness checks, second-opinion score,
   by setup, open and recent trades with the reason). Tools `paper_trade`, `my_book`; bench
   27 cases. Its trades stay out of the Bot page's counts. Migration 0044 (jarvis_verdicts).
-- Stages 2 (it says "I'm ready" with the record, you approve) and 3 (live through Risk ->
-  Execution, small caps, testnet first) are planned in docs/JARVIS.md §8, not built.
+- Stages 2 and 3 followed in the next change (above).
 
 ### Added (Jarvis: neural view)
 - "Neural view" panel on the Jarvis screen: its senses (you, trades, danger, chart watch,

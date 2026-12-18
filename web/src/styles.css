@@ -5037,6 +5037,7 @@ tr.selected td {
 .jvn-axon.jvn-safe { stroke: var(--warn); }
 .jvn-axon.jvn-paper { stroke: var(--pos); }
 .jvn-axon.jvn-propose { stroke: #a78bfa; }
+.jvn-axon.jvn-trade { stroke: #ff9f43; }
 .jvn-axon.on { opacity: 0.9; stroke-width: 2; stroke-dasharray: 6 5; animation: jvn-flow 0.8s linear infinite; }
 .jvn-node, .jvn-neuron, .jvn-coreball, .jvn-ripple { transform-box: fill-box; transform-origin: center; }
 .jvn-neuron { fill: currentColor; opacity: 0.55; }
@@ -5048,6 +5049,7 @@ tr.selected td {
 .jvn-tool.jvn-safe { color: var(--warn); }
 .jvn-tool.jvn-paper { color: var(--pos); }
 .jvn-tool.jvn-propose { color: #a78bfa; }
+.jvn-tool.jvn-trade { color: #ff9f43; }
 .jvn-tool.on .jvn-node { opacity: 1; filter: drop-shadow(0 0 6px currentColor); animation: jv-pulse 0.9s ease-in-out infinite; }
 .jvn-tool.on text { fill: var(--text); }
 .jvn-outn .jvn-node { fill: #0b1420; stroke: var(--text); stroke-width: 1.5; }
@@ -5070,6 +5072,7 @@ tr.selected td {
 .jvn-k-safe { background: var(--warn); }
 .jvn-k-paper { background: var(--pos); }
 .jvn-k-propose { background: #a78bfa; }
+.jvn-k-trade { background: #ff9f43; }
 .jvn-k-answer { background: #fff; }
 .jvn-trace { list-style: none; margin: 8px 0 0; padding: 0; font-size: 12px; display: grid; gap: 3px; }
 .jvn-trace li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -5093,3 +5096,25 @@ tr.selected td {
   .jv-cost { display: none; }
   .jv-detail { padding-left: 8px; }
 }
+
+/* Jarvis's book switch, the owner's watched positions, and the heads-up card on every screen */
+.jv-book-modes { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0 8px; }
+.jv-book-modes .btn.on.live { background: var(--neg); color: #fff; border-color: var(--neg); }
+.jv-book-modes .btn.on.paper { background: var(--pos); color: #04140c; border-color: var(--pos); }
+.jv-book-mode { margin-left: auto; font-size: 11px; letter-spacing: 0.12em; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--border); }
+.jv-book-mode.live { color: var(--neg); border-color: var(--neg); }
+.jv-book-mode.paper { color: var(--pos); border-color: var(--pos); }
+.jv-live-tag { color: var(--neg); }
+.jv-watch { display: flex; flex-wrap: wrap; gap: 2px 10px; padding: 5px 0; border-top: 1px solid var(--border); align-items: baseline; }
+.jv-headsup {
+  position: fixed; right: 16px; bottom: 16px; z-index: 60; width: min(380px, calc(100vw - 32px));
+  background: var(--panel, #0b1420); border: 1px solid #4fd1ff; border-radius: 10px; padding: 10px 12px;
+  box-shadow: 0 0 24px rgba(79, 209, 255, 0.25); animation: jv-slide 0.3s ease-out;
+}
+.jv-headsup-head { display: flex; gap: 8px; align-items: baseline; }
+.jv-headsup-head b { color: #4fd1ff; letter-spacing: 0.2em; font-size: 11px; }
+.jv-headsup-head span { flex: 1; font-weight: 600; }
+.jv-headsup p { margin: 6px 0; }
+@media (max-width: 700px) { .jv-headsup { bottom: 72px; right: 8px; width: calc(100vw - 16px); } }
+@keyframes jv-slide { from { transform: translateY(20px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .jv-headsup { animation: none; } }
