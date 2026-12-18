@@ -36,6 +36,7 @@ import {
   type JTask,
 } from "../jarvis";
 import { ErrorText, toast } from "../components/ui";
+import { JarvisNeural } from "../components/JarvisNeural";
 import { canListen, canSpeak, listen, primeSpeech, speak, speakable, stopSpeaking } from "../voice";
 
 const NAMES: Record<string, string> = { BTCUSD: "Bitcoin", XAUTUSD: "Gold" };
@@ -635,6 +636,15 @@ export function JarvisPage() {
           </Panel>
         </div>
       </div>
+
+      <section className="jv-panel jv-neural-panel">
+        <header>
+          <span className="jv-n">09</span>
+          <h3>Neural view: what it is doing</h3>
+          <span className="muted small">every step travels the network live · hover a node for what it is</span>
+        </header>
+        <JarvisNeural s={s} steps={steps} mood={m} />
+      </section>
 
       <div className="jv-row2">
         <NeedsYou proposals={s?.proposals ?? []} changes={s?.changes ?? []} busy={act.busy} onDecide={decide} onUndo={undo} />

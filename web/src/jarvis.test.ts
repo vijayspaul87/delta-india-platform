@@ -12,6 +12,9 @@ import {
   mergeSteps,
   modelName,
   coreLabel,
+  routeOf,
+  senseOf,
+  toolHeat,
   coreMood,
   mood,
   moodText,
@@ -131,5 +134,29 @@ describe("needs you", () => {
     expect(coreLabel("watching", false)).toBe("watching");
     expect(coreLabel("off", true)).toBe("offline");
     expect(coreLabel("speaking", true)).toBe("speaking · tap to stop");
+  });
+  it("neural view: each step's path through senses, neurons, core, tools and outputs", () => {
+    const st = (kind: JStep["kind"], detail: Record<string, unknown> | null, task_id: number | null = 1): JStep => ({
+      ...step(1), kind, detail, task_id,
+    });
+    expect(senseOf(st("trigger", { origin: "owner", kind: "ask" }))).toBe("owner");
+    expect(senseOf(st("trigger", { origin: "schedule", kind: "plan" }))).toBe("schedule");
+    expect(senseOf(st("trigger", { origin: "event", kind: "chart_level_XAUTUSD" }))).toBe("chart");
+    expect(senseOf(st("trigger", { origin: "event", kind: "danger_kill.auto" }))).toBe("danger");
+    expect(senseOf(st("trigger", { origin: "event", kind: "setup_BTCUSD" }))).toBe("trades");
+    const tr = routeOf(st("trigger", { origin: "event", kind: "market_btc.move" }));
+    expect(tr.hops.map((h) => h.kind)).toEqual(["sense", "h1", "h2", "core"]);
+    expect(routeOf(st("tool", { tool: "market", tier: "read" })).hops).toEqual([
+      { kind: "core" }, { kind: "tool", name: "market" }, { kind: "core" },
+    ]);
+    const paper = routeOf(st("act", { tool: "book_settings", tier: "paper", change: 7 }));
+    expect(paper.tone).toBe("paper");
+    expect(paper.hops.at(-1)).toEqual({ kind: "out", id: "changes" });
+    expect(routeOf(st("act", { tool: "propose", tier: "propose" })).hops.at(-1)).toEqual({ kind: "out", id: "needs" });
+    expect(routeOf(st("answer", { text: "x" })).hops.at(-1)).toEqual({ kind: "out", id: "answer" });
+    expect(routeOf(st("learn", null)).hops.at(-1)).toEqual({ kind: "out", id: "memory" });
+    expect(routeOf(st("skip", null, null)).tone).toBe("skip");
+    expect(routeOf(st("error", null)).hops).toEqual([{ kind: "core" }]);
+    expect(toolHeat([st("tool", { tool: "market" }), st("act", { tool: "market" }), st("think", { tool: "x" })])).toEqual({ market: 2 });
   });
 });

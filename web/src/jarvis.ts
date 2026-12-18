@@ -260,3 +260,76 @@ export function circuitText(c: JDeskSymbol["circuit"]): string {
   const t = until ? new Date(until).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
   return `${c.state === "HALTED" ? "Halted" : "Cooldown"}${t ? ` to ${t}` : ""}`;
 }
+
+// ---- the neural view: which nodes a step lights up (pure, so it can be tested)
+export type Sense = "owner" | "trades" | "danger" | "chart" | "schedule";
+export const SENSES: { id: Sense; label: string; about: string }[] = [
+  { id: "owner", label: "You", about: "Your questions: the screen, voice, Mattermost /jarvis" },
+  { id: "trades", label: "Trades", about: "A trade opens (second opinion) or loses; losing streaks" },
+  { id: "danger", label: "Danger", about: "Kill switch, liquidation risk, failed orders, a service down" },
+  { id: "chart", label: "Chart watch", about: "Fast moves, strong key levels, regime changes, big news" },
+  { id: "schedule", label: "Schedule", about: "Morning plan 08:30 and evening report 23:30 IST" },
+];
+export type Output = "answer" | "memory" | "changes" | "needs";
+export const OUTPUTS: { id: Output; label: string; about: string }[] = [
+  { id: "answer", label: "Answer", about: "Its answer: on this screen, read aloud, posted to Mattermost" },
+  { id: "memory", label: "Memory", about: "Patterns, mistakes and rules it learns from trades" },
+  { id: "changes", label: "Changes", about: "What it changed (paper books, holds, pauses), each with undo" },
+  { id: "needs", label: "Needs you", about: "Cards only you can approve (go live, more live risk)" },
+];
+
+/** The sense a trigger step came in through. */
+export function senseOf(s: JStep): Sense {
+  const d = s.detail ?? {};
+  if (d.origin === "owner") return "owner";
+  if (d.origin === "schedule") return "schedule";
+  const k = String(d.kind ?? "");
+  if (k.startsWith("danger_") || k.startsWith("ops_")) return "danger";
+  if (k.startsWith("chart_") || k.startsWith("market_")) return "chart";
+  return "trades";
+}
+
+export type Hop = { kind: "sense"; id: Sense } | { kind: "h1" } | { kind: "h2" } | { kind: "core" } | { kind: "tool"; name: string } | { kind: "out"; id: Output };
+export interface Route {
+  hops: Hop[];
+  tone: "sense" | "read" | "safe" | "paper" | "propose" | "answer" | "learn" | "error" | "skip" | "think";
+}
+
+/** The path a step's pulse takes through the network. */
+export function routeOf(s: JStep, skipSense: Sense = "trades"): Route {
+  const core: Hop = { kind: "core" };
+  const d = s.detail ?? {};
+  const tool = typeof d.tool === "string" ? d.tool : null;
+  switch (s.kind) {
+    case "trigger":
+      return { hops: [{ kind: "sense", id: senseOf(s) }, { kind: "h1" }, { kind: "h2" }, core], tone: "sense" };
+    case "skip":
+      return { hops: [{ kind: "sense", id: s.task_id === null ? skipSense : senseOf(s) }, { kind: "h1" }], tone: "skip" };
+    case "tool":
+      return tool ? { hops: [core, { kind: "tool", name: tool }, core], tone: "read" } : { hops: [core], tone: "think" };
+    case "act": {
+      const tier = String(d.tier ?? "safe");
+      const tone = tier === "paper" || tier === "propose" ? tier : "safe";
+      const out: Hop[] = tier === "propose" ? [{ kind: "out", id: "needs" }] : d.change ? [{ kind: "out", id: "changes" }] : [];
+      return { hops: [core, ...(tool ? [{ kind: "tool", name: tool } as Hop] : []), core, ...out], tone };
+    }
+    case "answer":
+      return { hops: [core, { kind: "out", id: "answer" }], tone: "answer" };
+    case "learn":
+      return { hops: [core, { kind: "out", id: "memory" }], tone: "learn" };
+    case "error":
+      return { hops: [core], tone: "error" };
+    default:
+      return { hops: [core], tone: "think" };
+  }
+}
+
+/** How often each tool was used in these steps (the view makes busy tools bigger). */
+export function toolHeat(steps: JStep[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const s of steps) {
+    const t = s.detail?.tool;
+    if ((s.kind === "tool" || s.kind === "act") && typeof t === "string") out[t] = (out[t] ?? 0) + 1;
+  }
+  return out;
+}

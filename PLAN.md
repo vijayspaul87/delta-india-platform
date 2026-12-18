@@ -375,6 +375,10 @@ docs/JARVIS.md.
   quiet 6 h per level), chart.regime (hourly, zone stored in redis, UNKNOWN ignored).
   Answers of setup_* / chart_* thoughts are posted as jarvis.answer. bot.open carries
   strategy and trade_id.
+- Neural view (web/src/components/JarvisNeural.tsx, helpers senseOf / routeOf / toolHeat in
+  web/src/jarvis.ts): an SVG network (senses -> 2 neuron layers -> core -> tools / outputs);
+  each step from /jarvis/steps is a pulse along its route (RAF loop, refs, no re-render per
+  frame); landscape and portrait layouts; prefers-reduced-motion = no pulses.
 
 ## 5. Data
 

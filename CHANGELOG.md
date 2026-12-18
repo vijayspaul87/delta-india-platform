@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Added (Jarvis: neural view)
+- "Neural view" panel on the Jarvis screen: its senses (you, trades, danger, chart watch,
+  schedule) feed two layers of neurons into the core, which fires to its tools, memory and
+  outputs (answer, changes, needs you). Every real step travels the network live as a pulse
+  coloured by what it is (read, takes risk away, paper change, asks you, answer, lesson); the
+  tool in use stays lit, busy tools grow; the last five steps are listed under it. Opens by
+  replaying the latest steps; a portrait layout on phones; reduced motion turns pulses off.
+
 ### Added (Jarvis watches the charts and reviews every setup)
 - Second opinion on every bot trade that opens (autopilot and strategies): Jarvis runs the
   pre-trade check, regime, circuit breaker and key levels and posts three lines to

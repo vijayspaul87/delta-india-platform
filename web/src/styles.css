@@ -5017,6 +5017,60 @@ tr.selected td {
 .jv-steer { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .jv-steer input { flex: 1; min-width: 180px; }
 
+/* ---- the neural view */
+.jv-neural-panel header { flex-wrap: wrap; }
+.jvn { color: var(--jv); }
+.jvn svg { width: 100%; height: auto; display: block; overflow: visible; }
+.jvn text { fill: var(--muted); font-family: inherit; letter-spacing: 0.02em; }
+.jvn-syn path { fill: none; stroke: currentColor; stroke-width: 0.6; opacity: 0.12; }
+.jvn-syn .jvn-out-syn { opacity: 0.25; stroke-dasharray: 3 4; }
+.jvn-axon { fill: none; stroke: currentColor; stroke-width: 0.8; opacity: 0.18; }
+.jvn-axon.jvn-safe { stroke: var(--warn); }
+.jvn-axon.jvn-paper { stroke: var(--pos); }
+.jvn-axon.jvn-propose { stroke: #a78bfa; }
+.jvn-axon.on { opacity: 0.9; stroke-width: 2; stroke-dasharray: 6 5; animation: jvn-flow 0.8s linear infinite; }
+.jvn-node, .jvn-neuron, .jvn-coreball, .jvn-ripple { transform-box: fill-box; transform-origin: center; }
+.jvn-neuron { fill: currentColor; opacity: 0.55; }
+.jvn-sense .jvn-node { fill: #0b1420; stroke: currentColor; stroke-width: 2; }
+.jvn-sense text { fill: var(--text); font-weight: 600; }
+.jvn-tool .jvn-node { fill: currentColor; opacity: 0.5; }
+.jvn-tool.used .jvn-node { opacity: 0.85; }
+.jvn-tool.jvn-read, .jvn-axon.jvn-read { color: #4fd1ff; }
+.jvn-tool.jvn-safe { color: var(--warn); }
+.jvn-tool.jvn-paper { color: var(--pos); }
+.jvn-tool.jvn-propose { color: #a78bfa; }
+.jvn-tool.on .jvn-node { opacity: 1; filter: drop-shadow(0 0 6px currentColor); animation: jv-pulse 0.9s ease-in-out infinite; }
+.jvn-tool.on text { fill: var(--text); }
+.jvn-outn .jvn-node { fill: #0b1420; stroke: var(--text); stroke-width: 1.5; }
+.jvn-o-answer { color: #fff; }
+.jvn-o-memory .jvn-node { stroke: #c084fc; }
+.jvn-o-changes .jvn-node { stroke: var(--pos); }
+.jvn-o-needs .jvn-node { stroke: #a78bfa; }
+.jvn-outn text { fill: var(--text); }
+.jvn-ripple { fill: none; stroke: currentColor; stroke-width: 1.5; opacity: 0.35; }
+.jvn-corelabel { fill: var(--text) !important; letter-spacing: 0.3em !important; font-weight: 600; }
+.jvn-thinking, .jvn-acting { color: var(--warn); }
+.jvn-acting { color: var(--pos); }
+.jvn-alert { color: var(--neg); }
+.jvn-off { color: var(--muted); }
+.jvn-thinking .jvn-coreball, .jvn-acting .jvn-coreball { animation: jv-breathe 1.2s ease-in-out infinite; }
+.jvn-watching .jvn-coreball { animation: jv-breathe 3.5s ease-in-out infinite; }
+.jvn-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; }
+.jvn-k { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; }
+.jvn-k-sense, .jvn-k-read { background: #4fd1ff; }
+.jvn-k-safe { background: var(--warn); }
+.jvn-k-paper { background: var(--pos); }
+.jvn-k-propose { background: #a78bfa; }
+.jvn-k-answer { background: #fff; }
+.jvn-trace { list-style: none; margin: 8px 0 0; padding: 0; font-size: 12px; display: grid; gap: 3px; }
+.jvn-trace li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.jvn-trace li:first-child { color: var(--text); }
+.jvn-trace li:not(:first-child) { color: var(--muted); }
+@keyframes jvn-flow { to { stroke-dashoffset: -22; } }
+@media (prefers-reduced-motion: reduce) {
+  .jvn * { animation: none !important; }
+}
+
 @media (max-width: 1100px) {
   .jv-grid { grid-template-columns: 1fr; }
   .jv-row2 { grid-template-columns: 1fr; }
