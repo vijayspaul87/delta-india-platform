@@ -9,16 +9,16 @@ from engine.jarvis import tools as T
 from engine.tests.integration.test_jarvis_agent import books
 
 
-async def candles(pool, sym, days, start=50_000.0, step=0.002):
+async def candles(pool, sym, days, start=50_000.0, step=0.002, mark=False):
     t0 = datetime.now(UTC).replace(minute=0, second=0, microsecond=0) - timedelta(days=days)
     rows = []
     for d in range(days):
         for h in (0, 12):
             px = start * (1 + step) ** d
-            rows.append((sym, "1h", t0 + timedelta(days=d, hours=h), px, px, px, px))
+            rows.append((sym, "1h", t0 + timedelta(days=d, hours=h), px, px, px, px, mark))
     await pool.executemany(
-        "INSERT INTO candles (symbol, resolution, ts, open, high, low, close, volume, source)"
-        " VALUES ($1,$2,$3,$4,$5,$6,$7,1,'test') ON CONFLICT DO NOTHING",
+        "INSERT INTO candles (symbol, resolution, ts, open, high, low, close, is_mark, volume,"
+        " source) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,1,'test') ON CONFLICT DO NOTHING",
         rows,
     )
 
@@ -52,8 +52,10 @@ async def test_regime_from_stored_candles_and_funding(pg_pool):
     assert gold.zone == "UNKNOWN" and gold.days == 0
     # a recently listed contract: 30 traded days, 240 days of mark price -> the mark wins
     await candles(pg_pool, "XAUTUSD", 30, start=4000)
-    await candles(pg_pool, "MARK:XAUTUSD", 240, start=3000)
-    assert len(await desk.daily_closes(pg_pool, "XAUTUSD")) >= 239
+    assert len(await desk.daily_closes(pg_pool, "XAUTUSD")) <= 31
+    await candles(pg_pool, "XAUTUSD", 240, start=3000, step=0, mark=True)
+    closes = await desk.daily_closes(pg_pool, "XAUTUSD")
+    assert len(closes) >= 239 and set(closes) == {3000.0}  # the mark series alone, not mixed
     assert (await desk.regime(pg_pool, "XAUTUSD")).zone != "UNKNOWN"
 
 

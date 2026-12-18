@@ -19,7 +19,7 @@
     postmortem, a big move the scenario. Bench: 25 cases.
   - The Jarvis screen shows each symbol's regime bar and circuit state.
   - Gold was listed on Delta only weeks ago: the regime uses its mark-price history (months)
-    when that goes back further than the traded candles.
+    when that goes back further than the traded candles (one series, never the two mixed).
   - Jarvis's `autopilot` tool now reports each book's closed trades today and over 7 days, so
     "how did the books do this week?" goes there, not to the coach (bench miss on the server).
 - Voice: tap the core (or the mic) and speak; Jarvis answers on screen and reads it aloud
