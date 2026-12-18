@@ -69,7 +69,7 @@ Bring these up at the start of the next chat until done:
     (now 30 cases).
 13. **Jarvis deploy flow** (2026-12-18, docs/JARVIS.md §11): deploy brings migration 0047.
     One-time setup in SERVER_RUNBOOK "Jarvis deploy flow": Claude GitHub app + the repo secret
-    ANTHROPIC_API_KEY, and JARVIS_GITHUB_TOKEN / JARVIS_GITHUB_REPO in the server's .env. Then
+    CLAUDE_CODE_OAUTH_TOKEN (owner's Max plan, `claude setup-token`) or ANTHROPIC_API_KEY, and JARVIS_GITHUB_TOKEN / JARVIS_GITHUB_REPO in the server's .env. Then
     "Jarvis, add ..." -> panel 13: Send to Claude -> (CI) -> Merge & deploy. Not yet tried end
     to end against real GitHub: the first real change is the test; watch its issue and PR.
 

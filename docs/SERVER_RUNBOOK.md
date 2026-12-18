@@ -148,8 +148,14 @@ the Jarvis screen, panel 13 (docs/JARVIS.md §11). One-time setup:
 
 1. **Claude on GitHub:** install the Claude GitHub app on this repository
    (https://github.com/apps/claude), then in the repository's Settings -> Secrets and
-   variables -> Actions add the secret `ANTHROPIC_API_KEY` (a key from console.anthropic.com;
-   Claude's runs are billed to it). Type it into GitHub's page yourself; never into a chat.
+   variables -> Actions add ONE secret (type it into GitHub's page yourself; never a chat):
+   - `CLAUDE_CODE_OAUTH_TOKEN` to use your Claude Pro/Max plan: on the Mac run
+     `claude setup-token`, sign in with the Claude account that has the plan (it does not
+     have to match the GitHub or server email), and paste the token it prints into GitHub.
+     Runs count against the plan's usage limits; no per-use bill.
+   - or `ANTHROPIC_API_KEY` (console.anthropic.com), billed per use.
+   The plan token covers Claude Code on GitHub only: Jarvis, /ask and the reviewer in the app
+   still use the server's ANTHROPIC_API_KEY.
 2. **Token for the server:** GitHub -> Settings -> Developer settings -> Fine-grained tokens:
    only this repository; permissions Issues, Pull requests and Contents: Read and write;
    Actions, Checks and Commit statuses: Read. Put it in the server's `.env`:

@@ -4,7 +4,8 @@
 # request, CI (ci.yml) tests it, and only the owner merges and deploys (engine/jarvis/codeflow.py).
 #
 # Setup (docs/SERVER_RUNBOOK.md, "Jarvis deploy flow"): install the Claude GitHub app on this
-# repository (https://github.com/apps/claude) and add the repository secret ANTHROPIC_API_KEY.
+# repository (https://github.com/apps/claude) and add ONE repository secret: CLAUDE_CODE_OAUTH_TOKEN
+# (a Claude Pro/Max plan: `claude setup-token` on the owner's Mac) or ANTHROPIC_API_KEY.
 name: claude
 
 on:
@@ -72,6 +73,8 @@ jobs:
         working-directory: web
       - uses: anthropics/claude-code-action@v1
         with:
+          # whichever secret is set: the Max plan's token, or an API key (billed per use)
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           claude_args: |
             --max-turns 80

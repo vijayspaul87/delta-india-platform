@@ -13,7 +13,8 @@
   not make and a failed deploy are said plainly; cancel any time before the merge.
 - Jarvis can only draft: sending, merging and deploying are yours. Withdrawals, keys and
   production defaults are refused. The GitHub token is only on the API container.
-- One-time setup: docs/SERVER_RUNBOOK.md, "Jarvis deploy flow". Deploy brings migration 0047.
+- One-time setup: docs/SERVER_RUNBOOK.md, "Jarvis deploy flow". Claude on GitHub can run on
+  your Claude Max plan (`claude setup-token`) or an API key. Deploy brings migration 0047.
 
 ### Fixed (voice and the Jarvis screen)
 - "Microphone blocked" when tapping Jarvis to talk: the server's own security header forbade
