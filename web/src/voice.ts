@@ -18,6 +18,37 @@ export function canSpeak(w: any = typeof window === "undefined" ? {} : window): 
   return "speechSynthesis" in w && typeof w.SpeechSynthesisUtterance === "function";
 }
 
+/** Languages Jarvis listens and answers in. `bcp` goes to the browser's speech services. */
+export const JV_LANGS = [
+  { id: "en", label: "English", bcp: "en-IN" },
+  { id: "hi", label: "हिन्दी", bcp: "hi-IN" },
+  { id: "kn", label: "ಕನ್ನಡ", bcp: "kn-IN" },
+] as const;
+export type JLang = (typeof JV_LANGS)[number]["id"];
+export const JV_LANG_KEY = "jv-lang";
+
+export function jvLang(stored: string | null): JLang {
+  return JV_LANGS.some((l) => l.id === stored) ? (stored as JLang) : "en";
+}
+
+export function bcpOf(lang: JLang): string {
+  return JV_LANGS.find((l) => l.id === lang)?.bcp ?? "en-IN";
+}
+
+// Said on its own, these end a hands-free conversation (English, Hindi, Kannada, as the
+// browser writes them).
+const STOP_WORDS = [
+  "stop", "stop it", "stop listening", "that's all", "thats all", "bye", "goodbye", "thank you that's all",
+  "bas", "ruko", "ruk jao", "band karo", "stop karo", "बस", "रुको", "रुक जाओ", "बंद करो", "स्टॉप",
+  "saaku", "nillisu", "ಸಾಕು", "ನಿಲ್ಲಿಸು", "ನಿಲ್ಲಿಸಿ", "ಸ್ಟಾಪ್",
+];
+
+/** True when what was heard is just "stop" (in any of the three languages). */
+export function isStopWord(heard: string): boolean {
+  const t = heard.toLowerCase().replace(/[.!?,।]/g, "").replace(/\s+/g, " ").trim();
+  return STOP_WORDS.includes(t);
+}
+
 export interface ListenOpts {
   lang?: string;
   onInterim?: (text: string) => void;
@@ -94,12 +125,15 @@ export function speakable(md: string, max = 700): string {
 
 function voiceFor(w: any, lang: string): any {
   const vs: any[] = w.speechSynthesis.getVoices?.() ?? [];
-  return (
-    vs.find((v) => v.lang === lang) ??
-    vs.find((v) => v.lang === "en-GB") ??
-    vs.find((v) => String(v.lang).startsWith("en")) ??
-    null
-  );
+  const base = lang.split("-")[0];
+  const exact = vs.find((v) => v.lang === lang) ?? vs.find((v) => String(v.lang).replace("_", "-").split("-")[0] === base);
+  if (exact || base !== "en") return exact ?? null;
+  return vs.find((v) => v.lang === "en-GB") ?? vs.find((v) => String(v.lang).startsWith("en")) ?? null;
+}
+
+/** Whether this device has a voice to read the language aloud (Kannada often has none). */
+export function hasVoice(lang: string, w: any = typeof window === "undefined" ? {} : window): boolean {
+  return canSpeak(w) && voiceFor(w, lang) !== null;
 }
 
 export interface SpeakOpts {

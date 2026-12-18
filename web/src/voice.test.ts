@@ -1,6 +1,18 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, expect, it, vi } from "vitest";
-import { canListen, canSpeak, listen, primeSpeech, speak, speakable, stopSpeaking } from "./voice";
+import {
+  bcpOf,
+  canListen,
+  canSpeak,
+  hasVoice,
+  isStopWord,
+  jvLang,
+  listen,
+  primeSpeech,
+  speak,
+  speakable,
+  stopSpeaking,
+} from "./voice";
 
 class FakeRec {
   static last: FakeRec | null = null;
@@ -111,5 +123,33 @@ describe("voice", () => {
     expect(spoken[1].volume).toBe(0);
     stopSpeaking(w);
     expect(synth.cancel).toHaveBeenCalledTimes(2);
+  });
+
+  it("languages: English, Hindi, Kannada; anything else falls back to English", () => {
+    expect(jvLang("hi")).toBe("hi");
+    expect(jvLang("kn")).toBe("kn");
+    expect(jvLang("fr")).toBe("en");
+    expect(jvLang(null)).toBe("en");
+    expect([bcpOf("en"), bcpOf("hi"), bcpOf("kn")]).toEqual(["en-IN", "hi-IN", "kn-IN"]);
+    const r = listen({ lang: "kn-IN", onFinal: () => {} }, { SpeechRecognition: FakeRec });
+    expect(r).not.toBeNull();
+    expect(FakeRec.last!.lang).toBe("kn-IN");
+  });
+
+  it("reads Hindi with a Hindi voice; no Kannada voice means none (not an English one)", () => {
+    const { w, spoken } = fakeSpeech();
+    w.speechSynthesis.getVoices = () => [{ lang: "en-IN", name: "in" }, { lang: "hi_IN", name: "lekha" }];
+    expect(hasVoice("hi-IN", w)).toBe(true);
+    expect(hasVoice("kn-IN", w)).toBe(false);
+    expect(hasVoice("en-IN", w)).toBe(true);
+    speak("नमस्ते", { lang: "hi-IN" }, w);
+    expect(spoken[0].voice.name).toBe("lekha");
+    expect(spoken[0].lang).toBe("hi-IN");
+    expect(hasVoice("hi-IN", {})).toBe(false);
+  });
+
+  it("hears 'stop' in English, Hindi and Kannada, but not inside a question", () => {
+    for (const t of ["Stop", "stop.", "that's all", "बस", "रुको", "ruko", "ಸಾಕು", "ನಿಲ್ಲಿಸು", "Bas!"]) expect(isStopWord(t)).toBe(true);
+    for (const t of ["stop loss kahan hai", "should I stop trading gold", "बस इतना बताओ सोना कैसा है"]) expect(isStopWord(t)).toBe(false);
   });
 });

@@ -135,6 +135,10 @@ One living screen, our own look (dark, cyan accent), works on the phone.
   waiting approvals on Needs you, code changes waiting on you on Code, "!" on Live when the
   kill switch is on. The ask box stays under every tab. The tab survives a reload and a link
   such as `/app/jarvis#lab` opens that tab.
+- **Languages and hands-free** (2026-12-18): English, Hindi or Kannada (browser speech
+  recognition `en-IN` / `hi-IN` / `kn-IN`; `POST /jarvis/ask` takes `lang` and the prompt asks
+  for the answer in that language). Hands-free reopens the mic after each spoken answer until
+  a stop word, silence, or a tap. Heads-up alerts read aloud on other screens stay English.
 
 ## 7. Build plan
 

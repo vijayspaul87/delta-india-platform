@@ -58,6 +58,7 @@ async def test_page_feed_ask_steer_finish_cancel(api):
     row = await pool.fetchrow("SELECT * FROM jarvis_tasks WHERE id = $1", q)
     assert row["origin"] == "owner" and row["model"] == "claude-opus-5-5"
     assert "<question>" in row["prompt"] and row["created_by"] == "user:vijay"
+    assert "Hindi" not in row["prompt"] and "Kannada" not in row["prompt"]
     assert await pool.fetchval("SELECT count(*) FROM audit_log WHERE action = 'jarvis.ask'") == 1
 
     assert (
@@ -75,6 +76,19 @@ async def test_page_feed_ask_steer_finish_cancel(api):
     await pool.execute("UPDATE jarvis_tasks SET cost_usd = 2")
     r = await api.req("POST", "/jarvis/ask", json={"text": "again?"})
     assert r.status_code == 429 and r.json()["detail"]["error"] == "budget"
+
+
+async def test_ask_in_hindi_or_kannada(api):
+    await api.create_user()
+    await api.login()
+    pool = api.pool
+    for lang, word in (("hi", "Hindi"), ("kn", "Kannada")):
+        r = await api.req("POST", "/jarvis/ask", json={"text": "sona kaisa hai?", "lang": lang})
+        assert r.status_code == 200
+        p = await pool.fetchval("SELECT prompt FROM jarvis_tasks WHERE id = $1", r.json()["id"])
+        assert f"Answer in simple spoken {word}" in p and "BTCUSD" in p
+    r = await api.req("POST", "/jarvis/ask", json={"text": "hola", "lang": "es"})
+    assert r.status_code == 422
 
 
 async def test_ask_refused_when_jarvis_is_off(api):

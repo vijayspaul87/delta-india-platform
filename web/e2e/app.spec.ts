@@ -846,7 +846,18 @@ test("jarvis: tabs, one section at a time, the tab survives a reload and opens f
   await expect(page.getByTestId("jv-market")).toBeHidden();
   await expect(page).toHaveURL(/\/jarvis#lab$/);
   await expect(page.getByTestId("jv-ask")).toBeVisible(); // asking works from every tab
+  // talk in Hindi or Kannada; hands-free is on unless turned off; both remembered
+  await expect(page.getByTestId("jv-lang")).toHaveValue("en");
+  await page.getByTestId("jv-lang").selectOption("kn");
+  const handsFree = page.getByTestId("jv-convo");
+  if (await handsFree.count()) {
+    await expect(handsFree).toBeChecked();
+    await handsFree.uncheck();
+  }
   await page.reload();
+  await expect(page.getByTestId("jv-lang")).toHaveValue("kn");
+  await expect(page.getByTestId("jv-lang").locator("option")).toHaveText(["English", "हिन्दी", "ಕನ್ನಡ"]);
+  if (await handsFree.count()) await expect(handsFree).not.toBeChecked();
   await expect(page.getByTestId("jv-tab-lab")).toHaveAttribute("aria-selected", "true");
   await expect(page.getByTestId("jv-lab")).toBeVisible();
   await page.goto("/app/jarvis#code");

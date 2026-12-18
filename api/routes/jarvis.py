@@ -39,6 +39,18 @@ router = APIRouter(tags=["jarvis"])
 
 class AskBody(BaseModel):
     text: str = Field(min_length=2, max_length=2000)
+    # The language the owner spoke or picked; Jarvis answers in it.
+    lang: Literal["en", "hi", "kn"] = "en"
+
+
+LANG_RULE = {
+    "hi": "Answer in simple spoken Hindi (Devanagari script), as one would say it aloud.",
+    "kn": "Answer in simple spoken Kannada (Kannada script), as one would say it aloud.",
+}
+LANG_KEEP = (
+    " Keep symbols (BTCUSD, XAUTUSD), prices, R values and times in digits as they are,"
+    " and keep common trading words (stop, target, long, short) in English."
+)
 
 
 class LabBody(BaseModel):
@@ -451,7 +463,8 @@ async def ask(body: AskBody, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: 
         origin="owner",
         trigger_kind="ask",
         title=f"You asked: {text[:200]}",
-        prompt=f"The owner asks:\n<question>\n{text}\n</question>",
+        prompt=f"The owner asks:\n<question>\n{text}\n</question>"
+        + (f"\n{LANG_RULE[body.lang]}{LANG_KEEP}" if body.lang in LANG_RULE else ""),
         model=s.jarvis_deep_model,
         by=c.actor,
     )

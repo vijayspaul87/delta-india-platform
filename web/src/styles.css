@@ -5014,7 +5014,9 @@ tr.selected td {
 }
 .jv-mic svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .jv-mic.on { color: #4fd1ff; border-color: #4fd1ff; box-shadow: 0 0 0 4px rgba(79, 209, 255, 0.2); }
-.jv-voice-on { grid-column: 1 / -1; display: flex; gap: 6px; align-items: center; }
+.jv-voice-on { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; }
+.jv-voice-on select { padding: 2px 6px; width: auto; }
+.jv-convo-on { color: var(--jv); }
 .jv-steer { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .jv-steer input { flex: 1; min-width: 180px; }
 

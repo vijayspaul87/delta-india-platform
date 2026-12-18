@@ -60,7 +60,22 @@ import {
 } from "../jarvis";
 import { ErrorText, toast } from "../components/ui";
 import { JarvisNeural } from "../components/JarvisNeural";
-import { canListen, canSpeak, listen, primeSpeech, speak, speakable, stopSpeaking } from "../voice";
+import {
+  bcpOf,
+  canListen,
+  canSpeak,
+  hasVoice,
+  isStopWord,
+  JV_LANG_KEY,
+  JV_LANGS,
+  jvLang,
+  listen,
+  primeSpeech,
+  speak,
+  speakable,
+  stopSpeaking,
+  type JLang,
+} from "../voice";
 
 const NAMES: Record<string, string> = { BTCUSD: "Bitcoin", XAUTUSD: "Gold" };
 // The platform's services Jarvis keeps an eye on (green = reporting a heartbeat).
@@ -769,7 +784,7 @@ export function JarvisPage() {
   const picked = s?.tasks.find((t) => t.id === sel) ?? null;
   const ask = (asked: string = text, byVoice = false) =>
     act.run(async () => {
-      const r = await post<{ id: number }>("/jarvis/ask", { text: asked });
+      const r = await post<{ id: number }>("/jarvis/ask", { text: asked, lang });
       setText("");
       setSel(r.id);
       if (byVoice) {
@@ -780,13 +795,24 @@ export function JarvisPage() {
     });
 
   // ---- voice: tap the core (or the mic) to talk; the answer is read aloud when it is ready.
+  // Hands-free: after the answer is read, the mic opens again by itself, until "stop" is
+  // said, nothing is said, or the core / mic is tapped.
   const [voice, setVoice] = useState<Voice>("idle");
   const [heard, setHeard] = useState("");
   const [level, setLevel] = useState(0);
   const [voiceOn, setVoiceOn] = useState(() => localStorage.getItem("jv-voice") !== "off");
+  const [lang, setLangState] = useState<JLang>(() => jvLang(localStorage.getItem(JV_LANG_KEY)));
+  const [handsFree, setHandsFree] = useState(() => localStorage.getItem("jv-convo") !== "off");
+  const [convo, setConvo] = useState(false);
+  const convoRef = useRef(false);
   const voiceTask = useRef<number | null>(null);
   const rec = useRef<{ stop: () => void } | null>(null);
+  const noVoiceSaid = useRef<string | null>(null);
   const talk = canListen();
+  const setConvoOn = (on: boolean) => {
+    convoRef.current = on;
+    setConvo(on);
+  };
 
   useEffect(() => {
     if (voice !== "listening" && voice !== "speaking") return;
@@ -794,30 +820,83 @@ export function JarvisPage() {
     return () => clearInterval(id);
   }, [voice]);
 
+  const [again, setAgain] = useState(0);
+  const startListening = () => {
+    setHeard("");
+    let got = false;
+    rec.current = listen({
+      lang: bcpOf(lang),
+      onInterim: (t) => {
+        setHeard(t);
+        setLevel(1);
+      },
+      onFinal: (t) => {
+        setHeard(t);
+        if (isStopWord(t)) {
+          setConvoOn(false);
+          return;
+        }
+        if (t.length > 1) {
+          got = true;
+          void ask(t, true);
+        }
+      },
+      onEnd: () => {
+        rec.current = null;
+        if (!got) setConvoOn(false); // silence (or "stop") ends a hands-free conversation
+        setVoice((v) => (v === "listening" ? "idle" : v));
+      },
+      onError: (m) => {
+        setConvoOn(false);
+        if (!m.startsWith("I did not hear")) toast("error", m);
+      },
+    });
+    if (rec.current) setVoice("listening");
+    else setConvoOn(false);
+  };
+
   useEffect(() => {
     const id = voiceTask.current;
     const t = id !== null ? s?.tasks.find((x) => x.id === id) : undefined;
     if (!t || t.status === "running" || t.status === "queued") return;
     voiceTask.current = null;
     const said = t.answer ?? t.error ?? "";
-    if (voiceOn && said && speak(speakable(said), { onStart: () => setVoice("speaking"), onEnd: () => setVoice("idle"), onWord: () => setLevel(1) })) {
+    const bcp = bcpOf(lang);
+    const next = () => {
+      setVoice("idle");
+      if (convoRef.current) setAgain((n) => n + 1);
+    };
+    if (voiceOn && said && !hasVoice(bcp) && lang !== "en" && noVoiceSaid.current !== bcp) {
+      noVoiceSaid.current = bcp;
+      toast("error", `This device has no ${JV_LANGS.find((l) => l.id === lang)?.label} voice to read aloud: the answer is on the screen.`);
+    }
+    if (voiceOn && said && (lang === "en" || hasVoice(bcp)) && speak(speakable(said), { lang: bcp, onStart: () => setVoice("speaking"), onEnd: next, onWord: () => setLevel(1) })) {
       setVoice("speaking");
-    } else setVoice("idle");
-  }, [s, voiceOn]);
+    } else next();
+  }, [s, voiceOn, lang]);
+
+  // after an answer in a hands-free conversation: open the mic again (from an effect, so it
+  // uses this render's language and handlers)
+  useEffect(() => {
+    if (again > 0 && convoRef.current) startListening();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [again]);
 
   useEffect(() => () => {
+    convoRef.current = false;
     rec.current?.stop();
     stopSpeaking();
   }, []);
 
   const tapCore = () => {
-    if (voice === "speaking") {
-      stopSpeaking();
-      setVoice("idle");
-      return;
-    }
-    if (voice === "listening") {
-      rec.current?.stop();
+    if (voice === "speaking" || voice === "listening" || convoRef.current) {
+      // a tap ends the conversation (and whatever is speaking or listening)
+      setConvoOn(false);
+      if (voice === "speaking") {
+        stopSpeaking();
+        setVoice("idle");
+      }
+      if (voice === "listening") rec.current?.stop();
       return;
     }
     if (!talk) {
@@ -829,23 +908,8 @@ export function JarvisPage() {
       return;
     }
     primeSpeech();
-    setHeard("");
-    rec.current = listen({
-      onInterim: (t) => {
-        setHeard(t);
-        setLevel(1);
-      },
-      onFinal: (t) => {
-        setHeard(t);
-        if (t.length > 1) void ask(t, true);
-      },
-      onEnd: () => {
-        rec.current = null;
-        setVoice((v) => (v === "listening" ? "idle" : v));
-      },
-      onError: (m) => toast("error", m),
-    });
-    if (rec.current) setVoice("listening");
+    setConvoOn(handsFree);
+    startListening();
   };
   const toggleVoiceOn = () => {
     const on = !voiceOn;
@@ -855,6 +919,16 @@ export function JarvisPage() {
       stopSpeaking();
       if (voice === "speaking") setVoice("idle");
     }
+  };
+  const toggleHandsFree = () => {
+    const on = !handsFree;
+    setHandsFree(on);
+    localStorage.setItem("jv-convo", on ? "on" : "off");
+    if (!on) setConvoOn(false);
+  };
+  const setLang = (l: JLang) => {
+    setLangState(l);
+    localStorage.setItem(JV_LANG_KEY, l);
   };
   const m = coreMood(s, voice);
   const control = (id: number, what: "steer" | "finish" | "cancel") =>
@@ -1130,11 +1204,33 @@ export function JarvisPage() {
             Ask
           </button>
         </div>
-        {canSpeak() && (
-          <label className="jv-voice-on small muted">
-            <input type="checkbox" data-testid="jv-voice-on" checked={voiceOn} onChange={toggleVoiceOn} /> Read answers aloud
+        <div className="jv-voice-on small muted">
+          <label className="inline jv-lang">
+            Language{" "}
+            <select data-testid="jv-lang" value={lang} onChange={(e) => setLang(e.target.value as JLang)}>
+              {JV_LANGS.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.label}
+                </option>
+              ))}
+            </select>
           </label>
-        )}
+          {canSpeak() && (
+            <label className="inline">
+              <input type="checkbox" data-testid="jv-voice-on" checked={voiceOn} onChange={toggleVoiceOn} /> Read answers aloud
+            </label>
+          )}
+          {talk && (
+            <label className="inline" title="After each answer the mic opens again by itself">
+              <input type="checkbox" data-testid="jv-convo" checked={handsFree} onChange={toggleHandsFree} /> Hands-free conversation
+            </label>
+          )}
+          {convo && (
+            <span className="jv-convo-on" data-testid="jv-convo-on">
+              Conversation on: say “stop” or tap the mic to end
+            </span>
+          )}
+        </div>
         {running && (
           <div className="jv-steer">
             <span className="small muted">#{running.id} {STATUS[running.status]}:</span>

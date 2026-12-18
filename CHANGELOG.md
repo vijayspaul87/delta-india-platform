@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Added (talk to Jarvis in Hindi or Kannada, hands-free)
+- Language picker under the ask box: English, हिन्दी, ಕನ್ನಡ. Jarvis listens in that language
+  and answers in it (prices, symbols and R stay in digits; trading words like stop and target
+  stay in English). Read-aloud uses the device's voice for that language; Hindi voices are
+  common, a Kannada voice depends on the phone or computer, and without one the answer is
+  shown on screen only (the page says so once).
+- Hands-free conversation (on by default): after Jarvis reads an answer, the mic opens again
+  by itself. Say "stop" (or बस / रुको, ಸಾಕು / ನಿಲ್ಲಿಸು), stay quiet, or tap the mic / core to
+  end it. The choice and the language are remembered on the device.
+
 ### Changed (Jarvis page in tabs)
 - The Jarvis page is split into tabs: Live, Activity, Needs you, Books, Lab and Code, so one
   section shows at a time instead of one long page. Needs you and Code show how many things
