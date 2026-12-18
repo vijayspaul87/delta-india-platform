@@ -75,6 +75,21 @@ export interface ApBook {
   open: ApTrade | null;
   last: { ts: number; text: string } | null;
   log: { ts: number; text: string }[];
+  levels?: {
+    below: ApLevel[];
+    above: ApLevel[];
+    count: number;
+    strong: number;
+    age_h: number | null;
+  };
+}
+export interface ApLevel {
+  price: number;
+  touches: number;
+  held: number;
+  broke: number;
+  hold_rate: number | null;
+  away_units: number;
 }
 interface ApPlay {
   symbol: string;
@@ -85,6 +100,25 @@ interface ApPlay {
   avg_r: Dec;
   win_rate: Dec;
   reason: string | null;
+  hist_trades?: number | null;
+  hist_avg_r?: Dec;
+  hist_win_rate?: Dec;
+  hist_days?: number | null;
+}
+
+/** A key level in plain words: "49,850 (4 swings, held 3 of 4) · 1,200 pts away". */
+export function levelText(l: ApLevel, unit: string): string {
+  const tests = l.held + l.broke;
+  const held = tests ? `held ${l.held} of ${tests}` : "not retested yet";
+  return `${price(l.price)} (${l.touches} swings, ${held}) · ${units(l.away_units, unit)} away`;
+}
+
+/** The history replay of a setup: "42 trades · +0.31R / trade · 48% won (90 days)". */
+export function histText(p: Pick<ApPlay, "hist_trades" | "hist_avg_r" | "hist_win_rate" | "hist_days">): string {
+  if (p.hist_trades === null || p.hist_trades === undefined) return "not replayed yet";
+  if (!p.hist_trades) return `no setups in ${p.hist_days ?? 90} days`;
+  const won = p.hist_win_rate === null || p.hist_win_rate === undefined ? "" : ` · ${Math.round(Number(p.hist_win_rate))}% won`;
+  return `${p.hist_trades} trades · ${fmtR(p.hist_avg_r)} / trade${won} (${p.hist_days ?? 90} days)`;
 }
 interface ApResp {
   books: ApBook[];
@@ -306,6 +340,35 @@ function Book({
             </span>
           </dd>
         </div>
+        <div data-testid={`ap-levels-${b.symbol}`}>
+          <dt>Key levels</dt>
+          <dd>
+            {b.levels && b.levels.strong > 0 ? (
+              <>
+                {b.levels.above.length > 0 && (
+                  <div className="small">
+                    <span className="neg">Resistance</span>{" "}
+                    {b.levels.above.map((l) => levelText(l, b.unit)).join(" · ")}
+                  </div>
+                )}
+                {b.levels.below.length > 0 && (
+                  <div className="small">
+                    <span className="pos">Support</span>{" "}
+                    {b.levels.below.map((l) => levelText(l, b.unit)).join(" · ")}
+                  </div>
+                )}
+                <div className="muted small">
+                  {b.levels.strong} strong of {b.levels.count} levels learned from 60 days of
+                  prices; pullbacks are bought / sold at these
+                </div>
+              </>
+            ) : (
+              <span className="muted small">
+                Learning from past prices (rebuilt every night): none strong yet
+              </span>
+            )}
+          </dd>
+        </div>
       </dl>
       {o ? (
         <div className="ap-open" data-testid={`ap-open-${b.symbol}`}>
@@ -421,6 +484,7 @@ export function AutopilotPanel() {
                   <th>Trades</th>
                   <th>R / trade</th>
                   <th>Why</th>
+                  <th>History replay</th>
                 </tr>
               </thead>
               <tbody>
@@ -440,6 +504,7 @@ export function AutopilotPanel() {
                     <td>{p.trades}</td>
                     <td>{fmtR(p.avg_r)}</td>
                     <td className="small">{p.reason}</td>
+                    <td className="small">{histText(p)}</td>
                   </tr>
                 ))}
               </tbody>

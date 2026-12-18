@@ -199,8 +199,8 @@ the other is batch work over the journal.
   take-profit at the book's R target, time stop, daily loss cap (-3R), pause 12 h after 4
   losses in a row.
 - **Trend, checked every cycle**: new trades only with the 4h trend (longs in an up trend,
-  shorts in a down trend, none without a clear trend; a reversal setup is the exception, judged
-  by the playbook). When the trend turns against an open trade: cut it while it is losing
+  shorts in a down trend, none without a clear trend; reversal and countertrend setups are the
+  exceptions, judged by the playbook and the history replay, §4.12). When the trend turns against an open trade: cut it while it is losing
   (exit `invalidated`), move the stop to lock at least half the gain (never below break-even)
   while it is winning. Every trend change is posted to the owner (alert `autopilot.trend`).
 - **Lesson** (bot_trades.lesson, migration 0036): one sentence per closed trade on why it
@@ -285,6 +285,33 @@ The reviewer agent also keeps a journal of the market itself (engine/analysis/ma
   ("" = AI_MODEL); a failure pauses that symbol for 10 minutes. Table market_checkins
   (migration 0039). API: GET /checkins (items, scorecards), POST /checkins/{symbol} ("Ask now":
   shared /ask daily limit, audited). Screen: Journal -> Market.
+
+### 4.12 Trend first, pullbacks and key levels learned from history (2026-12-18)
+The autopilot trades with the 4h trend first and adds two pullback setups (15m bars), built
+on key levels it learns from past prices.
+- Key levels (engine/autopilot/levels.py): 1h swing highs / lows of the last 60 days (3 bars
+  each side), clustered within 0.5 ATR. Each later return to a level is scored: held (bounced
+  1 ATR away within 24 bars) or broke (closed beyond it). A level is strong when it held at
+  least 60% of its tests with 2+ bounces, or formed from 3+ swings and was never retested.
+  Rebuilt by the nightly review (table key_levels, migration 0040) and by the agent when older
+  than 26 h; the replay rebuilds them each day from the data known then (no look-ahead).
+- "pullback" (with the trend): the last move against the trend is 1.5+ ATR deep, retraced
+  30-80% of the leg, made its extreme in the last 3 bars, sits at a strong level (within
+  0.5 ATR) or in the 45-65% zone, and the bar closes strongly back with the trend. Stop beyond
+  the extreme + 0.25 ATR. Skipped when a strong opposite level is closer than 1.5 R.
+- "countertrend": a momentum candle against the trend (range 1.5+ ATR, closing in its far
+  quarter) that closes through a strong level. Target: the next strong level (or the 62% zone),
+  at least 1.5 R away; tp_r is capped there. It skips the trend gate and is not cut when the
+  trend stays as it was; its stop and target run it.
+- With-trend first: when several signals are ready, pick_signal takes a with-trend one.
+- History replay (pullback.history / replay): every night each pullback setup is replayed over
+  the last 90 days of 1m candles with the book's exits (one trade at a time, fees included)
+  and stored on autopilot_playbook (hist_trades, hist_avg_r, hist_win_rate, hist_pf, hist_days,
+  hist_at). Gates: countertrend trades only after 20+ replayed trades with avg R > 0; any setup
+  whose replay has 30+ trades and avg R < 0 is skipped; a LIVE book takes only setups whose
+  playbook is 'on' or whose replay pays (learning setups stay in paper).
+- Screen: Bot -> Autopilot shows the nearest strong support / resistance per book (touches,
+  held of tested, distance in the symbol's unit) and a "History replay" column in the playbook.
 
 ## 5. Data
 

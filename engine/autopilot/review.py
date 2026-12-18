@@ -242,6 +242,12 @@ async def review(pool: Any, symbol: str, *, days: int = 90) -> dict[str, Any]:
             symbol,
             orjson.dumps(report).decode(),
         )
+    # what past prices teach: key levels, and each pullback setup replayed on the history
+    from engine.autopilot import levels, pullback  # here: pullback uses stats() from this module
+
+    lv = await levels.rebuild(pool, symbol)
+    report["levels"] = {"count": len(lv), "strong": sum(x.strong for x in lv)}
+    report["history"] = await pullback.replay(pool, symbol, exits)
     return report
 
 
@@ -261,7 +267,20 @@ def summary_line(rep: dict[str, Any]) -> str:
         + (f"; dropped: {', '.join(off)}" if off else "")
         + f". Exits: {rep['exits_why']}."
         + (" READY for live (your decision)." if ready["ready"] else "")
+        + _history_text(rep)
     )
+
+
+def _history_text(rep: dict[str, Any]) -> str:
+    parts = []
+    for setup, s in (rep.get("history") or {}).items():
+        if s.get("trades"):
+            parts.append(f"{setup} {s['trades']} trades {s['avg_r']:+.2f}R")
+        else:
+            parts.append(f"{setup} no trades")
+    lv = rep.get("levels")
+    out = f" Key levels: {lv['strong']} strong of {lv['count']}." if lv else ""
+    return out + (f" History (90 days): {', '.join(parts)}." if parts else "")
 
 
 async def main(argv: list[str] | None = None) -> int:

@@ -407,6 +407,27 @@ async def seed(pool: asyncpg.Pool) -> str:
             ("XAUTUSD", "frvp", "learning", 6, 0.12, 50, "6 of 20 trades: still collecting"),
         ],
     )
+    # the history replay of the pullback setups, and key levels learned from past prices
+    await pool.executemany(
+        "INSERT INTO autopilot_playbook (symbol, setup, state, trades, reason, hist_trades,"
+        " hist_avg_r, hist_win_rate, hist_days, hist_at) VALUES ($1, $2, 'learning', 0,"
+        " '0 of 20 trades: still collecting', $3, $4, $5, 90, now())",
+        [("BTCUSD", "pullback", 42, 0.31, 48.0), ("BTCUSD", "countertrend", 17, -0.12, 35.0)],
+    )
+    last_btc = float(await pool.fetchval(
+        "SELECT close FROM candles WHERE symbol = 'BTCUSD' AND resolution = '1m'"
+        " ORDER BY ts DESC LIMIT 1"
+    ))  # fmt: skip
+    now_s = int(datetime.now(UTC).timestamp())
+    await pool.executemany(
+        "INSERT INTO key_levels (symbol, price, lo, hi, touches, tests, held, broke, hold_rate,"
+        " strong, first_ts, last_ts) VALUES ('BTCUSD', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,"
+        " $10)",
+        [(last_btc + d, last_btc + d - 40, last_btc + d + 40, t, h + b, h, b,
+          round(h / (h + b), 3) if h + b else None, strong, now_s - 86400 * 20)
+         for d, t, h, b, strong in ((-1200, 4, 3, 1, True), (900, 3, 2, 0, True),
+                                    (-600, 2, 0, 3, False))],
+    )  # fmt: skip
     # AI trade reviews (journal): the newest closed gold autopilot trade, reviewed at entry and
     # exit, one question about it; a general /ask answer; a digest of what to improve
     gold = await pool.fetchval(

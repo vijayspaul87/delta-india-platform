@@ -21,7 +21,10 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 # setup types the autopilot may take (the idea types with an entry and a stop)
-SETUPS = ("idea", "retest", "failed", "confluence", "frvp", "filtered", "reversal")
+SETUPS = ("idea", "retest", "failed", "confluence", "frvp", "filtered", "reversal", "pullback",
+          "countertrend")  # fmt: skip
+# setups that go against the 4h trend by design (judged by the playbook and the history replay)
+COUNTER_SETUPS = ("reversal", "countertrend")
 SETUP_NAMES = {
     "idea": "OB zone idea",
     "retest": "Retest",
@@ -30,6 +33,8 @@ SETUP_NAMES = {
     "frvp": "FRVP POC",
     "filtered": "Near miss",
     "reversal": "Reversal",
+    "pullback": "Trend pullback",
+    "countertrend": "Counter-trend pullback",
 }
 
 

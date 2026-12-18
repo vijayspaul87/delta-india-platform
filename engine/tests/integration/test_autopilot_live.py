@@ -22,9 +22,14 @@ def at_now(monkeypatch):
     _at(monkeypatch)
 
 
-async def go_live(pool):
+async def go_live(pool, proven=True):
     await pool.execute("UPDATE autopilot_books SET mode = 'off' WHERE symbol = 'XAUTUSD'")
     await pool.execute("UPDATE autopilot_books SET mode = 'live' WHERE symbol = 'BTCUSD'")
+    if proven:  # live takes only setups proven in paper (or by the history replay)
+        await pool.execute(
+            "INSERT INTO autopilot_playbook (symbol, setup, state, trades, avg_r, reason)"
+            " VALUES ('BTCUSD', 'idea', 'on', 25, 0.4, 'pays +0.40R a trade over 25 trades')"
+        )
 
 
 async def intents(pool, action):
@@ -54,9 +59,14 @@ async def position(pool, size, entry):
 
 async def test_live_entry_fill_stop_move_and_bracket_exit(pg_pool, bus, monkeypatch, at_now):
     await world(pg_pool)
-    await go_live(pg_pool)
+    await go_live(pg_pool, proven=False)
     monkeypatch.setattr(ap, "ob_signals", fake_signals())
     agent = AutopilotAgent(pg_pool, bus)
+    # a setup still learning in paper is not traded live
+    what = await agent.consider(dict(await pg_pool.fetchrow(Q)), NOW.timestamp())
+    assert "live takes only setups that are proven" in what, what
+    assert await intents(pg_pool, "place") == []
+    await go_live(pg_pool)
     what = await agent.consider(dict(await pg_pool.fetchrow(Q)), NOW.timestamp())
     assert what.startswith("opened LIVE BUY 10"), what
     [it] = await intents(pg_pool, "place")

@@ -19,6 +19,8 @@ origin `autopilot`): the autopilot container holds no keys and never calls Delta
 | Live desk: entry intent (market + bracket), stop MODIFY, CLOSE_POSITION, fill status | engine/agents/autopilot/live.py |
 | API GET /autopilot, PUT /autopilot/{symbol} | api/routes/autopilot.py |
 | Tab | web/src/components/AutopilotPanel.tsx (+ `.ap-*` in styles.css) |
+| Key levels learned from 1h swings (held / broke score, rebuilt nightly; table key_levels) | engine/autopilot/levels.py |
+| Pullback setups (with-trend "pullback", "countertrend"), 90-day history replay (hist_* on autopilot_playbook) | engine/autopilot/pullback.py |
 | Market journal (AI check-ins every 15 min, graded calls, scorecard; Journal -> Market) | engine/analysis/marketjournal.py, api/routes/checkins.py, web/src/components/MarketJournal.tsx |
 | Tables | bot_trades (context, plan, events, exit_reason, mfe_r, mae_r, r_mult, lesson), autopilot_books / _playbook / _reviews |
 
@@ -26,6 +28,9 @@ origin `autopilot`): the autopilot container holds no keys and never calls Delta
 - BTC and gold stay separate: own book, caps, exits, units. Show distances in the symbol's unit.
 - Trade with the 4h trend (reversal setups excepted); when it turns against an open trade:
   cut a loser, lock half the gain on a winner. Every close writes a lesson.
+- With-trend signals first (pick_signal). "countertrend" trades only after its 90-day replay
+  pays (history_says_no); a replay that loses blocks any setup; a LIVE book takes only proven
+  setups. Levels and the replay are rebuilt from data known at the time (no look-ahead).
 - Exits change only through the review's evidence rules, not by hand in code.
 - Anything that changes paper management must also work for live rows (mode 'live'): the
   stop moves on Delta via `desk.move_stop`, never only in the row. Test both
@@ -40,6 +45,8 @@ origin `autopilot`): the autopilot container holds no keys and never calls Delta
 - Integration: engine/tests/integration/test_autopilot_agent.py - monkeypatch
   `ap.ob_signals` (fake_signals) and the clock (at_now). trail.candles drops the newest
   (forming) bar: insert one extra candle after the bar you want seen.
+- Pullbacks / levels: engine/tests/unit/test_pullback.py (synthetic waves),
+  engine/tests/integration/test_autopilot_pullbacks.py (gates, agent, review stores hist_*).
 - API: api/tests/test_autopilot_api.py. Screen: e2e "bot: autopilot tab" + seed in
   api/tests/e2e_server.py.
 

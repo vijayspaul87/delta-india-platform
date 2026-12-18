@@ -96,3 +96,34 @@ async def test_going_live_needs_readiness_and_stepup(api, bus):
     assert r.status_code == 403
     assert (await api.req("PUT", "/autopilot/BTCUSD", json={"risk_usd": 2})).status_code == 200
     assert (await api.req("PUT", "/autopilot/BTCUSD", json={"mode": "off"})).status_code == 200
+
+
+async def test_key_levels_and_history_replay_in_the_books(api, bus):
+    await api.create_user()
+    await api.login()
+    pool = api.pool
+    await pool.execute(
+        "INSERT INTO candles (symbol, resolution, is_mark, ts, open, high, low, close, source)"
+        " VALUES ('BTCUSD', '1m', false, now(), 50000, 50010, 49990, 50000, 't')"
+    )
+    await pool.executemany(
+        "INSERT INTO key_levels (symbol, price, lo, hi, touches, tests, held, broke, hold_rate,"
+        " strong, first_ts, last_ts) VALUES ('BTCUSD', $1::numeric, $1::numeric - 40,"
+        " $1::numeric + 40, $2, $3, $4, $5, $6,"
+        " $7, 0, 0)",
+        [(48800, 4, 4, 3, 1, 0.75, True), (49400, 2, 3, 0, 3, 0.0, False),
+         (51000, 3, 0, 0, 0, None, True), (52500, 3, 2, 2, 0, 1.0, True)],
+    )  # fmt: skip
+    await pool.execute(
+        "INSERT INTO autopilot_playbook (symbol, setup, state, reason, hist_trades, hist_avg_r,"
+        " hist_days) VALUES ('BTCUSD', 'pullback', 'learning', 'collecting', 42, 0.31, 90)"
+    )
+    d = (await api.c.get("/autopilot")).json()
+    btc = {b["symbol"]: b for b in d["books"]}["BTCUSD"]
+    lv = btc["levels"]
+    assert (lv["count"], lv["strong"]) == (4, 3) and lv["age_h"] is not None
+    assert [x["price"] for x in lv["below"]] == [48800]  # the weak 49,400 is left out
+    assert [x["price"] for x in lv["above"]] == [51000, 52500]
+    assert lv["below"][0]["away_units"] == 1200.0 and lv["below"][0]["hold_rate"] == 0.75
+    pb = {p["setup"]: p for p in d["playbook"]}["pullback"]
+    assert pb["setup_name"] == "Trend pullback" and pb["hist_trades"] == 42

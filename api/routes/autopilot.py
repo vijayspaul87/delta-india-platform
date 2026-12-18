@@ -18,10 +18,33 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from api.deps import Ctx, ctx, jload
+from engine.autopilot import levels as key_levels
 from engine.autopilot.profiles import PROFILES, SETUP_NAMES, Exits, units_of
 from engine.autopilot.review import readiness, stats
 
 router = APIRouter(tags=["autopilot"])
+
+
+def _near_levels(
+    lv: list[key_levels.Level], px: float, prof: Any, n: int = 3
+) -> dict[str, list[dict[str, Any]]]:
+    """The `n` strong key levels nearest below and above the price, with their distance in the
+    symbol's units."""
+
+    def one(x: key_levels.Level) -> dict[str, Any]:
+        return {
+            "price": round(x.price, 2),
+            "touches": x.touches,
+            "held": x.held,
+            "broke": x.broke,
+            "hold_rate": x.hold_rate,
+            "away_units": prof.units(x.price - px) if prof else round(abs(x.price - px), 2),
+        }
+
+    strong = [x for x in lv if x.strong]
+    below = sorted((x for x in strong if x.price < px), key=lambda x: -x.price)[:n]
+    above = sorted((x for x in strong if x.price > px), key=lambda x: x.price)[:n]
+    return {"below": [one(x) for x in below], "above": [one(x) for x in above]}
 
 
 class BookBody(BaseModel):
@@ -126,6 +149,8 @@ async def autopilot(
                 prof.units(px * prof.min_stop_pct / 100),
                 prof.units(px * prof.max_stop_pct / 100),
             ]
+        lv = await key_levels.load(pool, sym)
+        near = _near_levels(lv, px, prof) if px else {"below": [], "above": []}
         books.append(
             {
                 "symbol": sym,
@@ -150,6 +175,13 @@ async def autopilot(
                 "open": _trade(open_) if open_ else None,
                 "last": orjson.loads(last) if last else None,
                 "log": [orjson.loads(x) for x in log],
+                # key levels learned from past prices: the strong ones nearest the price
+                "levels": {
+                    **near,
+                    "count": len(lv),
+                    "strong": sum(x.strong for x in lv),
+                    "age_h": await key_levels.age_h(pool, sym),
+                },
             }
         )
     playbook = [

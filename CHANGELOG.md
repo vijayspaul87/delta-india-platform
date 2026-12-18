@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Added (Autopilot: trend first, pullbacks, key levels learned from past prices)
+- The Autopilot prefers trades with the 4h trend. New setup "Trend pullback": after a strong
+  pullback (1.5+ ATR) into a strong key level or the 50-62% zone, it enters with the trend
+  once a bar closes strongly back; it skips the trade when a strong level stands in the way.
+- New setup "Counter-trend pullback": a strong candle against the trend breaking a strong
+  level, aiming only at the next level. It trades only once the replay of the last 90 days
+  shows it pays.
+- Key levels are learned from the last 60 days of prices: swing highs / lows, how often each
+  held or broke. Rebuilt every night, so the knowledge grows with the history. Bot ->
+  Autopilot shows the nearest strong support / resistance and, per setup, its 90-day replay
+  ("42 trades, +0.31R / trade, 48% won").
+- A LIVE book now takes only setups that are proven (playbook on, or a paying replay); the
+  rest keep learning in paper. Migration 0040.
+
 ### Added (market journal: the analyst is asked every 15 minutes and learns from its calls)
 - New Journal -> Market tab. Every 15 minutes, for bitcoin and gold, the AI analyst answers the
   same questions (what the market is doing, the levels and where a good trade would be, what

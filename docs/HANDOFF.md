@@ -29,6 +29,11 @@ Bring these up at the start of the next chat until done:
    default model; ask the owner whether to keep 15 min / Opus or set AI_CHECKIN_MODEL /
    AI_CHECKIN_MINUTES in the server .env.
 
+9. **Pullbacks + key levels** (2026-12-18, PLAN §4.12): deploy brings migration 0040. After
+   deploy run `ta autopilot-review` once so key levels and the 90-day replay exist now (else
+   the nightly 00:15 IST run builds them; counter-trend trades wait for it). Gold's levels
+   need its 1m history (`ta backfill XAUTUSD 60`).
+
 ## Autopilot (2026-12-17, PLAN §4.9)
 Agent trading BTCUSD and XAUTUSD as separate books, with a journal (why in / out, MFE / MAE,
 R) and a nightly review (playbook, exits, readiness). Paper by default; LIVE built 2026-12-18

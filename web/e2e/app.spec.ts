@@ -988,6 +988,16 @@ test("bot: autopilot tab: a book per symbol, playbook, journal with why in / why
   await expect(page.getByTestId("ap-open-BTCUSD")).toContainText("stop at break-even");
   await expect(page.getByTestId("ap-open-BTCUSD")).toContainText("500 pts"); // original stop 49,700
   await expect(page.getByTestId("ap-playbook")).toContainText("DROPPED");
+  // pullback setups with their replay on past prices, and the key levels learned from them
+  await expect(page.getByTestId("ap-playbook")).toContainText("Trend pullback");
+  await expect(page.getByTestId("ap-playbook")).toContainText("42 trades · +0.31R / trade · 48% won (90 days)");
+  await expect(page.getByTestId("ap-playbook")).toContainText("Counter-trend pullback");
+  const lv = page.getByTestId("ap-levels-BTCUSD");
+  await expect(lv).toContainText(/Resistance .*\(3 swings, held 2 of 2\)/);
+  await expect(lv).toContainText(/Support .*\(4 swings, held 3 of 4\)/);
+  await expect(lv).not.toContainText("held 0 of 3"); // a level that keeps breaking is not shown
+  await expect(lv).toContainText("2 strong of 3 levels");
+  await expect(page.getByTestId("ap-levels-XAUTUSD")).toContainText("none strong yet");
   const journal = page.getByTestId("ap-journal");
   await expect(journal.locator("tbody tr")).toHaveCount(4);
   await page.getByRole("group", { name: "Journal symbol" }).getByRole("button", { name: "XAUTUSD" }).click();

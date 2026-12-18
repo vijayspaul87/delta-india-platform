@@ -3,6 +3,8 @@ import {
   bookState,
   exitsText,
   fmtR,
+  histText,
+  levelText,
   liveBlock,
   liveConfirmText,
 } from "./components/AutopilotPanel";
@@ -64,5 +66,23 @@ describe("autopilot distances in each symbol's units", () => {
     expect(units(1000, "points")).toBe("1,000 pts");
     expect(units(10000, "pips")).toBe("10,000 pips");
     expect(units(null, "pips")).toBe("—");
+  });
+});
+
+describe("autopilot key levels and history replay", () => {
+  it("says a level in plain words, in the symbol's units", () => {
+    expect(levelText({ price: 49850, touches: 4, held: 3, broke: 1, hold_rate: 0.75, away_units: 1200 }, "points")).toBe(
+      "49,850.00 (4 swings, held 3 of 4) · 1,200 pts away",
+    );
+    expect(levelText({ price: 4010, touches: 3, held: 0, broke: 0, hold_rate: null, away_units: 1500 }, "pips")).toMatch(
+      /\(3 swings, not retested yet\) · 1,500 pips away$/,
+    );
+  });
+  it("says what the replay of past prices found", () => {
+    expect(histText({ hist_trades: 42, hist_avg_r: 0.31, hist_win_rate: 48, hist_days: 90 })).toBe(
+      "42 trades · +0.31R / trade · 48% won (90 days)",
+    );
+    expect(histText({ hist_trades: 0, hist_days: 90 })).toBe("no setups in 90 days");
+    expect(histText({})).toBe("not replayed yet");
   });
 });

@@ -28,7 +28,9 @@ import orjson
 
 from engine.agents.autopilot.live import LiveDesk
 from engine.agents.setups.bot import open_paper_trade, trade_pnl
-from engine.analysis.obsignals import ob_signals
+from engine.analysis.obsignals import has_mark, ob_signals
+from engine.autopilot import levels as key_levels
+from engine.autopilot import pullback
 from engine.autopilot.data import product_info
 from engine.autopilot.policy import (
     Live,
@@ -39,11 +41,12 @@ from engine.autopilot.policy import (
     size_for,
     trend_reaction,
 )
-from engine.autopilot.profiles import PROFILES, SETUP_NAMES, SETUPS, Exits
+from engine.autopilot.profiles import COUNTER_SETUPS, PROFILES, SETUP_NAMES, SETUPS, Exits
 from engine.autopilot.review import review, summary_line
 from engine.common.bus import RedisBus
 from engine.common.trading.streams import ALERTS
 from engine.common.trading.trail import candles, current_atr
+from engine.strategies.data import load_1m
 
 log = logging.getLogger("autopilot")
 AGENT = "autopilot"
@@ -67,14 +70,41 @@ def session(ts: datetime) -> str:
     return "Asia" if h < 7 else "London" if h < 13 else "New York" if h < 21 else "late"
 
 
+def with_trend(s: dict[str, Any]) -> bool:
+    return s.get("trend") == ("up" if s.get("side") == "buy" else "down")
+
+
 def pick_signal(signals: list[dict[str, Any]], now: float, minutes: int) -> dict[str, Any] | None:
-    """The newest fresh signal with an entry and a stop (two candles old at most)."""
+    """The best fresh signal with an entry and a stop (two candles old at most): with the 4h
+    trend first, then the newest."""
     fresh = [
         s
         for s in signals
         if s.get("status", "idea") in SETUPS and now - s["close_time"] <= 2 * minutes * 60
     ]
-    return max(fresh, key=lambda s: s["time"]) if fresh else None
+    return max(fresh, key=lambda s: (with_trend(s), s["time"])) if fresh else None
+
+
+HIST_MIN = 20  # replayed trades before the history counts
+
+
+def history_says_no(setup: str, pb: Any, live: bool) -> str | None:
+    """Why the past says not to take this setup now (None: go).
+    - a counter-trend pullback needs a replay of the last 90 days that pays (20+ trades);
+    - any setup whose replay clearly loses (30+ trades, < 0R a trade) is skipped;
+    - on a LIVE book a setup still learning in paper (< 20 trades) needs a paying replay."""
+    n = int(pb["hist_trades"] or 0) if pb else 0
+    avg = float(pb["hist_avg_r"]) if pb and pb["hist_avg_r"] is not None else None
+    pays = n >= HIST_MIN and avg is not None and avg > 0
+    if setup == "countertrend" and not pays:
+        if not n:
+            return "counter-trend pullbacks wait for the nightly replay of past prices"
+        return f"counter-trend pullbacks replayed {n} trades at {avg or 0:+.2f}R: not proven"
+    if n >= 30 and avg is not None and avg < 0:
+        return f"the replay of the last 90 days loses ({n} trades, {avg:+.2f}R a trade)"
+    if live and (not pb or pb["state"] == "learning") and not pays:
+        return "still learning in paper; live takes only setups that are proven"
+    return None
 
 
 def _j(v: Any) -> Any:
@@ -90,6 +120,8 @@ class AutopilotAgent:
         self._bucket: dict[str, int] = {}
         self._reviewed: str = ""
         self.desk = LiveDesk(pool, bus)
+        self._lv_try: dict[str, float] = {}  # last key-level rebuild attempt per symbol
+        self._pb: dict[str, tuple[int, list[dict[str, Any]]]] = {}  # pullback signals cache
         self.stats: dict[str, int] = {"cycles": 0, "opened": 0, "closed": 0, "errors": 0}
 
     # ---- decisions log (why a trade was / was not taken), shown in the app
@@ -343,6 +375,34 @@ class AutopilotAgent:
             return f"daily loss reached ({r:+.1f}R, cap -{book['daily_loss_r']}R): done for today"
         return None
 
+    async def pullbacks(
+        self, sym: str, trend: str | None, exits: Exits, now_s: float
+    ) -> list[dict[str, Any]]:
+        """Pullback signals (with the trend at a key level; against it through one) on the last
+        closed 15m candles. Key levels rebuilt once a day if the nightly review has not."""
+        if trend not in ("up", "down"):
+            return []
+        age = await key_levels.age_h(self.pool, sym)
+        if (age is None or age > 26) and now_s - self._lv_try.get(sym, 0) > 6 * 3600:
+            self._lv_try[sym] = now_s
+            await key_levels.rebuild(self.pool, sym)
+        bucket = int(now_s) // (pullback.TF * 60)
+        hit = self._pb.get(sym)
+        if hit and hit[0] == bucket:
+            return hit[1]
+        now = datetime.fromtimestamp(now_s, UTC)
+        one = await load_1m(
+            self.pool, sym, now - timedelta(days=2), mark=await has_mark(self.pool, sym)
+        )
+        one = [b for b in one if b.time + 60 <= now_s]
+        out = (
+            pullback.signals_now(one, trend, await key_levels.load(self.pool, sym), exits.tp_r)
+            if len(one) > 600
+            else []
+        )
+        self._pb[sym] = (bucket, out)
+        return out
+
     async def consider(self, book: dict[str, Any], now_s: float | None = None) -> str:
         """One decision for one book on a closed 7m candle; returns what happened."""
         sym = book["symbol"]
@@ -358,12 +418,17 @@ class AutopilotAgent:
         why = await self.blocked(book, now)
         if why:
             return f"no new trade: {why}"
-        s = pick_signal(res.get("signals") or [], now_s, prof.signal_minutes)
+        exits = Exits.from_dict(_j(book.get("exits")), prof.exits)
+        extra = await self.pullbacks(sym, trend, exits, now_s)
+        s = pick_signal([*(res.get("signals") or []), *extra], now_s, prof.signal_minutes)
         if s is None:
             return "no fresh setup"
         setup = s.get("status", "idea")
         name = SETUP_NAMES.get(setup, setup)
-        if setup != "reversal":  # a reversal is a bet on a new trend (the playbook judges it)
+        if setup in COUNTER_SETUPS:  # against the trend by design: the evidence decides
+            if setup == "countertrend" and trend not in ("up", "down"):
+                return "no fresh setup"
+        else:
             if trend not in ("up", "down"):
                 msg = f"skipped {name}: no clear 4h trend"
                 await self.note(sym, msg)
@@ -376,12 +441,18 @@ class AutopilotAgent:
         if await self.pool.fetchval("SELECT 1 FROM bot_trades WHERE setup_id = $1", ref):
             return "setup already taken"
         pb = await self.pool.fetchrow(
-            "SELECT state, reason FROM autopilot_playbook WHERE symbol = $1 AND setup = $2",
+            "SELECT state, reason, hist_trades, hist_avg_r FROM autopilot_playbook"
+            " WHERE symbol = $1 AND setup = $2",
             sym,
             setup,
         )
         if pb and pb["state"] == "off":
             msg = f"skipped {SETUP_NAMES.get(setup, setup)}: {pb['reason']}"
+            await self.note(sym, msg)
+            return msg
+        nope = history_says_no(setup, pb, book["mode"] == "live")
+        if nope:
+            msg = f"skipped {name}: {nope}"
             await self.note(sym, msg)
             return msg
         bars = await candles(self.pool, sym, now - timedelta(minutes=5))
@@ -390,7 +461,8 @@ class AutopilotAgent:
         price = bars[-1].close
         atr_d = await current_atr(self.pool, sym, prof.atr_minutes)
         atr = float(atr_d) if atr_d else None
-        exits = Exits.from_dict(_j(book.get("exits")), prof.exits)
+        if s.get("tp_r"):  # a counter-trend pullback aims at the next level, not the full target
+            exits = Exits.from_dict({"tp_r": float(s["tp_r"])}, exits)
         info = await product_info(self.pool, sym)
         plan, pwhy = plan_trade(prof, exits, s["side"], price, float(s["stop"]), atr, info["tick"])
         if plan is None:
@@ -416,6 +488,10 @@ class AutopilotAgent:
             "weekday": now.strftime("%a"),
             "playbook": pb["state"] if pb else "learning",
             "value_area": res.get("value_area"),
+            "level": s.get("level"),
+            "pullback": {"depth_atr": s.get("depth_atr"), "retrace_pct": s.get("retrace_pct")}
+            if setup in ("pullback", "countertrend")
+            else None,
         }
         live = Live(s["side"], price, plan["stop"], plan["stop"], plan["tp"], atr or 0.0,
                     int(now_s) // 60 * 60, exits)  # fmt: skip
@@ -485,6 +561,9 @@ class AutopilotAgent:
         at least half the gain while winning."""
         if not against_trend(t["side"], trend):
             return "trade open, with the trend"
+        ctx = _j(t["context"]) or {}
+        if ctx.get("setup") in COUNTER_SETUPS and ctx.get("trend_4h") == trend:
+            return "counter-trend trade open: run by its stop and target"
         is_live = t["mode"] == "live"
         if is_live and t["filled_at"] is None:
             return "live entry not filled yet"
