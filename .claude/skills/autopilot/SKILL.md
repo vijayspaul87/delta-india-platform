@@ -38,7 +38,9 @@ origin `autopilot`): the autopilot container holds no keys and never calls Delta
   route. A tool that adds risk by itself is a design change (docs/JARVIS.md §3), never just
   a new entry. The autopilot honours playbook holds (hold_until) on paper and live books. Tests: unit test_jarvis.py, integration
   test_jarvis_agent.py (fake Claude), test_jarvis_learning.py (checks, plan / report,
-  posting) and test_jarvis_changes.py (paper tools, undo, proposals, ideas), api
+  posting) and test_jarvis_changes.py (paper tools, undo, proposals, ideas), unit + integration
+  test_jarvis_desk.py (regime, circuit, pre-trade gate, coach; playbooks in
+  engine/jarvis/playbooks/), web voice.test.ts, api
   test_jarvis_api.py, e2e "jarvis: ...". After changing the system prompt or
   a tool description, run `python -m engine.jarvis.bench` (real API, cents) and don't ship a
   lower score. Learning thresholds live in engine/jarvis/learn.py only.

@@ -1,6 +1,6 @@
 # Jarvis: the platform's operator (design, 2026-12-18)
 
-Status: **phases 1-3 built** (2026-12-18; PLAN.md §4.13). Phase 4 (voice, polish) is for later. Owner asked: "build jarvis around this, which works autonomously
+Status: **phases 1-4 built** (2026-12-18; PLAN.md §4.13). Phase 4: the trading desk (claude-trading-skills, MIT), voice and the new core. Owner asked: "build jarvis around this, which works autonomously
 for this app ... efficient, learns things and executes ... a cool page that shows what's
 happening behind the scenes", with FatihMakes/Mark-LVIII as the reference.
 
@@ -137,7 +137,7 @@ One living screen, our own look (dark, cyan accent), works on the phone.
 | 1 | Migration (jarvis_tasks, jarvis_steps, jarvis_memory, jarvis_proposals); task engine with budgets and checkpoints; read + safe tools; triggers; Sonnet/Opus routing; API `/jarvis` (state, steps, ask, steer, proposals); the page with the live stream | 1 session |
 | 2 | Memory and learning (checks, confidence, rules), morning plan + evening report, Mattermost `/jarvis`, bench | 1 session |
 | 3 | Paper-change tools with undo, proposal cards with step-up, "build next" list for Claude Code sessions | 1 session |
-| 4 | Optional: voice (browser speech in / out), more polish on the core animation | later |
+| 4 | Trading desk (regime, circuit breaker, pre-trade check, coach, playbooks; from claude-trading-skills, MIT), voice (browser speech in / out), new core animation | built |
 
 Tests with each phase (unit: tier gate, budget cut-off, resume after restart; integration:
 a trigger -> thought -> safe action with a fake model; API; e2e page with seeded steps).

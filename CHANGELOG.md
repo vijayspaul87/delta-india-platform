@@ -2,6 +2,29 @@
 
 ## [Unreleased]
 
+### Added (Jarvis, phase 4: a trading desk, voice, a new core)
+- A trading desk for Jarvis, adapted from claude-trading-skills (MIT, (c) 2026 TraderMonty;
+  ideas and method only, computed on our own candles, funding and trades):
+  - **Regime** per symbol (0-100: trend 35%, drawdown/volatility 25%, funding 20%,
+    momentum 20%) -> Risk on / Neutral / Risk off; "needs more history" until there are
+    ~220 daily closes (backfill 1d or 4h candles).
+  - **Circuit breaker**: daily loss cap, 6R a week, 10R a month -> halted until the next
+    day / Monday / the 1st; 3 losses in a row -> 12 h cooldown.
+  - **Pre-trade check** (a checklist, never an order): stop side and distance, size against
+    the book, revenge (a loss in the last 30 min), the circuit, the regime against the side.
+  - **Coach**: a process review by setup, session, side and weekday (revenge entries,
+    winners given back, losses past the stop, size creep) with rules for the next session.
+  - **Playbooks**: scenario (base / bull / bear with triggers), second opinion, postmortem
+    and daily check. The morning plan starts with the daily check, a loss runs the
+    postmortem, a big move the scenario. Bench: 25 cases.
+  - The Jarvis screen shows each symbol's regime bar and circuit state.
+- Voice: tap the core (or the mic) and speak; Jarvis answers on screen and reads it aloud
+  (Indian English voice where the phone has one; "Read answers aloud" to turn it off). Uses
+  the browser's own speech: Chrome on Android / desktop, Safari on iPhone. Needs HTTPS and
+  microphone permission.
+- A new animated core: tick ring, segmented rings, orbiting dots, a glowing orb, a voice wave
+  while listening / speaking, colours by mood; larger and first on a phone.
+
 ### Added (Jarvis, phase 3: it changes paper settings with undo, asks you for the rest)
 - Jarvis may now tune a PAPER autopilot book by the evidence (risk per trade, trades a day,
   daily loss cap; at most half / double per change; paper or off), hold one setup type off on

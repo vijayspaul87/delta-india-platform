@@ -235,6 +235,8 @@ Access application**: Mattermost's own login protects it (turn on MFA, no open s
    It may tune paper books and hold a setup off by itself (each change has an Undo on the
    Jarvis screen); going live or more live risk comes to you as a card there to approve with
    your code. `bash scripts/server.sh jarvis-ideas` prints its build list.
+   Voice on the Jarvis screen uses the browser's own speech (no key): it needs the site on
+   HTTPS and microphone permission; on iPhone use Safari (the installed app may not listen).
 
 ### From the phone (Termius) and the `ta` command
 

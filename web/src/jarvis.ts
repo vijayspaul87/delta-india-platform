@@ -72,6 +72,12 @@ export interface JIdea {
   status: "open" | "done" | "dismissed";
 }
 
+export interface JDeskSymbol {
+  symbol: string;
+  regime: { score: number | null; zone: string; days: number; parts: { name: string; score: number | null; signal: string }[] };
+  circuit: { state: string; today_r: number; week_r: number; streak: number; rules: { rule: string; detail: string; until: string }[] };
+}
+
 export interface JState {
   on: boolean;
   running: boolean;
@@ -92,9 +98,27 @@ export interface JState {
   proposals?: JProposal[];
   changes?: JChange[];
   ideas?: JIdea[];
+  desk?: { symbols: JDeskSymbol[] };
 }
 
-export type Mood = "off" | "watching" | "thinking" | "acting" | "alert";
+export type Mood = "off" | "watching" | "thinking" | "acting" | "alert" | "listening" | "speaking";
+export type Voice = "idle" | "listening" | "waiting" | "speaking";
+
+/** The core's mood with the voice on top: listening / speaking win over what Jarvis does. */
+export function coreMood(s: JState | undefined, voice: Voice): Mood {
+  if (voice === "listening") return "listening";
+  if (voice === "speaking") return "speaking";
+  const m = mood(s);
+  return voice === "waiting" && m !== "off" && m !== "alert" ? "thinking" : m;
+}
+
+/** The short line under the core. */
+export function coreLabel(m: Mood, canTalk: boolean): string {
+  if (m === "listening") return "listening…";
+  if (m === "speaking") return "speaking · tap to stop";
+  if (m === "off") return "offline";
+  return canTalk ? `${m} · tap to talk` : m;
+}
 
 /** What the core shows: off, watching (idle), thinking (reading too), acting, alert. */
 export function mood(s: JState | undefined): Mood {
@@ -220,4 +244,19 @@ export function proposalState(p: JProposal, now = Date.now()): string {
   }
   const who = p.decided_by ? ` by ${p.decided_by.replace(/^user:/, "")}` : "";
   return p.status === "failed" ? `failed: ${p.result ?? ""}` : `${p.status}${who}`;
+}
+
+/** "Neutral 62", "Risk-on 84", "Regime: needs more history". */
+export function regimeText(r: JDeskSymbol["regime"]): string {
+  if (r.score === null) return `Regime: needs more history (${r.days} days)`;
+  const z = { RISK_ON: "Risk-on", NEUTRAL: "Neutral", RISK_OFF: "Risk-off" }[r.zone] ?? r.zone;
+  return `${z} ${Math.round(r.score)}`;
+}
+
+/** "Can trade", "Cooldown to 21:30", "Halted to 00:00" (UTC shown as local time). */
+export function circuitText(c: JDeskSymbol["circuit"]): string {
+  if (c.state === "TRADING_ALLOWED") return "Can trade";
+  const until = c.rules.map((r) => Date.parse(r.until)).reduce((a, b) => Math.max(a, b), 0);
+  const t = until ? new Date(until).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+  return `${c.state === "HALTED" ? "Halted" : "Cooldown"}${t ? ` to ${t}` : ""}`;
 }

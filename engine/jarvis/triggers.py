@@ -55,19 +55,19 @@ def match(kind: str, data: dict[str, Any]) -> Trigger | None:
             "trade_closed_live" if _live(data) else "trade_lost",
             _live(data),
             f"Trade closed: {title}",
-            f"{facts}\n\nA trade closed. Is this loss part of a pattern? Look at the recent"
-            " trades and reviews (and recall what you learned). If the same mistake repeats,"
-            " remember it as a pattern. If losses are piling up in one autopilot book, consider"
-            " pausing it for a few hours.",
+            f"{facts}\n\nA trade closed. Follow the postmortem playbook. Is this loss part of a"
+            " pattern? Look at the recent trades and reviews (and recall what you learned)."
+            " If the same mistake repeats, remember it as a pattern. If losses are piling up"
+            " in one autopilot book, consider pausing it for a few hours.",
         )
     if kind in ("autopilot.demote", "strategy.paused"):
         return Trigger(
             "loss_streak",
             True,
             f"Losing streak: {title}",
-            f"{facts}\n\nA book or strategy was stopped after losses. Find the common cause in"
-            " its recent trades and reviews, remember it, and tell the owner what should change"
-            " before it trades again.",
+            f"{facts}\n\nA book or strategy was stopped after losses. Check the circuit breaker"
+            " and the coach review; find the common cause in its recent trades and reviews,"
+            " remember it, and tell the owner what should change before it trades again.",
         )
     if kind in ("kill.auto", "liquidation.risk", "liquidation.fill", "intent.failed"):
         return Trigger(
@@ -91,8 +91,9 @@ def match(kind: str, data: dict[str, Any]) -> Trigger | None:
             f"market_{kind}",
             False,
             f"Market: {title}",
-            f"{facts}\n\nA big market move or major news. Check the open trades and autopilot"
-            " books against it and the key levels. Act only if a book is exposed to a danger it"
+            f"{facts}\n\nA big market move or major news. Follow the scenario playbook (short:"
+            " the owner reads it on a phone). Check the open trades and autopilot books against"
+            " it and the key levels. Act only if a book is exposed to a danger it"
             " cannot handle with its stops.",
         )
     return None

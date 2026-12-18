@@ -19,9 +19,9 @@ from api.deps import Ctx, ctx
 from engine.common.trading.killswitch import get_kill_state
 from engine.common.trading.state import latest_mark
 from engine.jarvis import changes as CH
+from engine.jarvis import desk, learn
 from engine.jarvis import engine as E
 from engine.jarvis import ideas as IDEAS
-from engine.jarvis import learn
 from engine.jarvis import tools as T
 
 router = APIRouter(tags=["jarvis"])
@@ -174,7 +174,18 @@ async def jarvis(c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
         "kill": kill.active,
         "tools": [{"name": t.name, "tier": t.tier, "about": t.description} for t in T.TOOLS],
         **(await _owner_lists(pool)),
+        "desk": await _desk(pool),
     }
+
+
+async def _desk(pool: Any) -> dict[str, Any]:
+    """The desk at a glance: each symbol's regime and its autopilot book's circuit breaker."""
+    out = []
+    for sym in T.SYMBOLS:
+        rg = await desk.regime(pool, sym)
+        cb = await desk.circuit(pool, strategy="autopilot", symbol=sym)
+        out.append({"symbol": sym, "regime": rg.to_dict(), "circuit": cb.to_dict()})
+    return {"symbols": out}
 
 
 def _ts(v: Any) -> str | None:

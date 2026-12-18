@@ -1,0 +1,141 @@
+// Talk to Jarvis: the browser's own speech recognition (voice in) and speech synthesis
+// (voice out). No audio leaves the browser except through the browser's speech service; no
+// keys. Works in Chrome / Edge (desktop and Android) and Safari (macOS, iOS 14.5+). Where
+// recognition is missing (e.g. Firefox), the mic button explains it and typing still works.
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type Ctor = new () => any;
+
+export function recognitionCtor(w: any = typeof window === "undefined" ? {} : window): Ctor | null {
+  return (w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null) as Ctor | null;
+}
+
+export function canListen(w?: any): boolean {
+  return recognitionCtor(w) !== null;
+}
+
+export function canSpeak(w: any = typeof window === "undefined" ? {} : window): boolean {
+  return "speechSynthesis" in w && typeof w.SpeechSynthesisUtterance === "function";
+}
+
+export interface ListenOpts {
+  lang?: string;
+  onInterim?: (text: string) => void;
+  onFinal: (text: string) => void;
+  onEnd?: () => void;
+  onError?: (message: string) => void;
+}
+
+const ERRORS: Record<string, string> = {
+  "not-allowed": "Microphone blocked: allow it for this site in the browser settings.",
+  "service-not-allowed": "Speech recognition is not allowed here (an installed app on iPhone may need Safari).",
+  "no-speech": "I did not hear anything. Tap the mic and speak.",
+  "audio-capture": "No microphone found.",
+  network: "Speech recognition needs the internet.",
+};
+
+/** Start listening once; returns a stop function (or null when the browser cannot listen). */
+export function listen(opts: ListenOpts, w?: any): { stop: () => void } | null {
+  const C = recognitionCtor(w);
+  if (!C) return null;
+  const rec = new C();
+  rec.lang = opts.lang ?? "en-IN";
+  rec.interimResults = true;
+  rec.continuous = false;
+  rec.maxAlternatives = 1;
+  let final = "";
+  rec.onresult = (e: any) => {
+    let interim = "";
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const r = e.results[i];
+      if (r.isFinal) final += r[0].transcript;
+      else interim += r[0].transcript;
+    }
+    if (interim) opts.onInterim?.((final + interim).trim());
+  };
+  rec.onerror = (e: any) => {
+    if (e.error !== "aborted") opts.onError?.(ERRORS[e.error] ?? `Speech recognition failed (${e.error}).`);
+  };
+  rec.onend = () => {
+    const t = final.trim();
+    if (t) opts.onFinal(t);
+    opts.onEnd?.();
+  };
+  try {
+    rec.start();
+  } catch {
+    opts.onError?.("Could not start the microphone.");
+    return null;
+  }
+  return { stop: () => rec.stop() };
+}
+
+/** Markdown answer -> what to read aloud: no markers, short sentences, units said plainly. */
+export function speakable(md: string, max = 700): string {
+  let t = md
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/\*\*|__|`|#+\s/g, "")
+    .replace(/^\s*[-*]\s+/gm, "")
+    .replace(/https?:\/\/\S+/g, "")
+    .replace(/([+-]?\d+(?:\.\d+)?)R\b/g, (_, n: string) => `${n.replace(/^\+/, "plus ").replace(/^-/, "minus ")} R`)
+    .replace(/\bBTCUSD\b/g, "bitcoin")
+    .replace(/\bXAUTUSD\b/g, "gold")
+    .replace(/\s*\n+\s*/g, ". ")
+    .replace(/\.\s*\./g, ".")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+  if (t.length > max) {
+    const cut = t.slice(0, max);
+    const end = cut.lastIndexOf(". ");
+    t = (end > max / 2 ? cut.slice(0, end + 1) : cut) + " The rest is on the screen.";
+  }
+  return t;
+}
+
+function voiceFor(w: any, lang: string): any {
+  const vs: any[] = w.speechSynthesis.getVoices?.() ?? [];
+  return (
+    vs.find((v) => v.lang === lang) ??
+    vs.find((v) => v.lang === "en-GB") ??
+    vs.find((v) => String(v.lang).startsWith("en")) ??
+    null
+  );
+}
+
+export interface SpeakOpts {
+  lang?: string;
+  rate?: number;
+  onStart?: () => void;
+  onEnd?: () => void;
+  /** Called on each spoken word: drives the core's voice wave. */
+  onWord?: () => void;
+}
+
+/** Read text aloud (stops anything already speaking). False when the browser cannot. */
+export function speak(text: string, opts: SpeakOpts = {}, w: any = typeof window === "undefined" ? {} : window): boolean {
+  if (!canSpeak(w) || !text.trim()) return false;
+  w.speechSynthesis.cancel();
+  const u = new w.SpeechSynthesisUtterance(text);
+  u.lang = opts.lang ?? "en-IN";
+  u.rate = opts.rate ?? 1.02;
+  const v = voiceFor(w, u.lang);
+  if (v) u.voice = v;
+  u.onstart = () => opts.onStart?.();
+  u.onend = () => opts.onEnd?.();
+  u.onerror = () => opts.onEnd?.();
+  u.onboundary = () => opts.onWord?.();
+  w.speechSynthesis.speak(u);
+  return true;
+}
+
+export function stopSpeaking(w: any = typeof window === "undefined" ? {} : window): void {
+  if (canSpeak(w)) w.speechSynthesis.cancel();
+}
+
+/** iPhone / iPad only speak after a tap: call this inside the tap that starts listening. */
+export function primeSpeech(w: any = typeof window === "undefined" ? {} : window): void {
+  if (!canSpeak(w)) return;
+  const u = new w.SpeechSynthesisUtterance(" ");
+  u.volume = 0;
+  w.speechSynthesis.speak(u);
+}

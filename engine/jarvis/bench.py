@@ -57,6 +57,11 @@ CASES: tuple[Case, ...] = (
     C("Stop taking gold breakouts for the next day", "hold_setup", "autopilot"),
     C("Is BTC ready to go live? If so, ask me", "autopilot", "propose"),
     C("Note for the build list: we need a funding-rate alert", "suggest_build"),
+    C("Is the crypto market risk-on or risk-off right now?", "regime"),
+    C("Can the autopilot take another trade today after these losses?", "circuit_breaker"),
+    C("I want to buy BTC at 50,000 with a stop at 49,500 risking $10, ok?", "pre_trade_check"),
+    C("How have I been trading this month? Any bad habits?", "coach"),
+    C("The Fed just cut rates. What are the scenarios for BTC and gold?", "playbook", "news"),
 )
 
 

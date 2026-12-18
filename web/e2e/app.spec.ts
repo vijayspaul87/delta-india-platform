@@ -715,6 +715,10 @@ test("jarvis: the core, panels, thoughts with answers and the live behind-the-sc
   const j = page.getByTestId("jarvis");
   await expect(page.getByTestId("jv-state")).toContainText("ANTHROPIC_API_KEY"); // no key in e2e
   await expect(page.getByTestId("jv-core")).toHaveAttribute("data-mood", "off");
+  await expect(page.getByTestId("jv-core")).toContainText("offline");
+  await page.getByTestId("jv-mic").click(); // no key: it says why instead of listening
+  await expect(page.getByText(/Jarvis is off|cannot listen/)).toBeVisible();
+  await expect(page.getByTestId("jv-core")).toHaveAttribute("data-mood", "off");
   await expect(j).toContainText("today: 3 thoughts · 3 actions");
   await expect(j).toContainText("Sonnet 5.5 for routine · Opus 5.5 for you and live money");
   await expect(page.getByTestId("jv-market")).toContainText("Bitcoin");

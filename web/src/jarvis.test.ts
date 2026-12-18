@@ -11,6 +11,8 @@ import {
   istTime,
   mergeSteps,
   modelName,
+  coreLabel,
+  coreMood,
   mood,
   moodText,
   rText,
@@ -118,5 +120,16 @@ describe("needs you", () => {
     expect(undoable(step, [{ ...ch, undone_at: "x" }])).toBeNull();
     expect(undoable({ ...step, detail: null }, [ch])).toBeNull();
     expect(undoable(step, undefined)).toBeNull();
+  });
+  it("the core: voice wins over what Jarvis is doing, with a label that says tap to talk", () => {
+    expect(coreMood(base, "listening")).toBe("listening");
+    expect(coreMood(base, "speaking")).toBe("speaking");
+    expect(coreMood(base, "waiting")).toBe("thinking");
+    expect(coreMood(undefined, "waiting")).toBe("off");
+    expect(coreMood(base, "idle")).toBe("watching");
+    expect(coreLabel("watching", true)).toBe("watching · tap to talk");
+    expect(coreLabel("watching", false)).toBe("watching");
+    expect(coreLabel("off", true)).toBe("offline");
+    expect(coreLabel("speaking", true)).toBe("speaking · tap to stop");
   });
 });

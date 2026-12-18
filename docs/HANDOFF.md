@@ -41,7 +41,10 @@ Bring these up at the start of the next chat until done:
     `/jarvis` slash command, token into MATTERMOST_COMMAND_TOKEN), `ta jarvis-bench`.
     Phase 3 built too (migration 0043): Jarvis tunes paper books / holds setups with an undo,
     asks the owner (card + step-up) for go-live / more live risk / resume, keeps a build list
-    (`ta jarvis-ideas`). Next: phase 4 (voice, polish) only if the owner wants it.
+    (`ta jarvis-ideas`). Phase 4 built too (no migration): trading desk from
+    claude-trading-skills (regime, circuit breaker, pre-trade check, coach, playbooks), voice
+    (tap the core; Chrome Android / Safari iPhone) and the new core. Remind: the regime needs
+    ~220 daily closes, so backfill daily candles for BTCUSD and XAUTUSD; run `ta jarvis-bench`.
 
 ## Autopilot (2026-12-17, PLAN §4.9)
 Agent trading BTCUSD and XAUTUSD as separate books, with a journal (why in / out, MFE / MAE,

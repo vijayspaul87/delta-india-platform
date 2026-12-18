@@ -313,7 +313,7 @@ on key levels it learns from past prices.
 - Screen: Bot -> Autopilot shows the nearest strong support / resistance per book (touches,
   held of tested, distance in the symbol's unit) and a "History replay" column in the playbook.
 
-### 4.13 Jarvis: the operator agent (phases 1-3 built 2026-12-18)
+### 4.13 Jarvis: the operator agent (phases 1-4 built 2026-12-18)
 One agent that joins the loop: watches events, thinks with Claude (Sonnet for routine, Opus
 for plans and anything touching live money), acts inside a tier table (read / safe / paper
 changes / needs the owner / never), learns patterns with evidence and confidence, and shows
@@ -358,6 +358,15 @@ docs/JARVIS.md.
   jarvis_ideas (the build list; GET /jarvis/ideas has Markdown; `ta jarvis-ideas`).
   API: POST /jarvis/changes/{id}/undo, /jarvis/proposals/{id}/approve|reject,
   /jarvis/ideas/{id}. Migration 0043.
+- Phase 4 (built): engine/jarvis/desk.py, adapted from claude-trading-skills (MIT): `regime`
+  (weights trend .35, drawdown_vol .25, funding .20, momentum .20; needs >= .55 of the weight
+  and 2 parts, else UNKNOWN; zones 80 / 40), `circuit` (daily_loss_r of the book, 6R week,
+  10R month, 3-loss streak -> 12 h cooldown), `gate` (block > review > pass), `coach`. Read
+  tools regime, circuit_breaker, pre_trade_check, coach, playbook (engine/jarvis/playbooks/*.md:
+  scenario, second_opinion, postmortem, daily_check). GET /jarvis has `desk`. Voice is the
+  browser's Web Speech API only (web/src/voice.ts; nothing server-side): tap the core to
+  listen, the final text is asked, the answer read aloud. The core mood adds listening /
+  speaking.
 
 ## 5. Data
 

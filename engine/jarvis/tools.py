@@ -676,6 +676,61 @@ async def suggest_build(c: Ctx, a: dict[str, Any]) -> str:
     return f"Added to the build list (#{iid}) for the next Claude Code session."
 
 
+# ------------------------------------------------------------------ the desk (trading skills)
+
+PLAYBOOKS = ("scenario", "second_opinion", "postmortem", "daily_check")
+
+
+async def regime(c: Ctx, a: dict[str, Any]) -> str:
+    from engine.jarvis import desk
+
+    syms = [_sym(a)] if a.get("symbol") else list(SYMBOLS)
+    return "\n\n".join([(await desk.regime(c.pool, s)).text() for s in syms])
+
+
+async def circuit_breaker(c: Ctx, a: dict[str, Any]) -> str:
+    from engine.jarvis import desk
+
+    sym = _sym(a) if a.get("symbol") else None
+    scope = a.get("scope") or "autopilot"
+    strategy = None if scope == "all" else "autopilot"
+    if sym or strategy is None:
+        return (await desk.circuit(c.pool, strategy=strategy, symbol=sym)).text()
+    out = [(await desk.circuit(c.pool, strategy="autopilot", symbol=s)).text() for s in SYMBOLS]
+    return "\n".join(out)
+
+
+async def pre_trade_check(c: Ctx, a: dict[str, Any]) -> str:
+    from engine.jarvis import desk
+
+    side = str(a.get("side") or "")
+    if side not in ("buy", "sell"):
+        return "Say the side: buy or sell."
+    entry = float(a.get("entry") or 0)
+    if entry <= 0:
+        return "Give the planned entry price (use market for the current price)."
+    stop = float(a["stop"]) if a.get("stop") else None
+    risk = float(a["risk_usd"]) if a.get("risk_usd") is not None else None
+    g = await desk.gate(c.pool, _sym(a), side, entry, stop, risk)
+    return g.text() + "\n(A checklist, not an order: orders go through the app and Risk.)"
+
+
+async def coach(c: Ctx, a: dict[str, Any]) -> str:
+    from engine.jarvis import desk
+
+    days = max(3, min(int(a.get("days") or 30), 180))
+    return await desk.coach(c.pool, days, _sym(a) if a.get("symbol") else None)
+
+
+async def playbook(c: Ctx, a: dict[str, Any]) -> str:
+    from pathlib import Path
+
+    name = str(a.get("name") or "")
+    if name not in PLAYBOOKS:
+        return f"Unknown playbook; one of: {', '.join(PLAYBOOKS)}."
+    return (Path(__file__).parent / "playbooks" / f"{name}.md").read_text()
+
+
 TOOLS: tuple[Tool, ...] = (
     Tool("market", "read", "Price, % changes, ranges, 4h trend, value area and recent setups for"
          " one symbol: the analyst's market snapshot.", _obj({"symbol": SYM}, ["symbol"]), market),
@@ -697,6 +752,31 @@ TOOLS: tuple[Tool, ...] = (
          _obj({"hours": {"type": "integer", "minimum": 1, "maximum": 72}}), news),
     Tool("my_day", "read", "Your own last 24 h: your thoughts, actions and what you saved.",
          _obj(), my_day),
+    Tool("regime", "read", "Market regime 0-100 (100 = risk-on) for BTCUSD and / or XAUTUSD:"
+         " trend vs the 50/200-day averages, drawdown and volatility, funding (crowded"
+         " leverage), 30-day momentum; zone RISK_ON / NEUTRAL / RISK_OFF.",
+         _obj({"symbol": SYM}), regime),
+    Tool("circuit_breaker", "read", "Should new risk be taken today? Realized R vs the daily"
+         " loss, losing-streak cooldown, weekly and monthly drawdown limits: TRADING_ALLOWED /"
+         " COOLDOWN / HALTED with until when. scope autopilot (per book) or all strategies.",
+         _obj({"symbol": SYM, "scope": {"type": "string", "enum": ["autopilot", "all"]}}),
+         circuit_breaker),
+    Tool("pre_trade_check", "read", "The discipline checklist for ONE planned trade the owner"
+         " is considering: stop planned and sane, size within plan, revenge risk after a loss,"
+         " circuit breaker, regime. GO / REVIEW_REQUIRED / NO_GO. Never places anything.",
+         _obj({"symbol": SYM, "side": {"type": "string", "enum": ["buy", "sell"]},
+               "entry": {"type": "number"}, "stop": {"type": "number"},
+               "risk_usd": {"type": "number"}}, ["symbol", "side", "entry"]), pre_trade_check),
+    Tool("coach", "read", "Process review of closed trades (default 30 days): results by setup,"
+         " session, side, weekday; behaviour flags with evidence (revenge entries, winners"
+         " given back, losses past the stop, size creep); next-session operating rules.",
+         _obj({"days": {"type": "integer", "minimum": 3, "maximum": 180}, "symbol": SYM}),
+         coach),
+    Tool("playbook", "read", "Load a desk method and follow it: scenario (after big news or a"
+         " move: base / bull / bear with probabilities and levels), second_opinion (check your"
+         " own analysis for bias and blind spots), postmortem (classify a closed trade),"
+         " daily_check (regime + circuit breaker -> posture; the morning plan's first step).",
+         _obj({"name": {"type": "string", "enum": list(PLAYBOOKS)}}, ["name"]), playbook),
     Tool("recall", "read", "Search what you remembered before (patterns, mistakes, notes).",
          _obj({"query": {"type": "string"}}), recall),
     Tool("remember", "safe", "Save something you learned so later thoughts can use it: a pattern"

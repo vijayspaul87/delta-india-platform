@@ -32,7 +32,8 @@ log = logging.getLogger("jarvis")
 AGENT = "jarvis"
 GROUP = "jarvis"
 PLAN = (
-    "Morning plan for the owner. For bitcoin (BTCUSD) and gold (XAUTUSD): the 4h trend and the"
+    "Morning plan for the owner. Start with the daily_check playbook (regime and circuit"
+    " breaker -> posture per symbol). For bitcoin (BTCUSD) and gold (XAUTUSD): the 4h trend and the"
     " key levels that matter today, what the market journal's calls are worth lately, the"
     " autopilot books (paused? losing?), open trades, and news / economic events today. Then:"
     " what you will watch today and the one or two things the owner should decide, if any."

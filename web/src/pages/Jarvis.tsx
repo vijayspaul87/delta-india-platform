@@ -11,6 +11,8 @@ import {
   clock,
   budgetPct,
   budgetText,
+  circuitText,
+  regimeText,
   evidence,
   istTime,
   KIND_LABEL,
@@ -25,11 +27,16 @@ import {
   type JChange,
   type JIdea,
   type JProposal,
+  coreLabel,
+  coreMood,
+  type Mood,
+  type Voice,
   type JState,
   type JStep,
   type JTask,
 } from "../jarvis";
 import { ErrorText, toast } from "../components/ui";
+import { canListen, canSpeak, listen, primeSpeech, speak, speakable, stopSpeaking } from "../voice";
 
 const NAMES: Record<string, string> = { BTCUSD: "Bitcoin", XAUTUSD: "Gold" };
 
@@ -45,33 +52,95 @@ function Answer({ text }: { text: string }) {
   );
 }
 
-function Core({ s }: { s: JState | undefined }) {
-  const m = mood(s);
+const TICKS = Array.from({ length: 72 }, (_, i) => i * 5);
+const BARS = Array.from({ length: 40 }, (_, i) => i * 9);
+const DOTS = [0, 40, 95, 150, 200, 260, 310];
+
+function Core({
+  s,
+  m,
+  level,
+  canTalk,
+  onTap,
+}: {
+  s: JState | undefined;
+  m: Mood;
+  level: number;
+  canTalk: boolean;
+  onTap: () => void;
+}) {
+  const pct = s ? budgetPct(s.budget) : 0;
+  const arc = 2 * Math.PI * 78;
   return (
-    <div className={`jv-core jv-${m}`} data-testid="jv-core" data-mood={m}>
-      <svg viewBox="0 0 200 200" role="img" aria-label={`Jarvis is ${m}`}>
+    <button
+      type="button"
+      className={`jv-core jv-${m}`}
+      data-testid="jv-core"
+      data-mood={m}
+      onClick={onTap}
+      aria-label={canTalk ? (m === "listening" ? "Stop listening" : m === "speaking" ? "Stop speaking" : "Tap to talk to Jarvis") : `Jarvis is ${m}`}
+      style={{ "--lvl": level.toFixed(2) } as React.CSSProperties}
+    >
+      <svg viewBox="0 0 240 240" aria-hidden="true">
         <defs>
-          <radialGradient id="jvGlow">
-            <stop offset="0%" stopColor="currentColor" stopOpacity="0.55" />
-            <stop offset="70%" stopColor="currentColor" stopOpacity="0.08" />
+          <radialGradient id="jvOrb" cx="50%" cy="42%" r="60%">
+            <stop offset="0%" stopColor="#fff" stopOpacity="0.9" />
+            <stop offset="35%" stopColor="currentColor" stopOpacity="0.85" />
+            <stop offset="100%" stopColor="currentColor" stopOpacity="0.05" />
+          </radialGradient>
+          <radialGradient id="jvHalo">
+            <stop offset="55%" stopColor="currentColor" stopOpacity="0" />
+            <stop offset="75%" stopColor="currentColor" stopOpacity="0.18" />
             <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
           </radialGradient>
         </defs>
-        <circle cx="100" cy="100" r="96" className="jv-ring jv-ticks" />
-        <circle cx="100" cy="100" r="84" className="jv-ring jv-r1" />
-        <circle cx="100" cy="100" r="70" className="jv-ring jv-r2" />
-        <circle cx="100" cy="100" r="56" className="jv-ring jv-r3" />
-        <g className="jv-sweep">
-          <path d="M100 100 L100 30 A70 70 0 0 1 149.5 50.5 Z" />
+        <circle cx="120" cy="120" r="118" fill="url(#jvHalo)" className="jv-halo" />
+        <g className="jv-ticks">
+          {TICKS.map((a) => (
+            <line key={a} x1="120" y1={a % 30 === 0 ? 4 : 7} x2="120" y2="12" transform={`rotate(${a} 120 120)`} />
+          ))}
         </g>
-        <circle cx="100" cy="100" r="44" fill="url(#jvGlow)" />
-        <circle cx="100" cy="100" r="22" className="jv-heart" />
+        <circle cx="120" cy="120" r="100" className="jv-ring jv-r1" />
+        <circle cx="120" cy="120" r="89" className="jv-ring jv-r2" />
+        <circle
+          cx="120"
+          cy="120"
+          r="78"
+          className="jv-ring jv-budget"
+          strokeDasharray={`${(arc * pct) / 100} ${arc}`}
+          transform="rotate(-90 120 120)"
+        >
+          <title>Today's AI budget used: {Math.round(pct)}%</title>
+        </circle>
+        <circle cx="120" cy="120" r="70" className="jv-ring jv-r3" />
+        <g className="jv-orbit jv-o1">
+          {DOTS.map((a) => (
+            <circle key={a} cx="120" cy="56" r={a % 3 ? 1.6 : 2.6} transform={`rotate(${a} 120 120)`} />
+          ))}
+        </g>
+        <g className="jv-orbit jv-o2">
+          {DOTS.slice(0, 4).map((a) => (
+            <circle key={a} cx="120" cy="40" r="1.3" transform={`rotate(${a + 20} 120 120)`} />
+          ))}
+        </g>
+        <g className="jv-wave">
+          {BARS.map((a, i) => (
+            <g key={a} transform={`rotate(${a} 120 120)`}>
+              <rect x="119" y="62" width="2" height="12" rx="1" style={{ animationDelay: `${(i % 8) * -0.11}s` }} />
+            </g>
+          ))}
+        </g>
+        <g className="jv-sweep">
+          <path d="M120 120 L120 50 A70 70 0 0 1 169.5 70.5 Z" />
+        </g>
+        <circle cx="120" cy="120" r="32" fill="url(#jvOrb)" className="jv-orb" />
+        <circle cx="120" cy="120" r="10" className="jv-heart" />
       </svg>
-      <div className="jv-core-label">
+      <span className="jv-core-label">
         <b>JARVIS</b>
-        <span>{m === "off" ? "offline" : m}</span>
-      </div>
-    </div>
+        <span>{coreLabel(m, canTalk)}</span>
+      </span>
+    </button>
   );
 }
 
@@ -301,14 +370,96 @@ export function JarvisPage() {
 
   const running = s?.tasks.find((t) => t.status === "running" || t.status === "queued");
   const picked = s?.tasks.find((t) => t.id === sel) ?? null;
-  const ask = () =>
+  const ask = (asked: string = text, byVoice = false) =>
     act.run(async () => {
-      const r = await post<{ id: number }>("/jarvis/ask", { text });
+      const r = await post<{ id: number }>("/jarvis/ask", { text: asked });
       setText("");
       setSel(r.id);
-      toast("ok", "Asked Jarvis: the answer appears here and in the feed");
+      if (byVoice) {
+        voiceTask.current = r.id;
+        setVoice("waiting");
+      } else toast("ok", "Asked Jarvis: the answer appears here and in the feed");
       q.reload();
     });
+
+  // ---- voice: tap the core (or the mic) to talk; the answer is read aloud when it is ready.
+  const [voice, setVoice] = useState<Voice>("idle");
+  const [heard, setHeard] = useState("");
+  const [level, setLevel] = useState(0);
+  const [voiceOn, setVoiceOn] = useState(() => localStorage.getItem("jv-voice") !== "off");
+  const voiceTask = useRef<number | null>(null);
+  const rec = useRef<{ stop: () => void } | null>(null);
+  const talk = canListen();
+
+  useEffect(() => {
+    if (voice !== "listening" && voice !== "speaking") return;
+    const id = setInterval(() => setLevel((l) => Math.max(0.15, l * 0.82)), 90);
+    return () => clearInterval(id);
+  }, [voice]);
+
+  useEffect(() => {
+    const id = voiceTask.current;
+    const t = id !== null ? s?.tasks.find((x) => x.id === id) : undefined;
+    if (!t || t.status === "running" || t.status === "queued") return;
+    voiceTask.current = null;
+    const said = t.answer ?? t.error ?? "";
+    if (voiceOn && said && speak(speakable(said), { onStart: () => setVoice("speaking"), onEnd: () => setVoice("idle"), onWord: () => setLevel(1) })) {
+      setVoice("speaking");
+    } else setVoice("idle");
+  }, [s, voiceOn]);
+
+  useEffect(() => () => {
+    rec.current?.stop();
+    stopSpeaking();
+  }, []);
+
+  const tapCore = () => {
+    if (voice === "speaking") {
+      stopSpeaking();
+      setVoice("idle");
+      return;
+    }
+    if (voice === "listening") {
+      rec.current?.stop();
+      return;
+    }
+    if (!talk) {
+      toast("error", "This browser cannot listen: use Chrome (Android, desktop) or Safari (iPhone), or type below.");
+      return;
+    }
+    if (!s?.on) {
+      toast("error", "Jarvis is off: it needs ANTHROPIC_API_KEY on the server.");
+      return;
+    }
+    primeSpeech();
+    setHeard("");
+    rec.current = listen({
+      onInterim: (t) => {
+        setHeard(t);
+        setLevel(1);
+      },
+      onFinal: (t) => {
+        setHeard(t);
+        if (t.length > 1) void ask(t, true);
+      },
+      onEnd: () => {
+        rec.current = null;
+        setVoice((v) => (v === "listening" ? "idle" : v));
+      },
+      onError: (m) => toast("error", m),
+    });
+    if (rec.current) setVoice("listening");
+  };
+  const toggleVoiceOn = () => {
+    const on = !voiceOn;
+    setVoiceOn(on);
+    localStorage.setItem("jv-voice", on ? "on" : "off");
+    if (!on) {
+      stopSpeaking();
+      if (voice === "speaking") setVoice("idle");
+    }
+  };
+  const m = coreMood(s, voice);
   const control = (id: number, what: "steer" | "finish" | "cancel") =>
     act.run(async () => {
       await post(`/jarvis/tasks/${id}/${what}`, what === "steer" ? { text: steer } : undefined);
@@ -369,6 +520,22 @@ export function JarvisPage() {
                   {m.paused ? " · paused" : ""} · today {rText(m.today_r)}
                   {m.open ? ` · ${m.open} open` : ""}
                 </span>
+                {(() => {
+                  const d = s?.desk?.symbols.find((x) => x.symbol === m.symbol);
+                  if (!d) return null;
+                  const sc = d.regime.score;
+                  return (
+                    <div className="jv-desk" data-testid="jv-desk">
+                      <span className={`jv-zone jv-zone-${d.regime.zone}`} title={d.regime.parts.map((p) => `${p.name}: ${p.signal}`).join("\n")}>
+                        <i style={{ width: `${sc ?? 0}%` }} />
+                        {regimeText(d.regime)}
+                      </span>
+                      <span className={`jv-cb jv-cb-${d.circuit.state}`} title={d.circuit.rules.map((r) => r.detail).join("\n") || "no rule active"}>
+                        {circuitText(d.circuit)}
+                      </span>
+                    </div>
+                  );
+                })()}
               </div>
             ))}
           </Panel>
@@ -398,7 +565,10 @@ export function JarvisPage() {
         </div>
 
         <div className="jv-center">
-          <Core s={s} />
+          <Core s={s} m={m} level={voice === "listening" || voice === "speaking" ? level : 0} canTalk={talk && !!s?.on} onTap={tapCore} />
+          {(voice === "listening" || voice === "waiting") && heard && (
+            <div className="jv-heard" data-testid="jv-heard">“{heard}”</div>
+          )}
           <div className="jv-now">{s?.now?.title ? <>#{s.now.task} {s.now.title}{s.now.round ? ` · round ${s.now.round}` : ""}</> : "Waiting for something worth a thought"}</div>
         </div>
 
@@ -474,9 +644,28 @@ export function JarvisPage() {
             if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && text.trim().length > 1) void ask();
           }}
         />
-        <button className="primary" disabled={act.busy || text.trim().length < 2 || !s?.on} onClick={() => void ask()}>
-          Ask
-        </button>
+        <div className="jv-ask-btns">
+          <button
+            className={`jv-mic ${voice === "listening" ? "on" : ""}`}
+            data-testid="jv-mic"
+            onClick={tapCore}
+            aria-label={voice === "listening" ? "Stop listening" : "Talk to Jarvis"}
+            title={talk ? "Talk (or tap the core)" : "This browser cannot listen"}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="9" y="3" width="6" height="11" rx="3" />
+              <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+            </svg>
+          </button>
+          <button className="primary" disabled={act.busy || text.trim().length < 2 || !s?.on} onClick={() => void ask()}>
+            Ask
+          </button>
+        </div>
+        {canSpeak() && (
+          <label className="jv-voice-on small muted">
+            <input type="checkbox" data-testid="jv-voice-on" checked={voiceOn} onChange={toggleVoiceOn} /> Read answers aloud
+          </label>
+        )}
         {running && (
           <div className="jv-steer">
             <span className="small muted">#{running.id} {STATUS[running.status]}:</span>
