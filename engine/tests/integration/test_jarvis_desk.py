@@ -50,6 +50,11 @@ async def test_regime_from_stored_candles_and_funding(pg_pool):
     assert by["trend"].score == 100 and by["funding"].score == 10 and r.zone != "UNKNOWN"
     gold = await desk.regime(pg_pool, "XAUTUSD")
     assert gold.zone == "UNKNOWN" and gold.days == 0
+    # a recently listed contract: 30 traded days, 240 days of mark price -> the mark wins
+    await candles(pg_pool, "XAUTUSD", 30, start=4000)
+    await candles(pg_pool, "MARK:XAUTUSD", 240, start=3000)
+    assert len(await desk.daily_closes(pg_pool, "XAUTUSD")) >= 239
+    assert (await desk.regime(pg_pool, "XAUTUSD")).zone != "UNKNOWN"
 
 
 async def test_circuit_gate_coach_and_playbook(pg_pool, bus):
@@ -82,5 +87,8 @@ async def test_circuit_gate_coach_and_playbook(pg_pool, bus):
     assert ok and "Base" in out and "claude-trading-skills" in out
     _, out, _ = await T.run_tool(c, "playbook", {"name": "../../etc/passwd"})
     assert out.startswith("Unknown playbook")
+    _, out, ok = await T.run_tool(c, "autopilot", {})
+    assert ok and "Results (closed trades: today; last 7 days):" in out
+    assert "BTCUSD paper:" in out and "7 days 3 trades -0.50R, 1 won" in out
     _, out, ok = await T.run_tool(c, "circuit_breaker", {})
     assert ok and "autopilot BTCUSD" in out and "autopilot XAUTUSD" in out

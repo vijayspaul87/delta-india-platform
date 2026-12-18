@@ -172,6 +172,21 @@ async def autopilot(c: Ctx, a: dict[str, Any]) -> str:
             f"- {b['symbol']}: {b['mode']} risk ${_n(b['risk_usd'])} max {b['max_trades_day']}/day"
             f" daily loss {b['daily_loss_r']}R{paused}"
         )
+    res = await c.pool.fetch(
+        "SELECT symbol, mode,"
+        " count(*) FILTER (WHERE closed_at >= date_trunc('day', now())) AS d_n,"
+        " coalesce(sum(r_mult) FILTER (WHERE closed_at >= date_trunc('day', now())), 0) AS d_r,"
+        " count(*) AS w_n, coalesce(sum(r_mult), 0) AS w_r,"
+        " count(*) FILTER (WHERE r_mult > 0) AS w_win"
+        " FROM bot_trades WHERE strategy = 'autopilot' AND closed_at >= now() - interval '7 days'"
+        " GROUP BY symbol, mode ORDER BY symbol, mode"
+    )
+    out.append("Results (closed trades: today; last 7 days):")
+    out += [
+        f"- {r['symbol']} {r['mode']}: today {r['d_n']} trades {float(r['d_r']):+.2f}R;"
+        f" 7 days {r['w_n']} trades {float(r['w_r']):+.2f}R, {r['w_win']} won"
+        for r in res
+    ] or ["- no closed trades in 7 days"]
     plays = await c.pool.fetch(
         "SELECT symbol, setup, state, trades, avg_r, hist_trades, hist_avg_r,"
         " CASE WHEN hold_until > now() THEN hold_until END AS hold_until, hold_reason"
@@ -738,8 +753,9 @@ TOOLS: tuple[Tool, ...] = (
          " live).", _obj(), positions),
     Tool("trades", "read", "Closed bot / autopilot trades with R, exit reason and lesson.",
          _obj({"symbol": SYM, "days": {"type": "integer", "minimum": 1, "maximum": 30}}), trades),
-    Tool("autopilot", "read", "Autopilot books (mode, risk, pause) and the playbook per setup with"
-         " paper results and the 90-day replay.", _obj(), autopilot),
+    Tool("autopilot", "read", "Autopilot books (mode, risk, pause, today / week results) and the"
+         " playbook per setup with paper results and the 90-day replay. Use it for how the books"
+         " are doing.", _obj(), autopilot),
     Tool("key_levels", "read", "Strong support / resistance learned from 60 days of prices.",
          _obj({"symbol": SYM}, ["symbol"]), key_levels),
     Tool("journal", "read", "The market journal: the analyst's 15-minute calls and how often they"
@@ -767,7 +783,8 @@ TOOLS: tuple[Tool, ...] = (
          _obj({"symbol": SYM, "side": {"type": "string", "enum": ["buy", "sell"]},
                "entry": {"type": "number"}, "stop": {"type": "number"},
                "risk_usd": {"type": "number"}}, ["symbol", "side", "entry"]), pre_trade_check),
-    Tool("coach", "read", "Process review of closed trades (default 30 days): results by setup,"
+    Tool("coach", "read", "Habits and discipline review (not book results: that is autopilot)"
+         " of closed trades (default 30 days): results by setup,"
          " session, side, weekday; behaviour flags with evidence (revenge entries, winners"
          " given back, losses past the stop, size creep); next-session operating rules.",
          _obj({"days": {"type": "integer", "minimum": 3, "maximum": 180}, "symbol": SYM}),

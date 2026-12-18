@@ -176,18 +176,21 @@ def combine(symbol: str, parts: list[Part], days: int) -> Regime:
 
 
 async def daily_closes(pool: Any, symbol: str, days: int = 400) -> list[float]:
-    """Daily closes (UTC days) from the finest stored resolution that covers the most days."""
+    """Daily closes (UTC days) from the stored series that covers the most days: the traded
+    contract's 1d / 4h / 1h candles, or its mark price (`MARK:<symbol>`), which goes back
+    further on a recently listed contract (gold: ~5 weeks traded, months of mark price)."""
     since = datetime.now(UTC) - timedelta(days=days)
     best: list[float] = []
-    for res in ("1d", "4h", "1h"):
-        rows = await pool.fetch(
-            "SELECT DISTINCT ON (date_trunc('day', ts)) close FROM candles"
-            " WHERE symbol = $1 AND resolution = $2 AND ts >= $3"
-            " ORDER BY date_trunc('day', ts), ts DESC",
-            symbol, res, since,
-        )  # fmt: skip
-        if len(rows) > len(best):
-            best = [float(r["close"]) for r in rows]
+    for sym in (symbol, f"MARK:{symbol}"):
+        for res in ("1d", "4h", "1h"):
+            rows = await pool.fetch(
+                "SELECT DISTINCT ON (date_trunc('day', ts)) close FROM candles"
+                " WHERE symbol = $1 AND resolution = $2 AND ts >= $3"
+                " ORDER BY date_trunc('day', ts), ts DESC",
+                sym, res, since,
+            )  # fmt: skip
+            if len(rows) > len(best):
+                best = [float(r["close"]) for r in rows]
     return best
 
 
