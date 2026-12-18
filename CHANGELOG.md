@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Added (Jarvis watches the charts and reviews every setup)
+- Second opinion on every bot trade that opens (autopilot and strategies): Jarvis runs the
+  pre-trade check, regime, circuit breaker and key levels and posts three lines to
+  Mattermost (Verdict AGREE / CAUTION / DISAGREE, what proves it wrong, what to watch). On a
+  LIVE trade it uses the deep model and takes risk away (pause the book, hold the setup)
+  if the check says NO_GO; it never closes or places orders. `JARVIS_SETUP_REVIEW=false`
+  turns it off.
+- Chart watch, every minute, rules only (no AI cost until something happens): gold moving
+  0.6% in 15 min (`JARVIS_GOLD_MOVE_PCT`; bitcoin keeps its 1% alert), the price inside a
+  strong key level's zone (once per level per 6 h), and a regime zone change (hourly). Each
+  wakes Jarvis (usual cooldown and daily budget) and its read is posted to Mattermost.
+  `JARVIS_WATCH=false` turns it off.
+- The Jarvis screen's Agents panel says what each service does (hover) and what wakes Jarvis.
+
 ### Added (Jarvis, phase 4: a trading desk, voice, a new core)
 - A trading desk for Jarvis, adapted from claude-trading-skills (MIT, (c) 2026 TraderMonty;
   ideas and method only, computed on our own candles, funding and trades):

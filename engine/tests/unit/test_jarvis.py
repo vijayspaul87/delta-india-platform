@@ -67,6 +67,41 @@ def test_which_events_deserve_a_thought():
     assert triggers.model_for(live, "fast", "deep") == "deep"
 
 
+def test_setup_and_chart_triggers():
+    paper = triggers.match(
+        "bot.open",
+        {
+            "title": "PAPER LONG 1 BTCUSD @ 50000 · Autopilot",
+            "symbol": "BTCUSD",
+            "mode": "paper",
+            "stop_loss": "49500",
+        },
+    )
+    assert paper and paper.name == "setup_BTCUSD" and not paper.deep
+    assert "pre_trade_check" in paper.prompt and "Verdict" in paper.prompt
+    assert "LIVE money" not in paper.prompt and "49500" in paper.prompt
+    live = triggers.match("bot.open", {"title": "LIVE SHORT 2 XAUTUSD", "symbol": "XAUTUSD",
+                                       "mode": "live"})  # fmt: skip
+    assert live and live.deep and "LIVE money" in live.prompt
+    lvl = triggers.match("chart.level", {"title": "Gold at a strong level", "symbol": "XAUTUSD"})
+    assert lvl and lvl.name == "chart_level_XAUTUSD" and "strong key level" in lvl.prompt
+    assert triggers.match("chart.regime", {"title": "x", "symbol": "BTCUSD"}).name == (  # type: ignore[union-attr]
+        "chart_regime_BTCUSD"
+    )
+
+
+def test_chart_watch_rules():
+    from engine.autopilot.levels import Level
+    from engine.jarvis import watch
+
+    assert watch.move_pct([100.0]) is None and round(watch.move_pct([100.0, 99.4]) or 0, 6) == -0.6
+    strong = Level(4000, 3995, 4005, 3, 3, 3, 0)
+    weak = Level(4010, 4008, 4012, 1, 3, 1, 2)
+    assert watch.level_hit(4006, [strong, weak], 0.1) is strong  # zone +- 4.0
+    assert watch.level_hit(4011, [weak], 0.1) is None  # weak levels never count
+    assert watch.level_hit(4020, [strong], 0.1) is None
+
+
 def test_learning_checks_confidence_and_verdicts():
     from engine.jarvis import learn
 

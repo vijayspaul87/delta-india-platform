@@ -723,6 +723,7 @@ test("jarvis: the core, panels, thoughts with answers and the live behind-the-sc
   await expect(j).toContainText("Sonnet 5.5 for routine · Opus 5.5 for you and live money");
   await expect(page.getByTestId("jv-market")).toContainText("Bitcoin");
   await expect(page.getByTestId("jv-tools")).toContainText("pause_autopilot");
+  await expect(page.getByTestId("jv-wakes")).toContainText("second opinion");
   await expect(page.getByTestId("jv-memory")).toContainText("1 rules · 1 patterns · 1 mistakes · 1 notes");
   await expect(page.getByTestId("jv-mem-check").first()).toContainText("19 of 22 trades agreed (a proven rule)");
   await expect(page.getByTestId("jv-schedule")).toContainText("Morning plan 08:30 IST · evening report 23:30 IST");

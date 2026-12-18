@@ -39,6 +39,19 @@ import { ErrorText, toast } from "../components/ui";
 import { canListen, canSpeak, listen, primeSpeech, speak, speakable, stopSpeaking } from "../voice";
 
 const NAMES: Record<string, string> = { BTCUSD: "Bitcoin", XAUTUSD: "Gold" };
+// The platform's services Jarvis keeps an eye on (green = reporting a heartbeat).
+const AGENT_ABOUT: Record<string, string> = {
+  market_data: "Streams prices from Delta and stores the candles the charts use",
+  risk: "Checks every order against your limits before it can go out",
+  execution: "The only one that places orders on Delta (holds the trade key)",
+  reconciliation: "Compares positions and orders with Delta and corrects the records",
+  strategy_runner: "Runs the strategies (paper or live)",
+  alerts: "Sends alerts to Mattermost, push and ntfy",
+  setups: "Finds trade setups on the charts (order-book signals, ideas)",
+  news: "News, the economic calendar and the big-move alert",
+  autopilot: "Trades bitcoin and gold by its playbook (paper until you turn it live)",
+  reviewer: "Writes an AI review of each closed trade",
+};
 
 function Answer({ text }: { text: string }) {
   return (
@@ -542,12 +555,21 @@ export function JarvisPage() {
           <Panel n="02" title="Agents" testid="jv-agents">
             <div className="jv-agents">
               {(s?.agents ?? []).map((a) => (
-                <span key={a.name} className={a.up ? "up" : "down"} title={a.up ? "running" : "not reporting"}>
+                <span
+                  key={a.name}
+                  className={a.up ? "up" : "down"}
+                  title={`${AGENT_ABOUT[a.name] ?? a.name} · ${a.up ? "running" : "not reporting"}`}
+                >
                   {a.name.replace("_", " ")}
                 </span>
               ))}
             </div>
             {s?.kill && <p className="neg small">Kill switch is ON: new orders are blocked.</p>}
+            <p className="small muted" data-testid="jv-wakes">
+              The platform's services (hover for what each does). Jarvis is not one of them: it watches them. It wakes on a trade opening
+              (second opinion) or losing, a losing streak, danger, a service down, fast moves, a strong key level, a regime change and big
+              news; it checks the charts every minute without AI and posts its verdict to Mattermost.
+            </p>
           </Panel>
           <Panel n="03" title="What it may do" testid="jv-tools">
             <p className="small muted">

@@ -186,6 +186,11 @@ class Settings(BaseSettings):
     jarvis_cooldown_min: int = Field(default=20, ge=0)  # per trigger type
     jarvis_plan_utc: str = "03:00"  # morning plan (08:30 IST); "" = off
     jarvis_report_utc: str = "18:00"  # evening report + learning checks (23:30 IST); "" = off
+    # chart watch (rules, no AI; wakes Jarvis): gold moves, strong key levels, regime changes
+    jarvis_watch: bool = True
+    jarvis_gold_move_pct: float = Field(default=0.6, ge=0)  # |change| in 15 min; 0 = off
+    jarvis_level_pad_pct: float = Field(default=0.1, ge=0)  # "at a level": zone +- this %
+    jarvis_setup_review: bool = True  # a second opinion on every bot trade that opens
     ai_review_digest_utc: str = "19:00"  # daily digest of the last 7 days (HH:MM UTC); "" = off
     # Weekly performance report: day (mon..sun, "" = off), sent at the daily summary's time.
     alert_weekly_report_day: str = "sun"

@@ -725,6 +725,8 @@ async def open_paper_trade(
             "take_profit": str(target),
             "risk": f"${risk}",
             "strategy_name": strategy_name(strategy),
+            "strategy": strategy,
+            "trade_id": row["id"],
             "symbol": symbol,
             "size": size,
             "entry": str(entry),

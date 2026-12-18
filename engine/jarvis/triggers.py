@@ -86,6 +86,43 @@ def match(kind: str, data: dict[str, Any]) -> Trigger | None:
             f"{facts}\n\nA platform agent or the account check reports a problem. Check health"
             " and positions; say whether trading is at risk and what the owner should do.",
         )
+    if kind == "bot.open":
+        sym = str(data.get("symbol") or "")
+        live = _live(data)
+        return Trigger(
+            f"setup_{sym}",
+            live,
+            f"Setup: {title}",
+            f"{facts}\n\nA bot trade just opened. Give a second opinion before it plays out:"
+            " run pre_trade_check with its symbol, side, entry, stop and risk; look at the regime,"
+            " the circuit breaker, the key levels and its context (trades). Answer in three short"
+            " lines for a phone: **Verdict:** AGREE / CAUTION / DISAGREE and why; **Proves it"
+            " wrong:** the price or event; **Watch:** what to look at next. You cannot close it."
+            + (
+                " This is LIVE money: if the check is NO_GO or the circuit is halted, take risk"
+                " away (pause the book or hold this setup) and say so."
+                if live
+                else " If the same weak setup keeps being taken, remember it as a pattern."
+            ),
+        )
+    if kind in ("chart.move", "chart.level", "chart.regime"):
+        sym = str(data.get("symbol") or "")
+        what = {
+            "chart.move": "moved fast",
+            "chart.level": "reached a strong key level",
+            "chart.regime": "changed regime",
+        }[kind]
+        return Trigger(
+            f"chart_{kind.split('.')[1]}_{sym}",
+            False,
+            f"Chart: {title}",
+            f"{facts}\n\nThe chart watch saw {sym} {what}. Look at the 4h trend, the key levels,"
+            " the regime, open trades and the autopilot book for this symbol. Is this a setup"
+            " (bounce, break, pullback) or noise? Answer in three short lines for a phone:"
+            " **Read:** what the chart says; **If:** the trigger that would make it a trade and"
+            " where the stop goes; **Books:** whether an open trade or book is exposed. Act only"
+            " if a book is exposed to a danger its stops cannot handle.",
+        )
     if kind == "btc.move" or (kind == "news.major" and data.get("critical")):
         return Trigger(
             f"market_{kind}",

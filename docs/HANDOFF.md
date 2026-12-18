@@ -45,6 +45,8 @@ Bring these up at the start of the next chat until done:
     claude-trading-skills (regime, circuit breaker, pre-trade check, coach, playbooks), voice
     (tap the core; Chrome Android / Safari iPhone) and the new core. Remind: the regime needs
     ~220 daily closes, so backfill daily candles for BTCUSD and XAUTUSD; run `ta jarvis-bench`.
+    Then: setup review on every bot.open and the chart watch (engine/jarvis/watch.py); both
+    post Jarvis's verdict to Mattermost. Watch the $3/day budget once it runs for a few days.
 
 ## Autopilot (2026-12-17, PLAN §4.9)
 Agent trading BTCUSD and XAUTUSD as separate books, with a journal (why in / out, MFE / MAE,

@@ -367,6 +367,14 @@ docs/JARVIS.md.
   browser's Web Speech API only (web/src/voice.ts; nothing server-side): tap the core to
   listen, the final text is asked, the answer read aloud. The core mood adds listening /
   speaking.
+- Setup review and chart watch: trigger `bot.open` -> `setup_<symbol>` (deep model when live;
+  prompt: pre_trade_check, regime, circuit, levels -> Verdict / Proves it wrong / Watch; live
+  NO_GO -> pause or hold). engine/jarvis/watch.py (ChartWatch, called from the agent's cycle
+  once a minute, events go to on_event directly, not to ALERTS): chart.move (gold, 15 min,
+  JARVIS_GOLD_MOVE_PCT 0.6), chart.level (strong key_levels zone +- JARVIS_LEVEL_PAD_PCT 0.1,
+  quiet 6 h per level), chart.regime (hourly, zone stored in redis, UNKNOWN ignored).
+  Answers of setup_* / chart_* thoughts are posted as jarvis.answer. bot.open carries
+  strategy and trade_id.
 
 ## 5. Data
 

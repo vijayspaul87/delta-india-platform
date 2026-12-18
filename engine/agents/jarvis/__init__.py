@@ -26,7 +26,7 @@ from engine.common.bus import RedisBus
 from engine.common.config import Settings
 from engine.common.trading.streams import ALERTS
 from engine.jarvis import engine as E
-from engine.jarvis import learn, triggers
+from engine.jarvis import learn, triggers, watch
 
 log = logging.getLogger("jarvis")
 AGENT = "jarvis"
@@ -74,6 +74,8 @@ class JarvisAgent:
         self.now: dict[str, Any] = {"state": "watching"}
         self.stats: dict[str, Any] = {"events": 0, "triggers": 0, "skipped": 0, "tasks": 0}
         self._stop = False
+        self.watch = watch.ChartWatch(pool, bus.redis, bus.prefix, settings)
+        self._watched = 0.0
 
     @property
     def on(self) -> bool:
@@ -107,6 +109,8 @@ class JarvisAgent:
         """Maybe queue a task for one alert. Returns the task id, or None."""
         self.stats["events"] += 1
         t = triggers.match(kind, data)
+        if t is not None and t.name.startswith("setup_") and not self.s.jarvis_setup_review:
+            return None
         if t is None or not self.on:
             return None
         if await E.spent_today(self.pool) >= self.s.jarvis_daily_usd:
@@ -153,6 +157,19 @@ class JarvisAgent:
             )  # fmt: skip
         return None
 
+    async def watch_charts(self, now: float | None = None) -> list[int]:
+        """Once a minute: the chart watch's events, each through the usual trigger path."""
+        now = time.time() if now is None else now
+        if not (self.on and self.s.jarvis_watch) or now - self._watched < 60:
+            return []
+        self._watched = now
+        out = []
+        for ev in await self.watch.tick(now):
+            tid = await self.on_event(ev.kind, ev.data)
+            if tid is not None:
+                out.append(tid)
+        return out
+
     async def learn(self) -> list[learn.Change]:
         changes = await learn.update_all(self.pool)
         for c in changes:
@@ -169,7 +186,9 @@ class JarvisAgent:
             "SELECT count(*) FROM jarvis_steps WHERE task_id = $1 AND kind = 'act'", tid
         )
         by = str(t["created_by"])
-        if not (t["origin"] == "schedule" or by.startswith("mattermost:") or acted):
+        kind = str(t["trigger_kind"] or "")
+        verdict = kind.startswith(("setup_", "chart_"))  # the owner asked to hear these
+        if not (t["origin"] == "schedule" or by.startswith("mattermost:") or acted or verdict):
             return False
         title = str(t["title"])
         if by.startswith("mattermost:"):
@@ -196,6 +215,7 @@ class JarvisAgent:
                 log.exception("jarvis event failed")
             await self.bus.ack(stream, GROUP, entry_id)
         await self.schedules()
+        await self.watch_charts()
         tid = await E.next_task(self.pool)
         if tid is None:
             return
