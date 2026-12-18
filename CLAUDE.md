@@ -18,7 +18,13 @@ Workflow:
 - Work on `main` and push there (agreed with the owner). Don't open pull requests unless asked.
 - Commit as `git -c user.name="Claude" -c user.email="noreply@anthropic.com" commit`, with the
   attribution lines the session provides; no model identifiers in commits or code.
-- Checks: `uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pytest`
-  (integration tests need `DELTA_TEST_PG_DSN` and `DELTA_TEST_REDIS_URL`).
+- Checks: `bash scripts/check.sh` (python), `bash scripts/check.sh web`, `bash scripts/check.sh all`
+  (+ browser tests). Integration tests need `DELTA_TEST_PG_DSN` and `DELTA_TEST_REDIS_URL`; the
+  script sets them in a Claude cloud session.
 - The owner runs everything on a Mac with `bash scripts/local.sh ...`; give them exact
   commands, one per code block.
+
+Playbooks (`.claude/skills/`): one per recurring job. `ship` (the "done" checklist, commit,
+push, what to tell the owner) before every delivery; `screenshot` to show a screen;
+`autopilot` for any autopilot / trade-journal change. When a playbook turns out wrong or
+missing a step, fix the playbook in the same commit rather than working around it.

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added (how Claude works on this repo)
+- Playbooks for Claude sessions in `.claude/skills/`: ship (definition of done), screenshot,
+  autopilot. `bash scripts/check.sh [python|web|all|e2e]` runs every check in order.
+
 ### Added (Autopilot follows the trend and says what each trade taught)
 - The 4h trend is checked every cycle: no long against a down trend, no short against an up
   trend, no trade without a clear trend (reversal setups excepted). When the trend turns

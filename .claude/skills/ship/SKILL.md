@@ -1,0 +1,46 @@
+---
+name: ship
+description: Finish and deliver any change on this repo - checks, docs, commit, push to main, tell the owner how to deploy. Use whenever a code change is ready, before saying "done".
+---
+
+# Ship a change
+
+## 1. Done means (check every line before telling the owner anything)
+- [ ] It does what the owner asked, in their words (re-read their last message).
+- [ ] PLAN.md §0 rules and §8 security checklist hold: testnet default, no withdrawal code,
+      no secrets in git or chat, only Execution holds the trade key, every order Risk -> Execution,
+      kill switch never needs step-up. Delta API details verified in docs.delta.exchange.
+- [ ] Tests added or changed for the new behaviour (unit; integration for DB/Redis; api test for
+      endpoints; vitest for web helpers; an e2e assertion + e2e seed for anything on screen).
+- [ ] `bash scripts/check.sh web` passes; anything on screen: `bash scripts/check.sh all`.
+- [ ] New table/column: a new numbered migration in engine/db/migrations (never edit an old one).
+- [ ] New agent: added to the agent lists (engine/agents/metrics, engine/scripts/deployer.py,
+      api/routes/server.py, api/routes/stream.py, scripts/server.sh status/down) and
+      infra/docker-compose.yml.
+- [ ] CHANGELOG.md entry under [Unreleased], written for the owner (what they will see).
+- [ ] PLAN.md updated when the design changed; docs/HANDOFF.md when next steps changed.
+- [ ] Something visible changed: a screenshot sent (see the `screenshot` skill).
+
+## 2. Commit and push
+```
+git add -A
+git -c user.name="Claude" -c user.email="noreply@anthropic.com" commit -F <message file>
+```
+End the message with the attribution lines the session gives. No model names anywhere.
+Push (the owner agreed: main, plus the session branch if one is named):
+```
+git push -q origin HEAD:<session branch>
+git fetch -q origin main && git merge-base --is-ancestor origin/main HEAD && git push -q origin HEAD:main
+```
+If main moved: `git merge --no-edit origin/main`, re-run checks, push again. No pull requests.
+
+## 3. Tell the owner
+- What changed in plain words, what they will see, where (tab / screen).
+- Deploy: the app's Deploy button, Mattermost `/deploy`, or `ta update` on the server.
+  Say if a migration or a new container comes with it (both apply on deploy).
+- Any command they must run: exact, one per code block (`ta ...` on the server,
+  `bash scripts/local.sh ...` on the Mac).
+- Any open reminder from docs/HANDOFF.md "Remind the owner".
+
+## When this playbook was wrong
+Fix this file (and commit it) instead of working around it in chat.
