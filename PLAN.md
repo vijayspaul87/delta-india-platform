@@ -313,6 +313,13 @@ on key levels it learns from past prices.
 - Screen: Bot -> Autopilot shows the nearest strong support / resistance per book (touches,
   held of tested, distance in the symbol's unit) and a "History replay" column in the playbook.
 
+### 4.13 Jarvis: the operator agent (designed 2026-12-18, not built)
+One agent that joins the loop: watches events, thinks with Claude (Sonnet for routine, Opus
+for plans and anything touching live money), acts inside a tier table (read / safe / paper
+changes / needs the owner / never), learns patterns with evidence and confidence, and shows
+it all on a Jarvis page. No Delta keys, never places orders. Design and build plan:
+docs/JARVIS.md.
+
 ## 5. Data
 
 - **Live**: Market Data agent records ticks, order book snapshots and candles 24/7 into TimescaleDB.

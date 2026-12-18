@@ -1,0 +1,143 @@
+# Jarvis: the platform's operator (design, 2026-12-18)
+
+Status: **design, not built**. Owner asked: "build jarvis around this, which works autonomously
+for this app ... efficient, learns things and executes ... a cool page that shows what's
+happening behind the scenes", with FatihMakes/Mark-LVIII as the reference.
+
+## 1. What we take from Mark LVIII, and what we don't
+
+Mark LVIII is a desktop voice assistant: a Gemini Live voice session, ~30 tools ("actions")
+plus drop-in plugins, a background task engine, a long-term memory, a "proactive" engine that
+speaks up on its own, and a sci-fi HUD (Arc Core centrepiece, panels wired to it, activity
+log). Its licence is **CC BY-NC 4.0** (no commercial use), so we copy **no code or art**,
+only ideas, re-built for our stack (Python agents, Redis, Postgres, React PWA, Claude API).
+
+| Mark LVIII idea | Keep? | Our version |
+|---|---|---|
+| Tools with a fixed contract (short result, never raise, return fast) | Yes | Jarvis tools = thin wrappers over our existing APIs/modules, each with a risk tier |
+| Task engine: rounds, checkpoint every round, time and round budgets, `steer`, "write it up now" | Yes | `jarvis_tasks` + `jarvis_steps` in Postgres; a task resumes after a restart |
+| Agents as markdown files (`agents/researcher.md`: tools, minutes, rounds) | Yes | `engine/jarvis/agents/*.md`: market-watcher, trade-coach, researcher, ops |
+| Memory: small core always in the prompt, the rest recalled on demand; store only facts | Yes | `jarvis_memory` facts with evidence and a confidence that rises or falls with results |
+| Proactive engine: decides *when* to speak, rotates focus, cooldowns | Yes | Event triggers (trade closed, trend flip, kill switch, loss streak) + a daily plan, not a timer |
+| "The right tool, measured": a bench of real requests | Yes | `engine/tests/jarvis_bench`: requests -> expected tool; run before changing prompts |
+| HUD: one living screen, core in the middle, numbered panels, activity log | Yes | The Jarvis page (section 6), in our dark theme, our own design |
+| Voice in and out (Gemini Live, Whisper, ElevenLabs) | Later | Text first (app, Mattermost `/jarvis`); browser speech-to-text as an option later |
+| Control of the computer (windows, apps, browser, files, face lock) | No | Not needed on a server; a large attack surface |
+
+## 2. The job
+
+The platform's loop is run -> analyse -> get better -> build -> run. Today each step is a
+separate agent (autopilot, reviewer, market journal, nightly review) and the owner joins the
+dots. **Jarvis joins them**: it watches everything, decides what needs doing, does what it is
+allowed to, asks for what it is not, and remembers what worked.
+
+Every day, unprompted:
+1. **Morning plan (08:30 IST)**: trend, key levels and news for BTC and gold; how the books
+   did; what it will watch today; anything that needs the owner.
+2. **Watch**: wakes on events, not on a clock (section 4).
+3. **Act** inside its limits: pause a book on a bad streak, run a backtest or replay to check
+   a hunch, ask the analyst a follow-up, tune paper settings by the evidence rules.
+4. **Learn**: every claim it makes ("pullbacks in gold fail before London open") becomes a
+   memory with evidence; later results raise or lower its confidence, and wrong ones die.
+5. **Evening report (23:30 IST)**: what happened, what it did and why, what it learned,
+   what it proposes to build next (fed to the next Claude Code session).
+
+## 3. What it may do (the safety line)
+
+Jarvis is an orchestrator, **not a trader**. It holds no Delta keys and never calls order
+endpoints; the existing rules stand (only Execution holds the trade key, every order goes
+Risk -> Execution, never withdrawals, testnet until Phase 6).
+
+| Tier | Examples | How |
+|---|---|---|
+| **Read** | prices, positions, journal, reviews, levels, scorecards, logs, health | free |
+| **Safe** (reduces risk or only computes) | backtest, history replay, ask the analyst, write a note, **pause a book, put live back to paper, kill switch** | does it, then tells you |
+| **Paper changes** | a paper book's risk / caps, turn a paper setup on or off by the review's evidence rules | does it, logged, undo button |
+| **Needs you** | go live, more risk on a live book, any live setting, deploy | proposal card -> your tap + step-up code |
+| **Never** | place / modify orders itself, withdrawals, change Risk limits, read secrets | no tool exists |
+
+An autopilot trade it wants is not an order: it can only *suggest* a setup to the autopilot,
+which still goes through its own gates and Risk.
+
+## 4. How it runs efficiently
+
+- **One container** `jarvis` (`engine/agents/jarvis`), no Delta keys, only ANTHROPIC_API_KEY.
+- **Event-driven.** A rules layer (no AI) reads the ALERTS stream and the DB and decides if
+  something is worth a thought: trade opened/closed, trend flip, loss streak, kill switch,
+  big move (> 2 ATR in 15 m), market journal miss streak, agent down, failed order. Most
+  minutes cost nothing. Quiet hours and a cooldown per trigger type stop chatter.
+- **A thought = a task** with a time and round budget, run by the task engine: Claude with
+  tool use (manual loop, so every tool call is checked against the tier table and logged
+  before it runs). Each round is saved, so a restart resumes.
+- **Models by job**: Sonnet 5.5 for event thoughts and routine checks (effort low); Opus 5.5
+  for the morning plan, the evening report and anything touching live money (effort medium).
+  Prompt caching on the fixed system prompt + tool list (same order every call).
+- **Budgets**: `JARVIS_DAILY_USD` (default $3), per-task round cap (12) and minutes cap (3);
+  over budget it falls back to rules-only and says so on the page.
+- **No duplicate work**: it reads the reviewer's reviews and the market journal instead of
+  re-asking; it asks the analyst only for what is missing.
+
+## 5. How it learns
+
+- `jarvis_memory(kind, text, evidence, confidence, uses, wins, losses, last_checked)`;
+  kinds: `fact` (owner said), `pattern` (seen in data), `rule` (proven, used in decisions),
+  `mistake` (it was wrong; why).
+- A `pattern` needs a check: Jarvis states how to verify it (a replay, a query); the nightly
+  job runs the checks. Confidence rises with confirmations, falls with misses; at 0.7 with
+  20+ samples it becomes a `rule`, under 0.3 it is retired. Rules feed proposals ("turn the
+  gold pullback off before 12:00 UTC"), still applied only through the evidence gates.
+- The prompt carries only the core: the owner's facts and the top rules (about 1,500
+  tokens); the rest is recalled with a `recall` tool by symbol/setup/tag.
+- **Bench**: 50 real owner requests -> expected tool/answer shape, run in CI with a fake
+  model and nightly against the real one; a prompt change that lowers the score is refused.
+
+## 6. The page: Jarvis (new left-rail item)
+
+One living screen, our own look (dark, cyan accent), works on the phone.
+
+```
++--------------------------------------------------------------------------------+
+| JARVIS  ● watching   today: 14 thoughts · $0.41 of $3 · next: evening report   |
++----------------------+-----------------------------------+---------------------+
+| 01 MARKET            |                                   | 04 NEEDS YOU        |
+| BTC ▲ up  50,210     |          .-~~~~~~~-.              | [Go live BTC?]      |
+| GOLD ▼ down 2,641    |        /  rings turn \            |  evidence · Approve |
+| key levels, journal  |       |   CORE pulse  |           +---------------------+
++----------------------+        \  state text /            | 05 MEMORY           |
+| 02 BOOKS             |          `-~~~~~~~-'              | rules 6 · patterns  |
+| BTC paper +2.8R      |   lines pulse from each agent     | 14 · retired 3      |
+| GOLD paper +0.4R     |   to the core when it reports     | newest: "..."       |
++----------------------+-----------------------------------+---------------------+
+| 03 AGENTS  market ● risk ● exec ● autopilot ● reviewer ● news ●                 |
++--------------------------------------------------------------------------------+
+| 06 BEHIND THE SCENES (live)                                                     |
+| 14:02 trigger  trade closed BTC -1R (stop)                                      |
+| 14:02 think    "third stop-out in a pullback at 2nd test of a level" (Sonnet)  |
+| 14:02 tool     history_replay(BTCUSD, pullback, tests>=2) -> 31 trades -0.2R    |
+| 14:03 act      paused setup 'pullback' on BTC paper (safe tier)  [undo]         |
+| 14:03 learn    pattern: "2nd-test pullbacks lose" conf 0.55 (needs 20 samples) |
++--------------------------------------------------------------------------------+
+| > ask Jarvis ...                                   [steer] [write it up now]   |
++--------------------------------------------------------------------------------+
+```
+
+- **Core**: animated rings (CSS/SVG, `prefers-reduced-motion` respected); colour = state
+  (cyan watching, amber thinking, green acting, red needs you); the state text is the current
+  thought.
+- **Behind the scenes**: the live step stream (SSE on the existing `/stream`), each step
+  expandable to its input, the tool result and cost; filter by trigger / thought / action.
+- **Needs you**: proposals with evidence and Approve / Reject (step-up when it adds risk).
+- **Ask box**: talk to it; `steer` adds a note to the running task; "write it up now".
+- Same on Mattermost: `/jarvis <question>`, proposals and reports posted there.
+
+## 7. Build plan
+
+| Phase | What | Size |
+|---|---|---|
+| 1 | Migration (jarvis_tasks, jarvis_steps, jarvis_memory, jarvis_proposals); task engine with budgets and checkpoints; read + safe tools; triggers; Sonnet/Opus routing; API `/jarvis` (state, steps, ask, steer, proposals); the page with the live stream | 1 session |
+| 2 | Memory and learning (checks, confidence, rules), morning plan + evening report, Mattermost `/jarvis`, bench | 1 session |
+| 3 | Paper-change tools with undo, proposal cards with step-up, "build next" list for Claude Code sessions | 1 session |
+| 4 | Optional: voice (browser speech in / out), more polish on the core animation | later |
+
+Tests with each phase (unit: tier gate, budget cut-off, resume after restart; integration:
+a trigger -> thought -> safe action with a fake model; API; e2e page with seeded steps).
