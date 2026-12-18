@@ -37,3 +37,4 @@ web/src/**/*.js
 web/e2e/*.js
 web/*.config.js
 web/tsconfig.tsbuildinfo
+dump.rdb
