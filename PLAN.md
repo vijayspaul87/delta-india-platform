@@ -282,7 +282,7 @@ The reviewer agent also keeps a journal of the market itself (engine/analysis/ma
   digest (what to change) and into Mattermost /ask. A change of view at medium / high
   confidence is posted (alert `market.checkin`). It never trades on its own calls.
 - Cost guard: `AI_CHECKIN_DAILY_LIMIT` (200), `AI_CHECKIN_EFFORT` (low), `AI_CHECKIN_MODEL`
-  ("" = AI_MODEL); a failure pauses that symbol for 10 minutes. Table market_checkins
+  (claude-sonnet-5-5, the owner's choice for cost; "" = AI_MODEL); a failure pauses that symbol for 10 minutes. Table market_checkins
   (migration 0039). API: GET /checkins (items, scorecards), POST /checkins/{symbol} ("Ask now":
   shared /ask daily limit, audited). Screen: Journal -> Market.
 

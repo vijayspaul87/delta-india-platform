@@ -51,3 +51,11 @@ def test_scorecard_text_in_plain_words():
     assert "10 graded calls, 5 hit, 3 missed, 2 ran out of time; hit rate 62%" in t
     assert "up 75% of 6" in t and "against the 4h trend 0% of 3" in t
     assert "no graded calls yet" in scorecard_text({"days": 14, "calls": 0})
+
+
+def test_check_ins_run_on_sonnet_by_default_and_reviews_stay_on_opus():
+    from engine.common.config import Settings
+
+    s = Settings(_env_file=None)
+    assert s.ai_checkin_model == "claude-sonnet-5-5"
+    assert s.ai_model == "claude-opus-5-5"

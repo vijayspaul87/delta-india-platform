@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed (market journal runs on Sonnet)
+- The 15-minute market check-ins now use Claude Sonnet 5.5 (half the price of Opus per token).
+  Trade reviews, the digest and /ask stay on Opus. Set `AI_CHECKIN_MODEL` to change it.
+
 ### Added (Autopilot: trend first, pullbacks, key levels learned from past prices)
 - The Autopilot prefers trades with the 4h trend. New setup "Trend pullback": after a strong
   pullback (1.5+ ATR) into a strong key level or the 50-62% zone, it enters with the trend

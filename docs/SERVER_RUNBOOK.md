@@ -222,7 +222,7 @@ Access application**: Mattermost's own login protects it (turn on MFA, no open s
    (default 60) caps those. `/ask trade <key> <question>` asks about one journal trade.
    It also writes the market journal (Journal -> Market): every 15 min per symbol the analyst
    answers the same questions and makes a call that is graded later. `AI_CHECKIN_MINUTES`
-   (15), `AI_CHECKIN_DAILY_LIMIT` (200) and `AI_CHECKIN_MODEL` control its bill;
+   (15), `AI_CHECKIN_DAILY_LIMIT` (200) and `AI_CHECKIN_MODEL` (Sonnet by default) control its bill;
    `AI_CHECKIN_ENABLED=false` turns it off.
 
 ### From the phone (Termius) and the `ta` command

@@ -25,9 +25,8 @@ Bring these up at the start of the next chat until done:
    until Phase 6 sign-off. Decide the live risk per trade before pressing it (default $5).
 8. **Market journal** (2026-12-18, PLAN §4.11): deploy brings migration 0039; runs in the
    `reviewer` container (needs ANTHROPIC_API_KEY). After a few hours check Journal -> Market
-   (check-ins every 15 min, first grades after an hour). Cost: ~190 AI calls a day at the
-   default model; ask the owner whether to keep 15 min / Opus or set AI_CHECKIN_MODEL /
-   AI_CHECKIN_MINUTES in the server .env.
+   (check-ins every 15 min, first grades after an hour). ~190 AI calls a day on Sonnet
+   (owner's choice, 2026-12-18: AI_CHECKIN_MODEL=claude-sonnet-5-5 is the default).
 
 9. **Pullbacks + key levels** (2026-12-18, PLAN §4.12): deploy brings migration 0040. After
    deploy run `ta autopilot-review` once so key levels and the 90-day replay exist now (else

@@ -173,7 +173,7 @@ class Settings(BaseSettings):
     ai_checkin_symbols: str = "BTCUSD,XAUTUSD"
     ai_checkin_daily_limit: int = Field(default=200, ge=0)
     ai_checkin_effort: str = "low"
-    ai_checkin_model: str = ""  # "" = AI_MODEL
+    ai_checkin_model: str = "claude-sonnet-5-5"  # owner chose Sonnet; "" = AI_MODEL
     ai_review_digest_utc: str = "19:00"  # daily digest of the last 7 days (HH:MM UTC); "" = off
     # Weekly performance report: day (mon..sun, "" = off), sent at the daily summary's time.
     alert_weekly_report_day: str = "sun"
