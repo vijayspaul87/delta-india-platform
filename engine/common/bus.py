@@ -8,9 +8,9 @@ from __future__ import annotations
 
 from typing import Any, cast
 
-import orjson
 from redis.asyncio import Redis
 
+from engine.common import jsonx
 from engine.common.marketdata.events import Event
 
 # kind -> stream name
@@ -84,12 +84,12 @@ class RedisBus:
         for _stream, entries in res or []:
             for entry_id, fields in entries:
                 out.append(
-                    (entry_id.decode(), fields[b"kind"].decode(), orjson.loads(fields[b"data"]))
+                    (entry_id.decode(), fields[b"kind"].decode(), jsonx.loads(fields[b"data"]))
                 )
         return out
 
     async def publish_json(self, stream: str, kind: str, data: dict[str, Any]) -> bytes:
-        return await self.publish_raw(stream, kind, orjson.dumps(data, default=str))
+        return await self.publish_raw(stream, kind, jsonx.dumps(data, default=str))
 
     # ------------------------------------------------------- consumer groups
     # At-least-once delivery: entries stay pending until acked, and entries left pending by a
@@ -137,17 +137,17 @@ class RedisBus:
 
     @staticmethod
     def _decode(entry_id: bytes, fields: dict[bytes, bytes]) -> tuple[str, str, dict[str, Any]]:
-        return entry_id.decode(), fields[b"kind"].decode(), orjson.loads(fields[b"data"])
+        return entry_id.decode(), fields[b"kind"].decode(), jsonx.loads(fields[b"data"])
 
     async def ack(self, stream: str, group: str, entry_id: str) -> None:
         await self.redis.xack(self._s(stream), group, entry_id)
 
     async def heartbeat(self, agent: str, status: dict[str, Any], ttl_s: int = 30) -> None:
-        await self.redis.set(self._s(f"health:{agent}"), orjson.dumps(status), ex=ttl_s)
+        await self.redis.set(self._s(f"health:{agent}"), jsonx.dumps(status), ex=ttl_s)
 
     async def health(self, agent: str) -> dict[str, Any] | None:
         raw = await self.redis.get(self._s(f"health:{agent}"))
-        return orjson.loads(raw) if raw else None
+        return jsonx.loads(raw) if raw else None
 
     async def aclose(self) -> None:
         await self.redis.aclose()

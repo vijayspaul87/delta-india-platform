@@ -25,13 +25,12 @@ from decimal import Decimal
 from typing import Any, Protocol
 
 import asyncpg
-import orjson
 
 from engine.agents.alerts.botreport import build_bot_report
 from engine.agents.alerts.channels import Alert
 from engine.agents.alerts.summary import build_summary
 from engine.agents.alerts.weekly import build_weekly
-from engine.common import hoststats
+from engine.common import hoststats, jsonx
 from engine.common.bus import RedisBus
 from engine.common.trading.limits import LimitStore
 from engine.common.trading.pricealerts import check_price_alerts
@@ -103,7 +102,7 @@ def _fmt(data: dict[str, Any]) -> str:
     for k, v in data.items():
         if k in skip or v is None:
             continue
-        s = v if isinstance(v, str) else orjson.dumps(v, default=str).decode()
+        s = v if isinstance(v, str) else jsonx.dumps(v, default=str).decode()
         parts.append(f"{k}: {s}")
     return "\n".join(parts)[:1500]
 
@@ -455,8 +454,8 @@ class AlertAgent:
             kind,
             title,
             body,
-            orjson.dumps(results).decode(),
-            orjson.dumps(payload, default=str).decode(),
+            jsonx.dumps(results).decode(),
+            jsonx.dumps(payload, default=str).decode(),
         )
         log.info("alert", extra={"severity": sev, "kind": kind, "channels": results})
         return results

@@ -8,8 +8,8 @@ from datetime import datetime
 from typing import Any
 
 import asyncpg
-import orjson
 
+from engine.common import jsonx
 from engine.common.trading.models import Action, OrderIntent, Status
 
 # Full literal queries (no string building) so the SQL is fixed at import time.
@@ -31,11 +31,11 @@ _IN_STATUS = _SELECT + " WHERE status = ANY($1::text[]) ORDER BY created_at LIMI
 
 
 def _j(v: Any) -> str | None:
-    return None if v is None else orjson.dumps(v, default=str).decode()
+    return None if v is None else jsonx.dumps(v, default=str).decode()
 
 
 def _load(v: Any) -> Any:
-    return orjson.loads(v) if isinstance(v, str) else v
+    return jsonx.loads(v) if isinstance(v, str) else v
 
 
 @dataclass(frozen=True, slots=True)

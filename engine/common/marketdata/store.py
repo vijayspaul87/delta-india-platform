@@ -16,8 +16,8 @@ from decimal import Decimal
 from typing import Any
 
 import asyncpg
-import orjson
 
+from engine.common import jsonx
 from engine.common.marketdata.events import (
     BookSnapshot,
     Candle,
@@ -145,7 +145,7 @@ class MarketDataStore:
                 "INSERT INTO orderbook_snapshots (ts, symbol, seq, bids, asks) "
                 "VALUES ($1, $2, $3, $4::jsonb, $5::jsonb) ON CONFLICT DO NOTHING",
                 us_to_dt(s.ts_us), s.symbol, s.seq,
-                orjson.dumps(s.bids).decode(), orjson.dumps(s.asks).decode(),
+                jsonx.dumps(s.bids).decode(), jsonx.dumps(s.asks).decode(),
             )  # fmt: skip
 
     async def add_funding(self, f: FundingRate) -> None:
@@ -162,14 +162,14 @@ class MarketDataStore:
             await conn.execute(
                 "INSERT INTO system_events (kind, payload) VALUES ($1, $2::jsonb)",
                 kind,
-                orjson.dumps(payload, default=str).decode(),
+                jsonx.dumps(payload, default=str).decode(),
             )
 
     async def upsert_products(self, products: list[Product]) -> None:
         rows = [
             (
                 p.id, p.symbol, p.contract_type, p.state, getattr(p, "trading_status", None),
-                p.tick_size, p.contract_value, orjson.dumps(p.model_dump(), default=str).decode(),
+                p.tick_size, p.contract_value, jsonx.dumps(p.model_dump(), default=str).decode(),
             )
             for p in products
         ]  # fmt: skip

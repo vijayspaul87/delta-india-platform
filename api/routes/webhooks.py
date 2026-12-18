@@ -29,13 +29,13 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any, Literal
 
-import orjson
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from api.deps import AppState, Ctx, client_ip, ctx, jload, state
 from api.routes.market import get_product
+from engine.common import jsonx
 from engine.common.trading.audit import audit
 from engine.common.trading.brackets import bracket_prices, load_preset
 from engine.common.trading.limits import LimitStore
@@ -224,7 +224,7 @@ async def _record(
         accepted,
         reason,
         intent_id,
-        None if payload is None else orjson.dumps(payload).decode(),
+        None if payload is None else jsonx.dumps(payload).decode(),
     )
 
 
@@ -423,8 +423,8 @@ async def tradingview(
     if len(raw) > MAX_BODY:
         return await _refuse(st, status=413, error="too_large", ip=ip)
     try:
-        data = orjson.loads(raw)
-    except orjson.JSONDecodeError:
+        data = jsonx.loads(raw)
+    except jsonx.JSONDecodeError:
         data = None
     if not isinstance(data, dict):
         return await _refuse(

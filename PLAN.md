@@ -26,7 +26,7 @@
 | REST base (testnet) | `https://cdn-ind.testnet.deltaex.org` (testnet site: testnet.delta.exchange) |
 | API keys | Testnet keys work only on testnet; prod keys only on prod |
 | Exchange location | Matching engine in AWS Tokyo, but Delta India only accepts **Indian IPs** in key whitelists → host engine in **AWS ap-south-1 (Mumbai)** (see §9) |
-| Engine language | **Python 3.12**, asyncio, uvloop, orjson |
+| Engine language | **Python 3.12**, asyncio, uvloop, stdlib json (engine/common/jsonx.py; orjson dropped 2026-12-18 over unfixed advisories) |
 | Official client | `delta-rest-client` (wrap it; add our own async layer where needed) |
 | UI language | **TypeScript**, Vite + React SPA served by the Control API (same origin), installable **PWA** for web + phone (was Next.js; changed in Phase 5, see §7) |
 | Message bus | Redis Streams |

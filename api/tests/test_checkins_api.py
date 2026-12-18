@@ -3,12 +3,12 @@
 
 from datetime import UTC, datetime, timedelta
 
-import orjson
 import pytest
 
 from api.tests.test_reviews_api import Fake
 from engine.analysis import marketjournal as mj
 from engine.analysis import tradereview as tr
+from engine.common import jsonx
 
 CALL = {"headline": "Range between the VAL and VAH", "answers": {k: f"a {k}" for k, _ in
         mj.QUESTIONS}, "bias": "range", "confidence": "low", "target": 50_200.0,
@@ -35,7 +35,7 @@ async def test_market_journal_feed_and_ask_now(api, monkeypatch):
         " bias, confidence, target, invalid, horizon_min, outcome, outcome_note) VALUES"
         " ('BTCUSD', now() - interval '2 hours', 50000, 'up', 'Up from the POC', $1::jsonb,"
         " 'up', 'high', 50300, 49900, 60, 'hit', 'target 50300 reached at 09:12 UTC')",
-        orjson.dumps({"now": "buyers in control"}).decode(),
+        jsonx.dumps({"now": "buyers in control"}).decode(),
     )
     d = (await api.c.get("/checkins")).json()
     assert d["on"] and d["every_min"] == 15 and d["symbols"] == ["BTCUSD", "XAUTUSD"]
@@ -45,7 +45,7 @@ async def test_market_journal_feed_and_ask_now(api, monkeypatch):
     assert it["answers"][1]["q"].startswith("Where are the important levels")
     assert d["scorecards"]["BTCUSD"]["hit"] == 1 and d["scorecards"]["XAUTUSD"]["calls"] == 0
     # Ask now
-    fake = Fake(orjson.dumps(CALL).decode())
+    fake = Fake(jsonx.dumps(CALL).decode())
     monkeypatch.setattr(tr, "make_client", lambda s: fake)
     r = await api.req("POST", "/checkins/btcusd")
     assert r.status_code == 200, r.text

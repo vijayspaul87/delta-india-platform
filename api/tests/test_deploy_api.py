@@ -1,7 +1,8 @@
 """Deploy button API: reads deploy_state, inserts one request at a time, step-up + DEPLOY."""
 
-import orjson
 import pytest
+
+from engine.common import jsonx
 
 A, B, C = "a" * 40, "b" * 40, "c" * 40
 
@@ -14,8 +15,8 @@ async def set_state(pool, *, ci="success", require_ci=True, age="0 seconds"):
         " require_ci = EXCLUDED.require_ci, checked_at = EXCLUDED.checked_at",
         B,
         C,
-        orjson.dumps([{"sha": C, "subject": "new", "ci": ci}]).decode(),
-        orjson.dumps([{"sha": B, "subject": "now"}, {"sha": A, "subject": "old"}]).decode(),
+        jsonx.dumps([{"sha": C, "subject": "new", "ci": ci}]).decode(),
+        jsonx.dumps([{"sha": B, "subject": "now"}, {"sha": A, "subject": "old"}]).decode(),
         require_ci,
         age,
     )

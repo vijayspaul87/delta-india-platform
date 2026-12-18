@@ -5,12 +5,11 @@ view is posted; a closed gold market is skipped; levels on the wrong side are ma
 
 from datetime import UTC, datetime, timedelta
 
-import orjson
-
 from engine.agents.reviewer import ReviewerAgent
 from engine.analysis import ai
 from engine.analysis import marketjournal as mj
 from engine.analysis import tradereview as tr
+from engine.common import jsonx
 from engine.common.trading.streams import ALERTS
 from engine.tests.integration.test_reviewer_agent import FakeClaude, settings
 
@@ -42,7 +41,7 @@ async def test_checkins_graded_and_learned_from(pg_pool, bus):
     agent = ReviewerAgent(settings(), pg_pool, bus, client=fake)
     [r] = await agent.checkins(NOW)  # gold has no candles: skipped
     assert r["symbol"] == "BTCUSD" and r["bias"] == "up" and r["outcome"] is None
-    assert orjson.loads(r["answers"])["levels"] == "answer to levels"
+    assert jsonx.loads(r["answers"])["levels"] == "answer to levels"
     sent = fake.calls[0]["messages"][0]["content"]
     assert "What could go wrong" in sent and "this is the first check-in" in sent
     assert "4h trend:" in sent and "No open trades on this symbol." in sent

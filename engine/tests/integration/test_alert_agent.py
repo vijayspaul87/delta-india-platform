@@ -5,10 +5,10 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import httpx
-import orjson
 
 from engine.agents.alerts.agent import AlertAgent
 from engine.agents.alerts.channels import Alert, Healthchecks, Mattermost, Ntfy, WebPush
+from engine.common import jsonx
 from engine.common.config import Settings
 
 
@@ -62,7 +62,7 @@ async def test_routing_by_severity_and_alert_log(pg_pool, bus):
         ("important", "risk.rejected"),
         ("critical", "kill.manual"),
     ]
-    assert orjson.loads(rows[2]["channels"]) == {
+    assert jsonx.loads(rows[2]["channels"]) == {
         "mattermost": "sent",
         "webpush": "sent",
         "ntfy": "sent",
@@ -74,7 +74,7 @@ async def test_channel_failure_is_isolated_and_logged(pg_pool, bus):
     ch["mattermost"].result = RuntimeError("boom")
     await agent.handle("alerts", "recon.mismatch", {"agent": "reconciliation"})
     assert len(ch["ntfy"].got) == 1
-    chans = orjson.loads(await pg_pool.fetchval("SELECT channels FROM alert_log"))
+    chans = jsonx.loads(await pg_pool.fetchval("SELECT channels FROM alert_log"))
     assert chans["mattermost"] == "error: RuntimeError" and chans["ntfy"] == "sent"
 
 
@@ -195,11 +195,11 @@ async def test_mattermost_ntfy_healthchecks_requests():
         assert await Healthchecks(s, http).ping(False, "down: risk") == "sent"
     tg, po, hc = seen
     assert str(tg.url) == "https://chat.example/hooks/abc"
-    (att,) = orjson.loads(tg.content)["attachments"]
+    (att,) = jsonx.loads(tg.content)["attachments"]
     assert att["color"] == "#D93F3F" and att["title"] == ":octagonal_sign: **CRITICAL** · KILL"
     assert att["text"] == "body" and "KILL" in att["fallback"]
     assert str(po.url) == "https://ntfy.sh" and po.headers["authorization"] == "Bearer tk_x"
-    msg = orjson.loads(po.content)
+    msg = jsonx.loads(po.content)
     assert msg["topic"] == "delta-topic" and msg["priority"] == 5 and msg["title"] == "KILL"
     assert str(hc.url) == "https://hc-ping.com/uuid/fail"
 
@@ -238,7 +238,7 @@ async def test_webpush_sends_and_prunes_gone_subscriptions(pg_pool, monkeypatch)
         response = httpx.Response(410)
 
     def fake_push(self, info, payload, severity):
-        calls.append((info["endpoint"], orjson.loads(payload)["title"]))
+        calls.append((info["endpoint"], jsonx.loads(payload)["title"]))
         if info["endpoint"].endswith("gone"):
             raise Gone()
 

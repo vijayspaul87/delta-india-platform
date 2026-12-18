@@ -76,7 +76,7 @@ async def test_ask_sends_a_data_snapshot_and_no_tools(api, settings):
 async def test_ask_sees_the_recent_idea_alerts_to_explain_them(api, settings):
     """The snapshot carries the last day's idea alerts with their checks and guide row, and
     the system prompt says how to explain them."""
-    import orjson
+    from engine.common import jsonx
 
     p = {"entry": 45400, "stop": 45800, "target_2r": 44600, "target_4r": 43800,
          "trend": "down", "why": "7/8 agree at the LH trend line 45,778",
@@ -87,7 +87,7 @@ async def test_ask_sees_the_recent_idea_alerts_to_explain_them(api, settings):
         "INSERT INTO alert_log (severity, kind, title, channels, payload) VALUES"
         " ('important', 'signal.confluence', 'PROBABLE SELL BTCUSD (30m confluence 7/8)',"
         " '{}'::jsonb, $1::jsonb)",
-        orjson.dumps(p).decode(),
+        jsonx.dumps(p).decode(),
     )
     fake = FakeClaude()
     await ai.ask(settings, api.pool, "Why the sell?", client=fake, now=datetime.now(UTC))

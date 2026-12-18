@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, ClassVar
 
-import orjson
+from engine.common import jsonx
 
 RES_SECONDS: dict[str, int] = {
     "1m": 60, "3m": 180, "5m": 300, "15m": 900, "30m": 1800, "1h": 3600, "2h": 7200,
@@ -35,7 +35,7 @@ class Event:
         return d
 
     def to_json(self) -> bytes:
-        return orjson.dumps(self.to_dict(), default=_default)
+        return jsonx.dumps(self.to_dict(), default=_default)
 
 
 # ------------------------------------------------------------------ public

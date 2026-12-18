@@ -32,11 +32,10 @@ from datetime import UTC, datetime
 from decimal import Decimal as D
 from typing import Any
 
-import orjson
-
 from engine.autopilot.data import product_info
 from engine.autopilot.policy import size_for
 from engine.autopilot.review import readiness
+from engine.common import jsonx
 from engine.common.trading.streams import ALERTS
 from engine.jarvis import desk, watch
 
@@ -199,7 +198,7 @@ async def open_trade(
             raise Refused(f"you already have an open {symbol} paper trade")
     await pool.execute(
         "UPDATE bot_trades SET context = $2::jsonb WHERE id = $1",
-        row["id"], orjson.dumps(ctx).decode(),
+        row["id"], jsonx.dumps(ctx).decode(),
     )  # fmt: skip
     return {**row, "context": ctx, "price": price, "rr": rr, "stop_pct": pct, "mode": mode}
 
@@ -422,7 +421,7 @@ async def record(pool: Any) -> dict[str, Any]:
 def _ctx(v: Any) -> dict[str, Any]:
     if not v:
         return {}
-    return orjson.loads(v) if isinstance(v, str | bytes) else dict(v)
+    return jsonx.loads(v) if isinstance(v, str | bytes) else dict(v)
 
 
 def _trade(r: Any) -> dict[str, Any]:

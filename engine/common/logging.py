@@ -15,7 +15,7 @@ import threading
 from datetime import UTC, datetime
 from typing import Any
 
-import orjson
+from engine.common import jsonx
 
 MASK = "***"
 
@@ -71,7 +71,7 @@ class JsonFormatter(logging.Formatter):
                 payload[k] = v
         if record.exc_info:
             payload["exc"] = self.formatException(record.exc_info)
-        line = orjson.dumps(payload, default=str).decode()
+        line = jsonx.dumps(payload, default=str).decode()
         return mask(line)
 
 

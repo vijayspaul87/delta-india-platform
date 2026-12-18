@@ -26,7 +26,6 @@ from pathlib import Path
 from typing import Any
 
 import asyncpg
-import orjson
 import pyotp
 import uvicorn
 from fastapi import APIRouter, FastAPI
@@ -38,6 +37,7 @@ from engine.agents.execution.agent import ExecutionAgent
 from engine.agents.reconciliation.agent import ReconciliationAgent
 from engine.agents.risk.agent import RiskAgent
 from engine.autopilot.policy import lesson
+from engine.common import jsonx
 from engine.common.bus import RedisBus
 from engine.common.config import Settings
 from engine.common.db import connect_pool, migrate
@@ -158,8 +158,8 @@ async def market_feed(pool: asyncpg.Pool, bus: RedisBus, fake: FeedFake) -> None
                     now,
                     sym,
                     tick,
-                    orjson.dumps(bids).decode(),
-                    orjson.dumps(asks).decode(),
+                    jsonx.dumps(bids).decode(),
+                    jsonx.dumps(asks).decode(),
                 )
         await asyncio.sleep(0.5)
 
@@ -176,7 +176,7 @@ async def seed(pool: asyncpg.Pool) -> str:
             p["state"],
             Decimal(p["tick_size"]),
             Decimal(p["contract_value"]),
-            orjson.dumps(raw).decode(),
+            jsonx.dumps(raw).decode(),
         )
     # closed 1m candles so the chart has history: 4 hours by default, more with
     # E2E_SEED_MINUTES (e.g. 20000 to look at the chart indicator after its warm-up)
@@ -259,7 +259,7 @@ async def seed(pool: asyncpg.Pool) -> str:
             " (now() - make_interval(hours => $1), 'important', 'signal.confluence', 'idea',"
             " '{}', $2::jsonb)",
             hours,
-            orjson.dumps({"id": f"BTCUSD:7:{t}", "symbol": "BTCUSD", "side": side,
+            jsonx.dumps({"id": f"BTCUSD:7:{t}", "symbol": "BTCUSD", "side": side,
                         "score": 8 if strong else 6, "max": 8, "strong": strong,
                         "entry": 50000, "stop": 49700 if side == "buy" else 50300,
                         "target_2r": 50600 if side == "buy" else 49400, "trend": "up"}).decode(),
@@ -275,7 +275,7 @@ async def seed(pool: asyncpg.Pool) -> str:
     await pool.execute(
         "INSERT INTO alert_log (ts, severity, kind, title, channels, payload) VALUES"
         " (now() - interval '3 hours', 'important', 'signal.frvp', 'idea', '{}', $1::jsonb)",
-        orjson.dumps({"id": "ETHUSD:7:3000", "symbol": "ETHUSD", "side": "buy", "entry": 3405,
+        jsonx.dumps({"id": "ETHUSD:7:3000", "symbol": "ETHUSD", "side": "buy", "entry": 3405,
                       "stop": 3390, "target_2r": 3435, "trend": "up", "level": 3398,
                       "why": "retest of the FRVP 1 POC 3,398.0 (swing up) with the 4h trend"
                       " up: a 7m candle rejected it"}).decode(),
@@ -382,9 +382,9 @@ async def seed(pool: asyncpg.Pool) -> str:
             " $11, $12, $13, $14, TRUE, $15::jsonb, $16::jsonb, $17)",
             sym, side, en, sl, tp, f"autopilot:{sym}:{hours}", hours, ex, res, r, reason, text,
             mfe, mae,
-            orjson.dumps({"setup": setup, "setup_name": sname, "signal_why": why,
+            jsonx.dumps({"setup": setup, "setup_name": sname, "signal_why": why,
                           "session": "London", "trend_4h": "up"}).decode(),
-            orjson.dumps({"stop_method": method, "risk_pct": rpct, "risk_atr": 1.2}).decode(),
+            jsonx.dumps({"stop_method": method, "risk_pct": rpct, "risk_atr": 1.2}).decode(),
             lesson(reason, r, mfe, mae, sname, "up", 0.7),
         )  # fmt: skip
     await pool.execute(
@@ -395,7 +395,7 @@ async def seed(pool: asyncpg.Pool) -> str:
         " TRUE, $1::jsonb,"
         " '{\"stop_method\": \"structure\", \"risk_pct\": 1.0, \"stop\": 49700}'::jsonb,"
         " '[{\"e\": \"be\", \"stop\": 50200, \"r\": 1.1}]'::jsonb)",
-        orjson.dumps({"setup": "retest", "setup_name": "Retest",
+        jsonx.dumps({"setup": "retest", "setup_name": "Retest",
                       "signal_why": "a missed idea's level came back and held"}).decode(),
     )  # fmt: skip
     await pool.executemany(
@@ -462,7 +462,7 @@ async def seed(pool: asyncpg.Pool) -> str:
     await pool.execute(
         "INSERT INTO improvement_digests (days, trades, tally, changes, text, model)"
         " VALUES (7, 12, '{}'::jsonb, $1::jsonb, $2, 'e2e')",
-        orjson.dumps({
+        jsonx.dumps({
             "summary": "Trend retests pay +0.6R a trade; counter-trend reversals lost 4R.",
             "changes": [{"what": "Skip reversal setups until 30 trades prove them",
                          "why": "5 of 6 lost, -4.1R", "where": "autopilot playbook"}],
@@ -491,7 +491,7 @@ async def seed(pool: asyncpg.Pool) -> str:
             " outcome_note) VALUES ('BTCUSD', now() - make_interval(mins => $1), 50000, $2,"
             " $3, $4::jsonb, $5, $6, $7, $8, 60, 'a close back under 50,000', 'e2e', $9, $10)",
             ago, trend, f"Bitcoin {bias} call: buyers held the POC" if bias == "up"
-            else "Bitcoin down call: sellers at the VAH", orjson.dumps(answers).decode(), bias,
+            else "Bitcoin down call: sellers at the VAH", jsonx.dumps(answers).decode(), bias,
             conf, tgt, inv, out, note,
         )  # fmt: skip
     await seed_jarvis(pool)
@@ -562,7 +562,7 @@ async def seed_jarvis(pool: asyncpg.Pool) -> None:
         await pool.execute(
             "INSERT INTO jarvis_steps (task_id, ts, kind, title, detail, cost_usd) VALUES"
             " ($1, now() - make_interval(mins => $2), $3, $4, $5::jsonb, $6)",
-            tid, ago, kind, title, orjson.dumps(detail).decode() if detail else None, cost,
+            tid, ago, kind, title, jsonx.dumps(detail).decode() if detail else None, cost,
         )  # fmt: skip
     sells = {"expect": "loses", "symbol": "BTCUSD", "side": "sell", "hour_from": 0, "hour_to": 3}
     pull = {"expect": "loses", "symbol": "BTCUSD", "setup": "pullback"}
@@ -577,7 +577,7 @@ async def seed_jarvis(pool: asyncpg.Pool) -> None:
         await pool.execute(
             "INSERT INTO jarvis_memory (kind, symbol, text, confidence, task_id, check_spec,"
             " samples, agree) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8)",
-            kind, sym, text, conf, t1, orjson.dumps(check).decode() if check else None, n, agree,
+            kind, sym, text, conf, t1, jsonx.dumps(check).decode() if check else None, n, agree,
         )  # fmt: skip
     # phase 3: changes it made (one undoable, linked from the feed), a proposal, a build idea
     hold = await pool.fetchval(
@@ -605,7 +605,7 @@ async def seed_jarvis(pool: asyncpg.Pool) -> None:
         "INSERT INTO jarvis_steps (task_id, ts, kind, title, detail) VALUES ($1, now() -"
         " interval '94 minutes', 'act', 'hold_setup({\"symbol\": \"BTCUSD\", \"setup\":"
         " \"pullback\"}) -> Held BTCUSD pullback off', $2::jsonb)",
-        t1, orjson.dumps({"tool": "hold_setup", "tier": "paper", "change": cid}).decode(),
+        t1, jsonx.dumps({"tool": "hold_setup", "tier": "paper", "change": cid}).decode(),
     )  # fmt: skip
     await pool.execute(
         "INSERT INTO jarvis_proposals (task_id, kind, symbol, title, why, evidence) VALUES"
@@ -639,7 +639,7 @@ async def seed_jarvis(pool: asyncpg.Pool) -> None:
         " started_at, finished_at, rows, summary) VALUES (now() - interval '1 day',"
         " 'agent:jarvis', 'bybit', 730, ARRAY['BTCUSD', 'XAUTUSD'], 'done', now() - interval"
         " '1 day', now() - interval '1 day', $1::jsonb, $2)",
-        orjson.dumps(lab_rows).decode(),
+        jsonx.dumps(lab_rows).decode(),
         "Backtest #1: 14 strategy runs on 2 years of Bybit history, R per trade after fees."
         " Promising (1): OB zones (3m, trailing) on BTCUSD +0.21R over 142 trades, PF 1.52.",
     )
@@ -650,7 +650,7 @@ async def seed_jarvis(pool: asyncpg.Pool) -> None:
         " 'Gold session shading', 'Shade London and New York on the XAUT chart.', 'ready', 41,"
         " 101, 'claude/issue-41-1', $1, 'success', $2::jsonb, $3, 'user:owner')",
         "a" * 40,
-        orjson.dumps([{"file": "web/src/components/Chart.tsx", "additions": 42, "deletions": 3},
+        jsonx.dumps([{"file": "web/src/components/Chart.tsx", "additions": 42, "deletions": 3},
                       {"file": "CHANGELOG.md", "additions": 2, "deletions": 0}]).decode(),
         "Tests passed. 2 files (+44 -3): web/src/components/Chart.tsx, CHANGELOG.md",
     )  # fmt: skip
@@ -712,7 +712,7 @@ async def seed_jarvis(pool: asyncpg.Pool) -> None:
             " now() - make_interval(hours => $7 - 2) END, CASE WHEN $8::numeric > 0 THEN 'tp'"
             " WHEN $8::numeric < 0 THEN 'sl' END, $8, $9::jsonb) RETURNING id",
             sym, side, entry, stop, tp, f"jarvis:e2e:{hours}", hours, r,
-            orjson.dumps({"setup": setup, "reason": why}).decode(),
+            jsonx.dumps({"setup": setup, "reason": why}).decode(),
         )  # fmt: skip
         if r is not None:
             await pool.execute(

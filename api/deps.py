@@ -7,10 +7,10 @@ from dataclasses import dataclass
 from typing import Any
 
 import asyncpg
-import orjson
 from fastapi import Depends, HTTPException, Request, WebSocket
 
 from api.auth import AuthStore, Session
+from engine.common import jsonx
 from engine.common.bus import RedisBus
 from engine.common.config import Settings
 from engine.common.products import ProductCache
@@ -40,8 +40,8 @@ def jload(v: Any) -> Any:
     """JSONB columns arrive as text (no codec on the shared pool): decode for the client."""
     if isinstance(v, str | bytes):
         try:
-            return orjson.loads(v)
-        except orjson.JSONDecodeError:
+            return jsonx.loads(v)
+        except jsonx.JSONDecodeError:
             return v
     return v
 

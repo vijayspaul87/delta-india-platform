@@ -3,12 +3,11 @@ waits for a paying history replay and then aims at the next level, a counter-tre
 cut for being against the trend it was taken against, key levels are rebuilt from the stored
 candles, and the nightly review stores the replay next to the playbook."""
 
-import orjson
-
 import engine.agents.autopilot as ap
 from engine.agents.autopilot import AutopilotAgent, history_says_no, pick_signal
 from engine.autopilot import levels
 from engine.autopilot.review import review
+from engine.common import jsonx
 from engine.tests.integration.test_autopilot_agent import (  # noqa: F401 (at_now fixture)
     NOW,
     at_now,
@@ -75,7 +74,7 @@ async def test_pullback_setups_in_the_agent(pg_pool, bus, monkeypatch, at_now): 
     assert said.startswith("opened SELL"), said
     assert "Counter-trend pullback" in said and "1.8R" in said
     t = await pg_pool.fetchrow("SELECT * FROM bot_trades WHERE strategy = 'autopilot'")
-    ctx = orjson.loads(t["context"])
+    ctx = jsonx.loads(t["context"])
     assert ctx["setup"] == "countertrend" and ctx["level"] == 99_600.0
     assert ctx["pullback"] == {"depth_atr": 2.1, "retrace_pct": 48}
     # it is against the up trend by design: not cut for that while the trend is unchanged

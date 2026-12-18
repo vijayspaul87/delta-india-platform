@@ -3,8 +3,9 @@
 from datetime import UTC, datetime
 from decimal import Decimal
 
-import orjson
 import pytest
+
+from engine.common import jsonx
 
 BTC = {
     "id": 84,
@@ -22,7 +23,7 @@ async def ready(api):
     await api.pool.execute(
         "INSERT INTO products (id, symbol, contract_type, state, tick_size, contract_value, raw)"
         " VALUES (84, 'BTCUSD', 'perpetual_futures', 'live', 0.1, 0.001, $1::jsonb)",
-        orjson.dumps(BTC).decode(),
+        jsonx.dumps(BTC).decode(),
     )
     await api.pool.execute(
         "INSERT INTO mark_prices (ts, symbol, price) VALUES ($1,'BTCUSD',$2)",

@@ -24,8 +24,6 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
-import orjson
-
 from engine.agents.autopilot.live import LiveDesk
 from engine.agents.setups.bot import open_paper_trade, trade_pnl
 from engine.analysis.obsignals import has_mark, ob_signals
@@ -43,6 +41,7 @@ from engine.autopilot.policy import (
 )
 from engine.autopilot.profiles import COUNTER_SETUPS, PROFILES, SETUP_NAMES, SETUPS, Exits
 from engine.autopilot.review import review, summary_line
+from engine.common import jsonx
 from engine.common.bus import RedisBus
 from engine.common.trading.streams import ALERTS
 from engine.common.trading.trail import candles, current_atr
@@ -108,7 +107,7 @@ def history_says_no(setup: str, pb: Any, live: bool) -> str | None:
 
 
 def _j(v: Any) -> Any:
-    return orjson.loads(v) if isinstance(v, str | bytes) else v
+    return jsonx.loads(v) if isinstance(v, str | bytes) else v
 
 
 class AutopilotAgent:
@@ -127,7 +126,7 @@ class AutopilotAgent:
     # ---- decisions log (why a trade was / was not taken), shown in the app
     async def note(self, sym: str, text: str, **extra: Any) -> None:
         key = f"{self.bus.prefix}autopilot:log:{sym}"
-        item = orjson.dumps({"ts": time.time(), "text": text, **extra}).decode()
+        item = jsonx.dumps({"ts": time.time(), "text": text, **extra}).decode()
         await self.bus.redis.lpush(key, item)
         await self.bus.redis.ltrim(key, 0, 29)
 
@@ -238,13 +237,13 @@ class AutopilotAgent:
             "UPDATE bot_trades SET trail = $2::jsonb, stop_loss = $3, mfe_r = $4, mae_r = $5,"
             " events = events || $6::jsonb WHERE id = $1",
             t["id"],
-            orjson.dumps(
+            jsonx.dumps(
                 {**live.to_json(), "seen": seen, **({"closing": closing} if closing else {})}
             ).decode(),
             Decimal(str(live.stop)),
             round(live.mfe_r, 3),
             round(live.mae_r, 3),
-            orjson.dumps(new_events).decode(),
+            jsonx.dumps(new_events).decode(),
         )
         for e in new_events:
             what = {
@@ -277,7 +276,7 @@ class AutopilotAgent:
             " WHERE id = $1",
             t["id"], Decimal(str(price)), result, pnl, fees, reason, r_mult,
             round(live.mfe_r, 3), round(live.mae_r, 3), Decimal(str(live.stop)),
-            EXIT_TEXT.get(reason, reason), orjson.dumps(live.events[n_saved:]).decode(), learn,
+            EXIT_TEXT.get(reason, reason), jsonx.dumps(live.events[n_saved:]).decode(), learn,
         )  # fmt: skip
         self.stats["closed"] += 1
         why = EXIT_TEXT.get(reason, reason)
@@ -512,7 +511,7 @@ class AutopilotAgent:
             )
             row = await self.desk.open(
                 sym, s["side"], size, Decimal(str(price)), Decimal(str(plan["stop"])),
-                Decimal(str(plan["tp"])), ref, risk, orjson.dumps(state).decode(),
+                Decimal(str(plan["tp"])), ref, risk, jsonx.dumps(state).decode(),
             )  # fmt: skip
         else:
             row = await open_paper_trade(
@@ -525,8 +524,8 @@ class AutopilotAgent:
         await self.pool.execute(
             "UPDATE bot_trades SET context = $2::jsonb, plan = $3::jsonb WHERE id = $1",
             row["id"],
-            orjson.dumps(context).decode(),
-            orjson.dumps(plan).decode(),
+            jsonx.dumps(context).decode(),
+            jsonx.dumps(plan).decode(),
         )
         self.stats["opened"] += 1
         msg = (
@@ -634,7 +633,7 @@ class AutopilotAgent:
                 what = await self.consider(book, now_s)
                 await self.bus.redis.set(
                     f"{self.bus.prefix}autopilot:last:{sym}",
-                    orjson.dumps({"ts": now_s, "text": what}).decode(),
+                    jsonx.dumps({"ts": now_s, "text": what}).decode(),
                 )
             except Exception:
                 self.stats["errors"] += 1

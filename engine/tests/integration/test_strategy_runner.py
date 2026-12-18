@@ -4,11 +4,11 @@ replaced by a scripted one so each step can be checked exactly."""
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
-import orjson
 import pytest
 
 import engine.agents.strategy_runner.agent as runner_mod
 from engine.agents.strategy_runner.agent import RunState, StrategyRunner, closed_bar_start
+from engine.common import jsonx
 from engine.common.products import ProductCache
 from engine.common.trading.killswitch import set_kill_state
 from engine.common.trading.state import add_wallet_snapshot
@@ -51,7 +51,7 @@ async def world(pg_pool, bus, monkeypatch):
     await pool.execute(
         "INSERT INTO products (id, symbol, contract_type, state, tick_size, contract_value, raw)"
         " VALUES (1699, 'ETHUSD', 'perpetual_futures', 'live', 0.05, 0.01, $1::jsonb)",
-        orjson.dumps(ETH).decode(),
+        jsonx.dumps(ETH).decode(),
     )
     await add_wallet_snapshot(pool, [{"asset_symbol": "USD", "balance": "10000"}])
     params = {
@@ -61,7 +61,7 @@ async def world(pg_pool, bus, monkeypatch):
     await pool.execute(
         "UPDATE strategies SET state = 'paper', paused = false, params = $1::jsonb"
         " WHERE name = 'mtf_trend'",
-        orjson.dumps(params).decode(),
+        jsonx.dumps(params).decode(),
     )
     script = Script()
     monkeypatch.setattr(runner_mod, "evaluate", script)
@@ -90,7 +90,7 @@ async def add_minutes(pool, start, minutes, price=3000.0, high=None):
 
 async def intents(pool):
     rows = await pool.fetch("SELECT * FROM order_intents ORDER BY created_at")
-    return [(r["origin"], r["action"], orjson.loads(r["params"])) for r in rows]
+    return [(r["origin"], r["action"], jsonx.loads(r["params"])) for r in rows]
 
 
 async def state(pool):
@@ -107,7 +107,7 @@ async def done(pool, intent_id, order_id):
     await pool.execute(
         "UPDATE order_intents SET status = 'done', result = $2::jsonb WHERE id = $1",
         intent_id,
-        orjson.dumps({"order": {"id": order_id}}).decode(),
+        jsonx.dumps({"order": {"id": order_id}}).decode(),
     )
 
 
@@ -300,7 +300,7 @@ async def test_no_entry_while_another_strategy_trades_the_symbol(world):
     r, pool, script, _ = world
     await pool.execute(
         "INSERT INTO strategy_state (name, state) VALUES ('ob_bands', $1::jsonb)",
-        orjson.dumps({"symbol": "ETHUSD", "phase": "entry", "paper": False}).decode(),
+        jsonx.dumps({"symbol": "ETHUSD", "phase": "entry", "paper": False}).decode(),
     )
     script.by_bar[int(DAY.timestamp())] = ((1, "pullback", 2970.0, 0.0, 3000.0), 1, 10.0)
     await add_minutes(pool, DAY, 17)
@@ -318,7 +318,7 @@ async def test_no_entries_without_enough_history(world, monkeypatch):
     await r.cycle()
     assert await intents(pool) == []
     ev = await pool.fetchval("SELECT detail FROM strategy_events WHERE kind = 'skip'")
-    assert "backfill" in orjson.loads(ev)["why"]
+    assert "backfill" in jsonx.loads(ev)["why"]
 
 
 async def test_health_carries_a_timestamp(world):

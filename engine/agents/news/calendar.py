@@ -24,8 +24,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
-import orjson
-
+from engine.common import jsonx
 from engine.common.bus import RedisBus
 from engine.common.trading.streams import ALERTS
 
@@ -67,8 +66,8 @@ def parse_calendar(body: bytes, countries: Iterable[str] = ("USD",)) -> list[Eve
     """Feed JSON -> the events that matter for BTC: high impact, or a key US release."""
     want = {c.upper() for c in countries}
     try:
-        rows = orjson.loads(body)
-    except orjson.JSONDecodeError:
+        rows = jsonx.loads(body)
+    except jsonx.JSONDecodeError:
         return []
     if isinstance(rows, dict):  # tolerate {"events": [...]}
         rows = rows.get("events") or rows.get("data") or []

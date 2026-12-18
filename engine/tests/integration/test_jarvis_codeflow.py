@@ -4,10 +4,10 @@ stops (with a plain reason) when Claude makes nothing, CI fails or the deploy fa
 
 from datetime import UTC, datetime, timedelta
 
-import orjson
 import pytest
 
 from api.routes.deploy import queue_deploy
+from engine.common import jsonx
 from engine.common.trading.streams import ALERTS
 from engine.jarvis import codeflow as CF
 from engine.jarvis import tools as T
@@ -84,8 +84,8 @@ async def deploy_state(pool, *, ci="pending"):
         " head = EXCLUDED.head, pending = EXCLUDED.pending, recent = EXCLUDED.recent,"
         " checked_at = now()",
         HEAD, MERGED,
-        orjson.dumps([{"sha": MERGED, "subject": "x", "ci": ci}]).decode(),
-        orjson.dumps([{"sha": HEAD, "subject": "now"}]).decode(),
+        jsonx.dumps([{"sha": MERGED, "subject": "x", "ci": ci}]).decode(),
+        jsonx.dumps([{"sha": HEAD, "subject": "now"}]).decode(),
     )  # fmt: skip
 
 

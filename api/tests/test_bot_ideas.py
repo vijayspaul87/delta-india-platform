@@ -3,7 +3,7 @@
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
-import orjson
+from engine.common import jsonx
 
 
 async def _idea(
@@ -16,7 +16,7 @@ async def _idea(
         "INSERT INTO alert_log (ts, severity, kind, title, channels, payload)"
         " VALUES ($1, 'important', $3, 'x', '{}', $2::jsonb)",
         datetime.now(UTC) - timedelta(hours=ago_h),
-        orjson.dumps(payload).decode(),
+        jsonx.dumps(payload).decode(),
         kind,
     )
 

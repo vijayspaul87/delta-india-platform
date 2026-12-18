@@ -6,11 +6,11 @@ posted; the daily digest says what to change."""
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
-import orjson
 from anthropic.types.beta import BetaTextBlock
 
 from engine.agents.reviewer import ReviewerAgent
 from engine.analysis import tradereview as tr
+from engine.common import jsonx
 from engine.common.config import Settings
 from engine.common.trading.streams import ALERTS
 
@@ -34,7 +34,7 @@ class FakeClaude:
         self.calls.append(kw)
         if self.fail:
             return SimpleNamespace(stop_reason="refusal", model=kw["model"], content=[])
-        text = orjson.dumps(self.reply).decode()
+        text = jsonx.dumps(self.reply).decode()
         return SimpleNamespace(
             stop_reason="end_turn",
             model=kw["model"],

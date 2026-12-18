@@ -3,11 +3,11 @@
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
-import orjson
 import pytest
 
 from api.routes.market import base_resolution, bucket_start
 from api.tests.test_phase5_api import BTC, add_products, n
+from engine.common import jsonx
 
 DAY = datetime(2026, 12, 10, tzinfo=UTC)
 
@@ -228,8 +228,8 @@ async def test_order_book_snapshot(ready):
     await api.pool.execute(
         "INSERT INTO orderbook_snapshots (ts, symbol, seq, bids, asks)"
         " VALUES (now(), 'BTCUSD', 1, $1::jsonb, $2::jsonb)",
-        orjson.dumps(bids).decode(),
-        orjson.dumps(asks).decode(),
+        jsonx.dumps(bids).decode(),
+        jsonx.dumps(asks).decode(),
     )
     b = (await api.c.get("/market/book/BTCUSD?depth=5")).json()
     assert b["bids"] == bids[:5] and b["asks"] == asks[:5] and b["ts"]

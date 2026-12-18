@@ -5,8 +5,13 @@
 ### Fixed (CI on GitHub was red, so nothing could deploy with "CI must pass")
 - The Kaggle notebook no longer fails the lint step (notebooks are excluded from it), and the
   iPhone-size browser test of order size tiers passes when it runs after the Android one.
-  The local check now runs exactly what CI runs, and the ship checklist checks CI after each
-  push.
+  The local check now runs exactly what CI runs (lint of the whole repo, shellcheck,
+  pip-audit, all three browser projects), and the ship checklist checks CI after each push.
+- Security: dropped orjson (the JSON library). Every current release has four published
+  memory-safety advisories with no fix yet; the platform now uses Python's own json through
+  a small module with the same behaviour (engine/common/jsonx.py). No visible change.
+- Backups: the nightly backup's "is Mattermost's database there?" check could fail at random
+  and skip Mattermost's dump; fixed.
 
 ### Added (ask Jarvis for a code change: Claude writes it, CI tests it, you deploy it)
 - Say "Jarvis, add ..." or "fix ...": Jarvis drafts the change (new Jarvis panel 13, "Code

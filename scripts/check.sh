@@ -34,7 +34,11 @@ python_checks() {
   step "ruff";   uv run ruff check .          # same as CI (notebooks are excluded in pyproject)
   step "format"; uv run ruff format --check .
   step "mypy";   uv run mypy
+  step "shellcheck"; uvx --from shellcheck-py shellcheck scripts/*.sh infra/vps/*.sh
   step "pytest"; uv run pytest -q
+  step "pip-audit"
+  uv export --format requirements-txt --no-hashes --no-emit-project > /tmp/check-req.txt
+  uv run pip-audit -r /tmp/check-req.txt
 }
 
 web_checks() {

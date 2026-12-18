@@ -13,12 +13,12 @@ import time
 from decimal import Decimal
 from typing import Any, Literal
 
-import orjson
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
 from api.deps import Ctx, ctx, jload, rate_limit_orders
 from api.routes.market import current_leverage, dec, get_product
+from engine.common import jsonx
 from engine.common.trading import profiles
 from engine.common.trading.intents import IntentRecord, IntentStore
 from engine.common.trading.killswitch import get_kill_state, set_kill_state
@@ -678,7 +678,7 @@ async def put_strategy_params(
         " now(), $3) ON CONFLICT (name) DO UPDATE SET params = EXCLUDED.params,"
         " updated_at = now(), updated_by = EXCLUDED.updated_by RETURNING *",
         name,
-        orjson.dumps(params).decode(),
+        jsonx.dumps(params).decode(),
         c.actor,
     )
     await c.audit(

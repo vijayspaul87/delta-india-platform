@@ -4,8 +4,7 @@ Execution), positions a strategy holds left alone, and the switch."""
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal as D
 
-import orjson
-
+from engine.common import jsonx
 from engine.common.trading.limits import LimitStore
 from engine.common.trading.trail import TrailManager, current_atr, trail_stop
 
@@ -52,7 +51,7 @@ async def setup_world(pool, now):
 
 async def modifies(pool):
     rows = await pool.fetch("SELECT origin, action, params FROM order_intents ORDER BY created_at")
-    return [orjson.loads(r["params"]) for r in rows if r["action"] == "modify"]
+    return [jsonx.loads(r["params"]) for r in rows if r["action"] == "modify"]
 
 
 async def test_manual_position_trails_through_risk(pg_pool, bus):
@@ -82,7 +81,7 @@ async def test_strategy_positions_and_the_switch(pg_pool, bus):
     # a live strategy holds BTCUSD: the strategy runner trails it, not this
     await pg_pool.execute(
         "INSERT INTO strategy_state (name, state) VALUES ('ob_zones_7m', $1::jsonb)",
-        orjson.dumps({"symbol": "BTCUSD", "phase": "open", "paper": False}).decode(),
+        jsonx.dumps({"symbol": "BTCUSD", "phase": "open", "paper": False}).decode(),
     )
     assert await tm.check() == []
     await pg_pool.execute("DELETE FROM strategy_state")

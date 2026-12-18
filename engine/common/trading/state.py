@@ -8,8 +8,8 @@ from decimal import Decimal
 from typing import Any
 
 import asyncpg
-import orjson
 
+from engine.common import jsonx
 from engine.common.products import Product, ProductCache
 from engine.common.trading.intents import IntentStore
 from engine.common.trading.killswitch import get_kill_state
@@ -51,7 +51,7 @@ def ts_us(v: Any) -> int:
 
 
 def _j(v: Any) -> str:
-    return orjson.dumps(v, default=str).decode()
+    return jsonx.dumps(v, default=str).decode()
 
 
 # --------------------------------------------------------------------------- writes

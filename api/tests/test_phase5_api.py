@@ -4,9 +4,9 @@ fill fees and slippage, and serving the web app."""
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
-import orjson
 import pytest
 
+from engine.common import jsonx
 from engine.common.trading.state import add_fill, add_wallet_snapshot
 
 BTC = {
@@ -44,7 +44,7 @@ async def add_products(pool, *prods):
             p["state"],
             Decimal(p["tick_size"]),
             Decimal(p["contract_value"]),
-            orjson.dumps(p).decode(),
+            jsonx.dumps(p).decode(),
         )
 
 

@@ -1,11 +1,11 @@
 """TradingView webhooks: management (step-up, ownership) and the inbound receiver (IP, secret,
 limits, dedupe), which only queues intents for Risk -> Execution."""
 
-import orjson
 import pytest
 
 from api.routes.webhooks import ip_allowed
 from api.tests.test_phase5_api import BTC, ETH, add_products
+from engine.common import jsonx
 
 TV_IP = "52.89.214.238"
 
@@ -31,7 +31,7 @@ async def send(api, hook, msg=None, *, ip=TV_IP, raw=None, **kw):
     """Post like TradingView: no cookies, no Origin, no Idempotency-Key."""
     m = {"secret": hook["secret"], "symbol": "BTCUSD", "action": "buy", "size": 1} | (msg or {})
     path = hook["url"].removeprefix(api.settings.api_origin)
-    content = raw if raw is not None else orjson.dumps(m)
+    content = raw if raw is not None else jsonx.dumps(m)
     api.c.cookies.clear() if kw.pop("no_cookies", False) else None
     return await api.c.post(
         path,
@@ -88,7 +88,7 @@ async def test_inbound_order_becomes_intent_without_session(hook, ready, bus):
     assert body["accepted"] and not body["replayed"]
     row = await api.pool.fetchrow("SELECT * FROM order_intents")
     assert row["origin"] == "webhook:tv-btc" and row["action"] == "place"
-    params = orjson.loads(row["params"])
+    params = jsonx.loads(row["params"])
     assert params["side"] == "buy" and params["size"] == 1 and params["kind"] == "market"
     assert len(await bus.read("trade.intents")) == 1  # handed to Risk, nothing else
     # the same alert twice = one order
@@ -128,10 +128,10 @@ async def test_inbound_actions_and_limit_orders(hook, ready):
     assert (await send(api, hook, {"action": "cancel", "id": "c"})).status_code == 202
     rows = await api.pool.fetch("SELECT action, params FROM order_intents ORDER BY created_at")
     assert [r["action"] for r in rows] == ["place", "close_position", "cancel_all"]
-    p = orjson.loads(rows[0]["params"])
+    p = jsonx.loads(rows[0]["params"])
     assert p["side"] == "sell" and p["kind"] == "limit" and p["limit_price"] == "51000"
     assert p["bracket_stop_loss_price"] == "52000" and p["size"] == 2
-    assert orjson.loads(rows[1]["params"])["percent"] == "50"
+    assert jsonx.loads(rows[1]["params"])["percent"] == "50"
 
 
 @pytest.mark.parametrize(
@@ -319,7 +319,7 @@ async def intents(api):
     rows = await api.pool.fetch("SELECT action, params FROM order_intents ORDER BY created_at")
     out = []
     for r in rows:
-        p = orjson.loads(r["params"])
+        p = jsonx.loads(r["params"])
         out.append(r["action"] if r["action"] != "place" else f"{p['side']} {p['size']}")
     return out
 
@@ -376,7 +376,7 @@ async def test_entries_get_stop_loss_and_take_profit_from_risk_defaults(ready):
     await set_position(api, 0)
     r = await send(api, hook, {"action": "sell", "size": 1, "stop_loss": "50100", "id": "b2"})
     assert r.status_code == 202, r.text
-    p = orjson.loads(
+    p = jsonx.loads(
         await api.pool.fetchval(
             "SELECT params FROM order_intents WHERE params->>'side' = 'sell' ORDER BY created_at"
             " DESC LIMIT 1"

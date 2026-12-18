@@ -267,10 +267,10 @@ def test_unknown_and_malformed():
 
 
 def test_event_json_roundtrip():
-    import orjson
+    from engine.common import jsonx
 
     t = Trade("BTCUSD", Decimal("1.5"), Decimal("2"), "maker", 1)
-    d = orjson.loads(t.to_json())
+    d = jsonx.loads(t.to_json())
     assert d == {
         "kind": "trade",
         "symbol": "BTCUSD",

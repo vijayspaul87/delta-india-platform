@@ -21,11 +21,10 @@ from datetime import UTC, datetime, timedelta
 from itertools import product
 from typing import Any
 
-import orjson
-
 from engine.autopilot.data import product_info
 from engine.autopilot.policy import fees_r, simulate
 from engine.autopilot.profiles import PROFILES, Exits
+from engine.common import jsonx
 
 log = logging.getLogger("autopilot.review")
 
@@ -234,13 +233,13 @@ async def review(pool: Any, symbol: str, *, days: int = 90) -> dict[str, Any]:
             "UPDATE autopilot_books SET exits = $2::jsonb, ready = $3::jsonb,"
             " updated_by = 'review', updated_at = now() WHERE symbol = $1",
             symbol,
-            orjson.dumps(exits.as_dict()).decode(),
-            orjson.dumps(ready).decode(),
+            jsonx.dumps(exits.as_dict()).decode(),
+            jsonx.dumps(ready).decode(),
         )
         await con.execute(
             "INSERT INTO autopilot_reviews (symbol, report) VALUES ($1, $2::jsonb)",
             symbol,
-            orjson.dumps(report).decode(),
+            jsonx.dumps(report).decode(),
         )
     # what past prices teach: key levels, and each pullback setup replayed on the history
     from engine.autopilot import levels, pullback  # here: pullback uses stats() from this module
@@ -252,7 +251,7 @@ async def review(pool: Any, symbol: str, *, days: int = 90) -> dict[str, Any]:
 
 
 def _j(v: Any) -> Any:
-    return orjson.loads(v) if isinstance(v, str | bytes) else v
+    return jsonx.loads(v) if isinstance(v, str | bytes) else v
 
 
 def summary_line(rep: dict[str, Any]) -> str:

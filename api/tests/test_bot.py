@@ -3,12 +3,12 @@
 
 from datetime import UTC, datetime, timedelta
 
-import orjson
 import pytest
 
 from api.tests.test_phase5_api import BTC, add_products
 from engine.agents.setups.bot import Bot
 from engine.analysis.entry import Setup
+from engine.common import jsonx
 from engine.common.trading.streams import ALERTS
 
 URL = "/integrations/mattermost"
@@ -88,7 +88,7 @@ async def test_live_mode_sends_bot_intent(api):
     t = await bot.consider(setup("L1"))
     assert t and t["mode"] == "live" and t["intent_id"]
     row = await api.pool.fetchrow("SELECT origin, action, params FROM order_intents")
-    p = orjson.loads(row["params"])
+    p = jsonx.loads(row["params"])
     assert row["origin"] == "bot" and p["kind"] == "market" and p["size"] == 16
     assert p["bracket_stop_loss_price"] and p["bracket_take_profit_price"]
     await api.pool.execute(
@@ -250,7 +250,7 @@ async def test_live_limit_entry_cancelled_at_expiry_or_filled(api):
     bot = Bot(api.pool, api.app.state.core.bus)
     t = await bot.consider(wait_setup("L1"))
     it = await api.pool.fetchrow("SELECT id, params, client_order_id FROM order_intents")
-    p = orjson.loads(it["params"])
+    p = jsonx.loads(it["params"])
     assert p["kind"] == "limit" and float(p["limit_price"]) == 50_000
     assert p["bracket_stop_loss_price"] and p["bracket_take_profit_price"]
     await api.pool.execute("UPDATE order_intents SET status = 'done'")
@@ -277,7 +277,7 @@ async def test_live_limit_entry_cancelled_at_expiry_or_filled(api):
         "SELECT origin, params FROM order_intents WHERE action = 'cancel'"
     )
     assert cancel["origin"] == "bot"
-    assert orjson.loads(cancel["params"])["client_order_id"] == it["client_order_id"]
+    assert jsonx.loads(cancel["params"])["client_order_id"] == it["client_order_id"]
     await order("cancelled", 16)
     (c,) = await bot.manage()
     assert c["result"] == "cancelled"
@@ -590,28 +590,28 @@ async def test_ob_signal_alerts_once_per_fresh_signal(api, monkeypatch):
     await api.pool.execute(
         "INSERT INTO alert_log (severity, kind, title, body, channels, payload) VALUES"
         " ('important', 'signal.ob', 't', '', '{}'::jsonb, $1::jsonb)",
-        orjson.dumps({"id": d["id"]}).decode(),
+        jsonx.dumps({"id": d["id"]}).decode(),
     )
     await api.pool.execute(
         "INSERT INTO alert_log (severity, kind, title, body, channels, payload) VALUES"
         " ('info', 'signal.near', 't', '', '{}'::jsonb, $1::jsonb)",
-        orjson.dumps({"id": nm["id"]}).decode(),
+        jsonx.dumps({"id": nm["id"]}).decode(),
     )
     await api.pool.execute(
         "INSERT INTO alert_log (severity, kind, title, body, channels, payload) VALUES"
         " ('info', 'signal.reversal', 't', '', '{}'::jsonb, $1::jsonb)",
-        orjson.dumps({"id": rv["id"]}).decode(),
+        jsonx.dumps({"id": rv["id"]}).decode(),
     )
     await api.pool.execute(
         "INSERT INTO alert_log (severity, kind, title, body, channels, payload) VALUES"
         " ('important', 'signal.retest', 't', '', '{}'::jsonb, $1::jsonb)",
-        orjson.dumps({"id": r2["id"]}).decode(),
+        jsonx.dumps({"id": r2["id"]}).decode(),
     )
     for k, d in (("signal.zone", zb), ("signal.failed", fb), ("signal.confluence", cc)):
         await api.pool.execute(
             "INSERT INTO alert_log (severity, kind, title, body, channels, payload) VALUES"
             " ('info', $2, 't', '', '{}'::jsonb, $1::jsonb)",
-            orjson.dumps({"id": d["id"]}).decode(),
+            jsonx.dumps({"id": d["id"]}).decode(),
             k,
         )
     agent2 = SetupsAgent(api.pool, bus, ["BTCUSD"], "http://x", ob_symbols=["BTCUSD"], ob_minutes=7)

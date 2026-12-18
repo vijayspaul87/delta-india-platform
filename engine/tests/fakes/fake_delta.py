@@ -22,7 +22,8 @@ from decimal import Decimal
 from typing import Any
 
 import httpx
-import orjson
+
+from engine.common import jsonx
 
 PRODUCTS = [
     {"id": 84, "symbol": "BTCUSD", "tick_size": "0.1", "contract_value": "0.001",
@@ -85,7 +86,7 @@ class FakeDelta(httpx.AsyncBaseTransport):
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         method, path = request.method, request.url.path
-        body = orjson.loads(request.content) if request.content else None
+        body = jsonx.loads(request.content) if request.content else None
         if "signature" not in request.headers and path not in ("/v2/products",):
             self.unsigned_requests += 1
         self.calls.append((method, path, body))
@@ -115,12 +116,12 @@ class FakeDelta(httpx.AsyncBaseTransport):
         env: dict[str, Any] = {"success": True, "result": result}
         if meta is not None:
             env["meta"] = meta
-        return httpx.Response(200, content=orjson.dumps(env, default=str))
+        return httpx.Response(200, content=jsonx.dumps(env, default=str))
 
     @staticmethod
     def _err(status: int, code: str) -> httpx.Response:
         return httpx.Response(
-            status, content=orjson.dumps({"success": False, "error": {"code": code}})
+            status, content=jsonx.dumps({"success": False, "error": {"code": code}})
         )
 
     def _route(self, method: str, path: str, req: httpx.Request, body: Any) -> tuple[int, Any]:

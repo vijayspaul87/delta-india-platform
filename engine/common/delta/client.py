@@ -19,8 +19,8 @@ from collections.abc import Mapping
 from typing import Any
 
 import httpx
-import orjson
 
+from engine.common import jsonx
 from engine.common.clock import Clock, SystemClock
 from engine.common.config import Settings
 from engine.common.delta.errors import (
@@ -193,8 +193,8 @@ class DeltaClient:
     @staticmethod
     def _parse(resp: httpx.Response, path: str) -> dict[str, Any]:
         try:
-            data = orjson.loads(resp.content) if resp.content else {}
-        except orjson.JSONDecodeError:
+            data = jsonx.loads(resp.content) if resp.content else {}
+        except jsonx.JSONDecodeError:
             data = {"success": False, "error": {"code": "non_json_response"}}
         if not isinstance(data, dict):
             data = {"success": False, "error": {"code": "unexpected_shape"}}

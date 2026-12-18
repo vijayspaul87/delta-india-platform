@@ -9,9 +9,8 @@ three live losses put the book back to paper."""
 
 from datetime import UTC, datetime, timedelta
 
-import orjson
-
 from engine.agents.setups.bot import Bot
+from engine.common import jsonx
 from engine.common.trading.streams import ALERTS
 from engine.jarvis import book
 from engine.jarvis import engine as E
@@ -172,7 +171,7 @@ async def test_ready_card_once_then_live_order_fill_exit_and_back_to_paper(pg_po
         "setup": "key_level_bounce", "reason": "held 50k"})  # fmt: skip
     assert ok and out.startswith("LIVE order sent through Risk -> Execution"), out
     it = await pg_pool.fetchrow("SELECT * FROM order_intents WHERE origin = 'jarvis'")
-    prm = orjson.loads(it["params"])
+    prm = jsonx.loads(it["params"])
     assert it["action"] == "place" and prm["kind"] == "market" and int(prm["size"]) == 10
     assert float(prm["bracket_stop_loss_price"]) == 49_500
     assert float(prm["bracket_take_profit_price"]) == 50_800

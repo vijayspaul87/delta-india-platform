@@ -3,12 +3,12 @@ ask / digest on demand (read-only, audited, shared daily limit)."""
 
 from types import SimpleNamespace
 
-import orjson
 import pytest
 from anthropic.types.beta import BetaTextBlock
 
 from engine.analysis import ai
 from engine.analysis import tradereview as tr
+from engine.common import jsonx
 
 REVIEW = {"grade": "A", "verdict": "Textbook retest with the trend.", "analysis": "- clean",
           "improve": "none: repeat this", "tags": ["with_trend", "followed_plan"]}  # fmt: skip
@@ -50,7 +50,7 @@ async def test_review_ask_feed_and_digest(api, monkeypatch):
     await api.login()
     tid = await paper_trade(api.pool)
     key = f"paper:{tid}"
-    fake = Fake(orjson.dumps(REVIEW).decode())
+    fake = Fake(jsonx.dumps(REVIEW).decode())
     monkeypatch.setattr(tr, "make_client", lambda s: fake)
     r = await api.req("POST", f"/reviews/{key}/analyze")
     assert r.status_code == 200, r.text
@@ -73,7 +73,7 @@ async def test_review_ask_feed_and_digest(api, monkeypatch):
     assert [x["phase"] for x in feed["recent"]] == ["question", "question", "close"]
     assert feed["recent"][0]["trade_key"] is None
     # the digest on demand, then the shared daily limit (4) is reached
-    fake.text = orjson.dumps(
+    fake.text = jsonx.dumps(
         {"summary": "1 trade, +3R.", "changes": [], "keep": "Retests."}
     ).decode()
     r = await api.req("POST", "/reviews/digest")

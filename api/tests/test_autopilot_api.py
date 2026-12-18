@@ -1,6 +1,6 @@
 """Autopilot in the app: books per symbol, journal, playbook; book settings; going live."""
 
-import orjson
+from engine.common import jsonx
 
 
 async def test_books_journal_playbook_and_settings(api, bus):
@@ -13,9 +13,9 @@ async def test_books_journal_playbook_and_settings(api, bus):
         " exit_reason, note, mfe_r, mae_r, context, plan, lesson) VALUES ('paper','autopilot',"
         " 'XAUTUSD','buy',250,4000,3980,4050,5,'autopilot:XAUTUSD:1',now(),now(),'tp',12.4,2.48,"
         " 'tp','take-profit hit',2.5,0.3,$1::jsonb,$2::jsonb,'Worked: FRVP POC ran to the target')",
-        orjson.dumps({"setup": "frvp", "setup_name": "FRVP POC", "signal_why": "POC held",
+        jsonx.dumps({"setup": "frvp", "setup_name": "FRVP POC", "signal_why": "POC held",
                       "session": "London"}).decode(),
-        orjson.dumps({"stop_method": "structure", "risk_pct": 0.5}).decode(),
+        jsonx.dumps({"stop_method": "structure", "risk_pct": 0.5}).decode(),
     )  # fmt: skip
     await pool.execute(
         "INSERT INTO autopilot_playbook (symbol, setup, state, trades, avg_r, reason)"
@@ -23,7 +23,7 @@ async def test_books_journal_playbook_and_settings(api, bus):
     )
     await bus.redis.lpush(
         f"{bus.prefix}autopilot:log:XAUTUSD",
-        orjson.dumps({"ts": 1, "text": "skipped Reversal: loses"}).decode(),
+        jsonx.dumps({"ts": 1, "text": "skipped Reversal: loses"}).decode(),
     )
     d = (await api.c.get("/autopilot")).json()
     books = {b["symbol"]: b for b in d["books"]}

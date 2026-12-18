@@ -25,8 +25,8 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
-import orjson
 
+from engine.common import jsonx
 from engine.common.trading.streams import ALERTS
 from engine.scripts.deployer import ci_summary
 
@@ -246,7 +246,7 @@ async def set_status(pool: Any, cid: int, old: str | tuple[str, ...], new: str, 
         f"WITH u AS (UPDATE jarvis_code_changes SET status = $3, message = $4,"  # noqa: S608
         f" updated_at = now(){sets} WHERE id = $1 AND status = ANY($2) RETURNING 1)"
         " SELECT count(*) FROM u",
-        cid, olds, new, message, *[orjson.dumps(v).decode() if k == "files" else v
+        cid, olds, new, message, *[jsonx.dumps(v).decode() if k == "files" else v
                                    for k, v in cols.items()],
     )  # fmt: skip
     return bool(n)
@@ -308,7 +308,7 @@ async def _deploy_state(pool: Any) -> dict[str, Any] | None:
         return None
 
     def j(v: Any) -> Any:
-        return orjson.loads(v) if isinstance(v, str | bytes) else v
+        return jsonx.loads(v) if isinstance(v, str | bytes) else v
 
     return {"head": st["head"], "pending": j(st["pending"]) or [],
             "recent": j(st["recent"]) or [], "require_ci": st["require_ci"]}  # fmt: skip

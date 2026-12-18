@@ -14,10 +14,10 @@ import logging
 import time
 from typing import Any, cast
 
-import orjson
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from api.deps import SESSION_COOKIE, AppState
+from engine.common import jsonx
 
 log = logging.getLogger(__name__)
 router = APIRouter(tags=["stream"])
@@ -55,7 +55,7 @@ async def _health(st: AppState) -> dict[str, Any]:
 
 
 def _dumps(obj: Any) -> str:
-    return orjson.dumps(obj, default=str).decode()
+    return jsonx.dumps(obj, default=str).decode()
 
 
 @router.websocket("/stream")
@@ -85,8 +85,8 @@ async def stream(ws: WebSocket) -> None:
                     await ws.send_text(_dumps({"type": "pong", "ts": time.time()}))
                     continue
                 try:
-                    req = orjson.loads(msg)
-                except orjson.JSONDecodeError:
+                    req = jsonx.loads(msg)
+                except jsonx.JSONDecodeError:
                     continue
                 if isinstance(req, dict) and req.get("type") == "candles":
                     sym, res = req.get("symbol"), req.get("resolution")
@@ -126,7 +126,7 @@ async def stream(ws: WebSocket) -> None:
                 short = sname[len(st.bus.prefix) :]
                 for entry_id, fields in entries:
                     last[sname] = entry_id.decode()
-                    data = orjson.loads(fields[b"data"])
+                    data = jsonx.loads(fields[b"data"])
                     ev = {
                         "type": "event",
                         "stream": short,

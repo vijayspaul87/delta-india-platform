@@ -3,11 +3,11 @@
 from datetime import UTC, datetime
 from decimal import Decimal
 
-import orjson
 import pytest
 
 from api.routes.mattermost import breakeven_stop
 from api.tests.test_phase5_api import BTC, add_products
+from engine.common import jsonx
 from engine.common.mmactions import action_key, sign
 from engine.common.mmformat import alert_message
 
@@ -71,7 +71,7 @@ async def test_breakeven_uses_the_current_stop_and_the_tick(api):
     await _setup(pool, mark=45200, sl_ids=(1, 7))
     await _press(api, order_id=1)  # the alert carried the old id
     row = await pool.fetchrow("SELECT params FROM order_intents WHERE action = 'modify'")
-    p = orjson.loads(row["params"])
+    p = jsonx.loads(row["params"])
     assert p["order_id"] == 7
     assert Decimal(p["stop_price"]) == Decimal("45741.0")
 

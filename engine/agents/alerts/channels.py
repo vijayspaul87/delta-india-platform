@@ -11,8 +11,8 @@ from typing import Any
 
 import asyncpg
 import httpx
-import orjson
 
+from engine.common import jsonx
 from engine.common.config import Settings
 from engine.common.mmformat import alert_message
 
@@ -125,13 +125,13 @@ class WebPush:
         subs = await self.pool.fetch("SELECT endpoint, keys FROM push_subscriptions")
         if not subs:
             return "skipped: no subscriptions"
-        payload = orjson.dumps(
+        payload = jsonx.dumps(
             {"title": a.title, "body": a.body, "severity": a.severity, "kind": a.kind}
         ).decode()
         ok = 0
         errors: list[str] = []
         for sub in subs:
-            keys = sub["keys"] if isinstance(sub["keys"], dict) else orjson.loads(sub["keys"])
+            keys = sub["keys"] if isinstance(sub["keys"], dict) else jsonx.loads(sub["keys"])
             info = {"endpoint": sub["endpoint"], "keys": keys}
             try:
                 await asyncio.to_thread(self._push, info, payload, a.severity)

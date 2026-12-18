@@ -21,7 +21,6 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import asyncpg
-import orjson
 import pyotp
 from webauthn import (
     generate_authentication_options,
@@ -38,6 +37,7 @@ from webauthn.helpers.structs import (
     UserVerificationRequirement,
 )
 
+from engine.common import jsonx
 from engine.common.config import Settings
 
 
@@ -203,7 +203,7 @@ class AuthStore:
             ],
         )
         cid = await self._save_challenge("register", user.id, opts.challenge)
-        return {"challenge_id": cid, "options": orjson.loads(options_to_json(opts))}
+        return {"challenge_id": cid, "options": jsonx.loads(options_to_json(opts))}
 
     async def passkey_register_finish(
         self, user: User, challenge_id: str, credential: dict[str, Any], name: str | None
@@ -229,7 +229,7 @@ class AuthStore:
             user.id,
             v.credential_public_key,
             v.sign_count,
-            orjson.dumps((credential.get("response") or {}).get("transports") or []).decode(),
+            jsonx.dumps((credential.get("response") or {}).get("transports") or []).decode(),
             (name or "passkey")[:64],
         )
         return cred_id
@@ -255,7 +255,7 @@ class AuthStore:
             user_verification=UserVerificationRequirement.REQUIRED,
         )
         cid = await self._save_challenge("login", user_id, opts.challenge)
-        return {"challenge_id": cid, "options": orjson.loads(options_to_json(opts))}
+        return {"challenge_id": cid, "options": jsonx.loads(options_to_json(opts))}
 
     async def passkey_verify(
         self, challenge_id: str, credential: dict[str, Any], purpose: str = "login"
@@ -304,7 +304,7 @@ class AuthStore:
             user_verification=UserVerificationRequirement.REQUIRED,
         )
         cid = await self._save_challenge("stepup", user.id, opts.challenge)
-        return {"challenge_id": cid, "options": orjson.loads(options_to_json(opts))}
+        return {"challenge_id": cid, "options": jsonx.loads(options_to_json(opts))}
 
     async def list_passkeys(self, user: User) -> list[dict[str, Any]]:
         rows = await self.pool.fetch(

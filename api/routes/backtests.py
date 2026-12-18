@@ -16,12 +16,12 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
-import orjson
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from api.deps import AppState, Ctx, ctx, jload
 from engine.backtest.run import run_backtest
+from engine.common import jsonx
 from engine.strategies.data import load_1m
 from engine.strategies.mtf import MtfParams
 from engine.strategies.registry import InvalidParams
@@ -109,8 +109,8 @@ async def _run(st: AppState, bt_id: uuid.UUID, body: BacktestBody, params: dict[
             "UPDATE backtests SET status = 'done', summary = $2::jsonb, result = $3::jsonb,"
             " finished_at = now() WHERE id = $1",
             bt_id,
-            orjson.dumps(summary(out)).decode(),
-            orjson.dumps(out).decode(),
+            jsonx.dumps(summary(out)).decode(),
+            jsonx.dumps(out).decode(),
         )
     except Exception as e:
         if not isinstance(e, ValueError):
@@ -162,8 +162,8 @@ async def create_backtest(body: BacktestBody, c: Ctx = Depends(ctx)) -> dict[str
         bt_id,
         c.session.user.id,
         body.strategy,
-        orjson.dumps(request).decode(),
-        orjson.dumps(params).decode(),
+        jsonx.dumps(request).decode(),
+        jsonx.dumps(params).decode(),
     )
     await c.audit("api.backtest", str(bt_id), strategy=body.strategy, request=request)
     task = asyncio.create_task(_run(c.st, bt_id, body, params))

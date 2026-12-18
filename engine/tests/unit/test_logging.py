@@ -1,7 +1,6 @@
 import logging
 
-import orjson
-
+from engine.common import jsonx
 from engine.common.logging import MASK, JsonFormatter, mask, register_secret
 
 
@@ -18,7 +17,7 @@ def test_registered_values_masked_everywhere():
         _record("got SUPERSECRETVALUE42", data={"x": "SUPERSECRETVALUE42"})
     )
     assert "SUPERSECRETVALUE42" not in out
-    orjson.loads(out)  # still valid JSON
+    jsonx.loads(out)  # still valid JSON
 
 
 def test_header_patterns_masked():

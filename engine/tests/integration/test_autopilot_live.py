@@ -5,11 +5,11 @@ leaves the position alone, and a losing streak puts the book back to paper."""
 
 from datetime import datetime, timedelta
 
-import orjson
 import pytest
 
 import engine.agents.autopilot as ap
 from engine.agents.autopilot import AutopilotAgent
+from engine.common import jsonx
 from engine.common.trading.streams import ALERTS
 from engine.common.trading.trail import TrailManager
 from engine.tests.integration.test_autopilot_agent import NOW, candles, fake_signals, world
@@ -70,7 +70,7 @@ async def test_live_entry_fill_stop_move_and_bracket_exit(pg_pool, bus, monkeypa
     what = await agent.consider(dict(await pg_pool.fetchrow(Q)), NOW.timestamp())
     assert what.startswith("opened LIVE BUY 10"), what
     [it] = await intents(pg_pool, "place")
-    p = orjson.loads(it["params"])
+    p = jsonx.loads(it["params"])
     assert p["side"] == "buy" and int(p["size"]) == 10 and p["kind"] == "market"
     assert float(p["bracket_stop_loss_price"]) == 99_500.0
     assert float(p["bracket_take_profit_price"]) > 100_000.0
@@ -114,7 +114,7 @@ async def test_live_entry_fill_stop_move_and_bracket_exit(pg_pool, bus, monkeypa
     assert await agent.manage() == []
     mods = await intents(pg_pool, "modify")
     assert mods, "the stop was not moved"
-    mp = orjson.loads(mods[-1]["params"])
+    mp = jsonx.loads(mods[-1]["params"])
     assert int(mp["order_id"]) == 5001 and float(mp["stop_price"]) >= entry
     t = await pg_pool.fetchrow("SELECT * FROM bot_trades WHERE id = $1", t["id"])
     assert float(t["stop_loss"]) >= entry and t["closed_at"] is None

@@ -10,9 +10,9 @@ from decimal import Decimal
 from typing import Any
 
 import asyncpg
-import orjson
 from pydantic import BaseModel, ConfigDict, Field
 
+from engine.common import jsonx
 from engine.common.trading.audit import audit
 
 GLOBAL = "*"
@@ -133,14 +133,14 @@ class LimitStore:
         for r in sorted(rows, key=lambda r: r["scope"] != GLOBAL):
             if r["name"] in FIELDS:
                 v = r["value"]
-                merged[r["name"]] = orjson.loads(v) if isinstance(v, str) else v
+                merged[r["name"]] = jsonx.loads(v) if isinstance(v, str) else v
         return RiskLimits.model_validate(merged)
 
     async def set(self, name: str, value: Any, *, actor: str, scope: str = GLOBAL) -> None:
         if name not in FIELDS:
             raise ValueError(f"unknown risk limit {name!r}")
         RiskLimits.model_validate({name: value})  # validate type
-        encoded = orjson.dumps(value, default=str).decode()
+        encoded = jsonx.dumps(value, default=str).decode()
         async with self.pool.acquire() as conn, conn.transaction():
             before = await conn.fetchval(
                 "SELECT value FROM risk_limits WHERE scope = $1 AND name = $2", scope, name
@@ -160,6 +160,6 @@ class LimitStore:
                 actor,
                 "risk_limit.set",
                 f"{scope}:{name}",
-                before=None if before is None else orjson.loads(before),
+                before=None if before is None else jsonx.loads(before),
                 after=value,
             )

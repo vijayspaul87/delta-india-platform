@@ -17,8 +17,9 @@ chmod 700 "$work"
 restic snapshots >/dev/null 2>&1 || restic init
 docker compose -f "$app/infra/docker-compose.yml" --env-file "$app/.env" exec -T postgres \
   pg_dump -U delta -d delta --format=custom > "$work/delta.dump"
-if docker compose -f "$app/infra/docker-compose.yml" --env-file "$app/.env" exec -T postgres \
-    psql -U delta -d delta -tAc "SELECT 1 FROM pg_database WHERE datname = 'mattermost'" | grep -q 1; then
+has_mm=$(docker compose -f "$app/infra/docker-compose.yml" --env-file "$app/.env" exec -T postgres \
+  psql -U delta -d delta -tAc "SELECT 1 FROM pg_database WHERE datname = 'mattermost'" || true)
+if [[ "$has_mm" == *1* ]]; then
   docker compose -f "$app/infra/docker-compose.yml" --env-file "$app/.env" exec -T postgres \
     pg_dump -U delta -d mattermost --format=custom > "$work/mattermost.dump"
 fi

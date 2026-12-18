@@ -40,10 +40,10 @@ from decimal import Decimal
 from typing import Any
 
 import asyncpg
-import orjson
 
 from engine.agents.setups.bot import Bot, open_paper_trade
 from engine.backtest.run import warmup_minutes
+from engine.common import jsonx
 from engine.common.bus import RedisBus
 from engine.common.products import ProductCache
 from engine.common.trading.entryguard import entry_block
@@ -90,7 +90,7 @@ class RunState:
 
     @classmethod
     def load(cls, raw: Any) -> RunState:
-        d = orjson.loads(raw) if isinstance(raw, str | bytes) else dict(raw or {})
+        d = jsonx.loads(raw) if isinstance(raw, str | bytes) else dict(raw or {})
         known = {k: v for k, v in d.items() if k in cls.__dataclass_fields__}
         return cls(**known)
 
@@ -179,7 +179,7 @@ class StrategyRunner:
         if not self._products_loaded:
             rows = await self.pool.fetch("SELECT raw FROM products")
             self.products.load(
-                [orjson.loads(r["raw"]) if isinstance(r["raw"], str) else r["raw"] for r in rows]
+                [jsonx.loads(r["raw"]) if isinstance(r["raw"], str) else r["raw"] for r in rows]
             )
         rows = await self.pool.fetch(
             "SELECT s.name, s.state, s.paused, s.params, t.state AS run"
@@ -194,7 +194,7 @@ class StrategyRunner:
                 continue  # nothing to trade and nothing to look after
             try:
                 params = r["params"]
-                saved = orjson.loads(params) if isinstance(params, str | bytes) else params
+                saved = jsonx.loads(params) if isinstance(params, str | bytes) else params
                 p = effective_params(r["name"], saved)
                 if self.symbols and p.symbol not in self.symbols:
                     # not a traded symbol (TRADE_SYMBOLS): no new trades, still manage one open
@@ -734,7 +734,7 @@ class StrategyRunner:
             "INSERT INTO strategy_state (name, state, updated_at) VALUES ($1, $2::jsonb, now())"
             " ON CONFLICT (name) DO UPDATE SET state = EXCLUDED.state, updated_at = now()",
             name,
-            orjson.dumps(asdict(st)).decode(),
+            jsonx.dumps(asdict(st)).decode(),
         )
 
     async def event(self, name: str, kind: str, detail: dict[str, Any]) -> None:
@@ -742,7 +742,7 @@ class StrategyRunner:
             "INSERT INTO strategy_events (name, kind, detail) VALUES ($1, $2, $3::jsonb)",
             name,
             kind,
-            orjson.dumps(detail, default=str).decode(),
+            jsonx.dumps(detail, default=str).decode(),
         )
         log.info("strategy %s: %s %s", name, kind, detail)
         if kind in ("entry", "exit", "error") or (kind == "skip" and "refused" in str(detail)):
@@ -760,7 +760,7 @@ class StrategyRunner:
 
 def _order_id(result: Any) -> int | None:
     if isinstance(result, str | bytes):
-        result = orjson.loads(result)
+        result = jsonx.loads(result)
     if isinstance(result, dict):
         o = result.get("order")
         if isinstance(o, dict) and o.get("id") is not None:

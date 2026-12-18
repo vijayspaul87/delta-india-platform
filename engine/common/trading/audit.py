@@ -5,7 +5,8 @@ from __future__ import annotations
 from typing import Any
 
 import asyncpg
-import orjson
+
+from engine.common import jsonx
 
 _SQL = (
     "INSERT INTO audit_log (actor, action, target, before, after, details)"
@@ -14,7 +15,7 @@ _SQL = (
 
 
 def _j(v: Any) -> str | None:
-    return None if v is None else orjson.dumps(v, default=str).decode()
+    return None if v is None else jsonx.dumps(v, default=str).decode()
 
 
 async def audit(

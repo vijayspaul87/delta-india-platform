@@ -1,8 +1,8 @@
 import httpx
-import orjson
 import pytest
 import respx
 
+from engine.common import jsonx
 from engine.common.clock import FakeClock
 from engine.common.delta import (
     AuthRequiredError,
@@ -142,7 +142,7 @@ async def test_429_blocks_limiter_and_eventually_raises():
 async def test_error_envelope_raises():
     respx.get(f"{BASE}/v2/tickers/NOPE").mock(
         return_value=httpx.Response(
-            404, content=orjson.dumps({"success": False, "error": {"code": "not_found"}})
+            404, content=jsonx.dumps({"success": False, "error": {"code": "not_found"}})
         )
     )
     client, _ = make()

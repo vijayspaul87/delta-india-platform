@@ -30,9 +30,8 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
-import orjson
-
 from engine.analysis.entry import Setup
+from engine.common import jsonx
 from engine.common.bus import RedisBus
 from engine.common.fx import inr, usd_inr
 from engine.common.trading.entryguard import entry_block
@@ -443,7 +442,7 @@ class Bot:
             )
         ]
         trail = t.get("trail")
-        trail = orjson.loads(trail) if isinstance(trail, str | bytes) else trail
+        trail = jsonx.loads(trail) if isinstance(trail, str | bytes) else trail
         if trail and "atr" in trail:  # older strategy paper trades: replayed with a fixed ATR
             res, price, stop = paper_exit_trail(
                 t["side"], D(t["entry"]), D(t["take_profit"]), trail, bars
@@ -476,7 +475,7 @@ class Bot:
         long = t["side"] == "buy"
         entry, tp, stop = D(t["entry"]), D(t["take_profit"]), D(t["stop_loss"])
         st = t["trail"]
-        st = orjson.loads(st) if isinstance(st, str | bytes) else dict(st or {})
+        st = jsonx.loads(st) if isinstance(st, str | bytes) else dict(st or {})
         if "seen" not in st:
             since = (t["filled_at"] or t["opened_at"]).replace(second=0, microsecond=0)
             st = {"stop0": str(stop), "best": str(entry),
@@ -501,7 +500,7 @@ class Bot:
         await self.pool.execute(
             "UPDATE bot_trades SET trail = $2::jsonb, stop_loss = $3 WHERE id = $1",
             t["id"],
-            orjson.dumps(st).decode(),
+            jsonx.dumps(st).decode(),
             stop,
         )
 
@@ -705,7 +704,7 @@ async def open_paper_trade(
         target,
         risk,
         ref,
-        orjson.dumps(trail).decode() if trail else None,
+        jsonx.dumps(trail).decode() if trail else None,
         filled,
         entry_kind,
         expires_at,

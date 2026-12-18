@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-import orjson
+from engine.common import jsonx
 
 
 async def product_info(pool: Any, symbol: str) -> dict[str, float]:
@@ -13,7 +13,7 @@ async def product_info(pool: Any, symbol: str) -> dict[str, float]:
     )
     raw: dict[str, Any] = {}
     if r and r["raw"]:
-        raw = orjson.loads(r["raw"]) if isinstance(r["raw"], str | bytes) else dict(r["raw"])
+        raw = jsonx.loads(r["raw"]) if isinstance(r["raw"], str | bytes) else dict(r["raw"])
     return {
         "cv": float(r["contract_value"]) if r and r["contract_value"] else 0.001,
         "tick": float(r["tick_size"]) if r and r["tick_size"] else 0.0,

@@ -24,8 +24,7 @@ import sys
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-import orjson
-
+from engine.common import jsonx
 from engine.jarvis.tools import SYMBOLS
 
 log = logging.getLogger("jarvis.lab")
@@ -160,7 +159,7 @@ async def _saved(pool: Any, name: str) -> dict[str, Any]:
 
     defaults = SCHEMAS[name][1]
     raw = await pool.fetchval("SELECT params FROM strategies WHERE name = $1", name)
-    saved = orjson.loads(raw) if isinstance(raw, str | bytes) else (raw or {})
+    saved = jsonx.loads(raw) if isinstance(raw, str | bytes) else (raw or {})
     return {**defaults, **{k: v for k, v in dict(saved).items() if k in defaults}}
 
 
@@ -196,7 +195,7 @@ async def test_symbol(pool: Any, source: str, sym: str, days: int) -> list[dict[
         rows.append(result(name, strategy_name(name), sym, rs))
     book = await pool.fetchrow("SELECT exits FROM autopilot_books WHERE symbol = $1", sym)
     ex_raw = book["exits"] if book else None
-    ex_d = orjson.loads(ex_raw) if isinstance(ex_raw, str | bytes) else ex_raw
+    ex_d = jsonx.loads(ex_raw) if isinstance(ex_raw, str | bytes) else ex_raw
     exits = Exits.from_dict(ex_d, PROFILES[sym].exits)
     ap = await asyncio.to_thread(_autopilot, one, sym, exits, info, days)
     for setup, label in AUTOPILOT.items():
@@ -277,7 +276,7 @@ async def run(pool: Any, rid: int) -> str:
             "UPDATE jarvis_backtests SET status = 'done', finished_at = now(), rows = $2::jsonb,"
             " summary = $3 WHERE id = $1",
             rid,
-            orjson.dumps(rows).decode(),
+            jsonx.dumps(rows).decode(),
             text,
         )
         return text
@@ -301,7 +300,7 @@ async def latest(pool: Any, rid: int | None = None) -> dict[str, Any] | None:
     if r is None:
         return None
     d = dict(r)
-    d["rows"] = orjson.loads(d["rows"]) if isinstance(d["rows"], str | bytes) else d["rows"]
+    d["rows"] = jsonx.loads(d["rows"]) if isinstance(d["rows"], str | bytes) else d["rows"]
     return d
 
 

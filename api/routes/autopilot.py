@@ -13,7 +13,6 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Any, Literal
 
-import orjson
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
@@ -21,6 +20,7 @@ from api.deps import Ctx, ctx, jload
 from engine.autopilot import levels as key_levels
 from engine.autopilot.profiles import PROFILES, SETUP_NAMES, Exits, units_of
 from engine.autopilot.review import readiness, stats
+from engine.common import jsonx
 
 router = APIRouter(tags=["autopilot"])
 
@@ -173,8 +173,8 @@ async def autopilot(
                 "ready": readiness(rs),
                 "today": {"trades": today["n"], "r": today["r"], "pnl_usd": today["pnl"]},
                 "open": _trade(open_) if open_ else None,
-                "last": orjson.loads(last) if last else None,
-                "log": [orjson.loads(x) for x in log],
+                "last": jsonx.loads(last) if last else None,
+                "log": [jsonx.loads(x) for x in log],
                 # key levels learned from past prices: the strong ones nearest the price
                 "levels": {
                     **near,

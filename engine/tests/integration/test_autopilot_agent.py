@@ -3,11 +3,11 @@ the target, journals why in / why out, pauses after a losing streak, reviews its
 
 from datetime import UTC, datetime, timedelta
 
-import orjson
 import pytest
 
 import engine.agents.autopilot as ap
 from engine.agents.autopilot import AutopilotAgent
+from engine.common import jsonx
 from engine.common.trading.streams import ALERTS
 
 NOW = datetime(2026, 12, 16, 10, 0, tzinfo=UTC)  # a Wednesday: gold open
@@ -78,7 +78,7 @@ async def test_takes_an_idea_runs_it_to_target_and_journals_it(pg_pool, bus, mon
     )
     assert what.startswith("opened BUY"), what
     t = await pg_pool.fetchrow("SELECT * FROM bot_trades WHERE strategy = 'autopilot'")
-    ctx, plan = orjson.loads(t["context"]), orjson.loads(t["plan"])
+    ctx, plan = jsonx.loads(t["context"]), jsonx.loads(t["plan"])
     assert ctx["setup"] == "idea" and ctx["session"] == "London" and ctx["trend_4h"] == "up"
     assert plan["stop"] == 99_500.0 and plan["stop_method"] == "structure"
     assert t["runner_managed"] and t["size"] == 10  # $5 / (500 points x 0.001)
@@ -102,8 +102,8 @@ async def test_takes_an_idea_runs_it_to_target_and_journals_it(pg_pool, bus, mon
     assert closed and closed[0]["reason"] == "tp"
     t = await pg_pool.fetchrow("SELECT * FROM bot_trades WHERE id = $1", t["id"])
     assert t["exit_reason"] == "tp" and t["result"] == "tp" and float(t["r_mult"]) > 2.5
-    assert float(t["mfe_r"]) >= 3 and {e["e"] for e in orjson.loads(t["events"])} >= {"be"}
-    log = [orjson.loads(x) for x in await bus.redis.lrange(f"{bus.prefix}autopilot:log:BTCUSD",
+    assert float(t["mfe_r"]) >= 3 and {e["e"] for e in jsonx.loads(t["events"])} >= {"be"}
+    log = [jsonx.loads(x) for x in await bus.redis.lrange(f"{bus.prefix}autopilot:log:BTCUSD",
                                                             0, -1)]  # fmt: skip
     assert any("take-profit" in x["text"] for x in log)
     assert any(x["text"].startswith("opened BUY") for x in log)
@@ -139,7 +139,7 @@ async def test_follows_the_trend_and_reacts_when_it_turns(pg_pool, bus, monkeypa
     said = await agent.consider(dict(await pg_pool.fetchrow(q)), NOW.timestamp())
     assert said == f"4h trend turned: stop moved to {entry + 500:g} to lock profit", said
     t = await pg_pool.fetchrow("SELECT * FROM bot_trades WHERE id = $1", t["id"])
-    live = orjson.loads(t["events"])
+    live = jsonx.loads(t["events"])
     assert live[-1]["e"] == "trend" and t["closed_at"] is None
     # price falls back below the entry with the trend still down: cut as invalidated
     dip = ("BTCUSD", NOW + timedelta(minutes=3), entry, entry, entry - 200, entry - 200)
@@ -217,5 +217,5 @@ async def test_review_writes_playbook_exits_and_readiness(pg_pool):
     row = await pg_pool.fetchrow("SELECT * FROM autopilot_playbook WHERE setup = 'idea'")
     assert row["state"] == "on" and row["trades"] == 25
     book = await pg_pool.fetchrow("SELECT * FROM autopilot_books WHERE symbol = 'BTCUSD'")
-    assert orjson.loads(book["ready"])["trades"] == 25 and book["exits"] is not None
+    assert jsonx.loads(book["ready"])["trades"] == 25 and book["exits"] is not None
     assert await pg_pool.fetchval("SELECT count(*) FROM autopilot_reviews") == 1

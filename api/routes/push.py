@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-import orjson
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, HttpUrl
 
 from api.deps import Ctx, ctx
+from engine.common import jsonx
 from engine.common.trading.streams import ALERTS
 
 router = APIRouter(prefix="/push", tags=["alerts"])
@@ -51,7 +51,7 @@ async def subscribe(body: Subscription, c: Ctx = Depends(ctx)) -> dict[str, Any]
         " last_error = NULL",
         endpoint,
         c.session.user.id,
-        orjson.dumps(body.keys.model_dump()).decode(),
+        jsonx.dumps(body.keys.model_dump()).decode(),
     )
     await c.audit("api.push_subscribe", endpoint.split("/")[2])
     return {"subscribed": True}

@@ -4,10 +4,10 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
-import orjson
 import pytest
 
 from api.tests.test_phase5_api import BTC, add_products
+from engine.common import jsonx
 
 
 @pytest.fixture
@@ -28,8 +28,8 @@ async def world(api):
         " risk_checks, created_at) VALUES ($1,'c1','webhook:tv','place','BTCUSD',$2::jsonb,"
         " 'done', $3::jsonb, $4)",
         i1,
-        orjson.dumps(params).decode(),
-        orjson.dumps([{"check": "a", "ok": True}, {"check": "b", "ok": True}]).decode(),
+        jsonx.dumps(params).decode(),
+        jsonx.dumps([{"check": "a", "ok": True}, {"check": "b", "ok": True}]).decode(),
         t_open - timedelta(seconds=1),
     )
     await pool.execute(
@@ -37,7 +37,7 @@ async def world(api):
         " VALUES ($1, true, $2, $3::jsonb)",
         t_open,
         i1,
-        orjson.dumps({"action": "long", "time": "2026-12-12T08:00:00Z"}).decode(),
+        jsonx.dumps({"action": "long", "time": "2026-12-12T08:00:00Z"}).decode(),
     )
     await pool.execute(
         "INSERT INTO mark_prices (ts, symbol, price) VALUES ($1,'BTCUSD',50000)",

@@ -3,10 +3,10 @@
 
 from datetime import UTC, datetime, timedelta
 
-import orjson
 import pytest
 
 from api.tests.test_phase5_api import BTC, add_products
+from engine.common import jsonx
 from engine.common.trading.limits import LimitStore
 from engine.common.trading.streams import ALERTS
 
@@ -74,7 +74,7 @@ async def test_entry_to_order_and_close(world):
     r = await api.c.post(f"{URL}/command", **slash(f"confirm {sid} {await api.code()}"))
     assert "LONG 7 BTCUSD" in r.json()["text"], r.json()
     row = await api.pool.fetchrow("SELECT origin, action, params FROM order_intents")
-    params = orjson.loads(row["params"])
+    params = jsonx.loads(row["params"])
     assert row["origin"] == "mattermost" and row["action"] == "place"
     assert params["size"] == 7 and params["kind"] == "limit" and params["side"] == "buy"
     assert params["bracket_stop_loss_price"] and params["bracket_take_profit_price"]
@@ -138,8 +138,8 @@ async def test_deploy_from_mattermost(world):
         " VALUES (1, $1, $2, $3::jsonb, $4::jsonb)",
         sha_head,
         sha_new,
-        orjson.dumps([{"sha": sha_new, "subject": "new things", "ci": "success"}]).decode(),
-        orjson.dumps([{"sha": sha_head, "subject": "running"}]).decode(),
+        jsonx.dumps([{"sha": sha_new, "subject": "new things", "ci": "success"}]).decode(),
+        jsonx.dumps([{"sha": sha_head, "subject": "running"}]).decode(),
     )
     r = await api.c.post(f"{URL}/command", **slash("", command="/deploy"))
     att = r.json()["attachments"][0]

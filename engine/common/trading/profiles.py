@@ -16,8 +16,8 @@ from decimal import Decimal
 from typing import Any
 
 import asyncpg
-import orjson
 
+from engine.common import jsonx
 from engine.common.trading.limits import RiskLimits
 
 TIERS = list(range(500, 5001, 500))
@@ -102,7 +102,7 @@ async def load_tiers(pool: asyncpg.Pool) -> tuple[list[dict[str, Any]], int | No
         r = rows.get(n)
         stored: dict[str, Any] = {}
         if r:
-            stored = orjson.loads(r["limits"]) if isinstance(r["limits"], str) else r["limits"]
+            stored = jsonx.loads(r["limits"]) if isinstance(r["limits"], str) else r["limits"]
         tiers.append(
             {
                 "contracts": n,

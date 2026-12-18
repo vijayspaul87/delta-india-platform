@@ -25,8 +25,8 @@ from decimal import Decimal
 from typing import Any
 
 import asyncpg
-import orjson
 
+from engine.common import jsonx
 from engine.common.bus import RedisBus
 from engine.common.delta.client import DeltaClient
 from engine.common.marketdata.store import us_to_dt
@@ -152,7 +152,7 @@ class ReconciliationAgent:
                 d.get("entry_price") and Decimal(str(d["entry_price"])),
                 d.get("liquidation_price") and Decimal(str(d["liquidation_price"])),
                 d.get("margin") and Decimal(str(d["margin"])),
-                orjson.dumps(d.get("raw") or {}).decode(),
+                jsonx.dumps(d.get("raw") or {}).decode(),
             )  # fmt: skip
         elif kind == "fill":
             ts = us_to_dt(int(d["ts_us"])) if d.get("ts_us") else datetime.now(UTC)

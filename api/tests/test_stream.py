@@ -4,12 +4,12 @@ import asyncio
 import contextlib
 import socket
 
-import orjson
 import pytest
 import uvicorn
 import websockets
 
 from api.tests.conftest import ORIGIN
+from engine.common import jsonx
 
 
 @pytest.fixture
@@ -28,7 +28,7 @@ async def server(api):
 
 
 async def recv(ws):
-    return orjson.loads(await asyncio.wait_for(ws.recv(), 5))
+    return jsonx.loads(await asyncio.wait_for(ws.recv(), 5))
 
 
 async def test_stream_requires_session_and_origin(api, server):
@@ -80,7 +80,7 @@ async def test_stream_marks_coalesced_and_candles_by_subscription(api, server, b
         await recv(ws)  # snapshot
         await recv(ws)  # health
         sub = {"type": "candles", "symbol": "BTCUSD", "resolution": "1m"}
-        await ws.send(orjson.dumps(sub))  # a binary frame works as well as text
+        await ws.send(jsonx.dumps(sub))  # a binary frame works as well as text
         await asyncio.sleep(0.2)
         for px in ("50000", "50001", "50002"):
             await bus.publish_json("md.mark_price", "mark_price", {"symbol": "BTCUSD", "price": px})
@@ -99,7 +99,7 @@ async def test_stream_marks_coalesced_and_candles_by_subscription(api, server, b
         assert candles == [candle]
         assert len(marks) <= 2
         # unsubscribe: candles stop, marks continue
-        await ws.send(orjson.dumps({"type": "candles", "symbol": None}).decode())
+        await ws.send(jsonx.dumps({"type": "candles", "symbol": None}).decode())
         await asyncio.sleep(0.2)
         await bus.publish_json("md.candles", "candle", candle)
         await bus.publish_json("md.mark_price", "mark_price", {"symbol": "ETHUSD", "price": "3"})

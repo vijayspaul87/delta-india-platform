@@ -26,10 +26,10 @@ from collections import deque
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-import orjson
 from websockets.asyncio.client import ClientConnection, connect
 from websockets.exceptions import ConnectionClosed, InvalidHandshake, InvalidStatus
 
+from engine.common import jsonx
 from engine.common.clock import Clock, SystemClock
 from engine.common.delta.errors import DeltaError
 from engine.common.delta.signing import sign
@@ -195,7 +195,7 @@ class DeltaWebSocket:
     async def send(self, msg: dict[str, Any]) -> None:
         if self._ws is None:
             raise ConnectionError(f"{self.name}: not connected")
-        await self._ws.send(orjson.dumps(msg).decode())
+        await self._ws.send(jsonx.dumps(msg).decode())
 
     async def resubscribe(self, channel: str, symbols: list[str]) -> None:
         """Unsubscribe then subscribe again, e.g. to get a fresh order book snapshot."""
@@ -229,13 +229,13 @@ class DeltaWebSocket:
         except TimeoutError:
             raise HeartbeatTimeoutError(f"no message for {wait_s}s") from None
         self.last_message_monotonic = self._clock.monotonic()
-        msg = orjson.loads(raw)
+        msg = jsonx.loads(raw)
         return msg if isinstance(msg, dict) else {"type": "_unknown", "data": msg}
 
     async def _handshake(self, ws: ClientConnection) -> None:
-        await ws.send(orjson.dumps({"type": "enable_heartbeat"}).decode())
+        await ws.send(jsonx.dumps({"type": "enable_heartbeat"}).decode())
         if self._creds is not None:
-            await ws.send(orjson.dumps(ws_auth_message(self._creds, self._clock.time())).decode())
+            await ws.send(jsonx.dumps(ws_auth_message(self._creds, self._clock.time())).decode())
             while True:
                 msg = await self._recv(ws, self.auth_timeout_s)
                 if msg.get("type") == "key-auth":
@@ -245,7 +245,7 @@ class DeltaWebSocket:
                 await self._dispatch(msg)
         if self.channels:
             sub = {"type": "subscribe", "payload": {"channels": self.channels}}
-            await ws.send(orjson.dumps(sub).decode())
+            await ws.send(jsonx.dumps(sub).decode())
 
     async def _recv_loop(self, ws: ClientConnection) -> None:
         while not self._stopping.is_set():

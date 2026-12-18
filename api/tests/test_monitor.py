@@ -3,11 +3,11 @@
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
-import orjson
 import pytest
 
 from api.tests.test_phase5_api import BTC, add_products
 from engine.agents.setups.monitor import TradeMonitor
+from engine.common import jsonx
 from engine.common.trading.streams import ALERTS
 
 URL = "/integrations/mattermost"
@@ -63,4 +63,4 @@ async def test_monitor_posts_once_and_buttons_work(api):
         assert r.status_code == 200
     acts = {r["action"]: r for r in await pool.fetch("SELECT action, params FROM order_intents")}
     assert set(acts) == {"modify", "cancel"}
-    assert Decimal(orjson.loads(acts["modify"]["params"])["stop_price"]) == 50000
+    assert Decimal(jsonx.loads(acts["modify"]["params"])["stop_price"]) == 50000
