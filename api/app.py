@@ -104,6 +104,7 @@ def create_app(
         backtests,
         bot,
         brackets,
+        checkins,
         data,
         deploy,
         journal,
@@ -137,6 +138,7 @@ def create_app(
     app.include_router(bot.router)
     app.include_router(autopilot.router)
     app.include_router(reviews.router)
+    app.include_router(checkins.router)
     app.include_router(server.router)
     app.include_router(news.router)
     app.include_router(mattermost.router)

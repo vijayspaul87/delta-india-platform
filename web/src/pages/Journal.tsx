@@ -4,6 +4,7 @@ import { put, type AppConfig, type Dec } from "../api";
 import { Badge, Card, Empty, ErrorText, Tabs, toast } from "../components/ui";
 import { PaperJournal } from "../components/PaperJournal";
 import { AnalysisTab, TradeAnalysis } from "../components/TradeAnalysis";
+import { MarketJournal } from "../components/MarketJournal";
 import { duration, fmt, num, pnlClass, price, signed, time } from "../format";
 import { useAction, useQuery } from "../hooks";
 import { Link, navigate } from "../router";
@@ -73,11 +74,12 @@ export function summarize(trades: JournalTrade[]) {
 const JOURNAL_TABS = [
   ["real", "Real trades"],
   ["paper", "Paper trades"],
+  ["market", "Market"],
   ["analysis", "Analysis"],
 ] as const;
 
 export function Journal({ cfg, tab }: { cfg: AppConfig; tab?: string }) {
-  const current = tab === "paper" || tab === "analysis" ? tab : "real";
+  const current = tab === "paper" || tab === "analysis" || tab === "market" ? tab : "real";
   return (
     <>
       <Tabs
@@ -89,6 +91,8 @@ export function Journal({ cfg, tab }: { cfg: AppConfig; tab?: string }) {
         <PaperJournal symbols={cfg.symbols} />
       ) : current === "analysis" ? (
         <AnalysisTab />
+      ) : current === "market" ? (
+        <MarketJournal />
       ) : (
         <RealJournal cfg={cfg} />
       )}

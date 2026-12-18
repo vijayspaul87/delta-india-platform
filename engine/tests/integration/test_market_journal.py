@@ -1,0 +1,107 @@
+"""The market journal on a real database: every 15 minutes per symbol the analyst answers the
+same questions and makes one call; the call is graded from the candles when its window ends;
+the scorecard and the last calls go into the next check-in, the digest and /ask; a change of
+view is posted; a closed gold market is skipped; levels on the wrong side are marked."""
+
+from datetime import UTC, datetime, timedelta
+
+import orjson
+
+from engine.agents.reviewer import ReviewerAgent
+from engine.analysis import ai
+from engine.analysis import marketjournal as mj
+from engine.analysis import tradereview as tr
+from engine.common.trading.streams import ALERTS
+from engine.tests.integration.test_reviewer_agent import FakeClaude, settings
+
+NOW = datetime(2026, 12, 16, 10, 0, tzinfo=UTC)  # a Wednesday: gold open
+ANSWERS = {k: f"answer to {k}" for k, _ in mj.QUESTIONS}
+
+
+def call(bias="up", target=50_300.0, invalid=49_900.0, conf="medium", horizon="60"):
+    return {"headline": f"Buyers in control above the POC; {bias}", "answers": ANSWERS,
+            "bias": bias, "confidence": conf, "target": target, "invalid": invalid,
+            "horizon_min": horizon, "watch": "a close back under 50,000"}  # fmt: skip
+
+
+async def candles(pool, start, n, px=50_000.0, step=0.0, sym="BTCUSD"):
+    rows = []
+    for i in range(n):
+        p = px + step * i
+        rows.append((sym, start + timedelta(minutes=i), p, p + 20, p - 20, p + step / 2))
+    await pool.executemany(
+        "INSERT INTO candles (symbol, resolution, is_mark, ts, open, high, low, close, source)"
+        " VALUES ($1,'1m',false,$2,$3,$4,$5,$6,'t') ON CONFLICT DO NOTHING",
+        rows,
+    )
+
+
+async def test_checkins_graded_and_learned_from(pg_pool, bus):
+    await candles(pg_pool, NOW - timedelta(minutes=300), 300)
+    fake = FakeClaude(call())
+    agent = ReviewerAgent(settings(), pg_pool, bus, client=fake)
+    [r] = await agent.checkins(NOW)  # gold has no candles: skipped
+    assert r["symbol"] == "BTCUSD" and r["bias"] == "up" and r["outcome"] is None
+    assert orjson.loads(r["answers"])["levels"] == "answer to levels"
+    sent = fake.calls[0]["messages"][0]["content"]
+    assert "What could go wrong" in sent and "this is the first check-in" in sent
+    assert "4h trend:" in sent and "No open trades on this symbol." in sent
+    assert fake.calls[0]["output_config"]["effort"] == "low"
+    # not due again for 15 minutes
+    assert await agent.checkins(NOW + timedelta(minutes=5)) == []
+    # price runs up through the target: graded "hit" once the hour is over
+    await candles(pg_pool, NOW, 30, px=50_000, step=15)
+    assert await mj.grade_due(pg_pool, NOW + timedelta(minutes=30)) == 0  # window not over
+    assert await mj.grade_due(pg_pool, NOW + timedelta(minutes=62)) == 1
+    g = await pg_pool.fetchrow("SELECT * FROM market_checkins WHERE id = $1", r["id"])
+    assert g["outcome"] == "hit" and "target 50300" in g["outcome_note"]
+    # the next check-in sees its record; a change of view at medium/high confidence is posted
+    fake.reply = call("down", 49_800.0, 50_700.0, "high", "15")
+    [r2] = await agent.checkins(NOW + timedelta(minutes=63))
+    sent = fake.calls[-1]["messages"][0]["content"]
+    assert "1 graded calls, 1 hit" in sent and "-> hit: target 50300" in sent
+    alerts = [(k, d) for _, k, d in await bus.read(ALERTS)]
+    assert any(k == "market.checkin" and "view now DOWN (high, was up)" in d["title"]
+               for k, d in alerts), alerts  # fmt: skip
+    # levels on the wrong side of the price for the bias: marked at once, counted as a miss
+    fake.reply = call("up", 49_000.0, 48_000.0)
+    [r3] = await agent.checkins(NOW + timedelta(minutes=80))
+    assert r3["outcome"] == "bad_levels"
+    await mj.grade_due(pg_pool, NOW + timedelta(minutes=200))
+    sc = await mj.scorecard(pg_pool, "BTCUSD", 3650)
+    assert (sc["calls"], sc["hit"], sc["miss"]) == (2, 1, 1)
+    # a window with no candles (the feed was down) is "no_data", left out of the scorecard
+    g2 = await pg_pool.fetchrow("SELECT * FROM market_checkins WHERE id = $1", r2["id"])
+    assert g2["outcome"] == "no_data"
+    # /ask and the digest learn from it
+    lines = await mj.context_lines(pg_pool)
+    assert any(x.startswith("Market journal BTCUSD") for x in lines)
+    assert any("graded calls" in x for x in lines)
+    dfake = FakeClaude({"summary": "Calls against the trend missed.", "changes": [],
+                        "keep": "Trade with the trend."})  # fmt: skip
+    await pg_pool.execute("UPDATE market_checkins SET created_at = now() - interval '1 hour'")
+    d = await tr.digest(settings(), pg_pool, 7, client=dfake)
+    assert d is not None and "Calls against the trend" in d["text"]
+    content = dfake.calls[0]["messages"][0]["content"]
+    assert "## Market journal" in content and "BTCUSD" in content and "hit rate" in content
+    assert ai is not None
+
+
+async def test_gold_closed_daily_cap_and_failures(pg_pool, bus):
+    sat = datetime(2026, 12, 19, 12, tzinfo=UTC)
+    for sym in ("BTCUSD", "XAUTUSD"):
+        await candles(pg_pool, sat - timedelta(minutes=120), 120, sym=sym)
+    fake = FakeClaude(call())
+    agent = ReviewerAgent(settings(ai_checkin_daily_limit=1), pg_pool, bus, client=fake)
+    got = await agent.checkins(sat)
+    assert [r["symbol"] for r in got] == ["BTCUSD"]  # gold shut for the weekend
+    assert await agent.checkins(sat + timedelta(minutes=20)) == []  # daily cap of 1
+    # a failed check-in is not retried every minute
+    agent = ReviewerAgent(settings(), pg_pool, bus, client=FakeClaude(fail=True))
+    assert await agent.checkins(sat + timedelta(minutes=40)) == []
+    assert agent.stats["failed"] == 1
+    agent.client = FakeClaude(call())
+    assert await agent.checkins(sat + timedelta(minutes=41)) == []  # still in the 10 min pause
+    # off: no check-ins
+    off = ReviewerAgent(settings(ai_checkin_enabled=False), pg_pool, bus, client=fake)
+    assert await off.checkins(sat + timedelta(hours=2)) == []

@@ -449,6 +449,30 @@ async def seed(pool: asyncpg.Pool) -> str:
         }).decode(),
         "Trend retests pay +0.6R a trade; counter-trend reversals lost 4R.",
     )  # fmt: skip
+    # market journal: graded check-ins (a hit with the trend, misses against it) and one open
+    answers = {
+        "now": "Buyers held the POC after the London open.",
+        "levels": "Support 49,900; resistance 50,300.",
+        "risk": "A close under 49,900 flips it.",
+        "trades": "No open trades.",
+        "learn": "Calls against the 4h trend keep missing: with it.",
+    }
+    for ago, bias, trend, conf, tgt, inv, out, note in (
+        (240, "down", "up", "high", 49_700, 50_150, "miss", "invalid 50150 reached at 06:41 UTC"),
+        (200, "down", "up", "medium", 49_750, 50_200, "miss", "invalid 50200 reached"),
+        (160, "down", "up", "low", 49_800, 50_250, "miss", "invalid 50250 reached"),
+        (120, "up", "up", "medium", 50_300, 49_900, "hit", "target 50300 reached at 08:12 UTC"),
+        (5, "up", "up", "medium", 50_400, 50_050, None, None),
+    ):  # fmt: skip
+        await pool.execute(
+            "INSERT INTO market_checkins (symbol, created_at, price, trend_4h, headline, answers,"
+            " bias, confidence, target, invalid, horizon_min, watch, model, outcome,"
+            " outcome_note) VALUES ('BTCUSD', now() - make_interval(mins => $1), 50000, $2,"
+            " $3, $4::jsonb, $5, $6, $7, $8, 60, 'a close back under 50,000', 'e2e', $9, $10)",
+            ago, trend, f"Bitcoin {bias} call: buyers held the POC" if bias == "up"
+            else "Bitcoin down call: sellers at the VAH", orjson.dumps(answers).decode(), bias,
+            conf, tgt, inv, out, note,
+        )  # fmt: skip
     settings = Settings()
     _, secret = await AuthStore(pool, settings).create_user(USER)
     return secret

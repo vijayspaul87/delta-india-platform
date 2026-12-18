@@ -682,6 +682,32 @@ test("journal: AI analysis of a trade at entry and exit, questions, and what to 
   errs.check();
 });
 
+test("journal: market journal check-ins every 15 minutes, graded, with the scorecard", async ({ page }) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await nav(page, "Journal");
+  await page.getByRole("tab", { name: "Market" }).click();
+  const mj = page.getByTestId("market-journal");
+  await expect(mj).toContainText("Every 15 minutes the analyst answers the same questions");
+  const btc = page.getByTestId("mj-score-BTCUSD");
+  await expect(btc).toContainText("25% hit rate · 4 calls (1 hit, 3 missed, 0 ran out of time)");
+  await expect(btc).toContainText("Weak spot: against the 4h trend calls hit 0% of 3");
+  await expect(page.getByTestId("mj-score-XAUTUSD")).toContainText("no graded calls yet");
+  await expect(btc.getByRole("button", { name: "Ask now" })).toBeDisabled(); // no key in e2e
+  const items = page.getByTestId("mj-item");
+  await expect(items).toHaveCount(5);
+  await expect(items.first()).toContainText(/CHECKING TILL \d\d:\d\d/);
+  await expect(items.nth(1)).toContainText("HIT");
+  await expect(items.nth(1)).toContainText("target 50300 reached at 08:12 UTC");
+  await expect(items.nth(2)).toContainText("MISSED");
+  await items.first().getByText(/questions and answers/).click();
+  await expect(items.first()).toContainText("What could go wrong, and what would change your mind?");
+  await expect(items.first()).toContainText("Calls against the 4h trend keep missing");
+  await page.getByRole("group", { name: "Market journal symbol" }).getByRole("button", { name: "Gold" }).click();
+  await expect(page.getByText("No check-ins yet")).toBeVisible();
+  errs.check();
+});
+
 test("ticket: lots of 500, size from risk, take-profit at 1:2; Risk page preset for 100x", async ({
   page,
 }) => {

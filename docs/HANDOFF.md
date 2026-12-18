@@ -23,6 +23,11 @@ Bring these up at the start of the next chat until done:
    The LIVE button opens only when a book passes its readiness checks (50+ paper trades ...),
    then needs your code. Orders follow the server's testnet / production setting; keep testnet
    until Phase 6 sign-off. Decide the live risk per trade before pressing it (default $5).
+8. **Market journal** (2026-12-18, PLAN §4.11): deploy brings migration 0039; runs in the
+   `reviewer` container (needs ANTHROPIC_API_KEY). After a few hours check Journal -> Market
+   (check-ins every 15 min, first grades after an hour). Cost: ~190 AI calls a day at the
+   default model; ask the owner whether to keep 15 min / Opus or set AI_CHECKIN_MODEL /
+   AI_CHECKIN_MINUTES in the server .env.
 
 ## Autopilot (2026-12-17, PLAN §4.9)
 Agent trading BTCUSD and XAUTUSD as separate books, with a journal (why in / out, MFE / MAE,

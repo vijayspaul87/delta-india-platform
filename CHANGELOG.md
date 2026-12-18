@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Added (market journal: the analyst is asked every 15 minutes and learns from its calls)
+- New Journal -> Market tab. Every 15 minutes, for bitcoin and gold, the AI analyst answers the
+  same questions (what the market is doing, the levels and where a good trade would be, what
+  could go wrong, how the open trades are doing, what its last calls taught it) and makes one
+  call: up / down / range with a target, an invalidation level and a time window.
+- Each call is checked against the price when its window ends: HIT, MISSED or RAN OUT OF TIME.
+  The scorecard (hit rate, with / against the 4h trend, by confidence, and its weak spot) goes
+  back into the next check-in, into the daily "What to improve" digest and into `/ask`.
+- "Ask now" per symbol; a change of view at medium or high confidence is posted. Gold is
+  skipped while its market is shut. It never trades on its own calls.
+- Migration 0039. Runs in the existing `reviewer` container (needs ANTHROPIC_API_KEY). About
+  96 check-ins a day per symbol: `AI_CHECKIN_MINUTES`, `AI_CHECKIN_MODEL` and
+  `AI_CHECKIN_DAILY_LIMIT` (200) control the cost.
+
 ### Added (Autopilot can trade live, once you turn it on)
 - Bot -> Autopilot: each book has a LIVE button next to OFF / PAPER. It stays disabled until
   the book's paper record passes every readiness check; then it asks you to confirm and for

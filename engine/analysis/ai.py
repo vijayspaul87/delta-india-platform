@@ -205,6 +205,9 @@ async def build_context(pool: Any, symbol: str, now: datetime | None = None) -> 
         )
     out.extend(await _recent_ideas(pool, now))
     out.extend(await _recent_reviews(pool))
+    from engine.analysis import marketjournal  # here: it imports tradereview, which imports ai
+
+    out.extend(await marketjournal.context_lines(pool))
     for mode in ("paper", "live"):
         for days in (30, None):
             a = await paper.load(pool, mode, days)

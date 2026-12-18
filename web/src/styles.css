@@ -4628,3 +4628,52 @@ tr.selected td {
 .ta-grade {
   margin-right: 6px;
 }
+
+/* Market journal (Journal -> Market) */
+.mj-scores {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 10px;
+  margin-top: 8px;
+}
+.mj-score {
+  padding: 8px 10px;
+  border: 1px solid var(--border, #2a2f3a);
+  border-radius: 8px;
+}
+.mj-score-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.mj-score-head button {
+  margin-left: auto;
+}
+.mj-weak {
+  color: var(--warn, #e0a030);
+  margin-top: 4px;
+}
+.mj-list {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+}
+.mj-item {
+  padding: 10px 0;
+  border-top: 1px dashed var(--border, #2a2f3a);
+}
+.mj-item p {
+  margin: 4px 0;
+}
+.mj-headline {
+  font-weight: 600;
+}
+.mj-qa dt {
+  font-weight: 600;
+  margin-top: 6px;
+  font-size: 0.9em;
+}
+.mj-qa dd {
+  margin: 2px 0 0;
+}

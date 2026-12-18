@@ -220,6 +220,10 @@ Access application**: Mattermost's own login protects it (turn on MFA, no open s
    a day) caps the bill. The same key turns on the AI trade reviews (reviewer agent: every
    trade analysed at open and close, Journal -> Analysis, daily digest); `AI_REVIEW_DAILY_LIMIT`
    (default 60) caps those. `/ask trade <key> <question>` asks about one journal trade.
+   It also writes the market journal (Journal -> Market): every 15 min per symbol the analyst
+   answers the same questions and makes a call that is graded later. `AI_CHECKIN_MINUTES`
+   (15), `AI_CHECKIN_DAILY_LIMIT` (200) and `AI_CHECKIN_MODEL` control its bill;
+   `AI_CHECKIN_ENABLED=false` turns it off.
 
 ### From the phone (Termius) and the `ta` command
 

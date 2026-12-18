@@ -19,6 +19,7 @@ origin `autopilot`): the autopilot container holds no keys and never calls Delta
 | Live desk: entry intent (market + bracket), stop MODIFY, CLOSE_POSITION, fill status | engine/agents/autopilot/live.py |
 | API GET /autopilot, PUT /autopilot/{symbol} | api/routes/autopilot.py |
 | Tab | web/src/components/AutopilotPanel.tsx (+ `.ap-*` in styles.css) |
+| Market journal (AI check-ins every 15 min, graded calls, scorecard; Journal -> Market) | engine/analysis/marketjournal.py, api/routes/checkins.py, web/src/components/MarketJournal.tsx |
 | Tables | bot_trades (context, plan, events, exit_reason, mfe_r, mae_r, r_mult, lesson), autopilot_books / _playbook / _reviews |
 
 ## Rules to keep

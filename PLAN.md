@@ -263,6 +263,29 @@ The platform's loop is run -> analyse -> get better -> build -> run. The reviewe
   daily limit with /ask, audited, no step-up: nothing here can place an order).
 - Read-only: the reviewer container holds no Delta keys, only ANTHROPIC_API_KEY. Off without it.
 
+### 4.11 Market journal: ask every 15 minutes, check, learn (2026-12-18)
+The reviewer agent also keeps a journal of the market itself (engine/analysis/marketjournal.py).
+- Every `AI_CHECKIN_MINUTES` (15) per symbol in `AI_CHECKIN_SYMBOLS` (BTCUSD, XAUTUSD) the
+  analyst gets the same five questions: what the market is doing and why; the important levels
+  and where a good trade would be; what could go wrong; how the open trades are doing; what its
+  recent calls taught it. Input: price and % changes (15m / 1h / 4h / 24h), ranges, the 4h
+  trend, the value area, the last setups, open and recently closed trades, its scorecard and
+  its last 6 calls. Gold is skipped while its market is shut (profiles.gold_closed).
+- It answers in a fixed JSON schema and makes ONE checkable call: bias up / down / range, a
+  target and an invalidation level, a window of 15, 60 or 240 minutes, a confidence and what to
+  watch. Levels on the wrong side of the price are marked `bad_levels` at once.
+- When the window ends the code grades the call from the 1m candles, no AI: hit (target first,
+  or the range held), miss (invalidation first; both in one minute counts as a miss), time
+  (neither), no_data (no candles: not counted).
+- Learning: the scorecard (hit rate overall, by bias, by confidence, with / against the 4h
+  trend, 14 days) and the last calls go into every check-in ("learn" answer), into the daily
+  digest (what to change) and into Mattermost /ask. A change of view at medium / high
+  confidence is posted (alert `market.checkin`). It never trades on its own calls.
+- Cost guard: `AI_CHECKIN_DAILY_LIMIT` (200), `AI_CHECKIN_EFFORT` (low), `AI_CHECKIN_MODEL`
+  ("" = AI_MODEL); a failure pauses that symbol for 10 minutes. Table market_checkins
+  (migration 0039). API: GET /checkins (items, scorecards), POST /checkins/{symbol} ("Ask now":
+  shared /ask daily limit, audited). Screen: Journal -> Market.
+
 ## 5. Data
 
 - **Live**: Market Data agent records ticks, order book snapshots and candles 24/7 into TimescaleDB.

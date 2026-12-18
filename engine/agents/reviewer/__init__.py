@@ -7,7 +7,13 @@ Every minute it looks for trades without a review and asks the AI analyst
 Closed trades go first, then live, then the autopilot, then the rest, within a daily cap
 (AI_REVIEW_DAILY_LIMIT, the API bill). Reviews of live and autopilot trades are also posted to
 Mattermost. Once a day (AI_REVIEW_DIGEST_UTC) it writes the digest: what to change, from the
-last 7 days of reviews.
+last 7 days of reviews and the market journal's scorecard.
+
+Market journal (engine/analysis/marketjournal.py): every AI_CHECKIN_MINUTES (15) per symbol
+(AI_CHECKIN_SYMBOLS) the analyst answers the same questions and makes one checkable call;
+calls are graded when their window ends (no AI), within AI_CHECKIN_DAILY_LIMIT. Gold is
+skipped while its market is shut. A change of view (bias) at medium / high confidence is
+posted.
 
 No Delta keys, read-only: it cannot place, change or cancel anything. Off without
 ANTHROPIC_API_KEY.
@@ -21,8 +27,10 @@ import time
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from engine.analysis import marketjournal as mj
 from engine.analysis import tradereview as tr
 from engine.autopilot.data import product_info
+from engine.autopilot.profiles import PROFILES
 from engine.common.bus import RedisBus
 from engine.common.config import Settings
 from engine.common.trading.journal import group_trades
@@ -46,7 +54,13 @@ class ReviewerAgent:
             every_s,
             client,
         )
-        self.stats: dict[str, Any] = {"reviews": 0, "failed": 0, "digests": 0}
+        self.stats: dict[str, Any] = {
+            "reviews": 0,
+            "failed": 0,
+            "digests": 0,
+            "checkins": 0,
+            "graded": 0,
+        }
         self._stop = False
 
     @property
@@ -161,8 +175,74 @@ class ReviewerAgent:
                 continue
             if await self.review_one(phase, facts):
                 n += 1
+        self.stats["graded"] += await mj.grade_due(self.pool, now)
+        await self.checkins(now)
         await self.maybe_digest(now)
         return n
+
+    # ---- market journal
+    def checkin_symbols(self) -> list[str]:
+        return [s.strip().upper() for s in self.s.ai_checkin_symbols.split(",") if s.strip()]
+
+    async def checkins(self, now: datetime) -> list[Any]:
+        """One check-in per symbol when its last one is AI_CHECKIN_MINUTES old."""
+        if not self.s.ai_checkin_enabled:
+            return []
+        day = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        left = self.s.ai_checkin_daily_limit - int(
+            await self.pool.fetchval(
+                "SELECT count(*) FROM market_checkins WHERE created_by = $1 AND created_at >= $2",
+                AGENT,
+                day,
+            )
+        )
+        done = []
+        for sym in self.checkin_symbols():
+            if left <= 0:
+                break
+            prof = PROFILES.get(sym)
+            if prof is not None and prof.closed(now):
+                continue
+            last = await self.pool.fetchrow(
+                "SELECT created_at, bias FROM market_checkins WHERE symbol = $1"
+                " ORDER BY created_at DESC LIMIT 1",
+                sym,
+            )
+            due = timedelta(minutes=self.s.ai_checkin_minutes) - timedelta(seconds=30)
+            if last is not None and now - last["created_at"] < due:
+                continue
+            fail = f"{self.bus.prefix}reviewer:checkin-fail:{sym}"
+            if await self.bus.redis.exists(fail):
+                continue
+            try:
+                got = await mj.ask(self.s, self.pool, sym, now, client=self.client)
+            except tr.ReviewError as e:
+                self.stats["failed"] += 1
+                log.warning("check-in %s failed: %s", sym, e)
+                await self.bus.redis.set(fail, str(e), ex=600)
+                continue
+            if got is None:
+                continue
+            f, c = got
+            r = await mj.save(self.pool, f, c)
+            left -= 1
+            self.stats["checkins"] += 1
+            done.append(r)
+            if last is not None and last["bias"] != c.bias and c.confidence != "low":
+                await self.bus.publish_json(
+                    ALERTS,
+                    "market.checkin",
+                    {
+                        "severity": "info",
+                        "agent": f"reviewer:checkin:{sym}:{r['id']}",
+                        "title": f"MARKET {sym}: view now {c.bias.upper()} ({c.confidence},"
+                        f" was {last['bias']}): {c.headline}",
+                        "note": f"Target {c.target:g}, invalid {c.invalid:g}, {c.horizon_min} min."
+                        f" Watch: {c.watch}",
+                        "symbol": sym,
+                    },
+                )
+        return done
 
     async def maybe_digest(self, now: datetime) -> dict[str, Any] | None:
         at = self.s.ai_review_digest_utc.strip()

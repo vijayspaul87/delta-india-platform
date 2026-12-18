@@ -165,6 +165,15 @@ class Settings(BaseSettings):
     ai_review_enabled: bool = True
     ai_review_effort: str = "low"
     ai_review_daily_limit: int = Field(default=60, ge=0)  # reviews a day (the API bill)
+    # Market journal: the analyst is asked the same questions every few minutes per symbol and
+    # its calls are graded afterwards (engine/analysis/marketjournal.py). The API bill: ~96
+    # check-ins a day per symbol at 15 min; raise the minutes or set a cheaper model to cut it.
+    ai_checkin_enabled: bool = True
+    ai_checkin_minutes: int = Field(default=15, ge=5, le=240)
+    ai_checkin_symbols: str = "BTCUSD,XAUTUSD"
+    ai_checkin_daily_limit: int = Field(default=200, ge=0)
+    ai_checkin_effort: str = "low"
+    ai_checkin_model: str = ""  # "" = AI_MODEL
     ai_review_digest_utc: str = "19:00"  # daily digest of the last 7 days (HH:MM UTC); "" = off
     # Weekly performance report: day (mon..sun, "" = off), sent at the daily summary's time.
     alert_weekly_report_day: str = "sun"
