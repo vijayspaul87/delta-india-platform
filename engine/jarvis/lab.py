@@ -9,7 +9,11 @@ A run tests, on each symbol (BTCUSD, XAUTUSD):
   - the four bot strategies with their SAVED settings (mtf_trend, ob_bands, ob_zones_7m,
     ob_zones_tp; engine/backtest/run.py, Delta's fees + GST and slippage);
   - the autopilot's two setups with its current exits (engine/autopilot/pullback.py history);
-  - FRVP POC retests (2R, stop to entry at +1R; engine/scripts/frvp_backtest.py).
+  - FRVP POC retests (2R, stop to entry at +1R; engine/scripts/frvp_backtest.py);
+  - the bot's idea strategies, as it paper-trades them: Confluence (30m, 2R), Confluence
+    STRONG, and the missed ideas (near miss, trend reversal, retest, false break). The live
+    alert code (obsignals.signals_from) is replayed on a rolling window every 5 days, and each
+    idea is traded like the bot's paper trade (its stop, a 2R target, on 1m candles).
 over Bybit history (years: BYBIT:<symbol>, loaded by `server.sh bybit-load` and checked against
 Delta by `bybit-check`) or Delta's own stored candles (mark price when stored). Each result is
 R per trade after fees and gets a verdict by fixed rules (no AI): promising, not proven,
@@ -33,10 +37,17 @@ SOURCES = ("bybit", "delta")
 DEFAULT_DAYS = {"bybit": 730, "delta": 90}
 MAX_DAYS = {"bybit": 1095, "delta": 365}
 MIN_DAYS = 7
+COSTS_GST = 0.18  # as the simulator: GST on exchange fees
 WARMUP_DAYS = 40  # the 4h EMA 200 and the zone indicators need ~33 days first
 MIN_TRADES = 30
 PROMISING_R, PROMISING_PF = 0.10, 1.3
 VERDICTS = ("promising", "not proven", "too few trades", "losing", "no data")
+# the bot's idea strategies (paper-traded live from the OB zones alerts): replayed here
+IDEAS = {"confluence": "confluence", "confluence_strong": "confluence_strong",
+         "filtered": "missed_near", "reversal": "missed_reversal", "retest": "missed_retest",
+         "failed": "missed_failed"}  # fmt: skip
+IDEA_STEP_DAYS = 5  # the live signals look at the last 400 30m candles (~8 days)
+IDEA_MAX_HOLD_DAYS = 30
 AUTOPILOT = {"pullback": "Autopilot: pullback in the 4h trend",
              "countertrend": "Autopilot: counter-trend at a key level"}  # fmt: skip
 
@@ -154,6 +165,92 @@ def _frvp(one: list[Any], cv: float, start: int) -> list[float]:
     return [float(t.r) for t in sorted(res.trades, key=lambda t: t.entry_time)]
 
 
+def idea_signals(one: list[Any], minutes: int, start: int,
+                 step_days: int = IDEA_STEP_DAYS) -> list[dict[str, Any]]:  # fmt: skip
+    """Every idea alert the setups agent would have sent from `start` on, replayed: the live
+    code (signals_from) on a rolling window of candles ending every `step_days`, keeping the
+    signals that closed in that step. A confluence idea is STRONG as the live alert decides it,
+    from the signals known by its close."""
+    import bisect
+
+    from engine.agents.setups import is_strong
+    from engine.analysis.obsignals import WARMUP_DAYS as OB_WARMUP
+    from engine.analysis.obsignals import signals_from
+
+    times = [b.time for b in one]
+    seen: set[tuple[str, int, str]] = set()
+    out: list[dict[str, Any]] = []
+    t, end, step = start, one[-1].time + 60, step_days * 86400
+    while t < end:
+        hi = t + step if end - (t + step) >= 86400 else end  # no sliver of a last step
+        j = bisect.bisect_left(times, hi)
+        i0 = bisect.bisect_left(times, hi - (OB_WARMUP + step_days + 1) * 86400)
+        win = one[i0:j]
+        if len(win) >= 1440 * 30:
+            sigs = signals_from(win, minutes, step_days + 1)["signals"]
+            for x in sigs:
+                key = (str(x.get("status", "idea")), int(x["time"]), str(x["side"]))
+                if not t <= x["close_time"] < hi or key in seen:
+                    continue
+                seen.add(key)
+                known = [o for o in sigs if o["close_time"] <= x["close_time"]]
+                out.append({**x, "strong": key[0] == "confluence" and is_strong(x, known)})
+        t = hi
+    return sorted(out, key=lambda x: int(x["close_time"]))
+
+
+def idea_trades(one: list[Any], sigs: list[dict[str, Any]], status: str, strong: bool,
+                info: dict[str, float]) -> list[float]:  # fmt: skip
+    """R per trade of one idea strategy, as the bot paper-trades it: entry the alert's close,
+    its stop, a 2R target, on 1m candles (the stop wins a candle touching both), taker in,
+    maker at the target, taker at the stop, GST on fees; one open at a time."""
+    import bisect
+
+    times = [b.time for b in one]
+    rate = 1 + COSTS_GST
+    rs: list[float] = []
+    free_at = 0
+    for x in sigs:
+        if x.get("status", "idea") != status or (strong and not x.get("strong")):
+            continue
+        if not x.get("stop") or not x.get("target_2r") or x["close_time"] < free_at:
+            continue
+        entry, sl, tp = float(x["entry"]), float(x["stop"]), float(x["target_2r"])
+        risk = abs(entry - sl)
+        if risk <= 0:
+            continue
+        d = 1 if x["side"] == "buy" else -1
+        i = bisect.bisect_left(times, int(x["close_time"]))
+        last = bisect.bisect_left(times, int(x["close_time"]) + IDEA_MAX_HOLD_DAYS * 86400)
+        hit: tuple[float, bool] | None = None
+        for b in one[i:last]:
+            if (b.low <= sl) if d == 1 else (b.high >= sl):
+                hit = (sl, False)
+            elif (b.high >= tp) if d == 1 else (b.low <= tp):
+                hit = (tp, True)
+            if hit:
+                free_at = b.time + 60
+                break
+        if hit is None:
+            if last >= len(one):
+                break  # still open at the end of the data
+            hit, free_at = (one[last - 1].close, False), one[last - 1].time + 60
+        px, at_tp = hit
+        fees = (entry * info["taker"] + px * (info["maker"] if at_tp else info["taker"])) * rate
+        rs.append(round((d * (px - entry) - fees) / risk, 4))
+    return rs
+
+
+def _ideas(one: list[Any], start: int, info: dict[str, float],
+           minutes: int) -> dict[str, list[float]]:  # fmt: skip
+    sigs = idea_signals(one, minutes, start)
+    out = {}
+    for status, name in IDEAS.items():
+        strong = name == "confluence_strong"
+        out[name] = idea_trades(one, sigs, "confluence" if strong else status, strong, info)
+    return out
+
+
 async def _saved(pool: Any, name: str) -> dict[str, Any]:
     from engine.strategies.registry import SCHEMAS
 
@@ -173,6 +270,7 @@ async def test_symbol(pool: Any, source: str, sym: str, days: int) -> list[dict[
     from engine.analysis.obsignals import has_mark
     from engine.autopilot.data import product_info
     from engine.autopilot.profiles import PROFILES, Exits
+    from engine.common.config import get_settings
     from engine.strategies.data import load_1m
     from engine.strategies.registry import SCHEMAS, strategy_name
 
@@ -181,7 +279,7 @@ async def test_symbol(pool: Any, source: str, sym: str, days: int) -> list[dict[
     mark = source == "delta" and await has_mark(pool, sym)
     one = await load_1m(pool, series(source, sym), now - timedelta(days=days + WARMUP_DAYS),
                         mark=mark)  # fmt: skip
-    names = [*SCHEMAS, *AUTOPILOT, "frvp_poc"]
+    names = [*SCHEMAS, *AUTOPILOT, "frvp_poc", *IDEAS.values()]
     if not one or (one[-1].time - one[0].time) < (WARMUP_DAYS + MIN_DAYS) * 86400:
         return [{"strategy": n, "label": AUTOPILOT.get(n) or strategy_name(n), "symbol": sym,
                  "trades": 0, "avg_r": None, "win_rate": None, "pf": None, "total_r": 0.0,
@@ -202,6 +300,10 @@ async def test_symbol(pool: Any, source: str, sym: str, days: int) -> list[dict[
         rows.append(result(f"autopilot:{setup}", label, sym, ap.get(setup, [])))
     rs = await asyncio.to_thread(_frvp, one, info["cv"], start)
     rows.append(result("frvp_poc", strategy_name("frvp_poc"), sym, rs))
+    minutes = get_settings().ob_signal_minutes or 7
+    ideas = await asyncio.to_thread(_ideas, one, start, info, minutes)
+    for name, rs in ideas.items():
+        rows.append(result(name, strategy_name(name), sym, rs))
     return rows
 
 

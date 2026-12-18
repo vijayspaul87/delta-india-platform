@@ -610,7 +610,7 @@ function Lab() {
   return (
     <Panel n="12" title="Backtest lab" testid="jv-lab">
       <p className="small muted">
-        Every strategy (the bot strategies with their saved settings, the autopilot's setups, FRVP retests) on bitcoin and gold, R per trade after
+        Every strategy (the bot strategies with their saved settings, the autopilot's setups, FRVP retests, Confluence and the missed-idea strategies, as the bot paper-trades them) on bitcoin and gold, R per trade after
         fees, judged by fixed rules. Or just ask Jarvis: "backtest all strategies". Places no orders.
       </p>
       <div className="row wrap">

@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Added (the backtest lab tests the Confluence and missed-idea strategies too)
+- "Backtest everything" now also tests Confluence (30m, 2R), Confluence STRONG and the four
+  missed-idea strategies (near miss, trend reversal, retest, false break): 13 strategies per
+  symbol instead of 7. They are tested the way the bot paper-trades them: the live alert code
+  replayed over the history, each idea entered at its close with its stop and a 2R target,
+  after fees. A run takes a few minutes longer.
+
 ### Added (talk to Jarvis in Hindi or Kannada, hands-free)
 - Language picker under the ask box: English, हिन्दी, ಕನ್ನಡ. Jarvis listens in that language
   and answers in it (prices, symbols and R stay in digits; trading words like stop and target
