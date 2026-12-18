@@ -198,3 +198,31 @@ by `bybit-check`; default 2 years, up to 3) or Delta's own stored candles (up to
   otherwise not proven. A backtest is evidence for a paper trial, never by itself a reason to
   go live; Jarvis says so.
 
+
+## 11. The deploy flow: code changes by asking (2026-12-18)
+
+"Jarvis, add X" / "fix Y" ends with the change running on the server, with the owner in
+charge of every step that changes something (engine/jarvis/codeflow.py):
+
+1. **Draft.** Jarvis's `request_code_change` tool (tier propose: it only writes a row) or the
+   owner (POST /jarvis/code) drafts a title, what to change and why, and how to tell it works.
+   Withdrawals, keys/secrets and production defaults are refused. At most 3 in flight.
+2. **Send** (owner, step-up): the API opens a GitHub issue that mentions `@claude`, with the
+   request and the CLAUDE.md / PLAN §0 rules. `.github/workflows/claude.yml` (only for the
+   repository owner) runs Claude Code on GitHub's runners with Postgres and Redis, so it can
+   run `scripts/check.sh`; it commits on a `claude/issue-<n>-...` branch and never merges.
+3. **PR and CI** (the watcher in the API process, every 60 s): once that run has finished and
+   the branch exists, it opens the pull request (which runs ci.yml) and follows its checks.
+   Green -> "Change ready" with the files changed (screen, Mattermost). Red -> "tests failed":
+   the owner asks Claude to fix it with an `@claude` comment on the PR, or cancels. No branch
+   after the run -> "not made" (Claude may have asked a question on the issue).
+4. **Merge & deploy** (owner, step-up, type DEPLOY, optionally "when flat"): the API squash-
+   merges exactly the commit CI tested (GitHub refuses if the branch moved; then it is tested
+   again). The watcher waits until the deployer sees the merge on main with green CI and
+   queues the normal deploy (health check, automatic roll back). The issue is closed when it
+   is running.
+
+The GitHub token (`JARVIS_GITHUB_TOKEN`, fine-grained, this repository only) is set only on
+the API container; the Jarvis agent, which runs the model, never holds it, and its tool cannot
+send, merge or deploy (a test checks the tool's source). Setup: docs/SERVER_RUNBOOK.md,
+"Jarvis deploy flow". Screen: Jarvis panel 13, "Code changes".

@@ -318,6 +318,12 @@ on key levels it learns from past prices.
   strategy (bot strategies, autopilot setups, FRVP) on Bybit history or Delta's candles in a
   separate process; fixed-rule verdicts; result posted and spoken. Table jarvis_backtests
   (migration 0046).
+- Deploy flow (built 2026-12-18, docs/JARVIS.md §11): `request_code_change` (tier propose)
+  drafts; the owner sends it (step-up) as a GitHub issue for Claude Code (.github/workflows/
+  claude.yml, owner-only, claude/ branch, never merges); a watcher in the API process opens
+  the PR and follows CI; "Merge & deploy" (step-up + DEPLOY) squash-merges the tested commit
+  and queues the host deployer once main's CI is green. GitHub token only on the API
+  container (JARVIS_GITHUB_TOKEN). Table jarvis_code_changes (migration 0047).
 One agent that joins the loop: watches events, thinks with Claude (Sonnet for routine, Opus
 for plans and anything touching live money), acts inside a tier table (read / safe / paper
 changes / needs the owner / never), learns patterns with evidence and confidence, and shows

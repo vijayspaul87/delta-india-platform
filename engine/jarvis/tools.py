@@ -10,7 +10,9 @@ Tiers (docs/JARVIS.md §3):
             book live (stage 3, after its record passed readiness and with step-up); then an
             order intent through Risk -> Execution with the book's small caps (book.py);
   propose - asks the owner (go live, more live risk, resume a live book): a card they
-            approve with step-up or reject. The tool itself changes nothing.
+            approve with step-up or reject; or drafts a code change (request_code_change,
+            codeflow.py) that only the owner sends to Claude Code, merges and deploys.
+            The tool itself changes nothing.
 No other tool places or changes an order; none goes live, raises live risk, touches the
 owner's or the autopilot's positions, or reads a secret. Changes
 (pause, paper settings, holds) are written to jarvis_changes with the values before, so the
@@ -708,6 +710,23 @@ async def suggest_build(c: Ctx, a: dict[str, Any]) -> str:
     return f"Added to the build list (#{iid}) for the next Claude Code session."
 
 
+async def request_code_change(c: Ctx, a: dict[str, Any]) -> str:
+    from engine.jarvis import codeflow
+
+    by = c.actor if c.actor != "jarvis" else "agent:jarvis"
+    cid, msg = await codeflow.create(
+        c.pool, by, str(a.get("title") or ""), str(a.get("what") or ""),
+        str(a.get("done_when") or "") or None, task_id=c.task_id,
+    )  # fmt: skip
+    if cid is not None and c.bus is not None:
+        await c.bus.publish_json(ALERTS, "jarvis.code", {
+            "severity": "important", "agent": f"jarvis:code:{cid}",
+            "title": f"JARVIS drafted a code change: {str(a.get('title'))[:120]}",
+            "note": "Send it to Claude Code from the Jarvis screen (needs your code).",
+            "change": cid})  # fmt: skip
+    return msg
+
+
 # ------------------------------------------------------------------ the backtest lab
 
 
@@ -920,6 +939,15 @@ TOOLS: tuple[Tool, ...] = (
          " with why and the evidence. Use in the evening report for each 'Build next' item.",
          _obj({"title": {"type": "string"}, "why": {"type": "string"},
                "evidence": {"type": "string"}}, ["title", "why"]), suggest_build),
+    Tool("request_code_change", "propose", "Draft a change to the platform's CODE when the owner"
+         " asks for one (\"Jarvis, add X\", \"fix Y\"): title, what to change and why, and how"
+         " to tell it is done. The owner sends it to Claude Code (it writes the change on GitHub,"
+         " CI tests it), then merges and deploys it, each with their code. Never for"
+         " withdrawals, keys or making production the default (refused).",
+         _obj({"title": {"type": "string"},
+               "what": {"type": "string", "description": "what to change and why, concrete"},
+               "done_when": {"type": "string", "description": "how to tell it works"}},
+              ["title", "what"]), request_code_change),
     Tool("book_settings", "paper", "Tune a PAPER autopilot book by the evidence: risk per trade,"
          " trades a day, daily loss cap (at most half / double per change), mode paper or off,"
          " resume after a pause. On a LIVE book only less risk (lower values, back to paper,"

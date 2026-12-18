@@ -62,8 +62,12 @@ Bring these up at the start of the next chat until done:
 12. **Jarvis backtest lab** (2026-12-18, docs/JARVIS.md §10): deploy brings migration 0046.
     After `ta bybit-load`, say "backtest all our strategies" to Jarvis (or panel 12 on the
     Jarvis screen); the result is spoken and posted after a few minutes. Run `ta jarvis-bench`
-    (now 30 cases). Next from the owner's list: Jarvis-driven code change / build / test /
-    deploy (GitHub issue + Claude Code + CI + a deploy card with step-up).
+    (now 30 cases).
+13. **Jarvis deploy flow** (2026-12-18, docs/JARVIS.md §11): deploy brings migration 0047.
+    One-time setup in SERVER_RUNBOOK "Jarvis deploy flow": Claude GitHub app + the repo secret
+    ANTHROPIC_API_KEY, and JARVIS_GITHUB_TOKEN / JARVIS_GITHUB_REPO in the server's .env. Then
+    "Jarvis, add ..." -> panel 13: Send to Claude -> (CI) -> Merge & deploy. Not yet tried end
+    to end against real GitHub: the first real change is the test; watch its issue and PR.
 
 ## Autopilot (2026-12-17, PLAN §4.9)
 Agent trading BTCUSD and XAUTUSD as separate books, with a journal (why in / out, MFE / MAE,

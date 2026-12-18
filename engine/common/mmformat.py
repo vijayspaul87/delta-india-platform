@@ -64,6 +64,7 @@ ICON = {
     "jarvis.answer": ":robot_face:",
     "jarvis.proposal": ":raised_hand:",
     "jarvis.backtest": ":test_tube:",
+    "jarvis.code": ":hammer_and_wrench:",
     "watch.order": ":eyes:",
     "recon.mismatch": ":warning:",
     "test": ":bell:",
@@ -494,6 +495,13 @@ def alert_message(
             str(payload.get("note", ""))[:3000]
             + "\n\n_A backtest only: no orders, no settings changed. Every strategy and symbol:"
             " Jarvis screen -> Backtest lab._"
+        )
+    elif kind == "jarvis.code":
+        att["title"] = f"{icon} {title}"
+        att["text"] = (
+            str(payload.get("note", ""))[:2000]
+            + "\n\n_Code changes: only you send, merge and deploy them, from the Jarvis screen"
+            " -> Code changes (each needs your code)._"
         )
     elif kind == "news.major":
         att["author_name"] = f"{payload.get('source', '')} · {payload.get('topic', '')}".strip(" ·")

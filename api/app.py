@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -17,6 +18,7 @@ from engine.common.bus import RedisBus
 from engine.common.config import Settings
 from engine.common.db import connect_pool, migrate
 from engine.common.products import ProductCache
+from engine.jarvis import codeflow
 
 log = logging.getLogger(__name__)
 
@@ -35,6 +37,18 @@ PAGE_CSP = (
     "img-src 'self' data:; worker-src 'self'; manifest-src 'self'; frame-ancestors 'none'; "
     "base-uri 'none'; form-action 'none'"
 )
+
+
+async def watch_code_changes(core: AppState) -> None:
+    """Jarvis's deploy flow: follow changes on GitHub and the deployer (codeflow.tick)."""
+    from api.routes.deploy import queue_deploy
+
+    while True:
+        try:
+            await codeflow.tick(core.pool, core.bus, core.github, queue_deploy)
+        except Exception:
+            log.exception("code change watcher")
+        await asyncio.sleep(core.settings.jarvis_code_poll_s)
 
 
 def create_app(
@@ -56,10 +70,18 @@ def create_app(
         b = bus or RedisBus.from_url(settings.redis_url)
         core = AppState(settings, p, b, AuthStore(p, settings), ProductCache())
         await core.refresh_products()
+        core.github = codeflow.github(settings)
         app.state.core = core
+        watcher = asyncio.create_task(watch_code_changes(core)) if core.github else None
         try:
             yield
         finally:
+            if watcher:
+                watcher.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await watcher
+            if core.github:
+                await core.github.aclose()
             if own_bus:
                 await b.aclose()
             if own_pool:
@@ -108,6 +130,7 @@ def create_app(
         data,
         deploy,
         jarvis,
+        jarvis_code,
         journal,
         market,
         mattermost,
@@ -141,6 +164,7 @@ def create_app(
     app.include_router(reviews.router)
     app.include_router(checkins.router)
     app.include_router(jarvis.router)
+    app.include_router(jarvis_code.router)
     app.include_router(server.router)
     app.include_router(news.router)
     app.include_router(mattermost.router)

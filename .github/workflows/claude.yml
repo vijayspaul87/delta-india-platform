@@ -1,0 +1,79 @@
+# Claude Code on GitHub: writes the code changes the owner sends from TradeArena (Jarvis
+# screen -> Code changes -> Send to Claude), and answers the owner's @claude comments on those
+# issues and pull requests. It commits on a claude/ branch only; the platform opens the pull
+# request, CI (ci.yml) tests it, and only the owner merges and deploys (engine/jarvis/codeflow.py).
+#
+# Setup (docs/SERVER_RUNBOOK.md, "Jarvis deploy flow"): install the Claude GitHub app on this
+# repository (https://github.com/apps/claude) and add the repository secret ANTHROPIC_API_KEY.
+name: claude
+
+on:
+  issues:
+    types: [opened]
+  issue_comment:
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
+
+concurrency:
+  group: claude-${{ github.event.issue.number || github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  claude:
+    # Only the repository owner can start it (the platform's token acts as the owner).
+    if: >-
+      github.event.sender.login == github.repository_owner && (
+        (github.event_name == 'issues' && contains(github.event.issue.body, '@claude')) ||
+        (github.event_name != 'issues' && contains(github.event.comment.body, '@claude'))
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+      actions: read
+    services:
+      postgres:
+        image: timescale/timescaledb:2.17.2-pg16
+        env:
+          POSTGRES_USER: delta
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U delta" --health-interval 5s --health-timeout 3s
+          --health-retries 20
+      redis:
+        image: redis:7.4-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s
+          --health-retries 20
+    env:
+      DELTA_TEST_PG_DSN: postgresql://delta:ci-only@localhost:5432/postgres
+      DELTA_TEST_REDIS_URL: redis://localhost:6379/15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: astral-sh/setup-uv@v4
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: uv sync --locked
+      - run: npm ci
+        working-directory: web
+      - uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_args: |
+            --max-turns 80
+            --allowedTools "Bash(bash scripts/check.sh),Bash(bash scripts/check.sh web),Bash(uv run pytest:*),Bash(uv run ruff:*),Bash(uv run mypy),Bash(npm --prefix web run:*),Bash(npm --prefix web test:*)"
+            --append-system-prompt "You work on a trading platform for its owner. Follow CLAUDE.md and PLAN.md section 0 and 8 exactly. Never write code that enables or calls withdrawal endpoints; never make production the default; never add, print or commit secrets; only the Execution agent calls order endpoints. Do not edit .github/workflows/. Add tests with every change, keep CHANGELOG.md current, and run bash scripts/check.sh before you finish. If the request is unclear or unsafe, ask on the issue instead of guessing."

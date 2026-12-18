@@ -643,6 +643,22 @@ async def seed_jarvis(pool: asyncpg.Pool) -> None:
         "Backtest #1: 14 strategy runs on 2 years of Bybit history, R per trade after fees."
         " Promising (1): OB zones (3m, trailing) on BTCUSD +0.21R over 142 trades, PF 1.52.",
     )
+    # the deploy flow: one change Claude wrote and CI passed (ready to merge), one drafted
+    await pool.execute(
+        "INSERT INTO jarvis_code_changes (created_by, title, request, status, issue_number,"
+        " pr_number, branch, head_sha, ci, files, message, sent_by) VALUES ('agent:jarvis',"
+        " 'Gold session shading', 'Shade London and New York on the XAUT chart.', 'ready', 41,"
+        " 101, 'claude/issue-41-1', $1, 'success', $2::jsonb, $3, 'user:owner')",
+        "a" * 40,
+        orjson.dumps([{"file": "web/src/components/Chart.tsx", "additions": 42, "deletions": 3},
+                      {"file": "CHANGELOG.md", "additions": 2, "deletions": 0}]).decode(),
+        "Tests passed. 2 files (+44 -3): web/src/components/Chart.tsx, CHANGELOG.md",
+    )  # fmt: skip
+    await pool.execute(
+        "INSERT INTO jarvis_code_changes (created_by, title, request, message) VALUES"
+        " ('agent:jarvis', 'Spoken fills', 'Say each fill aloud on the Jarvis screen.',"
+        " 'Waiting for the owner to send it to Claude.')"
+    )
     # its check of a position the owner opened by hand (yesterday's thought, answered just now:
     # the app's heads-up card reads it out)
     await pool.execute(

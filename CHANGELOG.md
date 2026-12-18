@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### Added (ask Jarvis for a code change: Claude writes it, CI tests it, you deploy it)
+- Say "Jarvis, add ..." or "fix ...": Jarvis drafts the change (new Jarvis panel 13, "Code
+  changes"; also posted to Mattermost). **Send to Claude** (your code) opens a GitHub issue;
+  Claude Code writes the change on GitHub (new workflow `.github/workflows/claude.yml`) on a
+  branch of its own; the server opens the pull request and CI runs every test. When they pass
+  you see "tests passed" with the files changed; **Merge & deploy** (your code, type DEPLOY,
+  optionally "when flat") merges exactly what was tested and deploys it after CI on main,
+  with the usual health check and automatic roll back. Failed tests, a change Claude could
+  not make and a failed deploy are said plainly; cancel any time before the merge.
+- Jarvis can only draft: sending, merging and deploying are yours. Withdrawals, keys and
+  production defaults are refused. The GitHub token is only on the API container.
+- One-time setup: docs/SERVER_RUNBOOK.md, "Jarvis deploy flow". Deploy brings migration 0047.
+
 ### Fixed (voice and the Jarvis screen)
 - "Microphone blocked" when tapping Jarvis to talk: the server's own security header forbade
   the microphone on every page (Permissions-Policy microphone=()). The app's own pages may use

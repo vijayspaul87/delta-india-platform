@@ -141,6 +141,25 @@ Roll back goes to an earlier commit the same way (database migrations are not un
 - What it did: `bash scripts/server.sh deployer` (as root: `journalctl -u tradearena-deployer`).
 - Pause it: `systemctl stop tradearena-deployer.timer` (as root).
 
+### Jarvis deploy flow (code changes by asking Jarvis)
+
+"Jarvis, add X" -> you send it to Claude Code -> CI tests it -> you merge and deploy, each from
+the Jarvis screen, panel 13 (docs/JARVIS.md §11). One-time setup:
+
+1. **Claude on GitHub:** install the Claude GitHub app on this repository
+   (https://github.com/apps/claude), then in the repository's Settings -> Secrets and
+   variables -> Actions add the secret `ANTHROPIC_API_KEY` (a key from console.anthropic.com;
+   Claude's runs are billed to it). Type it into GitHub's page yourself; never into a chat.
+2. **Token for the server:** GitHub -> Settings -> Developer settings -> Fine-grained tokens:
+   only this repository; permissions Issues, Pull requests and Contents: Read and write;
+   Actions, Checks and Commit statuses: Read. Put it in the server's `.env`:
+   `JARVIS_GITHUB_TOKEN=...` and `JARVIS_GITHUB_REPO=vijayspaul87/delta-india-platform`, then
+   deploy (or `bash scripts/server.sh update`). Only the API container gets it.
+3. **CI before deploy** (recommended): the deployer's own read-only token in
+   `/etc/tradearena/deployer.env` (above), so a merge deploys only after CI on main passes.
+
+Panel 13 says "Not set up yet" until step 2 is done; Jarvis can still draft changes.
+
 ### Monitoring (Prometheus + Grafana)
 
 1. As `tradearena`, add `GRAFANA_ADMIN_PASSWORD=<a long random password>` to `.env`

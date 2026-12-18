@@ -196,6 +196,12 @@ class Settings(BaseSettings):
     jarvis_paper: bool = True
     jarvis_paper_risk_usd: float = Field(default=5.0, gt=0, le=100)
     jarvis_paper_max_day: int = Field(default=4, ge=0, le=20)  # per symbol per UTC day
+    # Deploy flow (engine/jarvis/codeflow.py): a fine-grained GitHub token for THIS repository
+    # only (Issues, Pull requests, Contents: read and write; Actions, Checks: read), in the API
+    # container only. Empty = the flow is off (changes can still be drafted).
+    jarvis_github_token: str = ""
+    jarvis_github_repo: str = ""  # owner/name, e.g. vijayspaul87/delta-india-platform
+    jarvis_code_poll_s: int = Field(default=60, ge=15)
     ai_review_digest_utc: str = "19:00"  # daily digest of the last 7 days (HH:MM UTC); "" = off
     # Weekly performance report: day (mon..sun, "" = off), sent at the daily summary's time.
     alert_weekly_report_day: str = "sun"

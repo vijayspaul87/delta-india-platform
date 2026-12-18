@@ -296,3 +296,68 @@ async def test_backtest_lab_start_list_and_heads_up(api):
     assert (
         await pool.fetchval("SELECT count(*) FROM audit_log WHERE action = 'jarvis.backtest'") == 1
     )
+
+
+async def test_code_changes_draft_send_merge_reject(api):
+    from engine.tests.integration.test_jarvis_codeflow import FakeGitHub
+
+    await api.create_user()
+    await api.login()
+    pool = api.pool
+    r = await api.req("POST", "/jarvis/code", json={
+        "title": "Gold session shading", "request": "Shade London and New York on the XAUT chart.",
+        "acceptance": "Two bands a day"})  # fmt: skip
+    assert r.status_code == 201
+    cid = r.json()["id"]
+    r = await api.req(
+        "POST",
+        "/jarvis/code",
+        json={"title": "Withdraw profits", "request": "Withdraw profits to the bank every Friday."},
+    )
+    assert r.status_code == 422 and r.json()["detail"]["error"] == "refused"
+    r = await api.req("GET", "/jarvis/code")
+    assert r.json()["configured"] is False and r.json()["changes"][0]["status"] == "proposed"
+    r = await api.req("POST", f"/jarvis/code/{cid}/send")
+    assert r.status_code == 409 and r.json()["detail"]["error"] == "not_set_up"
+
+    gh = FakeGitHub()
+    api.app.state.core.github = gh
+    await api.expire_stepup()
+    r = await api.req("POST", f"/jarvis/code/{cid}/send")
+    assert r.status_code == 403 and not gh.issues  # sending always asks for the code
+    await api.step_up()
+    r = await api.req("POST", f"/jarvis/code/{cid}/send")
+    assert r.status_code == 200 and r.json()["issue"] == 40
+    ch = (await api.req("GET", "/jarvis/code")).json()["changes"][0]
+    assert ch["status"] == "sent" and ch["issue_url"] == "https://github.com/owner/repo/issues/40"
+
+    r = await api.req("POST", f"/jarvis/code/{cid}/merge", json={"confirm": "DEPLOY"})
+    assert r.status_code == 409 and r.json()["detail"]["error"] == "not_ready"
+    await pool.execute(
+        "UPDATE jarvis_code_changes SET status = 'ready', pr_number = 100, head_sha = $2"
+        " WHERE id = $1", cid, "a" * 40)  # fmt: skip
+    gh.prs[100] = {"state": "open", "merged": False, "head": {"sha": "a" * 40}}
+    r = await api.req("POST", f"/jarvis/code/{cid}/merge", json={"confirm": "yes"})
+    assert r.status_code == 400
+    await api.expire_stepup()
+    r = await api.req("POST", f"/jarvis/code/{cid}/merge", json={"confirm": "DEPLOY"})
+    assert r.status_code == 403 and not gh.merged
+    await api.step_up()
+    r = await api.req("POST", f"/jarvis/code/{cid}/merge",
+                      json={"confirm": "DEPLOY", "when_flat": True})  # fmt: skip
+    assert r.status_code == 200 and r.json()["status"] == "merged"
+    assert gh.merged == [(100, "a" * 40)]
+    r = await api.req("POST", f"/jarvis/code/{cid}/reject")
+    assert r.status_code == 409  # merged: too late to drop
+    acts = {x["action"] for x in await pool.fetch("SELECT action FROM audit_log")}
+    assert {"jarvis.code.draft", "jarvis.code.send", "jarvis.code.merge"} <= acts
+
+    r = await api.req(
+        "POST",
+        "/jarvis/code",
+        json={"title": "Spoken fills", "request": "Say each fill aloud on the Jarvis screen."},
+    )
+    other = r.json()["id"]
+    await api.expire_stepup()
+    r = await api.req("POST", f"/jarvis/code/{other}/reject")  # dropping never asks
+    assert r.status_code == 200 and r.json()["status"] == "rejected"

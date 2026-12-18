@@ -39,6 +39,7 @@ x-engine-env: &engine-env
   MATTERMOST_DB_PASSWORD: ""
   MATTERMOST_COMMAND_TOKEN: ""
   ANTHROPIC_API_KEY: ""
+  JARVIS_GITHUB_TOKEN: ""   # deploy flow: the API service only
 
 services:
   postgres:
@@ -161,6 +162,8 @@ services:
       DELTA_TRADE_API_SECRET: ""
       MATTERMOST_COMMAND_TOKEN: ${MATTERMOST_COMMAND_TOKEN:-}   # slash commands
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}   # /ask analyst (read-only; empty = off)
+      JARVIS_GITHUB_TOKEN: ${JARVIS_GITHUB_TOKEN:-}   # deploy flow (this repo only); API only
+      JARVIS_GITHUB_REPO: ${JARVIS_GITHUB_REPO:-}
       MATTERMOST_TRADER: ${MATTERMOST_TRADER:-}   # whose authenticator code confirms orders
     healthcheck:
       test: ["CMD", "python", "-c",

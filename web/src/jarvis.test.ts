@@ -4,6 +4,9 @@ import {
   labPeriods,
   labTitle,
   labTone,
+  codeOpen,
+  codeStage,
+  codeTone,
   type JLabRun,
   answerParts,
   budgetPct,
@@ -232,5 +235,21 @@ describe("backtest lab", () => {
     expect(labPeriods("bybit", 1095)).toEqual([90, 180, 365, 730, 1095]);
     expect(labPeriods("delta", 365)).toEqual([30, 90, 180, 365]);
     expect(labPeriods("bybit", 400)).toEqual([90, 180, 365]);
+  });
+});
+
+describe("code changes", () => {
+  it("names each stage and its tone", () => {
+    expect(codeStage("proposed")).toBe("waiting for you");
+    expect(codeStage("ready")).toBe("tests passed: ready to merge");
+    expect(codeTone("ready")).toBe("pos");
+    expect(codeTone("ci_failed")).toBe("neg");
+    expect(codeTone("cancelled")).toBe("muted");
+    expect(codeTone("sent")).toBe("");
+  });
+  it("splits moving changes from history", () => {
+    expect(codeOpen("merged")).toBe(true);
+    expect(codeOpen("deployed")).toBe(false);
+    expect(codeOpen("rejected")).toBe(false);
   });
 });

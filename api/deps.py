@@ -29,6 +29,7 @@ class AppState:
     bus: RedisBus
     auth: AuthStore
     products: ProductCache
+    github: Any = None  # deploy flow client (engine/jarvis/codeflow.py); None = not set up
 
     async def refresh_products(self) -> None:
         rows = await self.pool.fetch("SELECT raw FROM products")

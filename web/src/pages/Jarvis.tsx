@@ -42,6 +42,11 @@ import {
   labPeriods,
   labTitle,
   labTone,
+  codeOpen,
+  codeStage,
+  codeTone,
+  type JCode,
+  type JCodeChange,
   SETUP_LABEL,
   type JBook,
   type JState,
@@ -430,6 +435,136 @@ function Watching({ list }: { list: JWatch[] }) {
             <span className="muted">{p.target !== null ? `Target ${p.target.toLocaleString("en-US")}` : "no target"}</span>
           </div>
         ))
+      )}
+    </Panel>
+  );
+}
+
+function CodeChange({ c, busy, onSend, onMerge, onDrop }: {
+  c: JCodeChange;
+  busy: boolean;
+  onSend: () => void;
+  onMerge: (whenFlat: boolean) => void;
+  onDrop: () => void;
+}) {
+  const [typed, setTyped] = useState("");
+  const [flat, setFlat] = useState(true);
+  const open = codeOpen(c.status);
+  return (
+    <li className="jv-code" data-testid="jv-code-row">
+      <div className="row wrap">
+        <b>
+          #{c.id} {c.title}
+        </b>
+        <span className={`small ${codeTone(c.status)}`} data-testid="jv-code-stage">
+          {codeStage(c.status)}
+        </span>
+        {c.issue_url && (
+          <a className="small" href={c.issue_url} target="_blank" rel="noreferrer">
+            issue #{c.issue}
+          </a>
+        )}
+        {c.pr_url && (
+          <a className="small" href={c.pr_url} target="_blank" rel="noreferrer">
+            PR #{c.pr}
+          </a>
+        )}
+      </div>
+      {c.status === "proposed" && <p className="small">{c.request}</p>}
+      {c.message && <p className="small muted">{c.message}</p>}
+      {c.status === "ready" && c.files.length > 0 && (
+        <ul className="small mono jv-code-files">
+          {c.files.slice(0, 12).map((f) => (
+            <li key={f.file}>
+              {f.file} <span className="pos">+{f.additions}</span> <span className="neg">-{f.deletions}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {open && (
+        <div className="row wrap">
+          {c.status === "proposed" && (
+            <button className="btn small primary" disabled={busy} onClick={onSend} data-testid="jv-code-send">
+              Send to Claude
+            </button>
+          )}
+          {c.status === "ready" && (
+            <>
+              <label className="check small">
+                <input type="checkbox" checked={flat} onChange={(e) => setFlat(e.target.checked)} /> deploy when flat
+              </label>
+              <input
+                className="small"
+                aria-label="Type DEPLOY"
+                placeholder="type DEPLOY"
+                value={typed}
+                onChange={(e) => setTyped(e.target.value)}
+              />
+              <button
+                className="btn small primary"
+                disabled={busy || typed !== "DEPLOY"}
+                onClick={() => onMerge(flat)}
+                data-testid="jv-code-merge"
+              >
+                Merge &amp; deploy
+              </button>
+            </>
+          )}
+          {["proposed", "sent", "pr", "ready", "ci_failed"].includes(c.status) && (
+            <button className="btn small" disabled={busy} onClick={onDrop} data-testid="jv-code-drop">
+              {c.status === "proposed" ? "Reject" : "Cancel"}
+            </button>
+          )}
+        </div>
+      )}
+    </li>
+  );
+}
+
+function Code() {
+  const q = useQuery<JCode>("/jarvis/code", { pollMs: 10000 });
+  const act = useAction();
+  const changes = q.data?.changes ?? [];
+  const live = changes.filter((c) => codeOpen(c.status));
+  const done = changes.filter((c) => !codeOpen(c.status)).slice(0, 5);
+  const call = (path: string, body: unknown, ok: string) =>
+    act.run(async () => {
+      await post(path, body);
+      toast("ok", ok);
+      q.reload();
+    });
+  const row = (c: JCodeChange) => (
+    <CodeChange
+      key={c.id}
+      c={c}
+      busy={act.busy}
+      onSend={() => void call(`/jarvis/code/${c.id}/send`, {}, "Sent to Claude Code")}
+      onMerge={(whenFlat) =>
+        void call(`/jarvis/code/${c.id}/merge`, { confirm: "DEPLOY", when_flat: whenFlat }, "Merged: deploys once CI on main passes")
+      }
+      onDrop={() => void call(`/jarvis/code/${c.id}/reject`, {}, "Dropped")}
+    />
+  );
+  return (
+    <Panel n="13" title="Code changes" testid="jv-code">
+      <p className="small muted">
+        Ask Jarvis to change the platform ("Jarvis, add …"). You send it to Claude Code, which writes it on GitHub; CI tests it; you merge and deploy
+        it. Each step needs your code, and a failed deploy rolls back by itself.
+      </p>
+      {q.data && !q.data.configured && (
+        <p className="small" data-testid="jv-code-setup">
+          Not set up yet: add JARVIS_GITHUB_TOKEN and JARVIS_GITHUB_REPO to the server's .env (docs/SERVER_RUNBOOK.md, "Jarvis deploy flow").
+          Jarvis can still draft changes.
+        </p>
+      )}
+      <ErrorText error={act.error ?? q.error} />
+      {changes.length === 0 ? (
+        <p className="muted small">No code changes yet.</p>
+      ) : (
+        <ul className="jv-code-list">
+          {live.map(row)}
+          {done.map(row)}
+        </ul>
       )}
     </Panel>
   );
@@ -892,6 +1027,9 @@ export function JarvisPage() {
       </div>
       <div className="jv-lab-wrap">
         <Lab />
+      </div>
+      <div className="jv-lab-wrap">
+        <Code />
       </div>
 
       {picked && (

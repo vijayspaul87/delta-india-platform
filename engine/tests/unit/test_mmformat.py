@@ -167,6 +167,15 @@ def test_jarvis_backtest_card() -> None:
     assert "no orders" in a["text"] and "Backtest lab" in a["text"]
 
 
+def test_jarvis_code_card() -> None:
+    p = {"severity": "important", "agent": "jarvis:code:4", "note": "PR #9: Tests passed.",
+         "change": 4, "pr": 9}  # fmt: skip
+    a = att("important", "jarvis.code", "Change ready: Gold shading", "", p)
+    assert a["title"] == ":hammer_and_wrench: Change ready: Gold shading"
+    assert "Tests passed" in a["text"] and "only you send, merge and deploy" in a["text"]
+    assert not a.get("fields")
+
+
 def test_jarvis_proposal_card_says_how_to_approve() -> None:
     p = {"severity": "important", "agent": "jarvis:proposal:3", "note": "60 trades, +0.5R",
          "proposal": 3}  # fmt: skip

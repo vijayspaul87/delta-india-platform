@@ -517,3 +517,74 @@ export function labPeriods(source: string, max: number): number[] {
   const all = source === "bybit" ? [90, 180, 365, 730, 1095] : [30, 90, 180, 365];
   return all.filter((d) => d <= max);
 }
+
+// ---- the deploy flow (engine/jarvis/codeflow.py) ---------------------------------------
+
+export type JCodeStatus =
+  | "proposed"
+  | "sent"
+  | "pr"
+  | "ready"
+  | "ci_failed"
+  | "merged"
+  | "deploying"
+  | "deployed"
+  | "deploy_failed"
+  | "rejected"
+  | "cancelled"
+  | "failed";
+
+export interface JCodeChange {
+  id: number;
+  created_at: string;
+  updated_at: string;
+  created_by: string;
+  title: string;
+  request: string;
+  acceptance: string | null;
+  status: JCodeStatus;
+  message: string | null;
+  issue: number | null;
+  pr: number | null;
+  ci: string | null;
+  files: { file: string; additions: number; deletions: number }[];
+  when_flat: boolean;
+  issue_url: string | null;
+  pr_url: string | null;
+}
+
+export interface JCode {
+  configured: boolean;
+  repo: string | null;
+  changes: JCodeChange[];
+}
+
+/** Where a change is, in plain words. */
+export function codeStage(s: JCodeStatus): string {
+  return {
+    proposed: "waiting for you",
+    sent: "Claude Code is writing it",
+    pr: "testing (CI)",
+    ready: "tests passed: ready to merge",
+    ci_failed: "tests failed",
+    merged: "merged: deploys after CI on main",
+    deploying: "deploying",
+    deployed: "running on the server",
+    deploy_failed: "not deployed",
+    rejected: "rejected",
+    cancelled: "cancelled",
+    failed: "not made",
+  }[s];
+}
+
+/** CSS tone of a stage. */
+export function codeTone(s: JCodeStatus): "pos" | "neg" | "muted" | "" {
+  if (s === "ready" || s === "deployed") return "pos";
+  if (s === "ci_failed" || s === "deploy_failed" || s === "failed") return "neg";
+  return s === "rejected" || s === "cancelled" ? "muted" : "";
+}
+
+/** Changes still moving (shown first); the rest are history. */
+export function codeOpen(s: JCodeStatus): boolean {
+  return ["proposed", "sent", "pr", "ready", "ci_failed", "merged", "deploying"].includes(s);
+}

@@ -771,6 +771,15 @@ test("jarvis: the core, panels, thoughts with answers and the live behind-the-sc
   await expect(labPanel.getByTestId("jv-lab-row").first()).toContainText("OB zones (3m, trailing)");
   await expect(labPanel.getByTestId("jv-lab-row").first()).toContainText("promising");
   await expect(page.getByTestId("jv-lab-run")).toHaveText("Backtest everything");
+  const code = page.getByTestId("jv-code");
+  await expect(code.getByTestId("jv-code-setup")).toBeVisible(); // no GitHub token in tests
+  await expect(code.getByTestId("jv-code-row")).toHaveCount(2);
+  await expect(code.getByTestId("jv-code-stage").first()).toHaveText("waiting for you");
+  await expect(code.getByTestId("jv-code-send")).toBeVisible();
+  await expect(code.getByTestId("jv-code-merge")).toBeDisabled(); // until DEPLOY is typed
+  await code.getByLabel("Type DEPLOY").fill("DEPLOY");
+  await expect(code.getByTestId("jv-code-merge")).toBeEnabled();
+  await expect(code).toContainText("Chart.tsx");
   await expect(page.getByTestId("jv-memory")).toContainText("1 rules · 1 patterns · 1 mistakes · 1 notes");
   await expect(page.getByTestId("jv-mem-check").first()).toContainText("19 of 22 trades agreed (a proven rule)");
   await expect(page.getByTestId("jv-schedule")).toContainText("Morning plan 08:30 IST · evening report 23:30 IST");

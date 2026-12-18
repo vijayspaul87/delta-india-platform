@@ -28,7 +28,12 @@ def test_tools_only_read_take_risk_away_tune_paper_trade_own_book_or_ask():
         assert w not in lab_src, w
     assert by["paper"] == {"book_settings", "hold_setup"}
     assert by["trade"] == {"take_trade"}  # its own book; live only when the owner said so
-    assert by["propose"] == {"propose"}
+    assert by["propose"] == {"propose", "request_code_change"}
+    # code changes: Jarvis only drafts; sending, merging and deploying are the owner's (API)
+    code_src = inspect.getsource(T.request_code_change)
+    assert "codeflow.create(" in code_src
+    for w in ("send(", "merge(", "queue_deploy", "GitHub", "github"):
+        assert w not in code_src, w
     words = ("order", "live", "withdraw", "risk_usd", "release", "deploy", "secret", "api_key")
     for t in T.TOOLS:
         assert not any(w in t.name for w in words), t.name
