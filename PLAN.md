@@ -313,7 +313,7 @@ on key levels it learns from past prices.
 - Screen: Bot -> Autopilot shows the nearest strong support / resistance per book (touches,
   held of tested, distance in the symbol's unit) and a "History replay" column in the playbook.
 
-### 4.13 Jarvis: the operator agent (phases 1-2 built 2026-12-18)
+### 4.13 Jarvis: the operator agent (phases 1-3 built 2026-12-18)
 One agent that joins the loop: watches events, thinks with Claude (Sonnet for routine, Opus
 for plans and anything touching live money), acts inside a tier table (read / safe / paper
 changes / needs the owner / never), learns patterns with evidence and confidence, and shows
@@ -345,6 +345,19 @@ docs/JARVIS.md.
   of schedules, Mattermost questions and thoughts that acted are posted as `jarvis.answer`.
   Mattermost `/jarvis` (status / ask, audited). Read tools news and my_day. Bench:
   engine/jarvis/bench.py (`ta jarvis-bench`), one round per request, first tool scored.
+- Phase 3 (built): tiers read / safe / paper / propose (tools.TIERS). paper: `book_settings`
+  (paper book: risk, trades a day, loss cap within x0.5-x2 per change, mode paper / off,
+  resume; live book: only lower values, paper, off; never live) and `hold_setup`
+  (autopilot_playbook.hold_until / hold_reason, 1-168 h; the agent skips a held setup; release
+  only on paper books). Every change (also pause_autopilot) goes to jarvis_changes with
+  before / after; engine/jarvis/changes.py undoes it only if the values are unchanged since,
+  and `adds_risk` makes the API ask for step-up when the undo adds live risk. propose:
+  jarvis_proposals go_live (only when readiness passes) / live_risk / resume, one pending per
+  kind and symbol, 24 h expiry, posted as `jarvis.proposal`; approving calls the autopilot's
+  own PUT /autopilot/{symbol} (same readiness, step-up, audit). safe: `suggest_build` ->
+  jarvis_ideas (the build list; GET /jarvis/ideas has Markdown; `ta jarvis-ideas`).
+  API: POST /jarvis/changes/{id}/undo, /jarvis/proposals/{id}/approve|reject,
+  /jarvis/ideas/{id}. Migration 0043.
 
 ## 5. Data
 

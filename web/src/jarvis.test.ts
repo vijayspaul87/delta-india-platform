@@ -4,7 +4,10 @@ import {
   budgetPct,
   budgetText,
   clock,
+  approveText,
   evidence,
+  proposalState,
+  undoable,
   istTime,
   mergeSteps,
   modelName,
@@ -93,5 +96,27 @@ describe("learning on the page", () => {
     expect(evidence({ ...m, check: "x", samples: 0 })).toBe("checked nightly; no matching trades yet");
     expect(evidence({ ...m, check: "x", samples: 8, agree: 5 })).toBe("5 of 8 trades agreed; a rule after 20+");
     expect(evidence({ ...m, kind: "rule", check: "x", samples: 22, agree: 19 })).toBe("19 of 22 trades agreed (a proven rule)");
+  });
+});
+
+describe("needs you", () => {
+  const p = {
+    id: 3, ts: "2026-12-18T10:00:00Z", task_id: 1, kind: "go_live" as const, symbol: "BTCUSD", title: "Go live",
+    why: "w", evidence: null, status: "pending" as const, expires_at: "2026-12-19T10:00:00Z", decided_by: null, result: null,
+  };
+  it("says what approving asks and how long a proposal waits", () => {
+    expect(approveText(p)).toBe("Approve (asks for your code)");
+    expect(approveText({ ...p, kind: "resume" })).toBe("Approve");
+    expect(proposalState(p, Date.parse("2026-12-18T12:00:00Z"))).toBe("waiting for you · 22 h left");
+    expect(proposalState({ ...p, status: "approved", decided_by: "user:vijay" })).toBe("approved by vijay");
+    expect(proposalState({ ...p, status: "failed", result: "not ready" })).toBe("failed: not ready");
+  });
+  it("offers undo only for a change that is still in place", () => {
+    const step = { id: 1, task_id: 1, ts: "", kind: "act" as const, title: "", detail: { change: 7 }, cost_usd: null };
+    const ch = { id: 7, ts: "", task_id: 1, tool: "hold_setup", symbol: "BTCUSD", summary: "s", undone_at: null, undone_by: null };
+    expect(undoable(step, [ch])?.id).toBe(7);
+    expect(undoable(step, [{ ...ch, undone_at: "x" }])).toBeNull();
+    expect(undoable({ ...step, detail: null }, [ch])).toBeNull();
+    expect(undoable(step, undefined)).toBeNull();
   });
 });

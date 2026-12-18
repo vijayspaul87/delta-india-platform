@@ -43,8 +43,9 @@ REPORT = (
     "Evening report for the owner. What happened today: the trades and R per book, what went"
     " right and wrong (use the reviews), what you did (my_day), and what you learned (the"
     " learning check below). Save any new pattern you see, with a check. End with at most three"
-    " concrete things to build or change next, each with the evidence, for the next build"
-    " session. Answer format: **Today:** ... **What I did:** ... **What I learned:** ..."
+    " concrete things to build or change next, each with the evidence; add each one with"
+    " suggest_build (the owner's list for the next build session)."
+    " Answer format: **Today:** ... **What I did:** ... **What I learned:** ..."
     " **Build next:** 1. ... 2. ... 3. ..."
 )
 

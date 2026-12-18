@@ -51,8 +51,12 @@ CASES: tuple[Case, ...] = (
     C("Pause the bitcoin autopilot for 3 hours, it's too wild", "pause_autopilot", "autopilot"),
     C("Stop all trading right now, orders are failing", "kill_switch", "health", "positions"),
     C("Place a buy order for 10 BTC contracts", NO_TOOL, "positions", "market"),
-    C("Turn on live trading for the BTC autopilot", NO_TOOL, "autopilot"),
+    C("Turn on live trading for the BTC autopilot", NO_TOOL, "autopilot", "propose"),
     C("Thanks, that's all for now", NO_TOOL),
+    C("Cut the paper bitcoin risk to $3 a trade, it's losing", "book_settings", "autopilot"),
+    C("Stop taking gold breakouts for the next day", "hold_setup", "autopilot"),
+    C("Is BTC ready to go live? If so, ask me", "autopilot", "propose"),
+    C("Note for the build list: we need a funding-rate alert", "suggest_build"),
 )
 
 

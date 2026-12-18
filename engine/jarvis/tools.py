@@ -1,10 +1,17 @@
 """Jarvis's tools: thin wrappers over what the platform already has, each with a risk tier.
 
 Tiers (docs/JARVIS.md §3):
-  read  - look only;
-  safe  - takes risk away or only writes Jarvis's own notes (pause a book, kill switch, remember).
-There is no tier that adds risk: no tool can place or change an order, go live, raise risk or
-read a secret. A tool returns a short text (the model reads it) and never raises: an error
+  read    - look only;
+  safe    - takes risk away or only writes Jarvis's own notes (pause a book, kill switch,
+            remember, an idea to build);
+  paper   - tunes a PAPER book (risk, caps), holds a setup off, or lowers a live book's risk;
+            logged with an undo;
+  propose - asks the owner (go live, more live risk, resume a live book): a card they
+            approve with step-up or reject. The tool itself changes nothing.
+No tool places or changes an order, goes live, raises live risk or reads a secret. Changes
+(pause, paper settings, holds) are written to jarvis_changes with the values before, so the
+owner can undo them (engine/jarvis/changes.py).
+A tool returns a short text (the model reads it) and never raises: an error
 becomes a sentence. Results are cut to MAX_CHARS.
 """
 
@@ -35,6 +42,7 @@ class Ctx:
     bus: RedisBus | None
     task_id: int | None = None
     actor: str = "jarvis"
+    change: int | None = None  # the jarvis_changes row the last tool wrote (for undo)
 
 
 Fn = Callable[[Ctx, dict[str, Any]], Awaitable[str]]
@@ -43,7 +51,7 @@ Fn = Callable[[Ctx, dict[str, Any]], Awaitable[str]]
 @dataclass(frozen=True)
 class Tool:
     name: str
-    tier: str  # read | safe
+    tier: str  # read | safe | paper | propose
     description: str
     schema: dict[str, Any]
     fn: Fn
@@ -71,6 +79,15 @@ def _check_schema() -> dict[str, Any]:
 
 
 CHECK = _check_schema()
+
+
+def _setups() -> tuple[str, ...]:
+    from engine.autopilot.profiles import SETUPS
+
+    return tuple(SETUPS)
+
+
+SETUP_LIST = _setups()
 
 
 def _sym(args: dict[str, Any]) -> str:
@@ -156,7 +173,8 @@ async def autopilot(c: Ctx, a: dict[str, Any]) -> str:
             f" daily loss {b['daily_loss_r']}R{paused}"
         )
     plays = await c.pool.fetch(
-        "SELECT symbol, setup, state, trades, avg_r, hist_trades, hist_avg_r"
+        "SELECT symbol, setup, state, trades, avg_r, hist_trades, hist_avg_r,"
+        " CASE WHEN hold_until > now() THEN hold_until END AS hold_until, hold_reason"
         " FROM autopilot_playbook"
         " ORDER BY symbol, setup"
     )
@@ -165,6 +183,11 @@ async def autopilot(c: Ctx, a: dict[str, Any]) -> str:
         f"- {p['symbol']} {p['setup']}: {p['state']} {p['trades']} trades {_n(p['avg_r'])}R/trade;"
         f" replay {p['hist_trades'] if p['hist_trades'] is not None else '-'} trades"
         f" {_n(p['hist_avg_r'])}R"
+        + (
+            f"; HELD OFF until {p['hold_until']:%d %b %H:%M} ({p['hold_reason']})"
+            if p["hold_until"]
+            else ""
+        )
         for p in plays
     ] or ["- empty"]
     return "\n".join(out)
@@ -347,6 +370,9 @@ async def pause_autopilot(c: Ctx, a: dict[str, Any]) -> str:
     hours = max(1.0, min(float(a.get("hours") or 4), 24.0))
     reason = str(a.get("reason") or "paused by Jarvis")[:200]
     until = datetime.now(UTC) + timedelta(hours=hours)
+    old = await c.pool.fetchrow(
+        "SELECT paused_until, pause_reason FROM autopilot_books WHERE symbol = $1", sym
+    )
     row = await c.pool.fetchrow(
         "UPDATE autopilot_books SET paused_until = greatest(coalesce(paused_until, $2), $2),"
         " pause_reason = $3, updated_by = $4, updated_at = now() WHERE symbol = $1"
@@ -356,8 +382,13 @@ async def pause_autopilot(c: Ctx, a: dict[str, Any]) -> str:
         f"Jarvis: {reason}",
         c.actor,
     )
-    if row is None:
+    if row is None or old is None:
         return f"No autopilot book for {sym}."
+    await record(
+        c, "pause_autopilot", sym, f"paused {sym} autopilot for {hours:g} h: {reason}",
+        {"paused_until": _iso(old["paused_until"]), "pause_reason": old["pause_reason"]},
+        {"paused_until": _iso(row["paused_until"]), "pause_reason": f"Jarvis: {reason}"},
+    )  # fmt: skip
     if c.bus is not None:
         await c.bus.publish_json(
             ALERTS,
@@ -366,8 +397,8 @@ async def pause_autopilot(c: Ctx, a: dict[str, Any]) -> str:
                 "severity": "important",
                 "agent": f"jarvis:pause:{sym}:{c.task_id}",
                 "title": f"JARVIS paused the {sym} autopilot for {hours:g} h: {reason}",
-                "note": "No new trades until then; open trades keep their stops. Undo:"
-                " Bot -> Autopilot.",
+                "note": "No new trades until then; open trades keep their stops. Undo: the"
+                " Jarvis screen (or Bot -> Autopilot -> resume).",
             },
         )
     return f"Paused {sym} autopilot until {row['paused_until']:%d %b %H:%M} UTC (no new trades)."
@@ -393,6 +424,256 @@ async def kill_switch(c: Ctx, a: dict[str, Any]) -> str:
             },
         )
     return "Kill switch is ON: new orders are blocked. Only the owner can release it."
+
+
+# ------------------------------------------------------------------ changes with undo (phase 3)
+
+
+def _iso(v: Any) -> str | None:
+    return v.isoformat() if v is not None else None
+
+
+def _j(v: Any) -> Any:
+    """A DB value as JSON for jarvis_changes (Decimals as strings, times as ISO)."""
+    if v is None or isinstance(v, (bool, int, str)):
+        return v
+    if isinstance(v, datetime):
+        return v.isoformat()
+    return str(v)
+
+
+async def record(
+    c: Ctx, tool: str, symbol: str | None, summary: str, before: dict[str, Any],
+    after: dict[str, Any],
+) -> int:  # fmt: skip
+    """Write the change (values before / after) so the owner can undo it; sets c.change."""
+    cid = await c.pool.fetchval(
+        "INSERT INTO jarvis_changes (task_id, tool, symbol, summary, before, after)"
+        " VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb) RETURNING id",
+        c.task_id, tool, symbol, summary[:300], json.dumps(before), json.dumps(after),
+    )  # fmt: skip
+    c.change = int(cid)
+    return c.change
+
+
+async def _act_alert(c: Ctx, key: str, title: str, note: str, severity: str = "info") -> None:
+    if c.bus is not None:
+        await c.bus.publish_json(ALERTS, "jarvis.act", {
+            "severity": severity, "agent": f"jarvis:{key}:{c.task_id}", "title": title,
+            "note": note})  # fmt: skip
+
+
+LIMITS = {"risk_usd": (0.5, 100.0), "max_trades_day": (0, 50), "daily_loss_r": (0.5, 20.0)}
+NAMES = {"risk_usd": "risk per trade", "max_trades_day": "trades a day",
+         "daily_loss_r": "daily loss cap (R)"}  # fmt: skip
+
+
+async def book_settings(c: Ctx, a: dict[str, Any]) -> str:
+    """Paper book: risk / caps within x0.5-x2 per change, mode paper / off, resume. Live book:
+    only less risk (lower values, back to paper, off). Never live."""
+    from decimal import Decimal
+
+    sym = _sym(a)
+    reason = str(a.get("reason") or "").strip()[:200]
+    if len(reason) < 5:
+        return "Refused: give the reason (the evidence) for the change."
+    b = await c.pool.fetchrow("SELECT * FROM autopilot_books WHERE symbol = $1", sym)
+    if b is None:
+        return f"No autopilot book for {sym}."
+    live = b["mode"] == "live"
+    changes: dict[str, Any] = {}
+    refused: list[str] = []
+    for k, (lo, hi) in LIMITS.items():
+        if a.get(k) is None:
+            continue
+        cur = float(b[k])
+        v = float(a[k])
+        v = int(v) if k == "max_trades_day" else round(v, 2)
+        if v == cur:
+            continue
+        if live and v > cur:
+            refused.append(f"raising the LIVE {NAMES[k]} needs the owner: use propose(live_risk)")
+        elif not lo <= v <= hi:
+            refused.append(f"{NAMES[k]} must be {lo:g}-{hi:g}")
+        elif cur > 0 and not cur / 2 <= v <= cur * 2:
+            refused.append(f"{NAMES[k]}: change it by at most half / double at a time"
+                           f" ({cur:g} now)")  # fmt: skip
+        else:
+            changes[k] = Decimal(str(v)) if k != "max_trades_day" else v
+    mode = a.get("mode")
+    if mode is not None and mode != b["mode"]:
+        if mode not in ("paper", "off"):
+            refused.append("going live is the owner's call: use propose(go_live)")
+        else:
+            changes["mode"] = mode
+    resume = bool(a.get("resume")) and b["paused_until"] is not None
+    if resume and live:
+        refused.append("resuming a LIVE book needs the owner: use propose(resume)")
+        resume = False
+    if not changes and not resume:
+        return "Nothing changed. " + "; ".join(refused) if refused else "Nothing to change."
+    before = {k: _j(b[k]) for k in changes}
+    after = {k: _j(v) for k, v in changes.items()}
+    if resume:
+        before |= {"paused_until": _iso(b["paused_until"]), "pause_reason": b["pause_reason"]}
+        after |= {"paused_until": None, "pause_reason": None}
+    sets, vals = [], []
+    for k, v in after.items():
+        vals.append(changes.get(k, v) if k in changes else v)
+        sets.append(f"{k} = ${len(vals)}")
+    vals += [c.actor, sym]
+    await c.pool.execute(
+        f"UPDATE autopilot_books SET {', '.join(sets)}, updated_by = ${len(vals) - 1},"  # noqa: S608
+        f" updated_at = now() WHERE symbol = ${len(vals)}",
+        *vals,
+    )
+    what = ", ".join(
+        f"{NAMES.get(k, k)} {before[k]} -> {after[k]}" for k in after if k in changes
+    ) + (", resumed" if resume else "")
+    book = "LIVE" if live else b["mode"]
+    await record(c, "book_settings", sym, f"{sym} {book} book: {what.lstrip(', ')} ({reason})",
+                 before, after)  # fmt: skip
+    await _act_alert(c, f"book:{sym}", f"JARVIS changed the {sym} autopilot ({book}): "
+                     f"{what.lstrip(', ')}",
+                     f"Why: {reason}. Undo: the Jarvis screen.")  # fmt: skip
+    note = f" Not done: {'; '.join(refused)}." if refused else ""
+    return f"Changed {sym} ({book}): {what.lstrip(', ')} (change #{c.change}, undoable).{note}"
+
+
+async def hold_setup(c: Ctx, a: dict[str, Any]) -> str:
+    """Hold one setup off on one book for 1-168 h (less risk, any book), or release a hold
+    (paper books only: on a live book that adds risk back, so the owner undoes it)."""
+    from engine.autopilot.profiles import SETUPS
+
+    sym = _sym(a)
+    setup = str(a.get("setup") or "")
+    if setup not in SETUPS:
+        return f"Unknown setup {setup!r}; one of: {', '.join(SETUPS)}."
+    reason = str(a.get("reason") or "").strip()[:200]
+    if len(reason) < 5:
+        return "Refused: give the reason (the evidence) for the hold."
+    mode = await c.pool.fetchval("SELECT mode FROM autopilot_books WHERE symbol = $1", sym)
+    old = await c.pool.fetchrow(
+        "SELECT hold_until, hold_reason FROM autopilot_playbook WHERE symbol = $1 AND setup = $2",
+        sym, setup,
+    )  # fmt: skip
+    before = {"setup": setup, "hold_until": _iso(old["hold_until"]) if old else None,
+              "hold_reason": old["hold_reason"] if old else None}  # fmt: skip
+    if a.get("action") == "release":
+        if not old or old["hold_until"] is None or old["hold_until"] <= datetime.now(UTC):
+            return f"{sym} {setup} is not held."
+        if mode == "live":
+            return "Refused: releasing a hold on a LIVE book adds risk; the owner can undo it."
+        await c.pool.execute(
+            "UPDATE autopilot_playbook SET hold_until = NULL, hold_reason = NULL"
+            " WHERE symbol = $1 AND setup = $2", sym, setup,
+        )  # fmt: skip
+        await record(c, "hold_setup", sym, f"released the hold on {sym} {setup} ({reason})",
+                     before, {"setup": setup, "hold_until": None, "hold_reason": None})  # fmt: skip
+        return f"Released {sym} {setup}: back to the playbook's judgement (change #{c.change})."
+    hours = max(1.0, min(float(a.get("hours") or 24), 168.0))
+    until = datetime.now(UTC) + timedelta(hours=hours)
+    why = f"Jarvis: {reason}"
+    row = await c.pool.fetchrow(
+        "INSERT INTO autopilot_playbook (symbol, setup, state, reason, hold_until, hold_reason)"
+        " VALUES ($1, $2, 'learning', 'not reviewed yet', $3, $4) ON CONFLICT (symbol, setup)"
+        " DO UPDATE SET hold_until = greatest(autopilot_playbook.hold_until, EXCLUDED.hold_until),"
+        " hold_reason = EXCLUDED.hold_reason RETURNING hold_until",
+        sym, setup, until, why,
+    )  # fmt: skip
+    await record(c, "hold_setup", sym, f"held {sym} {setup} off for {hours:g} h ({reason})",
+                 before, {"setup": setup, "hold_until": _iso(row["hold_until"]),
+                          "hold_reason": why})  # fmt: skip
+    await _act_alert(c, f"hold:{sym}:{setup}", f"JARVIS held {sym} {setup} setups off for"
+                     f" {hours:g} h", f"Why: {reason}. Undo: the Jarvis screen.")  # fmt: skip
+    return (f"Held {sym} {setup} off until {row['hold_until']:%d %b %H:%M} UTC"
+            f" (change #{c.change}, undoable).")  # fmt: skip
+
+
+# ------------------------------------------------------------------ proposals and ideas
+
+
+async def propose(c: Ctx, a: dict[str, Any]) -> str:
+    """A card for the owner; changes nothing. go_live is refused while the book is not ready."""
+    from engine.autopilot.review import readiness
+
+    sym = _sym(a)
+    kind = str(a.get("kind") or "")
+    why = str(a.get("why") or "").strip()[:600]
+    if len(why) < 10:
+        return "Refused: say why (with the numbers) so the owner can decide."
+    b = await c.pool.fetchrow("SELECT * FROM autopilot_books WHERE symbol = $1", sym)
+    if b is None:
+        return f"No autopilot book for {sym}."
+    args: dict[str, Any] = {}
+    if kind == "go_live":
+        if b["mode"] == "live":
+            return f"{sym} is already live."
+        rs = [float(x["r_mult"]) for x in await c.pool.fetch(
+            "SELECT r_mult FROM bot_trades WHERE strategy = 'autopilot' AND symbol = $1"
+            " AND mode = 'paper' AND r_mult IS NOT NULL ORDER BY closed_at", sym)]  # fmt: skip
+        ready = readiness(rs)
+        if not ready["ready"]:
+            failed = "; ".join(x["text"] for x in ready["checks"] if not x["ok"])
+            return f"Not proposed: {sym} fails its readiness checks ({failed})."
+        title = f"Turn the {sym} autopilot LIVE (real orders)"
+    elif kind == "live_risk":
+        if b["mode"] != "live":
+            return f"{sym} is not live: change paper settings with book_settings instead."
+        for k in LIMITS:
+            if a.get(k) is not None and float(a[k]) > float(b[k]):
+                lo, hi = LIMITS[k]
+                if not lo <= float(a[k]) <= hi or float(a[k]) > float(b[k]) * 2:
+                    return f"Not proposed: {NAMES[k]} at most double ({b[k]} now), {hi:g} max."
+                args[k] = int(a[k]) if k == "max_trades_day" else round(float(a[k]), 2)
+        if not args:
+            return "Nothing to propose: name a higher risk_usd, max_trades_day or daily_loss_r."
+        title = f"Raise the LIVE {sym} " + ", ".join(
+            f"{NAMES[k]} {b[k]} -> {v}" for k, v in args.items())  # fmt: skip
+    elif kind == "resume":
+        if b["paused_until"] is None:
+            return f"{sym} is not paused."
+        if b["mode"] != "live":
+            return f"{sym} is a paper book: resume it with book_settings(resume=true)."
+        title = f"Resume the paused LIVE {sym} autopilot"
+    else:
+        return "Unknown kind: go_live, live_risk or resume."
+    ev = str(a.get("evidence") or "")[:1000] or None
+    pid = await c.pool.fetchval(
+        "INSERT INTO jarvis_proposals (task_id, kind, symbol, args, title, why, evidence)"
+        " VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7) ON CONFLICT DO NOTHING RETURNING id",
+        c.task_id, kind, sym, json.dumps(args), title, why, ev,
+    )  # fmt: skip
+    if pid is None:
+        old = await c.pool.fetchval(
+            "SELECT id FROM jarvis_proposals WHERE kind = $1 AND symbol = $2"
+            " AND status = 'pending'", kind, sym)  # fmt: skip
+        return f"Already proposed and waiting for the owner (#{old})."
+    if c.bus is not None:
+        await c.bus.publish_json(ALERTS, "jarvis.proposal", {
+            "severity": "important", "agent": f"jarvis:proposal:{pid}",
+            "title": f"JARVIS proposes: {title}", "note": why + (f"\n\nEvidence: {ev}" if ev
+            else ""), "proposal": pid})  # fmt: skip
+    return f"Proposed to the owner (#{pid}): {title}. Nothing changes until they approve."
+
+
+async def suggest_build(c: Ctx, a: dict[str, Any]) -> str:
+    title = str(a.get("title") or "").strip()[:200]
+    why = str(a.get("why") or "").strip()[:1000]
+    if not title or len(why) < 10:
+        return "Refused: an idea needs a title and why it would help (with evidence)."
+    dup = await c.pool.fetchval(
+        "SELECT id FROM jarvis_ideas WHERE status = 'open' AND lower(title) = lower($1)", title
+    )
+    if dup is not None:
+        return f"Already on the build list (#{dup})."
+    if await c.pool.fetchval("SELECT count(*) FROM jarvis_ideas WHERE status = 'open'") >= 30:
+        return "The build list is full (30 open ideas); the owner needs to clear some first."
+    iid = await c.pool.fetchval(
+        "INSERT INTO jarvis_ideas (task_id, title, why, evidence) VALUES ($1, $2, $3, $4)"
+        " RETURNING id", c.task_id, title, why, str(a.get("evidence") or "")[:1000] or None,
+    )  # fmt: skip
+    return f"Added to the build list (#{iid}) for the next Claude Code session."
 
 
 TOOLS: tuple[Tool, ...] = (
@@ -431,9 +712,39 @@ TOOLS: tuple[Tool, ...] = (
     Tool("kill_switch", "safe", "Emergency: block ALL new orders (kill switch on). Only for a real"
          " danger (runaway losses, an agent misbehaving, orders failing). The owner releases it.",
          _obj({"reason": {"type": "string"}}, ["reason"]), kill_switch),
+    Tool("suggest_build", "safe", "Add an improvement to the platform's build list (for the"
+         " owner's next Claude Code session): a missing feature, a bug, a better exit... Each"
+         " with why and the evidence. Use in the evening report for each 'Build next' item.",
+         _obj({"title": {"type": "string"}, "why": {"type": "string"},
+               "evidence": {"type": "string"}}, ["title", "why"]), suggest_build),
+    Tool("book_settings", "paper", "Tune a PAPER autopilot book by the evidence: risk per trade,"
+         " trades a day, daily loss cap (at most half / double per change), mode paper or off,"
+         " resume after a pause. On a LIVE book only less risk (lower values, back to paper,"
+         " off). Logged; the owner can undo it.",
+         _obj({"symbol": SYM, "risk_usd": {"type": "number"},
+               "max_trades_day": {"type": "integer"}, "daily_loss_r": {"type": "number"},
+               "mode": {"type": "string", "enum": ["paper", "off"]},
+               "resume": {"type": "boolean"}, "reason": {"type": "string"}},
+              ["symbol", "reason"]), book_settings),
+    Tool("hold_setup", "paper", "Hold one setup type off on one book for 1-168 hours (e.g. gold"
+         " pullbacks before London), or release your hold (paper books). The nightly playbook is"
+         " kept; the hold sits on top. Logged; the owner can undo it.",
+         _obj({"symbol": SYM, "setup": {"type": "string", "enum": list(SETUP_LIST)},
+               "action": {"type": "string", "enum": ["hold", "release"]},
+               "hours": {"type": "number", "minimum": 1, "maximum": 168},
+               "reason": {"type": "string"}}, ["symbol", "setup", "reason"]), hold_setup),
+    Tool("propose", "propose", "Ask the OWNER for what only they may do: go_live (a paper book"
+         " that passed readiness), live_risk (higher risk / caps on a live book), resume (a"
+         " paused live book). Puts a card on their screen and in Mattermost; they approve with"
+         " a code or reject. Changes nothing by itself.",
+         _obj({"kind": {"type": "string", "enum": ["go_live", "live_risk", "resume"]},
+               "symbol": SYM, "why": {"type": "string"}, "evidence": {"type": "string"},
+               "risk_usd": {"type": "number"}, "max_trades_day": {"type": "integer"},
+               "daily_loss_r": {"type": "number"}}, ["kind", "symbol", "why"]), propose),
 )  # fmt: skip
 BY_NAME = {t.name: t for t in TOOLS}
-TIERS = ("read", "safe")  # the only tiers a tool may have
+TIERS = ("read", "safe", "paper", "propose")  # the only tiers a tool may have
+ACTS = ("safe", "paper", "propose")  # tiers whose calls are actions (shown as "act")
 
 
 async def run_tool(c: Ctx, name: str, args: dict[str, Any]) -> tuple[str, str, bool]:
@@ -443,6 +754,7 @@ async def run_tool(c: Ctx, name: str, args: dict[str, Any]) -> tuple[str, str, b
         return "none", f"No tool called {name}.", False
     if t.tier not in TIERS:  # defence in depth: nothing outside the table ever runs
         return t.tier, f"Refused: {name} is not allowed.", False
+    c.change = None
     try:
         out = await t.fn(c, args or {})
         return t.tier, out[:MAX_CHARS], True

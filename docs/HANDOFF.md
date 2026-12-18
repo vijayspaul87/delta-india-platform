@@ -39,7 +39,9 @@ Bring these up at the start of the next chat until done:
     trades (rule at 70% over 20+, retired under 30% over 10+), morning plan 08:30 IST and
     evening report 23:30 IST posted to Mattermost, `/trend jarvis <q>` works now (or add a
     `/jarvis` slash command, token into MATTERMOST_COMMAND_TOKEN), `ta jarvis-bench`.
-    Next: phase 3 (paper changes with undo, approval cards, "build next" list).
+    Phase 3 built too (migration 0043): Jarvis tunes paper books / holds setups with an undo,
+    asks the owner (card + step-up) for go-live / more live risk / resume, keeps a build list
+    (`ta jarvis-ideas`). Next: phase 4 (voice, polish) only if the owner wants it.
 
 ## Autopilot (2026-12-17, PLAN §4.9)
 Agent trading BTCUSD and XAUTUSD as separate books, with a journal (why in / out, MFE / MAE,

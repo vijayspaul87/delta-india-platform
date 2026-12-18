@@ -441,11 +441,15 @@ class AutopilotAgent:
         if await self.pool.fetchval("SELECT 1 FROM bot_trades WHERE setup_id = $1", ref):
             return "setup already taken"
         pb = await self.pool.fetchrow(
-            "SELECT state, reason, hist_trades, hist_avg_r FROM autopilot_playbook"
-            " WHERE symbol = $1 AND setup = $2",
+            "SELECT state, reason, hist_trades, hist_avg_r, hold_until, hold_reason"
+            " FROM autopilot_playbook WHERE symbol = $1 AND setup = $2",
             sym,
             setup,
         )
+        if pb and pb["hold_until"] is not None and pb["hold_until"] > now:
+            msg = f"skipped {SETUP_NAMES.get(setup, setup)}: held off ({pb['hold_reason']})"
+            await self.note(sym, msg)
+            return msg
         if pb and pb["state"] == "off":
             msg = f"skipped {SETUP_NAMES.get(setup, setup)}: {pb['reason']}"
             await self.note(sym, msg)

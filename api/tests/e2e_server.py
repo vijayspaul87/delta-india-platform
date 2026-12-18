@@ -579,6 +579,45 @@ async def seed_jarvis(pool: asyncpg.Pool) -> None:
             " samples, agree) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8)",
             kind, sym, text, conf, t1, orjson.dumps(check).decode() if check else None, n, agree,
         )  # fmt: skip
+    # phase 3: changes it made (one undoable, linked from the feed), a proposal, a build idea
+    hold = await pool.fetchval(
+        "INSERT INTO autopilot_playbook (symbol, setup, state, reason, hold_until, hold_reason)"
+        " VALUES ('BTCUSD', 'pullback', 'learning', 'not reviewed yet', now() + interval"
+        " '23 hours', 'Jarvis: 4 stops') ON CONFLICT (symbol, setup) DO UPDATE SET"
+        " hold_until = EXCLUDED.hold_until, hold_reason = EXCLUDED.hold_reason"
+        " RETURNING hold_until"
+    )
+    cid = await pool.fetchval(
+        "INSERT INTO jarvis_changes (ts, task_id, tool, symbol, summary, before, after) VALUES"
+        " (now() - interval '94 minutes', $1, 'hold_setup', 'BTCUSD',"
+        " 'held BTCUSD pullback off for 24 h (4 stops at the second test of a level)',"
+        " '{\"setup\": \"pullback\", \"hold_until\": null, \"hold_reason\": null}',"
+        " jsonb_build_object('setup', 'pullback', 'hold_until', $2::text,"
+        " 'hold_reason', 'Jarvis: 4 stops')) RETURNING id", t1, hold.isoformat(),
+    )  # fmt: skip
+    await pool.execute(
+        "INSERT INTO jarvis_changes (ts, task_id, tool, symbol, summary, before, after, undone_at,"
+        " undone_by) VALUES (now() - interval '3 hours', NULL, 'book_settings', 'XAUTUSD',"
+        " 'XAUTUSD paper book: risk per trade 5 -> 3.0 (3 losses)', '{}', '{}', now()"
+        " - interval '2 hours', 'user:vijay')"
+    )
+    await pool.execute(
+        "INSERT INTO jarvis_steps (task_id, ts, kind, title, detail) VALUES ($1, now() -"
+        " interval '94 minutes', 'act', 'hold_setup({\"symbol\": \"BTCUSD\", \"setup\":"
+        " \"pullback\"}) -> Held BTCUSD pullback off', $2::jsonb)",
+        t1, orjson.dumps({"tool": "hold_setup", "tier": "paper", "change": cid}).decode(),
+    )  # fmt: skip
+    await pool.execute(
+        "INSERT INTO jarvis_proposals (task_id, kind, symbol, title, why, evidence) VALUES"
+        " ($1, 'go_live', 'XAUTUSD', 'Turn the XAUTUSD autopilot LIVE (real orders)',"
+        " 'The gold paper book passed every readiness check: 64 trades, +0.31R a trade.',"
+        " 'profit factor 1.6; both halves positive; last 20 trades +4.2R')", t1,
+    )  # fmt: skip
+    await pool.execute(
+        "INSERT INTO jarvis_ideas (task_id, title, why, evidence) VALUES ($1,"
+        " 'Skip pullbacks at a level tested twice', 'They lost 3 of 4 times this week',"
+        " 'trades 41, 44, 47')", t1,
+    )  # fmt: skip
 
 
 async def jarvis_heartbeat(pool: asyncpg.Pool, bus: RedisBus) -> None:

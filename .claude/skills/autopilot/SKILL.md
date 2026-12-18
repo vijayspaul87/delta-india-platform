@@ -32,10 +32,14 @@ origin `autopilot`): the autopilot container holds no keys and never calls Delta
 - With-trend signals first (pick_signal). "countertrend" trades only after its 90-day replay
   pays (history_says_no); a replay that loses blocks any setup; a LIVE book takes only proven
   setups. Levels and the replay are rebuilt from data known at the time (no look-ahead).
-- Jarvis tools stay read / safe (tools.TIERS): a new tool that adds risk is a design change
-  (docs/JARVIS.md §3), never just a new entry. Tests: unit test_jarvis.py, integration
-  test_jarvis_agent.py (fake Claude) and test_jarvis_learning.py (checks, plan / report,
-  posting), api test_jarvis_api.py, e2e "jarvis: ...". After changing the system prompt or
+- Jarvis tools stay in the tiers read / safe / paper / propose (tools.TIERS): paper tools change
+  only paper books (live: less risk only) and must `record()` the change so it can be undone;
+  anything that adds live risk is a `propose` card the owner approves through the autopilot
+  route. A tool that adds risk by itself is a design change (docs/JARVIS.md §3), never just
+  a new entry. The autopilot honours playbook holds (hold_until) on paper and live books. Tests: unit test_jarvis.py, integration
+  test_jarvis_agent.py (fake Claude), test_jarvis_learning.py (checks, plan / report,
+  posting) and test_jarvis_changes.py (paper tools, undo, proposals, ideas), api
+  test_jarvis_api.py, e2e "jarvis: ...". After changing the system prompt or
   a tool description, run `python -m engine.jarvis.bench` (real API, cents) and don't ship a
   lower score. Learning thresholds live in engine/jarvis/learn.py only.
 - Exits change only through the review's evidence rules, not by hand in code.

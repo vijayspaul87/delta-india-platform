@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+### Added (Jarvis, phase 3: it changes paper settings with undo, asks you for the rest)
+- Jarvis may now tune a PAPER autopilot book by the evidence (risk per trade, trades a day,
+  daily loss cap; at most half / double per change; paper or off), hold one setup type off on
+  a book for up to a week (e.g. gold pullbacks before London), and on a LIVE book only take
+  risk away (lower values, back to paper, off). It never sets a book live.
+- Every change is logged with the values before it: the Jarvis screen lists them (and the
+  feed shows "undo" on each action) and one tap puts it back, if nothing changed it since.
+  Undoing something that would add live risk asks for your authenticator code.
+- "Needs you": what only you may do (go live, more risk on a live book, resume a paused live
+  book) arrives as a card with the reason and evidence, on the screen and in Mattermost.
+  Approve (your code for go-live / more risk; the usual readiness checks still apply) or
+  reject; it expires in 24 h. Go-live is only proposed once the book passes readiness.
+- "Build next": the ideas from its evening report, with evidence, on the screen; "Copy for
+  Claude Code" (or `ta jarvis-ideas`) gives you a list to paste into a build session.
+- The autopilot honours a setup hold (skips it, with the reason). Migration 0043.
+
 ### Added (Jarvis, phase 2: it learns from evidence, plans the day, answers in Mattermost)
 - Patterns are now checked by code, not by opinion: when Jarvis saves a pattern it also says
   which trades it is about (symbol, setup, side, hours) and whether they should lose or win.

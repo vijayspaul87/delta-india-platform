@@ -1,6 +1,8 @@
 """Jarvis in the app: the page's state, the live feed (only newer steps), a task with its steps,
 asking (audited, deep model, budget, off without a key), steer / write it up now / cancel."""
 
+from datetime import UTC, datetime, timedelta
+
 import pytest
 
 from engine.jarvis import engine as E
@@ -35,7 +37,9 @@ async def test_page_feed_ask_steer_finish_cancel(api):
     assert d["today"] == {"thoughts": 1, "asked": 0, "actions": 1}
     assert d["tasks"][0]["title"] == "Losing streak" and d["memory"]["counts"] == {"pattern": 1}
     assert [m["symbol"] for m in d["market"]] == ["BTCUSD", "XAUTUSD"]
-    assert {x["tier"] for x in d["tools"]} == {"read", "safe"} and d["kill"] is False
+    assert {x["tier"] for x in d["tools"]} == {"read", "safe", "paper", "propose"} and d[
+        "kill"
+    ] is False
 
     feed = (await api.c.get("/jarvis/steps")).json()
     assert [s["kind"] for s in feed["items"]] == ["trigger", "act"]
@@ -114,3 +118,76 @@ async def test_memory_evidence_schedule_and_mattermost_jarvis(api):
     assert "why did gold drop?" in t["prompt"] and t["model"] == "claude-opus-5-5"
     audit = await api.pool.fetchval("SELECT count(*) FROM audit_log WHERE action = 'jarvis.ask'")
     assert audit == 1
+
+
+async def test_needs_you_undo_approve_with_step_up_reject_and_build_list(api):
+    from engine.jarvis import tools as T
+
+    await api.create_user()
+    await api.login()
+    pool = api.pool
+    await pool.execute(
+        "INSERT INTO autopilot_books (symbol) VALUES ('BTCUSD'), ('XAUTUSD') ON CONFLICT DO NOTHING"
+    )
+    c = T.Ctx(pool, None, None)
+    await T.run_tool(c, "book_settings", {"symbol": "XAUTUSD", "risk_usd": 3, "reason": "losing"})
+    cid = c.change
+    t0 = datetime.now(UTC) - timedelta(days=20)
+    for i in range(60):
+        await pool.execute(
+            "INSERT INTO bot_trades (mode, symbol, side, size, entry, stop_loss, take_profit,"
+            " risk_usd, setup_id, opened_at, closed_at, result, r_mult, strategy)"
+            " VALUES ('paper', 'BTCUSD', 'buy', 1, 100, 99, 102, 5, $1, $2, $2, 'closed', $3,"
+            " 'autopilot')",
+            f"s{i}", t0 + timedelta(hours=i), 2.0 if i % 2 else -1.0,
+        )  # fmt: skip
+    await T.run_tool(
+        c, "propose", {"kind": "go_live", "symbol": "BTCUSD", "why": "60 trades +0.5R"}
+    )
+    await pool.execute("UPDATE autopilot_books SET paused_until = now() + interval '1 hour'"
+                       " WHERE symbol = 'XAUTUSD'")  # fmt: skip
+    await pool.execute("UPDATE autopilot_books SET mode = 'live' WHERE symbol = 'XAUTUSD'")
+    await T.run_tool(c, "propose", {"kind": "resume", "symbol": "XAUTUSD", "why": "calm again now"})
+    await T.run_tool(c, "suggest_build", {"title": "Funding alert", "why": "funding hit 2 longs",
+                                          "evidence": "trades 41, 57"})  # fmt: skip
+
+    d = (await api.c.get("/jarvis")).json()
+    assert [p["kind"] for p in d["proposals"]] == ["resume", "go_live"]
+    assert d["changes"][0]["id"] == cid and d["ideas"][0]["title"] == "Funding alert"
+
+    # undo: the gold book is live now, so putting its risk back up needs step-up
+    await pool.execute("UPDATE autopilot_books SET paused_until = NULL WHERE symbol = 'XAUTUSD'")
+    await api.expire_stepup()
+    r = await api.req("POST", f"/jarvis/changes/{cid}/undo")
+    assert r.status_code == 403 and r.json()["detail"]["error"] == "step_up_required"
+    await api.step_up()
+    r = await api.req("POST", f"/jarvis/changes/{cid}/undo")
+    assert r.status_code == 200 and r.json()["undone"]
+    assert (await api.req("POST", f"/jarvis/changes/{cid}/undo")).status_code == 409
+
+    gl = next(p for p in d["proposals"] if p["kind"] == "go_live")
+    await api.expire_stepup()
+    r = await api.req("POST", f"/jarvis/proposals/{gl['id']}/approve")
+    assert r.status_code == 403  # going live always asks for the code
+    assert await pool.fetchval("SELECT status FROM jarvis_proposals WHERE id = $1", gl["id"]) == (
+        "pending"
+    )
+    await api.step_up()
+    r = await api.req("POST", f"/jarvis/proposals/{gl['id']}/approve")
+    assert r.status_code == 200 and r.json()["changed"] == {"mode": "live"}
+    assert await pool.fetchval("SELECT mode FROM autopilot_books WHERE symbol = 'BTCUSD'") == "live"
+    assert (await api.req("POST", f"/jarvis/proposals/{gl['id']}/approve")).status_code == 409
+    rs = next(p for p in d["proposals"] if p["kind"] == "resume")
+    assert (await api.req("POST", f"/jarvis/proposals/{rs['id']}/reject")).json()["status"] == (
+        "rejected"
+    )
+    actions = {r["action"] for r in await pool.fetch("SELECT action FROM audit_log")}
+    assert {"jarvis.undo", "jarvis.approve", "jarvis.reject", "autopilot.book"} <= actions
+
+    ideas = (await api.c.get("/jarvis/ideas")).json()
+    assert (
+        "**Funding alert**" in ideas["markdown"] and "Evidence: trades 41, 57" in ideas["markdown"]
+    )
+    iid = ideas["items"][0]["id"]
+    r = await api.req("POST", f"/jarvis/ideas/{iid}", json={"status": "done"})
+    assert r.json()["status"] == "done" and (await api.c.get("/jarvis/ideas")).json()["items"] == []

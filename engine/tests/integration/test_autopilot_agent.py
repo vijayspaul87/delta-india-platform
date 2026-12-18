@@ -161,6 +161,18 @@ async def test_caps_streak_pause_playbook_and_gold_hours(pg_pool, bus, monkeypat
     )
     monkeypatch.setattr(ap, "ob_signals", fake_signals(status="reversal"))
     assert "loses -0.40R" in await agent.consider(book, NOW.timestamp())
+    # a setup held off (by Jarvis) is skipped while the hold lasts, whatever the playbook says
+    await pg_pool.execute(
+        "UPDATE autopilot_playbook SET state = 'on', hold_until = $1,"
+        " hold_reason = 'Jarvis: 3 stops at the open' WHERE setup = 'reversal'",
+        NOW + timedelta(hours=2),
+    )
+    assert "held off (Jarvis: 3 stops" in await agent.consider(book, NOW.timestamp())
+    await pg_pool.execute(
+        "UPDATE autopilot_playbook SET state = 'off', hold_until = $1 WHERE setup = 'reversal'",
+        NOW - timedelta(minutes=1),
+    )
+    assert "loses -0.40R" in await agent.consider(book, NOW.timestamp())  # expired hold
     # 4 losses in a row pause the book for 12 h
     for i in range(4):
         await pg_pool.execute(

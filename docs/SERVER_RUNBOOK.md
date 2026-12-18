@@ -232,6 +232,9 @@ Access application**: Mattermost's own login protects it (turn on MFA, no open s
    `/trend jarvis <question>`, or add one more slash command, trigger `jarvis`, same Request
    URL, hint `<question>`, and add its token to `MATTERMOST_COMMAND_TOKEN`; `/jarvis` alone
    shows its status. `bash scripts/server.sh jarvis-bench` checks it picks the right tools.
+   It may tune paper books and hold a setup off by itself (each change has an Undo on the
+   Jarvis screen); going live or more live risk comes to you as a card there to approve with
+   your code. `bash scripts/server.sh jarvis-ideas` prints its build list.
 
 ### From the phone (Termius) and the `ta` command
 

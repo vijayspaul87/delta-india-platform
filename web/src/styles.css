@@ -4818,6 +4818,17 @@ tr.selected td {
 .jv-agents .down { color: var(--neg); border-color: rgba(255, 95, 109, 0.4); }
 .jv-tools .jv-tier-read { color: var(--muted); }
 .jv-tools .jv-tier-safe { color: var(--warn); border-color: rgba(232, 184, 74, 0.4); }
+.jv-tools .jv-tier-paper { color: var(--jv); border-color: rgba(80, 210, 230, 0.4); }
+.jv-tools .jv-tier-propose { color: var(--pos); border-color: rgba(46, 196, 160, 0.4); }
+.jv-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+.jv-prop, .jv-idea { border-top: 1px solid var(--line); padding: 8px 0; }
+.jv-prop:first-of-type, .jv-idea:first-of-type { border-top: none; }
+.jv-prop p, .jv-idea p { margin: 4px 0; line-height: 1.45; }
+.jv-prop-act { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
+.jv-sub { margin: 12px 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.jv-change { display: grid; grid-template-columns: 64px 1fr auto; gap: 8px; padding: 3px 0; align-items: baseline; }
+.jv-undone { text-decoration: line-through; color: var(--muted); }
+.jv-undo { font-size: 12px; margin-left: 76px; }
 
 .jv-center {
   display: flex;
@@ -4944,6 +4955,7 @@ tr.selected td {
 
 @media (max-width: 1100px) {
   .jv-grid { grid-template-columns: 1fr; }
+  .jv-row2 { grid-template-columns: 1fr; }
   .jv-center { order: -1; }
   .jv-core { width: min(70vw, 260px); }
   .jv-core-label { padding-top: 70px; }

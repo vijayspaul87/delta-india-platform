@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -18,7 +18,9 @@ from pydantic import BaseModel, Field
 from api.deps import Ctx, ctx
 from engine.common.trading.killswitch import get_kill_state
 from engine.common.trading.state import latest_mark
+from engine.jarvis import changes as CH
 from engine.jarvis import engine as E
+from engine.jarvis import ideas as IDEAS
 from engine.jarvis import learn
 from engine.jarvis import tools as T
 
@@ -171,7 +173,61 @@ async def jarvis(c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
         "agents": agents,
         "kill": kill.active,
         "tools": [{"name": t.name, "tier": t.tier, "about": t.description} for t in T.TOOLS],
+        **(await _owner_lists(pool)),
     }
+
+
+def _ts(v: Any) -> str | None:
+    return v.isoformat() if v is not None else None
+
+
+async def _owner_lists(pool: Any) -> dict[str, Any]:
+    """Proposals waiting for the owner (and the latest answered), changes they can undo, the
+    build list."""
+    await pool.execute(
+        "UPDATE jarvis_proposals SET status = 'expired', decided_at = now()"
+        " WHERE status = 'pending' AND expires_at < now()"
+    )
+    props = await pool.fetch(
+        "(SELECT * FROM jarvis_proposals WHERE status = 'pending' ORDER BY id DESC)"
+        " UNION ALL (SELECT * FROM jarvis_proposals WHERE status <> 'pending'"
+        " ORDER BY id DESC LIMIT 5)"
+    )
+    chs = await pool.fetch("SELECT * FROM jarvis_changes ORDER BY ts DESC, id DESC LIMIT 10")
+    ideas = await pool.fetch(
+        "SELECT * FROM jarvis_ideas WHERE status = 'open' ORDER BY id DESC LIMIT 30"
+    )
+    return {
+        "proposals": [_proposal(r) for r in props],
+        "changes": [
+            {
+                "id": r["id"],
+                "ts": _ts(r["ts"]),
+                "task_id": r["task_id"],
+                "tool": r["tool"],
+                "symbol": r["symbol"],
+                "summary": r["summary"],
+                "undone_at": _ts(r["undone_at"]),
+                "undone_by": r["undone_by"],
+            }
+            for r in chs
+        ],
+        "ideas": [_idea(r) for r in ideas],
+    }
+
+
+def _proposal(r: Any) -> dict[str, Any]:
+    return {
+        "id": r["id"], "ts": _ts(r["ts"]), "task_id": r["task_id"], "kind": r["kind"],
+        "symbol": r["symbol"], "title": r["title"], "why": r["why"], "evidence": r["evidence"],
+        "status": r["status"], "expires_at": _ts(r["expires_at"]), "decided_by": r["decided_by"],
+        "result": r["result"],
+    }  # fmt: skip
+
+
+def _idea(r: Any) -> dict[str, Any]:
+    return {"id": r["id"], "ts": _ts(r["ts"]), "task_id": r["task_id"], "title": r["title"],
+            "why": r["why"], "evidence": r["evidence"], "status": r["status"]}  # fmt: skip
 
 
 @router.get("/jarvis/steps")
@@ -273,3 +329,118 @@ async def cancel(tid: int, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B0
     await E.step(c.st.pool, tid, "skip", "Cancelled by the owner")
     await c.audit("jarvis.cancel", str(tid))
     return {"id": tid, "status": "cancelled"}
+
+
+# ------------------------------------------------------------------ the owner's side (phase 3)
+
+
+@router.post("/jarvis/changes/{cid}/undo")
+async def undo_change(cid: int, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
+    """Put back what Jarvis changed (step-up if that adds risk to a live book)."""
+    ch = await c.st.pool.fetchrow("SELECT * FROM jarvis_changes WHERE id = $1", cid)
+    if ch is None:
+        raise HTTPException(404, {"error": "not_found", "detail": f"No change {cid}"})
+    more = await CH.adds_risk(c.st.pool, ch)
+    if more:
+        c.require_stepup(more)
+    ok, text = await CH.undo(c.st.pool, cid, c.actor)
+    if not ok:
+        raise HTTPException(409, {"error": "not_undone", "detail": text})
+    await E.step(c.st.pool, ch["task_id"], "act", f"You undid change #{cid}: {ch['summary']}",
+                 {"change": cid, "by": c.actor})  # fmt: skip
+    await c.audit("jarvis.undo", str(cid), summary=ch["summary"])
+    return {"id": cid, "undone": True, "detail": text}
+
+
+async def _pending(c: Ctx, pid: int) -> Any:
+    r = await c.st.pool.fetchrow("SELECT * FROM jarvis_proposals WHERE id = $1", pid)
+    if r is None:
+        raise HTTPException(404, {"error": "not_found", "detail": f"No proposal {pid}"})
+    if r["status"] == "pending" and r["expires_at"] < datetime.now(UTC):
+        await c.st.pool.execute(
+            "UPDATE jarvis_proposals SET status = 'expired', decided_at = now() WHERE id = $1", pid
+        )
+        raise HTTPException(409, {"error": "expired", "detail": "This proposal has expired."})
+    if r["status"] != "pending":
+        raise HTTPException(409, {"error": "decided", "detail": f"Already {r['status']}."})
+    return r
+
+
+async def _decide(c: Ctx, pid: int, status: str, result: str) -> None:
+    await c.st.pool.execute(
+        "UPDATE jarvis_proposals SET status = $2, decided_by = $3, decided_at = now(),"
+        " result = $4 WHERE id = $1",
+        pid, status, c.actor, result,
+    )  # fmt: skip
+
+
+@router.post("/jarvis/proposals/{pid}/approve")
+async def approve(pid: int, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
+    """Do what Jarvis proposed, through the autopilot's own route: the same readiness checks,
+    step-up and audit as doing it by hand on Bot -> Autopilot."""
+    from api.routes.autopilot import BookBody, set_book
+
+    r = await _pending(c, pid)
+    args = json.loads(r["args"]) if isinstance(r["args"], str) else dict(r["args"] or {})
+    if r["kind"] == "go_live":
+        body = BookBody(mode="live")
+    elif r["kind"] == "live_risk":
+        body = BookBody(**args)
+        mode = await c.st.pool.fetchval(
+            "SELECT mode FROM autopilot_books WHERE symbol = $1", r["symbol"]
+        )
+        if mode != "live":  # the book left live since: raising it now would be another thing
+            await _decide(c, pid, "failed", f"{r['symbol']} is no longer live")
+            raise HTTPException(409, {"error": "stale", "detail": f"{r['symbol']} is not live."})
+    else:
+        body = BookBody(resume=True)
+    try:
+        out = await set_book(r["symbol"], body, c)
+    except HTTPException as e:
+        if e.status_code == 403:  # step-up: the app asks for the code and sends this again
+            raise
+        detail = e.detail.get("detail") if isinstance(e.detail, dict) else str(e.detail)
+        await _decide(c, pid, "failed", str(detail))
+        raise
+    await _decide(c, pid, "approved", json.dumps(out["changed"]))
+    await E.step(c.st.pool, r["task_id"], "act", f"You approved: {r['title']}",
+                 {"proposal": pid, "by": c.actor, "changed": out["changed"]})  # fmt: skip
+    await c.audit("jarvis.approve", str(pid), title=r["title"])
+    return {"id": pid, "status": "approved", "changed": out["changed"]}
+
+
+@router.post("/jarvis/proposals/{pid}/reject")
+async def reject(pid: int, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
+    r = await _pending(c, pid)
+    await _decide(c, pid, "rejected", "rejected by the owner")
+    await E.step(c.st.pool, r["task_id"], "act", f"You rejected: {r['title']}",
+                 {"proposal": pid, "by": c.actor})  # fmt: skip
+    await c.audit("jarvis.reject", str(pid), title=r["title"])
+    return {"id": pid, "status": "rejected"}
+
+
+class IdeaBody(BaseModel):
+    status: Literal["open", "done", "dismissed"]
+
+
+@router.get("/jarvis/ideas")
+async def ideas(
+    status: Literal["open", "done", "dismissed"] = "open",
+    c: Ctx = Depends(ctx),  # noqa: B008
+) -> dict[str, Any]:
+    """The build list, also as Markdown to paste into a Claude Code session."""
+    rows = await c.st.pool.fetch("SELECT * FROM jarvis_ideas WHERE status = $1 ORDER BY id", status)
+    return {"items": [_idea(r) for r in rows], "markdown": IDEAS.markdown(rows)}
+
+
+@router.post("/jarvis/ideas/{iid}")
+async def set_idea(iid: int, body: IdeaBody, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
+    done = await c.st.pool.fetchval(
+        "UPDATE jarvis_ideas SET status = $2, decided_by = $3, decided_at = now()"
+        " WHERE id = $1 RETURNING id",
+        iid, body.status, c.actor,
+    )  # fmt: skip
+    if done is None:
+        raise HTTPException(404, {"error": "not_found", "detail": f"No idea {iid}"})
+    await c.audit("jarvis.idea", str(iid), status=body.status)
+    return {"id": iid, "status": body.status}

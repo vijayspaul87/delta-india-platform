@@ -62,6 +62,7 @@ ICON = {
     "watch.status": ":eyes:",
     "jarvis.act": ":robot_face:",
     "jarvis.answer": ":robot_face:",
+    "jarvis.proposal": ":raised_hand:",
     "watch.order": ":eyes:",
     "recon.mismatch": ":warning:",
     "test": ":bell:",
@@ -473,6 +474,13 @@ def alert_message(
     elif kind == "btc.move":
         att["title"] = f"{icon} {title}"
         att["text"] = f"From {payload.get('from', '?')} to {payload.get('price', '?')}."
+    elif kind == "jarvis.proposal":
+        att["title"] = f"{icon} {title}"
+        att["text"] = (
+            str(payload.get("note", ""))[:3000]
+            + "\n\n**Approve or reject on the Jarvis screen** (approving asks for your"
+            " authenticator code). Nothing changes until you do; it expires in 24 h."
+        )
     elif kind == "jarvis.answer":
         att["title"] = f"{icon} {title}"
         att["text"] = (

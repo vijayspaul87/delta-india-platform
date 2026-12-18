@@ -9,14 +9,18 @@ from engine.jarvis import tools as T
 from engine.jarvis import triggers
 
 
-def test_tools_only_read_or_take_risk_away():
-    assert {t.tier for t in T.TOOLS} <= set(T.TIERS) == {"read", "safe"}
-    safe = {t.name for t in T.TOOLS if t.tier == "safe"}
-    assert safe == {"remember", "pause_autopilot", "kill_switch"}
+def test_tools_only_read_take_risk_away_tune_paper_or_ask():
+    assert {t.tier for t in T.TOOLS} <= set(T.TIERS) == {"read", "safe", "paper", "propose"}
+    by = {tier: {t.name for t in T.TOOLS if t.tier == tier} for tier in T.TIERS}
+    assert by["safe"] == {"remember", "pause_autopilot", "kill_switch", "suggest_build"}
+    assert by["paper"] == {"book_settings", "hold_setup"} and by["propose"] == {"propose"}
     words = ("order", "live", "withdraw", "risk_usd", "release", "deploy", "secret", "api_key")
     for t in T.TOOLS:
         assert not any(w in t.name for w in words), t.name
         assert t.spec()["input_schema"]["additionalProperties"] is False
+    # nothing can set a book live: book_settings' mode is paper / off only
+    mode = T.BY_NAME["book_settings"].schema["properties"]["mode"]
+    assert mode["enum"] == ["paper", "off"]
 
 
 def test_unknown_tool_and_errors_come_back_as_text():

@@ -157,3 +157,12 @@ def test_jarvis_answer_card_says_it_never_trades() -> None:
     a = att("important", "jarvis.answer", "JARVIS · Morning plan 18 Dec", "", p)
     assert a["title"].startswith(":robot_face: JARVIS") and "**What happened:** x" in a["text"]
     assert "never places orders" in a["text"]
+
+
+def test_jarvis_proposal_card_says_how_to_approve() -> None:
+    p = {"severity": "important", "agent": "jarvis:proposal:3", "note": "60 trades, +0.5R",
+         "proposal": 3}  # fmt: skip
+    title = "JARVIS proposes: Turn the BTCUSD autopilot LIVE"
+    a = att("important", "jarvis.proposal", title, "", p)
+    assert a["title"].startswith(":raised_hand: JARVIS proposes") and "60 trades" in a["text"]
+    assert "Approve or reject on the Jarvis screen" in a["text"] and "expires in 24 h" in a["text"]

@@ -715,7 +715,7 @@ test("jarvis: the core, panels, thoughts with answers and the live behind-the-sc
   const j = page.getByTestId("jarvis");
   await expect(page.getByTestId("jv-state")).toContainText("ANTHROPIC_API_KEY"); // no key in e2e
   await expect(page.getByTestId("jv-core")).toHaveAttribute("data-mood", "off");
-  await expect(j).toContainText("today: 3 thoughts · 2 actions");
+  await expect(j).toContainText("today: 3 thoughts · 3 actions");
   await expect(j).toContainText("Sonnet 5.5 for routine · Opus 5.5 for you and live money");
   await expect(page.getByTestId("jv-market")).toContainText("Bitcoin");
   await expect(page.getByTestId("jv-tools")).toContainText("pause_autopilot");
@@ -739,6 +739,20 @@ test("jarvis: the core, panels, thoughts with answers and the live behind-the-sc
   await expect(tasks).toContainText("thinking");
   await expect(tasks).toContainText("You asked: How is gold doing today?");
   await expect(page.getByRole("button", { name: "Write it up now" })).toBeVisible();
+  const needs = page.getByTestId("jv-needs");
+  await expect(needs).toContainText("Needs you (1)");
+  await expect(page.getByTestId("jv-proposal")).toContainText("Turn the XAUTUSD autopilot LIVE");
+  await expect(page.getByTestId("jv-proposal")).toContainText("Approve (asks for your code)");
+  await expect(needs).toContainText("risk per trade 5 -> 3.0");
+  await expect(page.getByTestId("jv-ideas")).toContainText("Skip pullbacks at a level tested twice");
+  // undo the hold from the feed: the change is struck through, and the hold is gone
+  await feed.getByTestId("jv-feed-undo").click();
+  await expect(needs.locator(".jv-undone", { hasText: "held BTCUSD pullback" })).toBeVisible();
+  await expect(feed.getByTestId("jv-feed-undo")).toHaveCount(0);
+  await page.getByTestId("jv-proposal").getByRole("button", { name: "Reject" }).click();
+  await expect(needs).toContainText("rejected by e2e");
+  await page.getByTestId("jv-idea").getByRole("button", { name: "Built it" }).click();
+  await expect(page.getByTestId("jv-idea")).toHaveCount(0);
   await page.getByTestId("jv-ask").fill("Why did BTC lose today?");
   await expect(page.getByRole("button", { name: "Ask", exact: true })).toBeDisabled(); // off without a key
   errs.check();

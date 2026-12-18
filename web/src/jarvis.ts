@@ -36,6 +36,42 @@ export interface JMemory {
   agree?: number;
 }
 
+export interface JProposal {
+  id: number;
+  ts: string;
+  task_id: number | null;
+  kind: "go_live" | "live_risk" | "resume";
+  symbol: string;
+  title: string;
+  why: string;
+  evidence: string | null;
+  status: "pending" | "approved" | "rejected" | "expired" | "failed";
+  expires_at: string;
+  decided_by: string | null;
+  result: string | null;
+}
+
+export interface JChange {
+  id: number;
+  ts: string;
+  task_id: number | null;
+  tool: string;
+  symbol: string | null;
+  summary: string;
+  undone_at: string | null;
+  undone_by: string | null;
+}
+
+export interface JIdea {
+  id: number;
+  ts: string;
+  task_id: number | null;
+  title: string;
+  why: string;
+  evidence: string | null;
+  status: "open" | "done" | "dismissed";
+}
+
 export interface JState {
   on: boolean;
   running: boolean;
@@ -53,6 +89,9 @@ export interface JState {
   agents: { name: string; up: boolean }[];
   kill: boolean;
   tools: { name: string; tier: string; about: string }[];
+  proposals?: JProposal[];
+  changes?: JChange[];
+  ideas?: JIdea[];
 }
 
 export type Mood = "off" | "watching" | "thinking" | "acting" | "alert";
@@ -158,4 +197,27 @@ export function evidence(m: JMemory, rule = 20): string {
   if (n === 0) return "checked nightly; no matching trades yet";
   const s = `${m.agree ?? 0} of ${n} trades agreed`;
   return m.kind === "rule" ? `${s} (a proven rule)` : n < rule ? `${s}; a rule after ${rule}+` : s;
+}
+
+/** The change a feed step made, if it can still be undone (it is in the latest changes). */
+export function undoable(step: JStep, changes: JChange[] | undefined): JChange | null {
+  const id = step.detail?.change;
+  if (typeof id !== "number") return null;
+  const c = (changes ?? []).find((x) => x.id === id);
+  return c && !c.undone_at ? c : null;
+}
+
+/** What the owner is asked to do: approving a go-live or more live risk asks for a code. */
+export function approveText(p: JProposal): string {
+  return p.kind === "resume" ? "Approve" : "Approve (asks for your code)";
+}
+
+/** "waiting · 23 h left", "approved by user:vijay", ... */
+export function proposalState(p: JProposal, now = Date.now()): string {
+  if (p.status === "pending") {
+    const h = Math.max(0, Math.round((Date.parse(p.expires_at) - now) / 3_600_000));
+    return `waiting for you · ${h} h left`;
+  }
+  const who = p.decided_by ? ` by ${p.decided_by.replace(/^user:/, "")}` : "";
+  return p.status === "failed" ? `failed: ${p.result ?? ""}` : `${p.status}${who}`;
 }
