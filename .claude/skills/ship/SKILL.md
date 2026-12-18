@@ -39,6 +39,14 @@ git fetch -q origin main && git merge-base --is-ancestor origin/main HEAD && git
 ```
 If main moved: `git merge --no-edit origin/main`, re-run checks, push again. No pull requests.
 
+Then check CI on GitHub for the pushed commit (the deployer and the Jarvis deploy flow only
+deploy green commits). A few minutes after the push:
+```
+gh api repos/vijayspaul87/delta-india-platform/commits/$(git rev-parse HEAD)/check-runs --jq '.check_runs[]|.name+" "+.status+" "+(.conclusion//"")'
+```
+On a failure, read the job log (`gh api repos/vijayspaul87/delta-india-platform/actions/jobs/<id>/logs`,
+the id from that list) and fix it in the same session.
+
 ## 3. Tell the owner
 - What changed in plain words, what they will see, where (tab / screen).
 - Deploy: the app's Deploy button, Mattermost `/deploy`, or `ta update` on the server.

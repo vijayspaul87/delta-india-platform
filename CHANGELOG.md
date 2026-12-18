@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Fixed (CI on GitHub was red, so nothing could deploy with "CI must pass")
+- The Kaggle notebook no longer fails the lint step (notebooks are excluded from it), and the
+  iPhone-size browser test of order size tiers passes when it runs after the Android one.
+  The local check now runs exactly what CI runs, and the ship checklist checks CI after each
+  push.
+
 ### Added (ask Jarvis for a code change: Claude writes it, CI tests it, you deploy it)
 - Say "Jarvis, add ..." or "fix ...": Jarvis drafts the change (new Jarvis panel 13, "Code
   changes"; also posted to Mattermost). **Send to Claude** (your code) opens a GitHub issue;

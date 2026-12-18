@@ -357,7 +357,8 @@ test("risk: order size tiers, pick one, edit, apply (code for a bigger tier)", a
   await expect(card).toContainText("edited");
   // apply the 500 tier: it raises testnet's small limits (100x), so the code is asked
   await expireStepUp(page.request);
-  await picker.getByRole("radio", { name: "500", exact: true }).click();
+  // "500" or "500 applied" (the earlier phone project applied it); never "1,500"
+  await picker.getByRole("radio", { name: /^500( applied)?$/ }).click();
   await card.getByRole("button", { name: "Apply 500 contracts" }).click();
   await answerStepUp(page);
   await expect(

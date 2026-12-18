@@ -31,8 +31,8 @@ services() {
 step() { echo; echo "== $*"; }
 
 python_checks() {
-  step "ruff";   uv run ruff check engine api
-  step "format"; uv run ruff format --check engine api
+  step "ruff";   uv run ruff check .          # same as CI (notebooks are excluded in pyproject)
+  step "format"; uv run ruff format --check .
   step "mypy";   uv run mypy
   step "pytest"; uv run pytest -q
 }
@@ -46,7 +46,8 @@ web_checks() {
 
 e2e() {
   step "e2e desktop"; (cd web && npx playwright test --trace off --project=desktop)
-  step "e2e android"; (cd web && npx playwright test --trace off --project=android)
+  # android then iphone on one server, in the same order as CI (state carries over)
+  step "e2e phones"; (cd web && npx playwright test --trace off --project=android --project=iphone)
 }
 
 services
