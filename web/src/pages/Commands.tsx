@@ -28,6 +28,11 @@ export const COMMANDS: { group: string; items: SlashCommand[] }[] = [
         cmd: "/ask paper",
         what: "AI review of the paper results per strategy: what works, what does not, what could go live_small.",
       },
+      {
+        cmd: "/jarvis <question>",
+        what: "Ask Jarvis, the operator: it reads everything, may pause a book or stop trading, never places orders. The answer is posted in the alerts channel. /jarvis alone: what it is doing.",
+        example: "/jarvis why did the BTC autopilot lose today?",
+      },
     ],
   },
   {

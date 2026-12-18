@@ -12,6 +12,7 @@
 #   bash scripts/server.sh research [d]  order-flow filters research on the real data (read-only)
 #   bash scripts/server.sh frvp-backtest [d]  FRVP POC retest backtest, BTC + ETH (read-only)
 #   bash scripts/server.sh autopilot-review   autopilot: re-learn playbook + exits, readiness now
+#   bash scripts/server.sh jarvis-bench       Jarvis: right tool for 16 owner requests (cents)
 #   bash scripts/server.sh strategies    each strategy's state, last runner event, open trades
 #   bash scripts/server.sh errors [n]    last n refused / failed order actions and why, open SL / TP
 #   bash scripts/server.sh kill          KILL SWITCH: cancel all orders, close all positions
@@ -142,6 +143,10 @@ case "${1:-}" in
   autopilot-review)
     # the autopilot's nightly review, now (paper books BTCUSD + XAUTUSD)
     "${COMPOSE[@]}" run --rm market_data python -m engine.autopilot.review
+    ;;
+  jarvis-bench)
+    # does Jarvis pick the right tool? one short AI call per request (a few cents)
+    "${COMPOSE[@]}" run --rm jarvis python -m engine.jarvis.bench
     ;;
   frvp-backtest)
     # FRVP POC retest ideas backtested on the server's real data (read-only)

@@ -34,7 +34,10 @@ origin `autopilot`): the autopilot container holds no keys and never calls Delta
   setups. Levels and the replay are rebuilt from data known at the time (no look-ahead).
 - Jarvis tools stay read / safe (tools.TIERS): a new tool that adds risk is a design change
   (docs/JARVIS.md §3), never just a new entry. Tests: unit test_jarvis.py, integration
-  test_jarvis_agent.py (fake Claude), api test_jarvis_api.py, e2e "jarvis: ...".
+  test_jarvis_agent.py (fake Claude) and test_jarvis_learning.py (checks, plan / report,
+  posting), api test_jarvis_api.py, e2e "jarvis: ...". After changing the system prompt or
+  a tool description, run `python -m engine.jarvis.bench` (real API, cents) and don't ship a
+  lower score. Learning thresholds live in engine/jarvis/learn.py only.
 - Exits change only through the review's evidence rules, not by hand in code.
 - Anything that changes paper management must also work for live rows (mode 'live'): the
   stop moves on Delta via `desk.move_stop`, never only in the row. Test both

@@ -149,3 +149,11 @@ def test_monitor_names_the_account_and_who_opened_the_position() -> None:
     prod = TradeMonitor(Pool(None), None, "", env="production")  # type: ignore[arg-type]
     assert prod.tag() == "LIVE REAL" and "real money" in prod.account()
     assert asyncio.run(prod.opened_by("BTCUSD")) == "you (manual order)"
+
+
+def test_jarvis_answer_card_says_it_never_trades() -> None:
+    p = {"severity": "important", "agent": "jarvis:answer:4", "note": "**What happened:** x",
+         "task": 4}  # fmt: skip
+    a = att("important", "jarvis.answer", "JARVIS · Morning plan 18 Dec", "", p)
+    assert a["title"].startswith(":robot_face: JARVIS") and "**What happened:** x" in a["text"]
+    assert "never places orders" in a["text"]

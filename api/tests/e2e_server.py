@@ -564,16 +564,20 @@ async def seed_jarvis(pool: asyncpg.Pool) -> None:
             " ($1, now() - make_interval(mins => $2), $3, $4, $5::jsonb, $6)",
             tid, ago, kind, title, orjson.dumps(detail).decode() if detail else None, cost,
         )  # fmt: skip
-    for kind, sym, text, conf in (
+    sells = {"expect": "loses", "symbol": "BTCUSD", "side": "sell", "hour_from": 0, "hour_to": 3}
+    pull = {"expect": "loses", "symbol": "BTCUSD", "setup": "pullback"}
+    for kind, sym, text, conf, check, n, agree in (
+        ("rule", "BTCUSD", "BTC sells in the Asia hours lose", 0.83, sells, 22, 19),
         ("pattern", "BTCUSD", "Pullbacks at a level tested twice before keep failing"
-         " (3 of 4 stops)", 0.55),
-        ("mistake", "XAUTUSD", "Called gold up into the London open twice; both missed", 0.5),
-        ("note", None, "Owner prefers BTC risk to stay at $5 a trade while paper", 0.5),
+         " (3 of 4 stops)", 0.6, pull, 8, 5),
+        ("mistake", "XAUTUSD", "Called gold up into the London open twice; both missed", 0.5,
+         None, 0, 0),
+        ("note", None, "Owner prefers BTC risk to stay at $5 a trade while paper", 0.5, None, 0, 0),
     ):  # fmt: skip
         await pool.execute(
-            "INSERT INTO jarvis_memory (kind, symbol, text, confidence, task_id)"
-            " VALUES ($1, $2, $3, $4, $5)",
-            kind, sym, text, conf, t1,
+            "INSERT INTO jarvis_memory (kind, symbol, text, confidence, task_id, check_spec,"
+            " samples, agree) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8)",
+            kind, sym, text, conf, t1, orjson.dumps(check).decode() if check else None, n, agree,
         )  # fmt: skip
 
 

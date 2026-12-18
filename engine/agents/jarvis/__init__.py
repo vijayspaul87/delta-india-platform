@@ -6,6 +6,10 @@
 - Owner questions (POST /jarvis/ask) are queued tasks too and go first.
 - One task at a time (engine.Thinker); a restart resumes running tasks (engine.recover).
 - Heartbeat `health:jarvis` carries what it is doing now, for the page's core.
+- Every day: the morning plan (JARVIS_PLAN_UTC, 08:30 IST) and the evening report
+  (JARVIS_REPORT_UTC, 23:30 IST), both after re-checking every pattern on the new trades
+  (engine/jarvis/learn.py: patterns become rules or are retired). Answers to the plan, the
+  report, Mattermost `/jarvis` questions and thoughts that acted are posted (`jarvis.answer`).
 
 No Delta keys. Its tools take risk away or only read (engine/jarvis/tools.py).
 """
@@ -15,17 +19,47 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from datetime import UTC, datetime
 from typing import Any
 
 from engine.common.bus import RedisBus
 from engine.common.config import Settings
 from engine.common.trading.streams import ALERTS
 from engine.jarvis import engine as E
-from engine.jarvis import triggers
+from engine.jarvis import learn, triggers
 
 log = logging.getLogger("jarvis")
 AGENT = "jarvis"
 GROUP = "jarvis"
+PLAN = (
+    "Morning plan for the owner. For bitcoin (BTCUSD) and gold (XAUTUSD): the 4h trend and the"
+    " key levels that matter today, what the market journal's calls are worth lately, the"
+    " autopilot books (paused? losing?), open trades, and news / economic events today. Then:"
+    " what you will watch today and the one or two things the owner should decide, if any."
+    " Use your rules. Answer format: **Bitcoin:** ... **Gold:** ... **Today I watch:** ..."
+    " **For you:** ..."
+)
+REPORT = (
+    "Evening report for the owner. What happened today: the trades and R per book, what went"
+    " right and wrong (use the reviews), what you did (my_day), and what you learned (the"
+    " learning check below). Save any new pattern you see, with a check. End with at most three"
+    " concrete things to build or change next, each with the evidence, for the next build"
+    " session. Answer format: **Today:** ... **What I did:** ... **What I learned:** ..."
+    " **Build next:** 1. ... 2. ... 3. ..."
+)
+
+
+LATE_H = 3  # a plan / report more than this late (e.g. after a deploy) is skipped for the day
+
+
+def _due(now: datetime, at: str) -> bool:
+    """`at` ("HH:MM" UTC) has passed today, by less than LATE_H hours."""
+    try:
+        h, m = (int(x) for x in at.split(":"))
+    except ValueError:
+        return False
+    late = now.hour * 60 + now.minute - (h * 60 + m)
+    return 0 <= late < LATE_H * 60
 
 
 class JarvisAgent:
@@ -90,6 +124,67 @@ class JarvisAgent:
             model=model, detail={"alert": kind},
         )  # fmt: skip
 
+    async def schedules(self, now: datetime | None = None) -> int | None:
+        """The morning plan and the evening report, once a day each (after their UTC time)."""
+        if not self.on:
+            return None
+        now = now or datetime.now(UTC)
+        for name, at, prompt in (
+            ("plan", self.s.jarvis_plan_utc.strip(), PLAN),
+            ("report", self.s.jarvis_report_utc.strip(), REPORT),
+        ):
+            if not at or not _due(now, at):
+                continue
+            flag = f"{self.bus.prefix}jarvis:{name}:{now:%Y-%m-%d}"
+            if not await self.bus.redis.set(flag, "1", nx=True, ex=2 * 86400):
+                continue
+            changes = await self.learn()
+            title = ("Morning plan" if name == "plan" else "Evening report") + f" {now:%d %b}"
+            if await E.spent_today(self.pool, now) >= self.s.jarvis_daily_usd:
+                await E.step(self.pool, None, "skip", f"Over today's budget: no {title.lower()}")
+                continue
+            check = "\n".join(c.line() for c in changes) or "No pattern had new trades to check."
+            return await E.create_task(
+                self.pool, origin="schedule", trigger_kind=name, title=title,
+                prompt=f"{prompt}\n\nLearning check tonight:\n{check}",
+                model=self.s.jarvis_deep_model,
+            )  # fmt: skip
+        return None
+
+    async def learn(self) -> list[learn.Change]:
+        changes = await learn.update_all(self.pool)
+        for c in changes:
+            await E.step(self.pool, None, "learn", c.line(), {"id": c.id, "became": c.became,
+                         "samples": c.samples, "agree": c.agree, "confidence": c.new})  # fmt: skip
+        return changes
+
+    async def post(self, tid: int) -> bool:
+        """Post the answer of a plan / report / Mattermost question / thought that acted."""
+        t = await self.pool.fetchrow("SELECT * FROM jarvis_tasks WHERE id = $1", tid)
+        if t is None or t["status"] != "done" or not t["answer"]:
+            return False
+        acted = await self.pool.fetchval(
+            "SELECT count(*) FROM jarvis_steps WHERE task_id = $1 AND kind = 'act'", tid
+        )
+        by = str(t["created_by"])
+        if not (t["origin"] == "schedule" or by.startswith("mattermost:") or acted):
+            return False
+        title = str(t["title"])
+        if by.startswith("mattermost:"):
+            title = f"{by.split(':', 1)[1]} asked: {title.removeprefix('You asked: ')}"
+        await self.bus.publish_json(
+            ALERTS,
+            "jarvis.answer",
+            {
+                "severity": "important" if t["origin"] == "schedule" else "info",
+                "agent": f"jarvis:answer:{tid}",
+                "title": f"JARVIS · {title}",
+                "note": t["answer"],
+                "task": tid,
+            },
+        )
+        return True
+
     async def cycle(self) -> None:
         msgs = await self.bus.read_group(GROUP, AGENT, [ALERTS], count=50, block_ms=self.block_ms)
         for stream, entry_id, kind, data in msgs:
@@ -98,6 +193,7 @@ class JarvisAgent:
             except Exception:
                 log.exception("jarvis event failed")
             await self.bus.ack(stream, GROUP, entry_id)
+        await self.schedules()
         tid = await E.next_task(self.pool)
         if tid is None:
             return
@@ -111,6 +207,7 @@ class JarvisAgent:
             return
         self.stats["tasks"] += 1
         await self.thinker.work(tid)
+        await self.post(tid)
 
     async def run(self) -> None:
         if not self.on:

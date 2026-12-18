@@ -52,6 +52,7 @@ from engine.common.trading.models import Action, OrderIntent, OrderKind
 from engine.common.trading.orders import split_refusal
 from engine.common.trading.state import latest_mark
 from engine.common.trading.streams import ALERTS, submit_intent
+from engine.jarvis import engine as jarvis_engine
 
 log = logging.getLogger("api.mattermost")
 router = APIRouter(tags=["mattermost"])
@@ -64,6 +65,7 @@ HELP = (
     " **/ask trade** <journal key> <question> about one trade (kept in its journal) ·"
     " **/ask paper** review of the bot's paper results ·"
     " **/bot report** [week|month] auto-trading results table ·"
+    " **/jarvis** <question> ask Jarvis, the operator (`/jarvis` alone: what it is doing) ·"
     " **/entry confirm** <id> <code> place a setup when the code dialog does not open.\n"
     "Rule-based, not advice. Orders always go through Risk; placing one needs your"
     " authenticator code. Full list with examples: app → Commands."
@@ -265,6 +267,10 @@ async def command(request: Request, st: AppState = Depends(state)) -> JSONRespon
         question = raw_text[3:].strip() if cmd == "trend" else raw_text
         who_ = form.get("user_name") or form.get("user_id") or "unknown"
         return JSONResponse(await _ask_command(st, question, who_, form.get("response_url", "")))
+    if cmd == "jarvis" or (cmd == "trend" and args[:1] == ["jarvis"]):
+        text = raw_text[6:].strip() if cmd == "trend" else raw_text
+        who_ = form.get("user_name") or form.get("user_id") or "unknown"
+        return JSONResponse(await _jarvis_command(st, text, who_))
     if cmd == "trend" and args and args[0] in ("entry", "close", "deploy", "bot"):
         cmd, args = args[0], args[1:]
     who = form.get("user_name") or form.get("user_id") or "unknown"
@@ -390,6 +396,61 @@ async def _ask_command(st: AppState, question: str, who: str, response_url: str)
     _ASK_TASKS.add(t)
     t.add_done_callback(_ASK_TASKS.discard)
     return {"response_type": "ephemeral", "text": ":hourglass: Thinking (about 10-30 s)…"}
+
+
+# ------------------------------------------------------------------ Jarvis (/jarvis)
+
+
+async def _jarvis_status(st: AppState) -> str:
+    hb = await st.bus.health("jarvis")
+    day = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    spent = await jarvis_engine.spent_today(st.pool)
+    tasks = await st.pool.fetch(
+        "SELECT id, status, title FROM jarvis_tasks ORDER BY id DESC LIMIT 3"
+    )
+    n = await st.pool.fetchval("SELECT count(*) FROM jarvis_tasks WHERE created_at >= $1", day)
+    mem = {
+        r["kind"]: r["n"]
+        for r in await st.pool.fetch(
+            "SELECT kind, count(*) AS n FROM jarvis_memory WHERE NOT retired GROUP BY kind"
+        )
+    }
+    state = (hb or {}).get("state", "not running") if hb else "not running"
+    lines = [
+        f":robot_face: **Jarvis** is {state}: today {n} thoughts,"
+        f" ${spent:.2f} of ${st.settings.jarvis_daily_usd:g}.",
+        f"Memory: {mem.get('rule', 0)} rules, {mem.get('pattern', 0)} patterns,"
+        f" {mem.get('mistake', 0)} mistakes.",
+    ]
+    lines += [f"- #{t['id']} {t['status']}: {t['title']}" for t in tasks]
+    lines.append("Ask: `/jarvis <question>` · the app's Jarvis screen shows everything live.")
+    return "\n".join(lines)
+
+
+async def _jarvis_command(st: AppState, text: str, who: str) -> dict[str, Any]:
+    if text.lower() in ("", "status", "help", "?"):
+        return _private(await _jarvis_status(st))
+    s = st.settings
+    if not (s.anthropic_api_key and s.jarvis_enabled):
+        return _private("Jarvis is off: put ANTHROPIC_API_KEY in the server's .env.")
+    if await jarvis_engine.spent_today(st.pool) >= s.jarvis_daily_usd:
+        return _private(f"Jarvis has used today's ${s.jarvis_daily_usd:g}; ask again tomorrow.")
+    q = text[:2000]
+    tid = await jarvis_engine.create_task(
+        st.pool,
+        origin="owner",
+        trigger_kind="ask",
+        title=f"You asked: {q[:200]}",
+        prompt=f"The owner asks (from Mattermost):\n<question>\n{q}\n</question>",
+        model=s.jarvis_deep_model,
+        by=f"mattermost:{who}",
+    )
+    await audit(st.pool, f"mattermost:{who}", "jarvis.ask", str(tid), details={"question": q})
+    return {
+        "response_type": "in_channel",
+        "text": f":robot_face: **{who} asked Jarvis:** {q}\n_On it (#{tid}). The answer is"
+        " posted in the alerts channel in a minute or two, and shown live on the Jarvis screen._",
+    }
 
 
 # ------------------------------------------------------------------ buttons and dialog

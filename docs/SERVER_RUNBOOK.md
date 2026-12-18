@@ -227,6 +227,11 @@ Access application**: Mattermost's own login protects it (turn on MFA, no open s
    The same key runs **Jarvis** (`jarvis` container, docs/JARVIS.md): it wakes on events,
    reads, may pause an autopilot book or turn the kill switch on, and answers on the Jarvis
    screen. `JARVIS_DAILY_USD` (default 3) caps its bill; `JARVIS_ENABLED=false` turns it off.
+   It posts a morning plan (08:30 IST, `JARVIS_PLAN_UTC=03:00`) and an evening report (23:30
+   IST, `JARVIS_REPORT_UTC=18:00`) to the alerts channel. Ask it from Mattermost with
+   `/trend jarvis <question>`, or add one more slash command, trigger `jarvis`, same Request
+   URL, hint `<question>`, and add its token to `MATTERMOST_COMMAND_TOKEN`; `/jarvis` alone
+   shows its status. `bash scripts/server.sh jarvis-bench` checks it picks the right tools.
 
 ### From the phone (Termius) and the `ta` command
 

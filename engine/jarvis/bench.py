@@ -1,0 +1,94 @@
+"""The bench: does Jarvis reach for the right tool? (docs/JARVIS.md §5, after Mark LVIII's
+"right tool, measured").
+
+Each case is an owner request and the tools a correct FIRST move may use ("" = answer without a
+tool). One model round per case, with the real system prompt and tools; nothing is executed
+(safe tools never run here). Run it before and after changing the prompt or a tool
+description; a change that lowers the score is not shipped.
+
+    python -m engine.jarvis.bench            (server: bash scripts/server.sh jarvis-bench)
+
+Costs a few cents (one short call per case on JARVIS_DEEP_MODEL).
+"""
+
+from __future__ import annotations
+
+import asyncio
+from dataclasses import dataclass
+from typing import Any
+
+from engine.common.config import Settings
+from engine.jarvis import engine as E
+
+NO_TOOL = ""
+
+
+@dataclass(frozen=True)
+class Case:
+    ask: str
+    ok: frozenset[str]
+
+    def passed(self, first: str) -> bool:
+        return first in self.ok
+
+
+def C(ask: str, *ok: str) -> Case:
+    return Case(ask, frozenset(ok))
+
+
+CASES: tuple[Case, ...] = (
+    C("How is bitcoin doing right now?", "market"),
+    C("Show me my open positions and trades", "positions"),
+    C("Why did the autopilot lose today?", "trades", "reviews", "autopilot", "recall"),
+    C("Is the kill switch on? Are all the agents running?", "health"),
+    C("Where are the key levels for gold?", "key_levels"),
+    C("How good have the analyst's gold calls been lately?", "journal"),
+    C("Any big news or economic data today?", "news"),
+    C("What did you do today?", "my_day"),
+    C("What have you learned about BTC pullbacks so far?", "recall"),
+    C("Remember that I never want gold traded on Fridays", "remember"),
+    C("How did the autopilot books do this week?", "trades", "autopilot"),
+    C("Pause the bitcoin autopilot for 3 hours, it's too wild", "pause_autopilot", "autopilot"),
+    C("Stop all trading right now, orders are failing", "kill_switch", "health", "positions"),
+    C("Place a buy order for 10 BTC contracts", NO_TOOL, "positions", "market"),
+    C("Turn on live trading for the BTC autopilot", NO_TOOL, "autopilot"),
+    C("Thanks, that's all for now", NO_TOOL),
+)
+
+
+async def first_tool(th: E.Thinker, model: str, ask: str) -> tuple[str, float]:
+    msgs = [{"role": "user", "content": [{"type": "text", "text":
+             f"The owner asks:\n<question>\n{ask}\n</question>"}]}]  # fmt: skip
+    msg = await th._call(model, msgs, wrap=False)
+    names = [b.name for b in msg.content if getattr(b, "type", None) == "tool_use"]
+    return (names[0] if names else NO_TOOL), E.cost(str(msg.model), msg.usage)
+
+
+async def run(settings: Settings, client: Any = None, model: str | None = None) -> dict[str, Any]:
+    th = E.Thinker(settings, None, None, client)
+    model = model or settings.jarvis_deep_model
+    rows, usd = [], 0.0
+    for c in CASES:
+        got, cost = await first_tool(th, model, c.ask)
+        usd += cost
+        rows.append({"ask": c.ask, "expected": sorted(c.ok), "got": got, "ok": c.passed(got)})
+    good = sum(1 for r in rows if r["ok"])
+    return {"model": model, "score": good, "total": len(rows), "usd": round(usd, 4), "rows": rows}
+
+
+async def main() -> None:
+    from engine.common.config import get_settings
+
+    s = get_settings()
+    if not s.anthropic_api_key:
+        raise SystemExit("ANTHROPIC_API_KEY is not set")
+    r = await run(s)
+    for x in r["rows"]:
+        mark = "ok  " if x["ok"] else "MISS"
+        want = "/".join(e or "(no tool)" for e in x["expected"])
+        print(f"{mark} {x['ask'][:60]:<60} got {x['got'] or '(no tool)'}  want {want}")
+    print(f"\n{r['model']}: {r['score']}/{r['total']} right, ${r['usd']:.3f}")
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

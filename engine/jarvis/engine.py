@@ -62,9 +62,12 @@ Rules you never break:
 - Be efficient: the fewest tool calls that answer the question (usually 1-4). Do not fetch
   what you do not need.
 - Learn: when you see something that repeats (a setup failing at a time of day, a stop too
-  tight), call remember with kind "pattern" and how to check it. When you were wrong before,
-  remember a "mistake". Use recall before repeating an old judgement. Do not store greetings
-  or the owner's questions.
+  tight), call remember with kind "pattern" AND a `check` the code can test on later trades
+  (symbol, setup, side, UTC hours, expect loses / wins). Every night the code counts the new
+  trades: a pattern that keeps agreeing becomes a rule (used in your decisions); a wrong one is
+  retired. When you were wrong before, remember a "mistake". Use recall before repeating an
+  old judgement. Do not store greetings, the owner's questions or one-off events.
+- Rules in "What you know" are proven on real trades: follow them, and say when you use one.
 
 Answer format (plain English, no jargon, short):
 **What happened:** one or two sentences.
@@ -245,7 +248,11 @@ class Thinker:
                 return "done"
             messages.pop()  # its tools never ran: do the round again
         if not messages:
-            messages = [{"role": "user", "content": [{"type": "text", "text": t["prompt"]}]}]
+            from engine.jarvis import learn
+
+            core = await learn.core_text(self.pool)
+            first = f"{core}\n\n{t['prompt']}" if core else str(t["prompt"])
+            messages = [{"role": "user", "content": [{"type": "text", "text": first}]}]
         rounds = int(t["rounds"])
         started = time.monotonic()
         ctx = T.Ctx(self.pool, self.bus, tid)

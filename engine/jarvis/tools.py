@@ -10,6 +10,7 @@ becomes a sentence. Results are cut to MAX_CHARS.
 
 from __future__ import annotations
 
+import json
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -61,6 +62,15 @@ def _obj(props: dict[str, Any] | None = None, required: list[str] | None = None)
 
 
 SYM = {"type": "string", "enum": list(SYMBOLS), "description": "BTCUSD (bitcoin) or XAUTUSD (gold)"}
+
+
+def _check_schema() -> dict[str, Any]:
+    from engine.jarvis.learn import CHECK_SCHEMA
+
+    return CHECK_SCHEMA
+
+
+CHECK = _check_schema()
 
 
 def _sym(args: dict[str, Any]) -> str:
@@ -242,6 +252,59 @@ async def recall(c: Ctx, a: dict[str, Any]) -> str:
 # ------------------------------------------------------------------ safe
 
 
+async def news(c: Ctx, a: dict[str, Any]) -> str:
+    hours = max(1, min(int(a.get("hours") or 12), 72))
+    now = datetime.now(UTC)
+    items = await c.pool.fetch(
+        "SELECT published_at, source, topic, level, title FROM news_items"
+        " WHERE published_at >= $1 ORDER BY (level = 'major') DESC, published_at DESC LIMIT 10",
+        now - timedelta(hours=hours),
+    )
+    ev = await c.pool.fetch(
+        "SELECT at, country, impact, title, forecast, previous FROM econ_events"
+        " WHERE at BETWEEN $1 AND $2"
+        " ORDER BY at LIMIT 10",
+        now - timedelta(hours=1),
+        now + timedelta(hours=24),
+    )
+    out = [f"News, last {hours} h:"]
+    out += [
+        f"- {r['published_at']:%d %b %H:%M} {r['level']} {r['topic']} ({r['source']}): {r['title']}"
+        for r in items
+    ] or ["- none"]
+    out.append("Economic calendar, next 24 h (UTC):")
+    out += [
+        f"- {r['at']:%d %b %H:%M} {r['country']} {r['impact']}: {r['title']}"
+        + (f" (forecast {r['forecast']}, previous {r['previous']})" if r["forecast"] else "")
+        for r in ev
+    ] or ["- nothing important"]
+    return "\n".join(out)
+
+
+async def my_day(c: Ctx, a: dict[str, Any]) -> str:
+    since = datetime.now(UTC) - timedelta(hours=24)
+    tasks = await c.pool.fetch(
+        "SELECT id, origin, title, status, cost_usd FROM jarvis_tasks WHERE created_at >= $1"
+        " AND ($2::bigint IS NULL OR id <> $2) ORDER BY id",
+        since,
+        c.task_id,
+    )
+    acts = await c.pool.fetch(
+        "SELECT ts, title FROM jarvis_steps WHERE kind = 'act' AND ts >= $1 ORDER BY id", since
+    )
+    learned = await c.pool.fetch(
+        "SELECT id, kind, text FROM jarvis_memory WHERE created_at >= $1 ORDER BY id", since
+    )
+    usd = sum(float(t["cost_usd"]) for t in tasks)
+    out = [f"Your last 24 h: {len(tasks)} thoughts, ${usd:.2f}."]
+    out += [f"- #{t['id']} {t['origin']} {t['status']}: {t['title']}" for t in tasks]
+    out.append("Actions:")
+    out += [f"- {r['ts']:%H:%M} {r['title']}" for r in acts] or ["- none"]
+    out.append("Saved to memory:")
+    out += [f"- #{r['id']} {r['kind']}: {r['text']}" for r in learned] or ["- nothing"]
+    return "\n".join(out)
+
+
 async def remember(c: Ctx, a: dict[str, Any]) -> str:
     kind = str(a.get("kind") or "note")
     if kind not in ("pattern", "mistake", "note"):
@@ -250,16 +313,33 @@ async def remember(c: Ctx, a: dict[str, Any]) -> str:
     if not text:
         return "Nothing to remember: the text was empty."
     sym = _sym(a) if a.get("symbol") else None
+    from engine.jarvis import learn
+
+    spec = learn.clean(a.get("check")) if kind == "pattern" else None
+    if spec is not None and sym and "symbol" not in spec:
+        spec["symbol"] = sym
+    dup = await c.pool.fetchval(
+        "SELECT id FROM jarvis_memory WHERE NOT retired AND lower(text) = lower($1)", text
+    )
+    if dup is not None:
+        return f"Already remembered as #{dup}."
     mid = await c.pool.fetchval(
-        "INSERT INTO jarvis_memory (kind, symbol, text, evidence, task_id) VALUES"
-        " ($1, $2, $3, $4, $5) RETURNING id",
+        "INSERT INTO jarvis_memory (kind, symbol, text, evidence, task_id, check_spec) VALUES"
+        " ($1, $2, $3, $4, $5, $6::jsonb) RETURNING id",
         kind,
         sym,
         text,
         str(a.get("evidence") or "")[:1000] or None,
         c.task_id,
+        json.dumps(spec) if spec else None,
     )
-    return f"Remembered as #{mid} ({kind}, confidence 0.50 until results confirm it)."
+    if spec:
+        return (
+            f"Remembered as #{mid} (pattern, confidence 0.50). Checked every night on new trades:"
+            f" {learn.describe(spec)}."
+        )
+    hint = " Add a `check` so the code can test it." if kind == "pattern" else ""
+    return f"Remembered as #{mid} ({kind}).{hint}"
 
 
 async def pause_autopilot(c: Ctx, a: dict[str, Any]) -> str:
@@ -332,12 +412,17 @@ TOOLS: tuple[Tool, ...] = (
          _obj(), reviews),
     Tool("health", "read", "Kill switch state and which platform agents are running.", _obj(),
          health),
+    Tool("news", "read", "Recent market news and the economic calendar for the next 24 h.",
+         _obj({"hours": {"type": "integer", "minimum": 1, "maximum": 72}}), news),
+    Tool("my_day", "read", "Your own last 24 h: your thoughts, actions and what you saved.",
+         _obj(), my_day),
     Tool("recall", "read", "Search what you remembered before (patterns, mistakes, notes).",
          _obj({"query": {"type": "string"}}), recall),
     Tool("remember", "safe", "Save something you learned so later thoughts can use it: a pattern"
          " (with how to check it), a mistake you made, or a note. Only facts, not greetings.",
          _obj({"kind": {"type": "string", "enum": ["pattern", "mistake", "note"]},
-               "text": {"type": "string"}, "evidence": {"type": "string"}, "symbol": SYM},
+               "text": {"type": "string"}, "evidence": {"type": "string"}, "symbol": SYM,
+               "check": CHECK},
               ["kind", "text"]), remember),
     Tool("pause_autopilot", "safe", "Pause one autopilot book (no new trades) for 1-24 hours."
          " Takes risk away only; open trades keep their stops. Use on a bad streak or a"

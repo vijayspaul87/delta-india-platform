@@ -25,6 +25,17 @@ export interface JTask {
   finished_at: string | null;
 }
 
+export interface JMemory {
+  id: number;
+  kind: string;
+  symbol: string | null;
+  text: string;
+  confidence: number | null;
+  check?: string | null;
+  samples?: number;
+  agree?: number;
+}
+
 export interface JState {
   on: boolean;
   running: boolean;
@@ -32,10 +43,11 @@ export interface JState {
   budget: { spent: number | null; limit: number };
   today: { thoughts: number; asked: number; actions: number };
   models: { fast: string; deep: string };
+  schedule?: { plan_utc: string; report_utc: string; promote: { confidence: number; trades: number } };
   tasks: JTask[];
   memory: {
     counts: Record<string, number>;
-    latest: { id: number; kind: string; symbol: string | null; text: string; confidence: number | null }[];
+    latest: JMemory[];
   };
   market: { symbol: string; price: number | null; book: string | null; paused: boolean; today_r: number | null; open: number }[];
   agents: { name: string; up: boolean }[];
@@ -129,4 +141,21 @@ export function clock(iso: string): string {
   if (Number.isNaN(d.getTime())) return "";
   const p = (n: number) => String(n).padStart(2, "0");
   return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+
+/** A UTC "HH:MM" as India time, e.g. "03:00" -> "08:30 IST". */
+export function istTime(utc: string): string {
+  const [h = NaN, m = NaN] = utc.split(":").map(Number);
+  if (Number.isNaN(h) || Number.isNaN(m)) return utc;
+  const t = (h * 60 + m + 330) % 1440;
+  return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")} IST`;
+}
+
+/** How a memory stands against real trades: "checked: 14 of 18 trades agreed". */
+export function evidence(m: JMemory, rule = 20): string {
+  if (!m.check) return "";
+  const n = m.samples ?? 0;
+  if (n === 0) return "checked nightly; no matching trades yet";
+  const s = `${m.agree ?? 0} of ${n} trades agreed`;
+  return m.kind === "rule" ? `${s} (a proven rule)` : n < rule ? `${s}; a rule after ${rule}+` : s;
 }

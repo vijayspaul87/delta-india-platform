@@ -4,6 +4,8 @@ import {
   budgetPct,
   budgetText,
   clock,
+  evidence,
+  istTime,
   mergeSteps,
   modelName,
   mood,
@@ -77,5 +79,19 @@ describe("jarvis", () => {
       { bold: false, text: " four stops <b>x</b>" },
     ]);
     expect(p[1]).toEqual([{ bold: false, text: "plain" }]);
+  });
+});
+
+describe("learning on the page", () => {
+  it("shows plan / report times in India time and a memory's evidence", () => {
+    expect(istTime("03:00")).toBe("08:30 IST");
+    expect(istTime("18:00")).toBe("23:30 IST");
+    expect(istTime("20:15")).toBe("01:45 IST");
+    expect(istTime("bad")).toBe("bad");
+    const m = { id: 1, kind: "pattern", symbol: "BTCUSD", text: "t", confidence: 0.6 };
+    expect(evidence(m)).toBe("");
+    expect(evidence({ ...m, check: "x", samples: 0 })).toBe("checked nightly; no matching trades yet");
+    expect(evidence({ ...m, check: "x", samples: 8, agree: 5 })).toBe("5 of 8 trades agreed; a rule after 20+");
+    expect(evidence({ ...m, kind: "rule", check: "x", samples: 22, agree: 19 })).toBe("19 of 22 trades agreed (a proven rule)");
   });
 });

@@ -35,8 +35,11 @@ Bring these up at the start of the next chat until done:
 
 10. **Jarvis phase 1** (2026-12-18, PLAN §4.13, docs/JARVIS.md): deploy brings migration 0041
     and the new `jarvis` container (needs ANTHROPIC_API_KEY, $3/day default). Open the Jarvis
-    screen, ask it something. Next: phase 2 (morning plan / evening report, learning checks,
-    Mattermost `/jarvis`), then phase 3 (paper changes with undo, approval cards).
+    screen, ask it something. Phase 2 built too (migration 0042): patterns checked nightly on
+    trades (rule at 70% over 20+, retired under 30% over 10+), morning plan 08:30 IST and
+    evening report 23:30 IST posted to Mattermost, `/trend jarvis <q>` works now (or add a
+    `/jarvis` slash command, token into MATTERMOST_COMMAND_TOKEN), `ta jarvis-bench`.
+    Next: phase 3 (paper changes with undo, approval cards, "build next" list).
 
 ## Autopilot (2026-12-17, PLAN §4.9)
 Agent trading BTCUSD and XAUTUSD as separate books, with a journal (why in / out, MFE / MAE,

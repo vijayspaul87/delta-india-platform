@@ -60,6 +60,8 @@ ICON = {
     "watch.progress": ":eyes:",
     "watch.warn": ":eyes:",
     "watch.status": ":eyes:",
+    "jarvis.act": ":robot_face:",
+    "jarvis.answer": ":robot_face:",
     "watch.order": ":eyes:",
     "recon.mismatch": ":warning:",
     "test": ":bell:",
@@ -471,6 +473,12 @@ def alert_message(
     elif kind == "btc.move":
         att["title"] = f"{icon} {title}"
         att["text"] = f"From {payload.get('from', '?')} to {payload.get('price', '?')}."
+    elif kind == "jarvis.answer":
+        att["title"] = f"{icon} {title}"
+        att["text"] = (
+            str(payload.get("note", ""))[:6000]
+            + "\n\n_Jarvis: reads, may pause a book or stop trading; never places orders._"
+        )
     elif kind == "news.major":
         att["author_name"] = f"{payload.get('source', '')} · {payload.get('topic', '')}".strip(" ·")
         att["title"] = f"{icon} {title.split(': ', 1)[-1]}"

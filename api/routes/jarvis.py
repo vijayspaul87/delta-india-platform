@@ -19,6 +19,7 @@ from api.deps import Ctx, ctx
 from engine.common.trading.killswitch import get_kill_state
 from engine.common.trading.state import latest_mark
 from engine.jarvis import engine as E
+from engine.jarvis import learn
 from engine.jarvis import tools as T
 
 router = APIRouter(tags=["jarvis"])
@@ -30,6 +31,17 @@ class AskBody(BaseModel):
 
 class SteerBody(BaseModel):
     text: str = Field(min_length=2, max_length=1000)
+
+
+def _check(v: Any) -> str | None:
+    """The plain-English test a memory is checked against nightly, if it has one."""
+    if v is None:
+        return None
+    spec = json.loads(v) if isinstance(v, str) else v
+    try:
+        return learn.describe(spec) if isinstance(spec, dict) else None
+    except (KeyError, TypeError, ValueError):
+        return None
 
 
 def _f(v: Any) -> float | None:
@@ -93,8 +105,9 @@ async def jarvis(c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
         "SELECT kind, count(*) AS n FROM jarvis_memory WHERE NOT retired GROUP BY kind"
     )
     latest = await pool.fetch(
-        "SELECT id, kind, symbol, text, confidence, created_at FROM jarvis_memory"
-        " WHERE NOT retired ORDER BY id DESC LIMIT 5"
+        "SELECT id, kind, symbol, text, confidence, created_at, check_spec, samples, agree"
+        " FROM jarvis_memory WHERE NOT retired"
+        " ORDER BY (kind = 'rule') DESC, (check_spec IS NOT NULL) DESC, id DESC LIMIT 6"
     )
     books = {
         r["symbol"]: r
@@ -131,6 +144,11 @@ async def jarvis(c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
         "budget": {"spent": _f(today["usd"]), "limit": s.jarvis_daily_usd},
         "today": {"thoughts": today["n"], "asked": today["asked"], "actions": acts},
         "models": {"fast": s.jarvis_model, "deep": s.jarvis_deep_model},
+        "schedule": {
+            "plan_utc": s.jarvis_plan_utc,
+            "report_utc": s.jarvis_report_utc,
+            "promote": {"confidence": learn.PROMOTE, "trades": learn.MIN_RULE},
+        },
         "tasks": [_task(r) for r in tasks],
         "memory": {
             "counts": {r["kind"]: r["n"] for r in mem},
@@ -142,6 +160,9 @@ async def jarvis(c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
                     "text": r["text"],
                     "confidence": _f(r["confidence"]),
                     "created_at": r["created_at"].isoformat(),
+                    "check": _check(r["check_spec"]),
+                    "samples": int(r["samples"] or 0),
+                    "agree": int(r["agree"] or 0),
                 }
                 for r in latest
             ],

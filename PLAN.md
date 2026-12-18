@@ -313,7 +313,7 @@ on key levels it learns from past prices.
 - Screen: Bot -> Autopilot shows the nearest strong support / resistance per book (touches,
   held of tested, distance in the symbol's unit) and a "History replay" column in the playbook.
 
-### 4.13 Jarvis: the operator agent (phase 1 built 2026-12-18)
+### 4.13 Jarvis: the operator agent (phases 1-2 built 2026-12-18)
 One agent that joins the loop: watches events, thinks with Claude (Sonnet for routine, Opus
 for plans and anything touching live money), acts inside a tier table (read / safe / paper
 changes / needs the owner / never), learns patterns with evidence and confidence, and shows
@@ -334,6 +334,17 @@ docs/JARVIS.md.
 - Tables (migration 0041): jarvis_tasks, jarvis_steps (the feed), jarvis_memory. API: GET
   /jarvis, /jarvis/steps?after=, /jarvis/tasks/{id}; POST /jarvis/ask (audited, budget),
   /jarvis/tasks/{id}/steer|finish|cancel. Screen: Jarvis (left rail).
+- Phase 2 (built): engine/jarvis/learn.py. `remember` a pattern with a `check` (strategy,
+  symbol, setup, side, UTC hours; expect loses / wins); nightly `update_all` counts closed
+  bot_trades since the pattern was saved: confidence = (agree+1)/(samples+2); rule at 0.7 with
+  20+ samples, retired under 0.3 with 10+ (migration 0042: check_spec, samples, agree,
+  promoted_at, retired_at). `core_text` (rules, facts, patterns, mistakes; 1800 chars) prefixes
+  every thought. Schedules: morning plan JARVIS_PLAN_UTC 03:00 and evening report
+  JARVIS_REPORT_UTC 18:00 (deep model, once a day by redis flag, skipped if over 3 h late,
+  learning runs first); answers
+  of schedules, Mattermost questions and thoughts that acted are posted as `jarvis.answer`.
+  Mattermost `/jarvis` (status / ask, audited). Read tools news and my_day. Bench:
+  engine/jarvis/bench.py (`ta jarvis-bench`), one round per request, first tool scored.
 
 ## 5. Data
 

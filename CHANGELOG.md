@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+### Added (Jarvis, phase 2: it learns from evidence, plans the day, answers in Mattermost)
+- Patterns are now checked by code, not by opinion: when Jarvis saves a pattern it also says
+  which trades it is about (symbol, setup, side, hours) and whether they should lose or win.
+  Every night the trades closed since are counted; confidence moves with the evidence, a
+  pattern that holds on 20+ trades at 70% becomes a rule, one that is wrong (under 30% on 10+)
+  is retired. Rules lead every thought ("What you know"), and Jarvis says when it uses one.
+- Morning plan (08:30 IST) and evening report (23:30 IST, ends with "Build next" ideas) are
+  written by Jarvis and posted to Mattermost, with the night's learning check. Answers to
+  Mattermost questions and any thought that acted are posted too.
+- Mattermost: `/jarvis <question>` (or `/trend jarvis <question>`); `/jarvis` alone shows its
+  status. New read tools: news (headlines + economic calendar) and my_day (what it did).
+- Jarvis screen: each memory shows its test and how many trades agreed; plan / report times.
+- `ta jarvis-bench`: 16 owner requests, checks Jarvis picks the right tool (a few cents).
+- Migration 0042. Settings `JARVIS_PLAN_UTC` (03:00) and `JARVIS_REPORT_UTC` (18:00).
+
 ### Added (Jarvis, phase 1: the operator that watches, thinks, acts within limits and learns)
 - New Jarvis screen (left rail): an animated core shows what it is doing (watching /
   thinking / acting / needs you); panels show the market and books, the agents, what it may

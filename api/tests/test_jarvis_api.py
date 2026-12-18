@@ -8,7 +8,13 @@ from engine.jarvis import engine as E
 
 @pytest.fixture
 def settings(settings):
-    return settings.model_copy(update={"anthropic_api_key": "test-key", "jarvis_daily_usd": 1.0})
+    return settings.model_copy(
+        update={
+            "anthropic_api_key": "test-key",
+            "jarvis_daily_usd": 1.0,
+            "mattermost_command_token": "tok9",
+        }
+    )
 
 
 async def test_page_feed_ask_steer_finish_cancel(api):
@@ -70,3 +76,41 @@ async def test_ask_refused_when_jarvis_is_off(api):
     )
     r = await api.req("POST", "/jarvis/ask", json={"text": "hello there"})
     assert r.status_code == 503 and r.json()["detail"]["error"] == "jarvis_off"
+
+
+async def test_memory_evidence_schedule_and_mattermost_jarvis(api):
+    await api.create_user()
+    await api.login()
+    await api.pool.execute(
+        "INSERT INTO jarvis_memory (kind, symbol, text, check_spec, samples, agree, confidence)"
+        " VALUES ('rule', 'BTCUSD', 'Asia sells lose',"
+        ' \'{"expect": "loses", "side": "sell", "symbol": "BTCUSD"}\', 22, 19, 0.83),'
+        " ('note', NULL, 'plain note', NULL, 0, 0, 0.5)"
+    )
+    d = (await api.c.get("/jarvis")).json()
+    assert d["schedule"] == {"plan_utc": "03:00", "report_utc": "18:00",
+                             "promote": {"confidence": 0.7, "trades": 20}}  # fmt: skip
+    top, note = d["memory"]["latest"][0], d["memory"]["latest"][1]
+    assert top["check"] == "autopilot BTCUSD sells lose" and (top["samples"], top["agree"]) == (
+        22,
+        19,
+    )
+    assert note["check"] is None
+
+    # Mattermost: /jarvis (status, private) and /trend jarvis <question> (a task, in channel)
+    url = "/integrations/mattermost/command"
+    hdr = {"content-type": "application/x-www-form-urlencoded"}
+    r = await api.c.post(url, content="token=tok9&command=/jarvis&user_name=vijay&text=",
+                         headers=hdr)  # fmt: skip
+    j = r.json()
+    assert j["response_type"] == "ephemeral" and "**Jarvis** is not running" in j["text"]
+    assert "1 rules" in j["text"]
+    r = await api.c.post(url, content="token=tok9&command=/trend&user_name=vijay"
+                         "&text=jarvis+why+did+gold+drop%3F", headers=hdr)  # fmt: skip
+    j = r.json()
+    assert j["response_type"] == "in_channel" and "why did gold drop?" in j["text"]
+    t = await api.pool.fetchrow("SELECT * FROM jarvis_tasks ORDER BY id DESC LIMIT 1")
+    assert t["created_by"] == "mattermost:vijay" and t["origin"] == "owner"
+    assert "why did gold drop?" in t["prompt"] and t["model"] == "claude-opus-5-5"
+    audit = await api.pool.fetchval("SELECT count(*) FROM audit_log WHERE action = 'jarvis.ask'")
+    assert audit == 1

@@ -184,6 +184,8 @@ class Settings(BaseSettings):
     jarvis_max_rounds: int = Field(default=12, ge=1, le=40)
     jarvis_max_minutes: float = Field(default=3.0, gt=0, le=30)
     jarvis_cooldown_min: int = Field(default=20, ge=0)  # per trigger type
+    jarvis_plan_utc: str = "03:00"  # morning plan (08:30 IST); "" = off
+    jarvis_report_utc: str = "18:00"  # evening report + learning checks (23:30 IST); "" = off
     ai_review_digest_utc: str = "19:00"  # daily digest of the last 7 days (HH:MM UTC); "" = off
     # Weekly performance report: day (mon..sun, "" = off), sent at the daily summary's time.
     alert_weekly_report_day: str = "sun"

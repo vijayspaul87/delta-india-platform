@@ -38,6 +38,8 @@ class FakeClaude:
 
 
 def settings(**kw):
+    kw.setdefault("jarvis_plan_utc", "")  # no morning plan / report in these tests
+    kw.setdefault("jarvis_report_utc", "")
     return Settings(anthropic_api_key="test-key", **kw)
 
 

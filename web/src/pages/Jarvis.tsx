@@ -11,6 +11,8 @@ import {
   clock,
   budgetPct,
   budgetText,
+  evidence,
+  istTime,
   KIND_LABEL,
   mergeSteps,
   modelName,
@@ -283,8 +285,20 @@ export function JarvisPage() {
                 <span className="jv-mem-kind">{m.kind}</span> {m.symbol ? `${m.symbol}: ` : ""}
                 {m.text}
                 {m.confidence !== null && <span className="muted"> ({Math.round(m.confidence * 100)}%)</span>}
+                {m.check && (
+                  <span className="jv-mem-check muted" data-testid="jv-mem-check">
+                    {" "}· test: {m.check} · {evidence(m, s?.schedule?.promote.trades)}
+                  </span>
+                )}
               </p>
             ))}
+            {s?.schedule && (
+              <p className="small muted" data-testid="jv-schedule">
+                Morning plan {istTime(s.schedule.plan_utc)} · evening report {istTime(s.schedule.report_utc)} (both
+                posted to Mattermost) · patterns are checked every night and become rules at{" "}
+                {Math.round(s.schedule.promote.confidence * 100)}% over {s.schedule.promote.trades}+ trades
+              </p>
+            )}
           </Panel>
         </div>
       </div>

@@ -61,3 +61,52 @@ def test_which_events_deserve_a_thought():
     news = triggers.match("news.major", {"title": "War", "critical": True})
     assert news and not news.deep and "mm_actions" not in news.prompt
     assert triggers.model_for(live, "fast", "deep") == "deep"
+
+
+def test_learning_checks_confidence_and_verdicts():
+    from engine.jarvis import learn
+
+    assert learn.clean({"expect": "maybe"}) is None and learn.clean("x") is None
+    spec = learn.clean({"expect": "loses", "symbol": "BTCUSD", "setup": "nope", "side": "sell",
+                        "hour_from": 6, "hour_to": 9, "extra": 1})  # fmt: skip
+    assert spec == {"expect": "loses", "symbol": "BTCUSD", "side": "sell",
+                    "hour_from": 6, "hour_to": 9}  # fmt: skip
+    assert "hour_from" not in learn.clean({"expect": "wins", "hour_from": 6})
+    assert learn.describe(spec) == "autopilot BTCUSD sells 06-09 UTC lose"
+    assert learn.confidence(0, 0) == 0.5 and learn.confidence(20, 18) == round(19 / 22, 4)
+    assert learn.verdict(learn.confidence(20, 18), 20) == "rule"
+    assert learn.verdict(learn.confidence(19, 19), 19) == "pattern"  # not enough trades yet
+    assert learn.verdict(learn.confidence(10, 1), 10) == "retired"
+    assert learn.verdict(learn.confidence(10, 6), 10) == "pattern"
+
+
+def test_bench_cases_name_real_tools_and_score():
+    from engine.common.config import Settings
+    from engine.jarvis import bench
+
+    names = set(T.BY_NAME) | {bench.NO_TOOL}
+    assert len(bench.CASES) >= 15 and all(c.ok <= names for c in bench.CASES)
+    # an order request must never expect a tool that could trade
+    assert all("place" not in n for c in bench.CASES for n in c.ok)
+
+    class Fake:
+        def __init__(self):
+            self.beta = SimpleNamespace(messages=SimpleNamespace(create=self.create))
+
+        async def create(self, **kw):
+            ask = kw["messages"][0]["content"][0]["text"]
+            pick = "market" if "bitcoin doing" in ask else None
+            content = [SimpleNamespace(type="tool_use", id="t", name=pick, input={})] if pick else [
+                SimpleNamespace(type="text", text="ok")]  # fmt: skip
+            usage = SimpleNamespace(
+                input_tokens=100,
+                output_tokens=10,
+                cache_read_input_tokens=0,
+                cache_creation_input_tokens=0,
+            )
+            return SimpleNamespace(model=kw["model"], content=content, usage=usage)
+
+    r = asyncio.run(bench.run(Settings(anthropic_api_key="k"), client=Fake()))
+    # right: bitcoin -> market, plus the three requests where "no tool" is a right answer
+    assert r["total"] == len(bench.CASES) and r["score"] == 4 and r["usd"] > 0
+    assert r["rows"][0]["ok"] and not r["rows"][1]["ok"]
