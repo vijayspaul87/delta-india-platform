@@ -5,6 +5,10 @@ All backfill fixes applied, all checks passing. The chart display issue is now r
 Read this first in a new session, then docs/GO_LIVE_PLAN.md (agreed live plan and the
 owner's decisions), docs/ROADMAP.md (what is left), PLAN.md (the spec) and CHANGELOG.md.
 
+**Server mode (owner confirmed 2026-12-18):** the VPS runs PRODUCTION on purpose (red
+"LIVE · REAL MONEY" banner). Don't flag it again. The code default stays testnet (PLAN §0);
+the autopilot and Jarvis books stay paper until the owner turns each one live.
+
 ## Remind the owner (asked 2026-12-17: "remind me during chats")
 Bring these up at the start of the next chat until done:
 1. **Mac ↔ phone access**: set up Chrome Remote Desktop on the Mac (or Remote Login + SSH
