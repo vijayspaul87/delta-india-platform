@@ -33,6 +33,11 @@ Bring these up at the start of the next chat until done:
    the nightly 00:15 IST run builds them; counter-trend trades wait for it). Gold's levels
    need its 1m history (`ta backfill XAUTUSD 60`).
 
+10. **Jarvis phase 1** (2026-12-18, PLAN §4.13, docs/JARVIS.md): deploy brings migration 0041
+    and the new `jarvis` container (needs ANTHROPIC_API_KEY, $3/day default). Open the Jarvis
+    screen, ask it something. Next: phase 2 (morning plan / evening report, learning checks,
+    Mattermost `/jarvis`), then phase 3 (paper changes with undo, approval cards).
+
 ## Autopilot (2026-12-17, PLAN §4.9)
 Agent trading BTCUSD and XAUTUSD as separate books, with a journal (why in / out, MFE / MAE,
 R) and a nightly review (playbook, exits, readiness). Paper by default; LIVE built 2026-12-18

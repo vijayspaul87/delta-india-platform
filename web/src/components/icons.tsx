@@ -79,6 +79,13 @@ export const ICONS: Record<string, ReactNode> = {
       <path d="M12 4v4M9 13h.01M15 13h.01M9 16h6" />
     </I>
   ),
+  "/jarvis": (
+    <I>
+      <circle cx="12" cy="12" r="9" />
+      <circle cx="12" cy="12" r="5" strokeDasharray="3 2" />
+      <circle cx="12" cy="12" r="1.6" />
+    </I>
+  ),
   "/server": (
     <I>
       <rect x="4" y="4" width="16" height="6" rx="1.5" />

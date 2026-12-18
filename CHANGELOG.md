@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Added (Jarvis, phase 1: the operator that watches, thinks, acts within limits and learns)
+- New Jarvis screen (left rail): an animated core shows what it is doing (watching /
+  thinking / acting / needs you); panels show the market and books, the agents, what it may
+  do, its thoughts with their answers, and its memory; "Behind the scenes" streams every
+  trigger, thought, tool call and action live, with the cost of each.
+- It wakes on events, not a timer: a losing trade, any live close, a losing streak, danger
+  (auto kill switch, liquidation risk, failed orders), an agent down, a big BTC move or major
+  news. It reads what the platform knows (positions, trades, reviews, market journal, key
+  levels, health), may pause an autopilot book for 1-24 h or turn the kill switch on, and
+  remembers patterns and mistakes. It cannot place orders, go live or add risk.
+- Ask it anything from the screen (Opus); steer a running thought, ask for the answer now,
+  or cancel. Routine thoughts use Sonnet; $3 a day by default (JARVIS_DAILY_USD).
+- New `jarvis` container (needs ANTHROPIC_API_KEY), migration 0041.
+
 ### Changed (Mattermost messages say clearly what they are about)
 - Position messages (status, +1R, near stop / target, trend turned) start with LIVE TESTNET or
   LIVE REAL and show the account and who opened it (Autopilot, a bot strategy, or you). P&L

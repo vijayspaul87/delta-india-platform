@@ -708,6 +708,40 @@ test("journal: market journal check-ins every 15 minutes, graded, with the score
   errs.check();
 });
 
+test("jarvis: the core, panels, thoughts with answers and the live behind-the-scenes feed", async ({ page }) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await nav(page, "Jarvis");
+  const j = page.getByTestId("jarvis");
+  await expect(page.getByTestId("jv-state")).toContainText("ANTHROPIC_API_KEY"); // no key in e2e
+  await expect(page.getByTestId("jv-core")).toHaveAttribute("data-mood", "off");
+  await expect(j).toContainText("today: 3 thoughts · 2 actions");
+  await expect(j).toContainText("Sonnet 5.5 for routine · Opus 5.5 for you and live money");
+  await expect(page.getByTestId("jv-market")).toContainText("Bitcoin");
+  await expect(page.getByTestId("jv-tools")).toContainText("pause_autopilot");
+  await expect(page.getByTestId("jv-memory")).toContainText("1 patterns · 1 mistakes · 1 notes");
+  await expect(page.getByTestId("jv-memory")).toContainText("tested twice before keep failing");
+  const feed = page.getByTestId("jv-feed");
+  await expect(feed).toContainText("Losing streak: AUTOPILOT BTCUSD 4 losses in a row");
+  await expect(feed).toContainText("pause_autopilot");
+  await expect(feed).toContainText("Cooling down (trade_lost)");
+  await feed.getByRole("button", { name: "Actions only" }).click();
+  await expect(feed).not.toContainText("Cooling down");
+  await feed.getByText(/pause_autopilot\(/).click();
+  await expect(feed).toContainText("Paused BTCUSD autopilot (no new trades).");
+  await feed.getByRole("button", { name: /Open thought #/ }).click();
+  const picked = page.getByTestId("jv-picked");
+  await expect(picked.locator("strong").first()).toHaveText("What happened:");
+  await expect(picked).toContainText("paused the BTC autopilot for 6 hours");
+  const tasks = page.getByTestId("jv-tasks");
+  await expect(tasks).toContainText("thinking");
+  await expect(tasks).toContainText("You asked: How is gold doing today?");
+  await expect(page.getByRole("button", { name: "Write it up now" })).toBeVisible();
+  await page.getByTestId("jv-ask").fill("Why did BTC lose today?");
+  await expect(page.getByRole("button", { name: "Ask", exact: true })).toBeDisabled(); // off without a key
+  errs.check();
+});
+
 test("ticket: lots of 500, size from risk, take-profit at 1:2; Risk page preset for 100x", async ({
   page,
 }) => {

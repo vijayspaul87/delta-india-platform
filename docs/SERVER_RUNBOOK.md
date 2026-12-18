@@ -224,6 +224,9 @@ Access application**: Mattermost's own login protects it (turn on MFA, no open s
    answers the same questions and makes a call that is graded later. `AI_CHECKIN_MINUTES`
    (15), `AI_CHECKIN_DAILY_LIMIT` (200) and `AI_CHECKIN_MODEL` (Sonnet by default) control its bill;
    `AI_CHECKIN_ENABLED=false` turns it off.
+   The same key runs **Jarvis** (`jarvis` container, docs/JARVIS.md): it wakes on events,
+   reads, may pause an autopilot book or turn the kill switch on, and answers on the Jarvis
+   screen. `JARVIS_DAILY_USD` (default 3) caps its bill; `JARVIS_ENABLED=false` turns it off.
 
 ### From the phone (Termius) and the `ta` command
 

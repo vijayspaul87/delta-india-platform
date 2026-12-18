@@ -56,6 +56,7 @@ class AgentRole(StrEnum):
     SETUPS = "setups"
     AUTOPILOT = "autopilot"
     REVIEWER = "reviewer"
+    JARVIS = "jarvis"
     API = "api"
     SCRIPT = "script"
 
@@ -174,6 +175,15 @@ class Settings(BaseSettings):
     ai_checkin_daily_limit: int = Field(default=200, ge=0)
     ai_checkin_effort: str = "low"
     ai_checkin_model: str = "claude-sonnet-5-5"  # owner chose Sonnet; "" = AI_MODEL
+    # Jarvis (engine/jarvis, docs/JARVIS.md): the operator agent. Wakes on events, thinks with
+    # Claude + tools inside a tier table (read / safe), never places orders. Budget in USD a day.
+    jarvis_enabled: bool = True
+    jarvis_model: str = "claude-sonnet-5-5"  # routine thoughts
+    jarvis_deep_model: str = "claude-opus-5-5"  # owner questions, live money, daily plans
+    jarvis_daily_usd: float = Field(default=3.0, ge=0)
+    jarvis_max_rounds: int = Field(default=12, ge=1, le=40)
+    jarvis_max_minutes: float = Field(default=3.0, gt=0, le=30)
+    jarvis_cooldown_min: int = Field(default=20, ge=0)  # per trigger type
     ai_review_digest_utc: str = "19:00"  # daily digest of the last 7 days (HH:MM UTC); "" = off
     # Weekly performance report: day (mon..sun, "" = off), sent at the daily summary's time.
     alert_weekly_report_day: str = "sun"

@@ -313,12 +313,27 @@ on key levels it learns from past prices.
 - Screen: Bot -> Autopilot shows the nearest strong support / resistance per book (touches,
   held of tested, distance in the symbol's unit) and a "History replay" column in the playbook.
 
-### 4.13 Jarvis: the operator agent (designed 2026-12-18, not built)
+### 4.13 Jarvis: the operator agent (phase 1 built 2026-12-18)
 One agent that joins the loop: watches events, thinks with Claude (Sonnet for routine, Opus
 for plans and anything touching live money), acts inside a tier table (read / safe / paper
 changes / needs the owner / never), learns patterns with evidence and confidence, and shows
 it all on a Jarvis page. No Delta keys, never places orders. Design and build plan:
 docs/JARVIS.md.
+- Phase 1 (built): container `jarvis` (engine/agents/jarvis). triggers.py (rules, no AI) turns
+  ALERTS into thoughts: a losing trade (a paper win is skipped), any live close, a losing
+  streak / demotion, danger (kill.auto, liquidation, failed intent), platform problems, big
+  moves and critical news; never its own `jarvis.*` alerts. Cooldown per trigger
+  (JARVIS_COOLDOWN_MIN 20) and a daily budget (JARVIS_DAILY_USD $3), skipped ones logged.
+- engine.py: a thought = a task worked in rounds (Claude + tools, manual loop, prompt caching,
+  server-side fallbacks); every round saved (resumes after a restart, 3 attempts at most);
+  round cap 12, minutes cap 3, then a final round with tool_choice none ("write it up").
+  The owner's questions use the deep model and go first; steer / write it up now / cancel.
+- tools.py tiers: read (market, positions, trades, autopilot, key_levels, journal, reviews,
+  health, recall) and safe (remember, pause_autopilot 1-24 h, kill_switch with a reason).
+  No tool can order, go live, raise risk, release the kill switch or read a secret.
+- Tables (migration 0041): jarvis_tasks, jarvis_steps (the feed), jarvis_memory. API: GET
+  /jarvis, /jarvis/steps?after=, /jarvis/tasks/{id}; POST /jarvis/ask (audited, budget),
+  /jarvis/tasks/{id}/steer|finish|cancel. Screen: Jarvis (left rail).
 
 ## 5. Data
 

@@ -1,0 +1,81 @@
+import { describe, expect, it } from "vitest";
+import {
+  answerParts,
+  budgetPct,
+  budgetText,
+  clock,
+  mergeSteps,
+  modelName,
+  mood,
+  moodText,
+  rText,
+  type JState,
+  type JStep,
+} from "./jarvis";
+
+const base: JState = {
+  on: true,
+  running: true,
+  now: { state: "watching" },
+  budget: { spent: 0.41, limit: 3 },
+  today: { thoughts: 2, asked: 0, actions: 1 },
+  models: { fast: "claude-sonnet-5-5", deep: "claude-opus-5-5" },
+  tasks: [],
+  memory: { counts: {}, latest: [] },
+  market: [],
+  agents: [],
+  kill: false,
+  tools: [],
+};
+
+const step = (id: number): JStep => ({
+  id, task_id: 1, ts: "2026-12-18T10:00:00Z", kind: "tool", title: `s${id}`, detail: null, cost_usd: null,
+});
+
+describe("jarvis", () => {
+  it("shows its mood: off, watching, thinking, acting, alert", () => {
+    expect(mood(undefined)).toBe("off");
+    expect(mood({ ...base, on: false })).toBe("off");
+    expect(mood({ ...base, running: false })).toBe("off");
+    expect(mood(base)).toBe("watching");
+    expect(mood({ ...base, now: { state: "reading", tool: "market" } })).toBe("thinking");
+    expect(mood({ ...base, now: { state: "acting", tool: "pause_autopilot" } })).toBe("acting");
+    expect(mood({ ...base, kill: true })).toBe("alert");
+    expect(moodText({ ...base, on: false })).toContain("ANTHROPIC_API_KEY");
+    expect(moodText({ ...base, now: { state: "acting", tool: "pause_autopilot" } })).toBe(
+      "Acting: pause_autopilot",
+    );
+    expect(moodText({ ...base, now: { state: "thinking", title: "Losing streak" } })).toBe(
+      "Thinking: Losing streak",
+    );
+  });
+
+  it("budget and model names", () => {
+    expect(budgetText(base.budget)).toBe("$0.41 of $3");
+    expect(budgetText({ spent: null, limit: 2.5 })).toBe("$0.00 of $2.50");
+    expect(budgetPct({ spent: 6, limit: 3 })).toBe(100);
+    expect(budgetPct({ spent: 1.5, limit: 3 })).toBe(50);
+    expect(modelName("claude-sonnet-5-5")).toBe("Sonnet 5.5");
+    expect(modelName("claude-opus-5")).toBe("Opus 5");
+    expect(modelName("other")).toBe("other");
+    expect(rText(-1.234)).toBe("-1.23R");
+    expect(rText(null)).toBe("-");
+    expect(clock("2026-12-18T10:02:07")).toBe("10:02:07");
+    expect(clock("nope")).toBe("");
+  });
+
+  it("feed keeps steps in order without duplicates and caps its length", () => {
+    const a = mergeSteps([step(1), step(2)], [step(2), step(3)]);
+    expect(a.map((s) => s.id)).toEqual([1, 2, 3]);
+    expect(mergeSteps(a, [step(4)], 2).map((s) => s.id)).toEqual([3, 4]);
+  });
+
+  it("answers render **bold** without HTML", () => {
+    const p = answerParts("**What happened:** four stops <b>x</b>\nplain");
+    expect(p[0]).toEqual([
+      { bold: true, text: "What happened:" },
+      { bold: false, text: " four stops <b>x</b>" },
+    ]);
+    expect(p[1]).toEqual([{ bold: false, text: "plain" }]);
+  });
+});

@@ -15,6 +15,9 @@ description: Finish and deliver any change on this repo - checks, docs, commit, 
 - [ ] `bash scripts/check.sh web` passes; anything on screen: `bash scripts/check.sh all`.
       Run whole e2e projects, not `-g` filters: some tests depend on earlier ones (the journal
       test needs the webhook test's trade), so a filtered run fails for no real reason.
+      Type-check the web app with `npx tsc --noEmit` only: `npx tsc -b` writes .js files next to
+      every source (and vite/playwright .js configs), which then break eslint. If it happened,
+      delete the untracked .js twins of .ts/.tsx files and web/tsconfig.tsbuildinfo.
 - [ ] New table/column: a new numbered migration in engine/db/migrations (never edit an old one).
 - [ ] New agent: added to the agent lists (engine/agents/metrics, engine/scripts/deployer.py,
       api/routes/server.py, api/routes/stream.py, scripts/server.sh status/down) and

@@ -494,9 +494,97 @@ async def seed(pool: asyncpg.Pool) -> str:
             else "Bitcoin down call: sellers at the VAH", orjson.dumps(answers).decode(), bias,
             conf, tgt, inv, out, note,
         )  # fmt: skip
+    await seed_jarvis(pool)
     settings = Settings()
     _, secret = await AuthStore(pool, settings).create_user(USER)
     return secret
+
+
+JARVIS_ANSWER = (
+    "**What happened:** the BTC autopilot lost 4 trades in a row (-4.1R) this morning.\n"
+    "**What it means:** 3 of the 4 were trend pullbacks at a level that had already been"
+    " tested twice; the replay agrees (31 trades, -0.21R each).\n"
+    "**What I did:** paused the BTC autopilot for 6 hours and remembered the pattern.\n"
+    "**For you:** consider skipping pullbacks at a third test of a level."
+)
+
+
+async def seed_jarvis(pool: asyncpg.Pool) -> None:
+    """Jarvis: a finished thought with its steps, your question, a running one, memory."""
+
+    async def task(ago, origin, kind, title, model, status, rounds, cost, answer):
+        return await pool.fetchval(
+            "INSERT INTO jarvis_tasks (created_at, origin, trigger_kind, title, prompt, model,"
+            " status, rounds, cost_usd, answer, started_at, finished_at) VALUES"
+            " (now() - make_interval(mins => $1), $2, $3, $4, 'p', $5, $6, $7, $8, $9,"
+            " now() - make_interval(mins => $1),"
+            " CASE WHEN $6 = 'done' THEN now() - make_interval(mins => $1) + interval '40 s' END)"
+            " RETURNING id",
+            ago, origin, kind, title, model, status, rounds, cost, answer,
+        )  # fmt: skip
+
+    t1 = await task(95, "event", "loss_streak", "Losing streak: AUTOPILOT BTCUSD 4 losses in a"
+                    " row", "claude-opus-5-5", "done", 4, 0.042, JARVIS_ANSWER)  # fmt: skip
+    t2 = await task(40, "owner", "ask", "You asked: How is gold doing today?", "claude-opus-5-5",
+                    "done", 2, 0.018, "**What happened:** gold is ranging under 2,650.\n"
+                    "**What I did:** Nothing; the book is flat.")  # fmt: skip
+    t3 = await task(1, "event", "market_btc.move", "Market: BTCUSD moved 1.6% in 15 min",
+                    "claude-sonnet-5-5", "running", 1, 0.004, None)  # fmt: skip
+    steps = [
+        (t1, 95, "trigger", "Losing streak: AUTOPILOT BTCUSD 4 losses in a row", None, 0),
+        (t1, 95, "think", "Checking the book and the last trades first.", {"text": "Check"},
+         0.009),
+        (t1, 95, "tool", "autopilot({}) -> Autopilot books: BTCUSD paper risk $5.00 ...",
+         {"tool": "autopilot", "tier": "read", "input": {}, "result": "Autopilot books: ..."}, 0),
+        (t1, 94, "tool", 'trades({"symbol": "BTCUSD"}) -> 6 closed trades in 3 days; 2 won',
+         {"tool": "trades", "tier": "read", "input": {"symbol": "BTCUSD"},
+          "result": "6 closed trades in 3 days; 2 won; total -2.10R."}, 0),
+        (t1, 94, "think", "3 of 4 stops were pullbacks at a level tested twice before.",
+         {"text": "pattern"}, 0.012),
+        (t1, 94, "act", 'remember({"kind": "pattern", ...}) -> Remembered as #1',
+         {"tool": "remember", "tier": "safe", "input": {"kind": "pattern"}, "result": "#1"}, 0),
+        (t1, 94, "act", 'pause_autopilot({"symbol": "BTCUSD", "hours": 6}) -> Paused BTCUSD',
+         {"tool": "pause_autopilot", "tier": "safe", "input": {"symbol": "BTCUSD", "hours": 6},
+          "result": "Paused BTCUSD autopilot (no new trades)."}, 0),
+        (t1, 94, "answer", "What happened: the BTC autopilot lost 4 trades in a row ...",
+         {"text": JARVIS_ANSWER}, 0.021),
+        (None, 60, "skip", "Cooling down (trade_lost): Trade closed: AUTOPILOT PAPER XAUTUSD"
+         " stop: -1R", None, 0),
+        (t2, 40, "trigger", "You asked: How is gold doing today?", None, 0),
+        (t2, 40, "tool", 'journal({"symbol": "XAUTUSD"}) -> 40% hit rate · 5 calls',
+         {"tool": "journal", "tier": "read", "input": {"symbol": "XAUTUSD"}, "result": "..."}, 0),
+        (t2, 39, "answer", "What happened: gold is ranging under 2,650.", {"text": "gold"}, 0.018),
+        (t3, 1, "trigger", "Market: BTCUSD moved 1.6% in 15 min", None, 0),
+        (t3, 1, "tool", 'market({"symbol": "BTCUSD"}) -> BTCUSD 50,210 · 4h trend up',
+         {"tool": "market", "tier": "read", "input": {"symbol": "BTCUSD"}, "result": "..."}, 0.004),
+    ]  # fmt: skip
+    for tid, ago, kind, title, detail, cost in steps:
+        await pool.execute(
+            "INSERT INTO jarvis_steps (task_id, ts, kind, title, detail, cost_usd) VALUES"
+            " ($1, now() - make_interval(mins => $2), $3, $4, $5::jsonb, $6)",
+            tid, ago, kind, title, orjson.dumps(detail).decode() if detail else None, cost,
+        )  # fmt: skip
+    for kind, sym, text, conf in (
+        ("pattern", "BTCUSD", "Pullbacks at a level tested twice before keep failing"
+         " (3 of 4 stops)", 0.55),
+        ("mistake", "XAUTUSD", "Called gold up into the London open twice; both missed", 0.5),
+        ("note", None, "Owner prefers BTC risk to stay at $5 a trade while paper", 0.5),
+    ):  # fmt: skip
+        await pool.execute(
+            "INSERT INTO jarvis_memory (kind, symbol, text, confidence, task_id)"
+            " VALUES ($1, $2, $3, $4, $5)",
+            kind, sym, text, conf, t1,
+        )  # fmt: skip
+
+
+async def jarvis_heartbeat(pool: asyncpg.Pool, bus: RedisBus) -> None:
+    """The jarvis agent is not run in e2e: report it thinking about the running thought."""
+    tid = await pool.fetchval("SELECT id FROM jarvis_tasks WHERE status = 'running' LIMIT 1")
+    while True:
+        await bus.heartbeat("jarvis", {"agent": "jarvis", "state": "reading", "task": tid,
+                                       "title": "Market: BTCUSD moved 1.6% in 15 min",
+                                       "tool": "key_levels", "round": 2}, ttl_s=10)  # fmt: skip
+        await asyncio.sleep(3)
 
 
 def e2e_router(pool: asyncpg.Pool, secret: str) -> APIRouter:
@@ -554,6 +642,7 @@ async def main() -> None:
         ]
         tasks = [asyncio.create_task(a.run()) for a in agents]
         tasks.append(asyncio.create_task(market_feed(pool, bus, fake)))
+        tasks.append(asyncio.create_task(jarvis_heartbeat(pool, bus)))
 
         settings = Settings(
             api_origin=f"http://localhost:{port}",

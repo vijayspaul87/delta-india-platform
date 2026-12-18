@@ -44,6 +44,7 @@ AGENTS = [
     "setups",
     "autopilot",
     "reviewer",
+    "jarvis",
 ]
 OPEN = ("pending", "waiting_flat", "running")
 FINAL_CI = ("success", "failure")

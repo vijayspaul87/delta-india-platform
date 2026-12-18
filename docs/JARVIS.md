@@ -1,6 +1,6 @@
 # Jarvis: the platform's operator (design, 2026-12-18)
 
-Status: **design, not built**. Owner asked: "build jarvis around this, which works autonomously
+Status: **phase 1 built** (2026-12-18; PLAN.md §4.13). Phases 2-4 below are still to do. Owner asked: "build jarvis around this, which works autonomously
 for this app ... efficient, learns things and executes ... a cool page that shows what's
 happening behind the scenes", with FatihMakes/Mark-LVIII as the reference.
 

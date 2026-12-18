@@ -21,6 +21,7 @@ origin `autopilot`): the autopilot container holds no keys and never calls Delta
 | Tab | web/src/components/AutopilotPanel.tsx (+ `.ap-*` in styles.css) |
 | Key levels learned from 1h swings (held / broke score, rebuilt nightly; table key_levels) | engine/autopilot/levels.py |
 | Pullback setups (with-trend "pullback", "countertrend"), 90-day history replay (hist_* on autopilot_playbook) | engine/autopilot/pullback.py |
+| Jarvis, the operator (triggers, task engine, tier-gated tools; Jarvis screen) | engine/jarvis/, engine/agents/jarvis, api/routes/jarvis.py, web/src/pages/Jarvis.tsx (docs/JARVIS.md) |
 | Market journal (AI check-ins every 15 min, graded calls, scorecard; Journal -> Market) | engine/analysis/marketjournal.py, api/routes/checkins.py, web/src/components/MarketJournal.tsx |
 | Tables | bot_trades (context, plan, events, exit_reason, mfe_r, mae_r, r_mult, lesson), autopilot_books / _playbook / _reviews |
 
@@ -31,6 +32,9 @@ origin `autopilot`): the autopilot container holds no keys and never calls Delta
 - With-trend signals first (pick_signal). "countertrend" trades only after its 90-day replay
   pays (history_says_no); a replay that loses blocks any setup; a LIVE book takes only proven
   setups. Levels and the replay are rebuilt from data known at the time (no look-ahead).
+- Jarvis tools stay read / safe (tools.TIERS): a new tool that adds risk is a design change
+  (docs/JARVIS.md §3), never just a new entry. Tests: unit test_jarvis.py, integration
+  test_jarvis_agent.py (fake Claude), api test_jarvis_api.py, e2e "jarvis: ...".
 - Exits change only through the review's evidence rules, not by hand in code.
 - Anything that changes paper management must also work for live rows (mode 'live'): the
   stop moves on Delta via `desk.move_stop`, never only in the row. Test both

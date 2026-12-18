@@ -27,6 +27,7 @@ AGENTS = (
     "setups",
     "autopilot",
     "reviewer",
+    "jarvis",
 )
 
 

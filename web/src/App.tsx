@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { BotPage } from "./pages/Bot";
+import { JarvisPage } from "./pages/Jarvis";
 import { Server } from "./pages/Server";
 import {
   ApiError,
@@ -172,6 +173,7 @@ function Routes({
       </>
     );
   if (path === "/bot") return <BotPage />;
+  if (path === "/jarvis") return <JarvisPage />;
   if (path === "/server") return <Server />;
   if (path === "/commands") return <Commands />;
   if (path === "/multichart") return <MultiChart cfg={cfg} />;
