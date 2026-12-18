@@ -4547,3 +4547,84 @@ tr.selected td {
   color: var(--muted, #8a93a6);
   font-style: italic;
 }
+
+/* AI trade analysis (journal) */
+.trade-analysis {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border, #2a2f3a);
+  border-radius: 8px;
+  background: var(--panel-2, rgba(255, 255, 255, 0.02));
+}
+.ta-title,
+.ta-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ta-title h4 {
+  margin: 0;
+  flex: 1;
+}
+.ta-item {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border, #2a2f3a);
+}
+.ta-phase {
+  font-weight: 600;
+  font-size: 0.85em;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted, #8a93a6);
+}
+.ta-verdict {
+  margin: 6px 0 4px;
+  font-weight: 600;
+}
+.ta-text p {
+  margin: 2px 0;
+}
+.ta-bullet {
+  padding-left: 4px;
+}
+.ta-improve {
+  margin: 6px 0;
+  color: var(--accent, #f0b90b);
+}
+.ta-ask {
+  margin: 0 0 4px;
+}
+.ta-askrow {
+  margin-top: 10px;
+  gap: 8px;
+}
+.ta-askrow input {
+  flex: 1;
+  min-width: 0;
+}
+.ta-off {
+  color: var(--danger, #f6465d);
+}
+.ta-changes li {
+  margin: 6px 0;
+}
+.ta-feed {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.ta-feed li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border, #2a2f3a);
+}
+.ta-feed li p {
+  margin: 4px 0 0;
+}
+.ta-tags {
+  width: 100%;
+}
+.ta-grade {
+  margin-right: 6px;
+}

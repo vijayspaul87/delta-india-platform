@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { put, type AppConfig, type Dec } from "../api";
 import { Badge, Card, Empty, ErrorText, Tabs, toast } from "../components/ui";
 import { PaperJournal } from "../components/PaperJournal";
+import { AnalysisTab, TradeAnalysis } from "../components/TradeAnalysis";
 import { duration, fmt, num, pnlClass, price, signed, time } from "../format";
 import { useAction, useQuery } from "../hooks";
 import { Link, navigate } from "../router";
@@ -72,18 +73,25 @@ export function summarize(trades: JournalTrade[]) {
 const JOURNAL_TABS = [
   ["real", "Real trades"],
   ["paper", "Paper trades"],
+  ["analysis", "Analysis"],
 ] as const;
 
 export function Journal({ cfg, tab }: { cfg: AppConfig; tab?: string }) {
-  const current = tab === "paper" ? "paper" : "real";
+  const current = tab === "paper" || tab === "analysis" ? tab : "real";
   return (
     <>
       <Tabs
         tabs={JOURNAL_TABS}
         value={current}
-        onChange={(t) => navigate(t === "paper" ? "/journal/paper" : "/journal")}
+        onChange={(t) => navigate(t === "real" ? "/journal" : `/journal/${t}`)}
       />
-      {current === "paper" ? <PaperJournal symbols={cfg.symbols} /> : <RealJournal cfg={cfg} />}
+      {current === "paper" ? (
+        <PaperJournal symbols={cfg.symbols} />
+      ) : current === "analysis" ? (
+        <AnalysisTab />
+      ) : (
+        <RealJournal cfg={cfg} />
+      )}
     </>
   );
 }
@@ -293,6 +301,7 @@ function TradeCard({
               <dd>{fmt(t.fees_est, 4)} USD</dd>
             </dl>
           </div>
+          <TradeAnalysis tradeKey={t.key} />
           <NoteEditor t={t} onSaved={onSaved} />
           <p className="small">
             <Link to={`/trade/${encodeURIComponent(t.symbol)}`}>

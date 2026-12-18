@@ -55,6 +55,7 @@ class AgentRole(StrEnum):
     NEWS = "news"
     SETUPS = "setups"
     AUTOPILOT = "autopilot"
+    REVIEWER = "reviewer"
     API = "api"
     SCRIPT = "script"
 
@@ -159,6 +160,12 @@ class Settings(BaseSettings):
     ai_model: str = "claude-opus-5-5"
     ai_effort: str = "medium"
     ai_daily_limit: int = 40
+    # AI trade review (engine/agents/reviewer): every trade analysed at open and close, kept
+    # in the journal; a weekly digest of what to change. Same key; empty = off.
+    ai_review_enabled: bool = True
+    ai_review_effort: str = "low"
+    ai_review_daily_limit: int = Field(default=60, ge=0)  # reviews a day (the API bill)
+    ai_review_digest_utc: str = "19:00"  # daily digest of the last 7 days (HH:MM UTC); "" = off
     # Weekly performance report: day (mon..sun, "" = off), sent at the daily summary's time.
     alert_weekly_report_day: str = "sun"
 

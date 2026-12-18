@@ -16,6 +16,9 @@ Bring these up at the start of the next chat until done:
 4. Gold needs ~36 days of 1m candles for its ideas: `ta backfill XAUTUSD 60` once
    (BTC already has history).
 5. Check Bot -> Autopilot after a day: both books PAPER, decisions listed, first trades.
+6. **AI trade reviews** (2026-12-18, PLAN §4.10): deploy brings migration 0037 and the new
+   `reviewer` container. It needs ANTHROPIC_API_KEY in the server's .env (same key as /ask).
+   After a day: Journal -> Analysis should list reviews; the first digest comes at 00:30 IST.
 
 ## Autopilot (2026-12-17, PLAN §4.9)
 Paper-only agent trading BTCUSD and XAUTUSD as separate books, with a journal (why in / out,

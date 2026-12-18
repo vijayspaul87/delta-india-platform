@@ -657,6 +657,31 @@ test("journal explains the webhook trade and saves a note", async ({
   errs.check();
 });
 
+test("journal: AI analysis of a trade at entry and exit, questions, and what to improve", async ({ page }) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await nav(page, "Journal");
+  await page.getByRole("tab", { name: "Paper trades" }).click();
+  const row = page.locator("tr.pj-row").filter({ hasText: "autopilot" }).filter({ hasText: "XAUTUSD" }).first();
+  await row.click();
+  const ta = page.getByTestId("trade-analysis").first();
+  await expect(ta.getByTestId("ta-open")).toContainText("Grade B");
+  await expect(ta.getByTestId("ta-open")).toContainText("Improve: Give gold stops 1.2 ATR.");
+  await expect(ta.getByTestId("ta-close")).toContainText("Worked as planned");
+  await expect(ta.getByTestId("ta-close")).toContainText("let winner run");
+  await expect(ta.getByTestId("ta-question")).toContainText("Why not hold for 2.5R?");
+  await expect(ta.getByRole("button", { name: "Re-analyse" })).toBeVisible();
+  // Analysis tab: the digest, the tally, /ask answers and the newest reviews
+  await page.getByRole("tab", { name: "Analysis" }).click();
+  await expect(page.getByTestId("digest")).toContainText("Skip reversal setups until 30 trades prove them");
+  await expect(page.getByTestId("digest")).toContainText("Keep: Trailing winners from +1.5R.");
+  await expect(page.getByTestId("tally")).toContainText("1 trade reviewed");
+  await expect(page.getByTestId("analysis-feed")).toContainText("Q: market read?");
+  await expect(page.getByTestId("analysis-feed")).toContainText("Improve: Give gold stops 1.2 ATR.");
+  await expect(page.getByTestId("analysis-tab")).toContainText("The AI analyst is off");
+  errs.check();
+});
+
 test("ticket: lots of 500, size from risk, take-profit at 1:2; Risk page preset for 100x", async ({
   page,
 }) => {

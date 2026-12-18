@@ -13,6 +13,8 @@ description: Finish and deliver any change on this repo - checks, docs, commit, 
 - [ ] Tests added or changed for the new behaviour (unit; integration for DB/Redis; api test for
       endpoints; vitest for web helpers; an e2e assertion + e2e seed for anything on screen).
 - [ ] `bash scripts/check.sh web` passes; anything on screen: `bash scripts/check.sh all`.
+      Run whole e2e projects, not `-g` filters: some tests depend on earlier ones (the journal
+      test needs the webhook test's trade), so a filtered run fails for no real reason.
 - [ ] New table/column: a new numbered migration in engine/db/migrations (never edit an old one).
 - [ ] New agent: added to the agent lists (engine/agents/metrics, engine/scripts/deployer.py,
       api/routes/server.py, api/routes/stream.py, scripts/server.sh status/down) and

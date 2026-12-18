@@ -40,7 +40,7 @@ from engine.agents.alerts.botreport import build_bot_report
 from engine.agents.alerts.weekly import build_weekly
 from engine.agents.setups import setup_buttons
 from engine.agents.setups.bot import Bot
-from engine.analysis import ai
+from engine.analysis import ai, tradereview
 from engine.analysis.entry import load_setup
 from engine.analysis.trend import load_report
 from engine.common.mmactions import action_key, button, sign, verify
@@ -61,6 +61,7 @@ HELP = (
     " **/close** [btc|eth] close that position · **/deploy** update the server ·"
     " **/bot** auto-trading bot · **/ask** <question> AI analyst (read-only; it sees the"
     " last day's idea alerts: `/ask why the last sell idea?`) ·"
+    " **/ask trade** <journal key> <question> about one trade (kept in its journal) ·"
     " **/ask paper** review of the bot's paper results ·"
     " **/bot report** [week|month] auto-trading results table ·"
     " **/entry confirm** <id> <code> place a setup when the code dialog does not open.\n"
@@ -346,11 +347,32 @@ async def _ask_command(st: AppState, question: str, who: str, response_url: str)
         return _private(f"Daily limit of {st.settings.ai_daily_limit} AI questions reached.")
     await audit(st.pool, f"mattermost:{who}", "ai.ask", None, details={"question": question})
 
+    # "/ask trade <journal key> <question>": about one trade, kept on that trade's journal
+    words = question.split()
+    trade_key = words[1] if len(words) >= 2 and words[0].lower() == "trade" else None
+    if trade_key:
+        question = " ".join(words[2:]) or "Why did this trade work or fail, and what to change?"
+
     async def answer() -> dict[str, Any]:
-        a = await ai.ask(st.settings, st.pool, question)
+        facts = await tradereview.facts_for_key(st.pool, trade_key) if trade_key else None
+        if trade_key and facts is None:
+            return _private(f"No trade `{trade_key}` in the journal.")
+        if facts is not None:
+            try:
+                text, model = await tradereview.ask_trade(st.settings, st.pool, facts, question)
+                ok = True
+            except tradereview.ReviewError as e:
+                text, model, ok = f"The AI analyst failed: {e}.", "", False
+        else:
+            a = await ai.ask(st.settings, st.pool, question)
+            text, model, ok = a.text, a.model, a.ok
+        if ok:  # every answer is kept in the journal (Journal -> Analysis, or on the trade)
+            await tradereview.save_question(
+                st.pool, facts, question, text, model, f"mattermost:{who}"
+            )
         head = f":brain: **{who} asked:** {question}\n\n"
-        foot = "\n\n_AI analysis, read-only: it never places orders._"
-        return {"response_type": "in_channel", "text": head + a.text + foot}
+        foot = "\n\n_AI analysis, read-only: it never places orders. Saved to the journal._"
+        return {"response_type": "in_channel", "text": head + text + foot}
 
     url = _response_url(st, response_url)
     if url is None:  # no delayed reply possible: answer in this request

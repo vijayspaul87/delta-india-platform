@@ -407,6 +407,48 @@ async def seed(pool: asyncpg.Pool) -> str:
             ("XAUTUSD", "frvp", "learning", 6, 0.12, 50, "6 of 20 trades: still collecting"),
         ],
     )
+    # AI trade reviews (journal): the newest closed gold autopilot trade, reviewed at entry and
+    # exit, one question about it; a general /ask answer; a digest of what to improve
+    gold = await pool.fetchval(
+        "SELECT id FROM bot_trades WHERE strategy = 'autopilot' AND symbol = 'XAUTUSD'"
+        " AND closed_at IS NOT NULL ORDER BY coalesce(filled_at, opened_at) DESC LIMIT 1"
+    )
+    gkey = f"paper:{gold}"
+    await pool.executemany(
+        "INSERT INTO trade_reviews (trade_key, mode, strategy, symbol, side, phase, question,"
+        " grade, verdict, analysis, improve, tags, r_mult, model, created_by, created_at)"
+        " VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'e2e',$14,"
+        " now() - make_interval(mins => $15))",
+        [
+            (gkey, "paper", "autopilot", "XAUTUSD", "sell", "open", None, "B",
+             "Clean retest short with the trend; stop a little tight for gold.",
+             "- 4h trend down, retest of the broken zone held\n- stop 0.9 ATR above",
+             "Give gold stops 1.2 ATR.", ["with_trend", "good_location"], None, "reviewer",
+             150),
+            (gkey, "paper", "autopilot", "XAUTUSD", "sell", "close", None, "A",
+             "Worked as planned: the trail kept +1.7R of a +2.2R move.",
+             "- best +2.2R, worst -0.3R\n- the trail locked the gain when price turned",
+             "none: repeat this", ["with_trend", "let_winner_run"], 1.71, "reviewer", 100),
+            (gkey, "paper", "autopilot", "XAUTUSD", "sell", "question",
+             "Why not hold for 2.5R?", None, None,
+             "Price stalled at the 30m demand zone; the trail exited on the first higher low.",
+             None, [], None, "user:e2e", 90),
+            (None, None, None, "BTCUSD", None, "question", "market read?", None, None,
+             "Bias down below 50,600; watch the 49,900 demand zone.", None, [], None,
+             "mattermost:e2e", 60),
+        ],
+    )  # fmt: skip
+    await pool.execute(
+        "INSERT INTO improvement_digests (days, trades, tally, changes, text, model)"
+        " VALUES (7, 12, '{}'::jsonb, $1::jsonb, $2, 'e2e')",
+        orjson.dumps({
+            "summary": "Trend retests pay +0.6R a trade; counter-trend reversals lost 4R.",
+            "changes": [{"what": "Skip reversal setups until 30 trades prove them",
+                         "why": "5 of 6 lost, -4.1R", "where": "autopilot playbook"}],
+            "keep": "Trailing winners from +1.5R.",
+        }).decode(),
+        "Trend retests pay +0.6R a trade; counter-trend reversals lost 4R.",
+    )  # fmt: skip
     settings = Settings()
     _, secret = await AuthStore(pool, settings).create_user(USER)
     return secret

@@ -28,7 +28,7 @@ CANDLE_STREAM = "md.candles"
 MARK_INTERVAL_S = 1.0
 AGENTS = (
     "market_data", "risk", "execution", "reconciliation", "strategy_runner", "alerts",
-    "setups", "news", "autopilot",
+    "setups", "news", "autopilot", "reviewer",
 )  # fmt: skip
 
 

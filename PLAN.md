@@ -224,6 +224,33 @@ the other is batch work over the journal.
 
 ---
 
+### 4.10 Reviewer agent: the analyse step of the loop (2026-12-18)
+The platform's loop is run -> analyse -> get better -> build -> run. The reviewer is "analyse".
+- Every trade is reviewed by the AI analyst (engine/analysis/tradereview.py) when it opens
+  and when it closes: live trades (grouped from fills, journal key = opening fill id) and
+  paper trades (bot_trades: strategies and the autopilot, key `paper:<id>`). Live bot trades
+  are covered by their fills, not reviewed twice.
+- One Messages API call per review, no tools, a fixed JSON schema: grade A-D, verdict,
+  analysis, one improvement, tags from a closed list (with/against trend, location, stop too
+  tight/wide, gave back profit, let winner run ...). Input: the trade's facts, the strategy's
+  record and earlier reviews (so a repeating lesson is called out), the latest digest, the
+  market snapshot of /ask. Everything is data inside <data>, never instructions.
+- Order: closed trades first, then live, autopilot, the rest; at most 4 a minute and
+  AI_REVIEW_DAILY_LIMIT (60) a day; a failed review is retried after 30 min. Reviews of live
+  and autopilot trades are posted (`trade.review`); the rest stay in the journal.
+- Daily digest (AI_REVIEW_DIGEST_UTC, 19:00 UTC = 00:30 IST): the last 7 days of reviews,
+  tallied (grades, tags with their R, by strategy), turned into at most 3 changes (what, why
+  with the evidence, where) and what to keep. Stored in improvement_digests, posted
+  (`trade.digest`), fed to later reviews and to /ask. The changes are proposals: the owner or
+  a Claude session builds them (and the autopilot's own review still decides its exits).
+- Questions are kept too: Mattermost `/ask` answers and the app's "Ask the analyst" go to
+  Journal -> Analysis; `/ask trade <key> ...` and "Ask about this trade" stay on the trade.
+- Tables: trade_reviews (one open and one close review per trade, plus questions),
+  improvement_digests (migration 0037). API: GET /reviews, GET /reviews/feed,
+  POST /reviews/{key}/analyze, /reviews/{key}/ask, /reviews/ask, /reviews/digest (shared
+  daily limit with /ask, audited, no step-up: nothing here can place an order).
+- Read-only: the reviewer container holds no Delta keys, only ANTHROPIC_API_KEY. Off without it.
+
 ## 5. Data
 
 - **Live**: Market Data agent records ticks, order book snapshots and candles 24/7 into TimescaleDB.

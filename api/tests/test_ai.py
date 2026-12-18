@@ -138,6 +138,33 @@ async def test_ask_command_answers_in_channel_with_a_daily_cap(api, settings, mo
     assert len(fake.calls) == 2
 
 
+async def test_ask_answers_are_kept_in_the_journal_and_ask_trade(api, monkeypatch):
+    from engine.analysis import tradereview as tr
+
+    fake = FakeClaude(text="Hold: the trend is up.")
+    monkeypatch.setattr(ai, "make_client", lambda s: fake)
+    await api.c.post(f"{URL}/command", **slash("hold my btc?"))
+    row = await api.pool.fetchrow("SELECT * FROM trade_reviews")
+    assert row["phase"] == "question" and row["trade_key"] is None
+    assert row["question"] == "hold my btc?" and row["analysis"] == "Hold: the trend is up."
+    assert row["created_by"] == "mattermost:vijay"
+    # /ask trade <key> <question>: about one trade, kept on it
+    tid = await api.pool.fetchval(
+        "INSERT INTO bot_trades (mode, strategy, symbol, side, size, entry, stop_loss,"
+        " take_profit, risk_usd, setup_id, opened_at, filled_at) VALUES ('paper','autopilot',"
+        " 'BTCUSD','buy',10,50000,49500,51500,5,'a1',now(),now()) RETURNING id"
+    )
+    tfake = FakeClaude(text="The stop sits under the zone: fine.")
+    monkeypatch.setattr(tr, "make_client", lambda s: tfake)
+    r = (await api.c.post(f"{URL}/command", **slash(f"trade paper:{tid} is the stop ok?"))).json()
+    assert "stop sits under the zone" in r["text"] and "Saved to the journal" in r["text"]
+    assert "Trade paper:" in tfake.calls[0]["messages"][0]["content"]
+    keys = [x["trade_key"] for x in await api.pool.fetch("SELECT trade_key FROM trade_reviews")]
+    assert f"paper:{tid}" in keys
+    r = (await api.c.post(f"{URL}/command", **slash("trade paper:999 why"))).json()
+    assert "No trade `paper:999`" in r["text"]
+
+
 async def test_delayed_reply_goes_only_to_the_internal_mattermost(api, settings):
     st = SimpleNamespace(settings=settings)
     good = "https://chat.tradearena.co.in/hooks/commands/abc123"

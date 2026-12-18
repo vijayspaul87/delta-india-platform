@@ -83,7 +83,7 @@ case "${1:-}" in
   status)
     if is_live; then echo "Exchange: LIVE (real money)"; else echo "Exchange: TESTNET"; fi
     "${COMPOSE[@]}" "${ALL[@]}" ps
-    for agent in market_data risk execution reconciliation strategy_runner alerts news setups autopilot; do
+    for agent in market_data risk execution reconciliation strategy_runner alerts news setups autopilot reviewer; do
       echo "== ${agent}"
       "${COMPOSE[@]}" exec -T redis sh -c \
         "redis-cli -a \"\$REDIS_PASSWORD\" --no-auth-warning get health:${agent}" \
@@ -183,7 +183,7 @@ case "${1:-}" in
     ;;
   down)
     "${COMPOSE[@]}" --profile trading --profile control stop risk execution reconciliation \
-      strategy_runner api alerts news setups autopilot
+      strategy_runner api alerts news setups autopilot reviewer
     ;;
   add-user)
     [[ -n "${2:-}" ]] || { echo "usage: server.sh add-user NAME"; exit 1; }

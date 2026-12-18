@@ -43,6 +43,7 @@ AGENTS = [
     "news",
     "setups",
     "autopilot",
+    "reviewer",
 ]
 OPEN = ("pending", "waiting_flat", "running")
 FINAL_CI = ("success", "failure")

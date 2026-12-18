@@ -26,6 +26,7 @@ AGENTS = (
     "news",
     "setups",
     "autopilot",
+    "reviewer",
 )
 
 

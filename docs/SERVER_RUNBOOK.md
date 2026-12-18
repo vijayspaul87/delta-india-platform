@@ -216,7 +216,10 @@ Access application**: Mattermost's own login protects it (turn on MFA, no open s
    to `MATTERMOST_COMMAND_TOKEN`. Ask anything: `/ask is my BTC long safe?`, `/ask eth setup?`,
    `/ask` alone for a market read. It sees prices, the 4h trend, 30m zones, your positions,
    orders, risk limits and running strategies; it cannot place or change orders. Only the API
-   container gets the key. `AI_DAILY_LIMIT` (default 40 questions a day) caps the bill.
+   container and the `reviewer` container get the key. `AI_DAILY_LIMIT` (default 40 questions
+   a day) caps the bill. The same key turns on the AI trade reviews (reviewer agent: every
+   trade analysed at open and close, Journal -> Analysis, daily digest); `AI_REVIEW_DAILY_LIMIT`
+   (default 60) caps those. `/ask trade <key> <question>` asks about one journal trade.
 
 ### From the phone (Termius) and the `ta` command
 

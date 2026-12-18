@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+### Added (every trade analysed: run -> analyse -> get better)
+- New agent `reviewer` (own container, no Delta keys, read-only): every trade, live or paper
+  (strategies and autopilot), gets an AI review when it opens and when it closes: a grade
+  (A-D), a one-line verdict, why it worked or failed, one concrete improvement and tags.
+  Reviews of live and autopilot trades are also posted to Mattermost. At most 60 a day.
+- In the journal (Real trades and Paper trades), each trade now shows its "AI analysis" (at
+  entry, at exit), with "Analyse now" / "Re-analyse" and "Ask about this trade"; the answers
+  stay on the trade.
+- New Journal -> Analysis tab: "What to improve" (a daily digest of the last 7 days of
+  reviews: up to 3 changes with the evidence, and what to keep), the week's tally (grades,
+  what the reviews found and what it cost in R), "Ask the analyst", and the latest analysis.
+- Mattermost `/ask` answers are now kept in Journal -> Analysis; `/ask trade <key> <question>`
+  asks about one trade and keeps the answer on it. `/ask` also sees the latest reviews and
+  digest, so it can answer "what is going wrong?".
+- Migration 0037 (trade_reviews, improvement_digests). Needs ANTHROPIC_API_KEY on the server
+  (the same key as /ask); without it the reviews are off and the app says so.
+
 ### Added (how Claude works on this repo)
 - Playbooks for Claude sessions in `.claude/skills/`: ship (definition of done), screenshot,
   autopilot. `bash scripts/check.sh [python|web|all|e2e]` runs every check in order.

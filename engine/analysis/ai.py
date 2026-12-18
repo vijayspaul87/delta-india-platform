@@ -63,6 +63,8 @@ is given); "reversal" = a 30m close beyond the last lower high / higher low; "re
 came back to a missed idea's level and held (a probable trade); "zone break" = a zone closed \
 through, now flipped (wait for the retest); "failed reversal" = a false break, the old trend \
 goes on. These are ideas, never orders.
+- The platform reviews every trade; "Recent trade reviews" and the "improvement digest" in \
+<data> are its own lessons: use them when asked what is going wrong or what to change.
 - Keep it under about 250 words unless the question asks for more. Use short Mattermost \
 markdown (bold, bullets); no tables wider than 4 columns."""
 
@@ -202,6 +204,7 @@ async def build_context(pool: Any, symbol: str, now: datetime | None = None) -> 
             f" @ {_f(t['entry'])}, SL {_f(t['stop_loss'])}, TP {_f(t['take_profit'])}"
         )
     out.extend(await _recent_ideas(pool, now))
+    out.extend(await _recent_reviews(pool))
     for mode in ("paper", "live"):
         for days in (30, None):
             a = await paper.load(pool, mode, days)
@@ -243,6 +246,29 @@ async def _recent_ideas(pool: Any, now: datetime, hours: int = 24) -> list[str]:
         if g:
             line += f"; guide: {g.get('means')} -> {g.get('do')}"
         out.append(line[:900])
+    return out
+
+
+async def _recent_reviews(pool: Any) -> list[str]:
+    """What the trade reviews concluded lately (journal) and the latest digest: the platform's
+    own lessons, so an answer can build on them."""
+    out: list[str] = []
+    dg = await pool.fetchrow(
+        "SELECT created_at, text FROM improvement_digests ORDER BY created_at DESC LIMIT 1"
+    )
+    if dg:
+        out.append(f"Latest improvement digest ({dg['created_at']:%d %b}): {dg['text'][:700]}")
+    rows = await pool.fetch(
+        "SELECT created_at, mode, strategy, symbol, grade, verdict, improve FROM trade_reviews"
+        " WHERE phase = 'close' ORDER BY created_at DESC LIMIT 8"
+    )
+    if rows:
+        out.append("Recent trade reviews (newest first):")
+        out += [
+            f"- {r['created_at']:%d %b %H:%M} {r['strategy']} {r['symbol']} ({r['mode']})"
+            f" {r['grade']}: {r['verdict']} Improve: {r['improve']}"
+            for r in rows
+        ]
     return out
 
 

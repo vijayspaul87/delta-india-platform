@@ -7,6 +7,7 @@ import { duration, fmt, pnlClass, price, signed, time } from "../format";
 import { useAction, useQuery } from "../hooks";
 import { groupStats, paperStats, pfText, type PaperStats, type PaperTrade } from "../paperStats";
 import { Link } from "../router";
+import { TradeAnalysis } from "./TradeAnalysis";
 import { Card, Empty, ErrorText, toast } from "./ui";
 
 const RESULT: Record<string, [string, string]> = {
@@ -276,6 +277,7 @@ function Row({ t, onSaved }: { t: PaperTrade; onSaved: () => void }) {
               </dl>
               <PaperNote t={t} onSaved={onSaved} />
             </div>
+            <TradeAnalysis tradeKey={t.key} />
             <p className="small">
               <Link to={`/trade/${encodeURIComponent(t.symbol)}`}>Open {t.symbol} on the chart →</Link>
             </p>
