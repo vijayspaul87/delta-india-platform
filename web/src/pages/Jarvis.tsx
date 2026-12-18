@@ -713,6 +713,40 @@ const STATUS: Record<JTask["status"], string> = {
   cancelled: "cancelled",
 };
 
+// One tab per section. Every pane stays mounted (hidden with CSS) so live data keeps updating.
+const TABS: [string, string][] = [
+  ["market", "Market & books"],
+  ["agents", "Agents"],
+  ["tools", "What it may do"],
+  ["thoughts", "Thoughts"],
+  ["memory", "Memory"],
+  ["neural", "Neural view"],
+  ["needs", "Needs you"],
+  ["build", "Build next"],
+  ["book", "Its own book"],
+  ["watching", "Your positions"],
+  ["lab", "Backtest lab"],
+  ["code", "Code changes"],
+  ["feed", "Behind the scenes"],
+];
+const TAB_KEY = "jv-tab";
+
+function readTab(): string {
+  const ids = TABS.map(([id]) => id);
+  const h = window.location.hash.replace(/^#/, "");
+  if (ids.includes(h)) return h;
+  const saved = localStorage.getItem(TAB_KEY);
+  return saved && ids.includes(saved) ? saved : "market";
+}
+
+function Pane({ id, tab, children }: { id: string; tab: string; children: React.ReactNode }) {
+  return (
+    <div role="tabpanel" id={`jv-pane-${id}`} aria-labelledby={`jv-tab-${id}`} className="jv-pane" hidden={tab !== id} data-testid={`jv-pane-${id}`}>
+      {children}
+    </div>
+  );
+}
+
 export function JarvisPage() {
   const q = useQuery<JState>("/jarvis", { pollMs: 3000 });
   const s = q.data;
@@ -722,6 +756,22 @@ export function JarvisPage() {
   const [steer, setSteer] = useState("");
   const [sel, setSel] = useState<number | null>(null);
   const act = useAction();
+  const [tab, setTab] = useState(readTab);
+  const pickTab = (id: string) => {
+    setTab(id);
+    localStorage.setItem(TAB_KEY, id);
+    window.history.replaceState(null, "", `#${id}`);
+  };
+  useEffect(() => {
+    const onHash = () => setTab(readTab());
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+  // urgent items: shown as a count on their tab while it is hidden
+  const badges: Record<string, number> = {
+    needs: (s?.proposals ?? []).filter((p) => p.status === "pending").length,
+    agents: s?.kill ? 1 : 0,
+  };
 
   useEffect(() => {
     let stop = false;
@@ -891,8 +941,38 @@ export function JarvisPage() {
       </div>
       <ErrorText error={q.error} />
 
-      <div className="jv-grid">
-        <div className="jv-col">
+      <div className="jv-center">
+        <Core s={s} m={m} level={voice === "listening" || voice === "speaking" ? level : 0} canTalk={talk && !!s?.on} onTap={tapCore} />
+        {(voice === "listening" || voice === "waiting") && heard && (
+          <div className="jv-heard" data-testid="jv-heard">“{heard}”</div>
+        )}
+        <div className="jv-now">{s?.now?.title ? <>#{s.now.task} {s.now.title}{s.now.round ? ` · round ${s.now.round}` : ""}</> : "Waiting for something worth a thought"}</div>
+      </div>
+
+      <div className="jv-tabs" role="tablist" aria-label="Jarvis sections" data-testid="jv-tabs">
+        {TABS.map(([id, label]) => (
+          <button
+            key={id}
+            role="tab"
+            id={`jv-tab-${id}`}
+            aria-selected={tab === id}
+            aria-controls={`jv-pane-${id}`}
+            className={`jv-tab ${tab === id ? "on" : ""}`}
+            data-testid={`jv-tab-${id}`}
+            onClick={() => pickTab(id)}
+          >
+            {label}
+            {tab !== id && (badges[id] ?? 0) > 0 && (
+              <span className="jv-badge" data-testid={`jv-badge-${id}`} aria-label={`${badges[id]} need attention`}>
+                {badges[id]}
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
+
+      <div className="jv-panes">
+        <Pane id="market" tab={tab}>
           <Panel n="01" title="Market & books" testid="jv-market">
             {(s?.market ?? []).map((m) => (
               <div key={m.symbol} className="jv-row">
@@ -924,6 +1004,8 @@ export function JarvisPage() {
               </div>
             ))}
           </Panel>
+        </Pane>
+        <Pane id="agents" tab={tab}>
           <Panel n="02" title="Agents" testid="jv-agents">
             <div className="jv-agents">
               {(s?.agents ?? []).map((a) => (
@@ -943,6 +1025,8 @@ export function JarvisPage() {
               news; it checks the charts every minute without AI and posts its verdict to Mattermost.
             </p>
           </Panel>
+        </Pane>
+        <Pane id="tools" tab={tab}>
           <Panel n="03" title="What it may do" testid="jv-tools">
             <p className="small muted">
               Reads everything; takes risk away (pause, hold a setup, kill switch); tunes paper books (undo below); asks you before going live
@@ -956,17 +1040,8 @@ export function JarvisPage() {
               ))}
             </div>
           </Panel>
-        </div>
-
-        <div className="jv-center">
-          <Core s={s} m={m} level={voice === "listening" || voice === "speaking" ? level : 0} canTalk={talk && !!s?.on} onTap={tapCore} />
-          {(voice === "listening" || voice === "waiting") && heard && (
-            <div className="jv-heard" data-testid="jv-heard">“{heard}”</div>
-          )}
-          <div className="jv-now">{s?.now?.title ? <>#{s.now.task} {s.now.title}{s.now.round ? ` · round ${s.now.round}` : ""}</> : "Waiting for something worth a thought"}</div>
-        </div>
-
-        <div className="jv-col">
+        </Pane>
+        <Pane id="thoughts" tab={tab}>
           <Panel n="04" title="Thoughts" testid="jv-tasks">
             {!s?.tasks.length && <p className="muted small">No thoughts yet.</p>}
             <div className="jv-tasks">
@@ -981,6 +1056,8 @@ export function JarvisPage() {
               ))}
             </div>
           </Panel>
+        </Pane>
+        <Pane id="memory" tab={tab}>
           <Panel n="05" title="Memory" testid="jv-memory">
             <div className="small muted">
               {["rule", "pattern", "mistake", "note", "fact"].map((k) => `${s?.memory.counts[k] ?? 0} ${k}s`).join(" · ")}
@@ -1005,31 +1082,38 @@ export function JarvisPage() {
               </p>
             )}
           </Panel>
-        </div>
-      </div>
-
-      <section className="jv-panel jv-neural-panel">
-        <header>
-          <span className="jv-n">09</span>
-          <h3>Neural view: what it is doing</h3>
-          <span className="muted small">every step travels the network live · hover a node for what it is</span>
-        </header>
-        <JarvisNeural s={s} steps={steps} mood={m} />
-      </section>
-
-      <div className="jv-row2">
-        <NeedsYou proposals={s?.proposals ?? []} changes={s?.changes ?? []} busy={act.busy} onDecide={decide} onUndo={undo} />
-        <BuildList ideas={s?.ideas ?? []} busy={act.busy} onSet={setIdea} />
-      </div>
-      <div className="jv-row2">
-        <PaperBook book={s?.book} env={s?.env} busy={act.busy} onMode={setBookMode} />
-        <Watching list={s?.watching ?? []} />
-      </div>
-      <div className="jv-lab-wrap">
-        <Lab />
-      </div>
-      <div className="jv-lab-wrap">
-        <Code />
+        </Pane>
+        <Pane id="neural" tab={tab}>
+        <section className="jv-panel jv-neural-panel">
+          <header>
+            <span className="jv-n">09</span>
+            <h3>Neural view: what it is doing</h3>
+            <span className="muted small">every step travels the network live · hover a node for what it is</span>
+          </header>
+          <JarvisNeural s={s} steps={steps} mood={m} />
+        </section>
+        </Pane>
+        <Pane id="needs" tab={tab}>
+          <NeedsYou proposals={s?.proposals ?? []} changes={s?.changes ?? []} busy={act.busy} onDecide={decide} onUndo={undo} />
+        </Pane>
+        <Pane id="build" tab={tab}>
+          <BuildList ideas={s?.ideas ?? []} busy={act.busy} onSet={setIdea} />
+        </Pane>
+        <Pane id="book" tab={tab}>
+          <PaperBook book={s?.book} env={s?.env} busy={act.busy} onMode={setBookMode} />
+        </Pane>
+        <Pane id="watching" tab={tab}>
+          <Watching list={s?.watching ?? []} />
+        </Pane>
+        <Pane id="lab" tab={tab}>
+          <Lab />
+        </Pane>
+        <Pane id="code" tab={tab}>
+          <Code />
+        </Pane>
+        <Pane id="feed" tab={tab}>
+          <Feed steps={steps} onTask={setSel} changes={s?.changes} onUndo={undo} />
+        </Pane>
       </div>
 
       {picked && (
@@ -1042,8 +1126,6 @@ export function JarvisPage() {
           {picked.answer ? <Answer text={picked.answer} /> : picked.error ? <p className="neg">{picked.error}</p> : <p className="muted">Still thinking… watch the feed below.</p>}
         </section>
       )}
-
-      <Feed steps={steps} onTask={setSel} changes={s?.changes} onUndo={undo} />
 
       <div className="jv-ask">
         <textarea

@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Changed (Jarvis screen: tabs instead of one long page; layout only)
+- One tab per section (Market & books ... Behind the scenes); only the open one shows, the last
+  one is remembered (URL hash, then local storage). Every section stays mounted while hidden,
+  so live data keeps updating. A hidden "Needs you" tab shows a count of pending approvals and
+  "Agents" shows a badge while the kill switch is on. The bar scrolls sideways on phones. The
+  core, the ask box and the opened thought stay above / below the tabs. E2E test added.
+
 ### Fixed (CI on GitHub was red, so nothing could deploy with "CI must pass")
 - The Kaggle notebook no longer fails the lint step (notebooks are excluded from it), and the
   iPhone-size browser test of order size tiers passes when it runs after the Android one.

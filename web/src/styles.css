@@ -5131,3 +5131,35 @@ tr.selected td {
 .jv-code p { margin: 4px 0; overflow-wrap: anywhere; }
 .jv-code-files { margin: 4px 0; padding-left: 16px; max-height: 160px; overflow: auto; }
 .jv-code input[aria-label="Type DEPLOY"] { width: 110px; }
+
+/* Jarvis tabs: one section at a time; the bar scrolls sideways on narrow screens */
+.jv-tabs {
+  display: flex;
+  gap: 6px;
+  margin: 12px 0;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 6px;
+}
+.jv-tab {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+}
+.jv-tab.on { border-color: var(--jv-dim); font-weight: 600; }
+.jv-badge {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: #d33;
+  color: #fff;
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+}
+.jv-pane[hidden] { display: none; }
