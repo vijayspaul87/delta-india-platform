@@ -15,6 +15,9 @@
   record passes the readiness checks; live orders only after the owner turned the book live.
 - The owner's own positions: checks each new one (position.opened) and gives heads-ups (no
   stop, near the stop / target) from the watch; the app reads them aloud.
+- The backtest lab (engine/jarvis/lab.py): a queued "backtest everything" run is started in its
+  own process (`python -m engine.jarvis.lab <id>`, so Jarvis keeps answering); when it ends,
+  the result is posted (`jarvis.backtest`) and the app says it aloud.
 
 No Delta keys: its one order path is take_trade, an intent through Risk -> Execution.
 """
@@ -23,6 +26,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import sys
 import time
 from datetime import UTC, datetime
 from typing import Any
@@ -30,7 +34,7 @@ from typing import Any
 from engine.common.bus import RedisBus
 from engine.common.config import Settings
 from engine.common.trading.streams import ALERTS
-from engine.jarvis import book, learn, triggers, watch
+from engine.jarvis import book, lab, learn, triggers, watch
 from engine.jarvis import engine as E
 
 log = logging.getLogger("jarvis")
@@ -83,6 +87,8 @@ class JarvisAgent:
         self.watch = watch.ChartWatch(pool, bus.redis, bus.prefix, settings)
         self._watched = 0.0
         self._booked = 0.0
+        self._lab: tuple[int, Any] | None = None  # (run id, its process)
+        self._lab_checked = 0.0
 
     @property
     def on(self) -> bool:
@@ -204,6 +210,50 @@ class JarvisAgent:
                     {"proposal": pid},
                 )
 
+    async def keep_lab(self, now: float | None = None) -> int | None:
+        """Every 5 s: start the next queued backtest in its own process; when it ends, post the
+        result. Returns the id of a run that just finished."""
+        now = time.time() if now is None else now
+        if now - self._lab_checked < 5:
+            return None
+        self._lab_checked = now
+        if self._lab is not None:
+            rid, proc = self._lab
+            if proc.returncode is None:
+                return None
+            self._lab = None
+            await self.pool.execute(  # a crashed process leaves the row running
+                "UPDATE jarvis_backtests SET status = 'failed', finished_at = now(),"
+                " error = 'the backtest process stopped' WHERE id = $1 AND status = 'running'",
+                rid,
+            )
+            await self.lab_done(rid)
+            return rid
+        rid = await self.pool.fetchval(
+            "SELECT id FROM jarvis_backtests WHERE status = 'queued' ORDER BY id LIMIT 1"
+        )
+        if rid is None:
+            return None
+        proc = await asyncio.create_subprocess_exec(sys.executable, "-m", "engine.jarvis.lab",
+                                                    str(rid))  # fmt: skip
+        self._lab = (int(rid), proc)
+        await E.step(self.pool, None, "act", f"Backtesting every strategy (run #{rid})",
+                     {"backtest": rid})  # fmt: skip
+        return None
+
+    async def lab_done(self, rid: int) -> None:
+        r = await lab.latest(self.pool, rid)
+        if r is None:
+            return
+        ok = r["status"] == "done"
+        text = r["summary"] if ok else f"Backtest #{rid} failed: {r['error']}"
+        await E.step(self.pool, None, "learn" if ok else "error", text[:300], {"backtest": rid})
+        await self.bus.publish_json(ALERTS, "jarvis.backtest", {
+            "severity": "important", "agent": f"jarvis:backtest:{rid}",
+            "title": f"JARVIS · backtest #{rid} {'done' if ok else 'failed'}", "note": text,
+            "backtest": rid,
+        })  # fmt: skip
+
     async def learn(self) -> list[learn.Change]:
         changes = await learn.update_all(self.pool)
         for c in changes:
@@ -257,6 +307,10 @@ class JarvisAgent:
             await self.keep_book()
         except Exception:
             log.exception("jarvis book failed")
+        try:
+            await self.keep_lab()
+        except Exception:
+            log.exception("jarvis lab failed")
         tid = await E.next_task(self.pool)
         if tid is None:
             return
@@ -278,6 +332,10 @@ class JarvisAgent:
             log.warning("Jarvis is off (no ANTHROPIC_API_KEY or JARVIS_ENABLED=0)")
         await self.bus.ensure_group(ALERTS, GROUP)
         await E.recover(self.pool)
+        await self.pool.execute(  # a run cut off by a restart is not resumed
+            "UPDATE jarvis_backtests SET status = 'failed', finished_at = now(),"
+            " error = 'interrupted by a restart: ask again' WHERE status = 'running'"
+        )
         while not self._stop:
             try:
                 await self.cycle()

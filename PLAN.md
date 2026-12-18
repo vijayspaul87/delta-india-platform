@@ -314,6 +314,10 @@ on key levels it learns from past prices.
   held of tested, distance in the symbol's unit) and a "History replay" column in the playbook.
 
 ### 4.13 Jarvis: the operator agent (phases 1-4 built 2026-12-18)
+- Backtest lab (built 2026-12-18, docs/JARVIS.md §10): `backtest_all` / panel 12 tests every
+  strategy (bot strategies, autopilot setups, FRVP) on Bybit history or Delta's candles in a
+  separate process; fixed-rule verdicts; result posted and spoken. Table jarvis_backtests
+  (migration 0046).
 One agent that joins the loop: watches events, thinks with Claude (Sonnet for routine, Opus
 for plans and anything touching live money), acts inside a tier table (read / safe / paper
 changes / needs the owner / never), learns patterns with evidence and confidence, and shows

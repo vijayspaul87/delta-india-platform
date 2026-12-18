@@ -70,6 +70,8 @@ CASES: tuple[Case, ...] = (
         "market",
     ),
     C("I just bought bitcoin by hand. Check my position: is my stop ok?", "positions"),
+    C("Backtest all our strategies on the last two years", "backtest_all"),
+    C("What did the backtest find? Which strategy is best?", "backtest_results"),
 )
 
 

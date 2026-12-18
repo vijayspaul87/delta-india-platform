@@ -58,8 +58,12 @@ Bring these up at the start of the next chat until done:
 11. **Bybit history** (2026-12-18, PLAN §5): after deploy run `ta bybit-load` (1-2 hours
     for all of bitcoin since 2020, a few minutes for gold; resumable), then `ta bybit-check`
     and paste the output: both should say CLOSE. Then Strategies -> backtest with Prices
-    "Bybit history (years)". Also still open: `ta tardis-check 2026-12-01`. Next: a Jarvis
-    tool to backtest every strategy on this history by one command or voice.
+    "Bybit history (years)". Also still open: `ta tardis-check 2026-12-01`.
+12. **Jarvis backtest lab** (2026-12-18, docs/JARVIS.md §10): deploy brings migration 0046.
+    After `ta bybit-load`, say "backtest all our strategies" to Jarvis (or panel 12 on the
+    Jarvis screen); the result is spoken and posted after a few minutes. Run `ta jarvis-bench`
+    (now 30 cases). Next from the owner's list: Jarvis-driven code change / build / test /
+    deploy (GitHub issue + Claude Code + CI + a deploy card with step-up).
 
 ## Autopilot (2026-12-17, PLAN §4.9)
 Agent trading BTCUSD and XAUTUSD as separate books, with a journal (why in / out, MFE / MAE,

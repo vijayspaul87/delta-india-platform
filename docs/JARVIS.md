@@ -177,3 +177,24 @@ minute (`watch.position_flags`): no stop-loss order 2 minutes after it opened
 "Read answers aloud" is on. Jarvis cannot change the owner's positions. JARVIS_POSITIONS=false
 turns this off.
 
+## 10. The backtest lab (2026-12-18)
+
+"Backtest all our strategies" (said or typed to Jarvis, or the Jarvis screen's panel 12 button)
+runs every strategy that has a backtest on BTCUSD and XAUTUSD: the four bot strategies with
+their saved settings (engine/backtest), the autopilot's two setups with its current exits
+(autopilot/pullback.py history) and FRVP POC retests (2R, stop to entry at +1R). History is
+Bybit's (`BYBIT:<symbol>`, years, loaded by `server.sh bybit-load` and checked against Delta
+by `bybit-check`; default 2 years, up to 3) or Delta's own stored candles (up to a year).
+
+- Tools: `backtest_all` (tier safe: it only reads candles) queues a run in jarvis_backtests;
+  `backtest_results` (read) gives the summary and one line per strategy and symbol.
+  POST / GET /jarvis/backtests do the same for the app. One run at a time.
+- The jarvis agent (`keep_lab`, every 5 s) starts a queued run in its own process
+  (`python -m engine.jarvis.lab <id>`), so a run of a few minutes never stalls Jarvis; when it
+  ends the result is posted (`jarvis.backtest`, Mattermost) and the heads-up card says it
+  aloud. A run cut off by a restart is marked failed ("ask again").
+- Verdicts by fixed rules, after fees (no AI): too few trades (< 30); losing (R per trade
+  <= 0); promising (>= +0.10R, profit factor >= 1.3 and both halves of the period positive);
+  otherwise not proven. A backtest is evidence for a paper trial, never by itself a reason to
+  go live; Jarvis says so.
+

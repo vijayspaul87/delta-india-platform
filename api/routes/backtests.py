@@ -22,6 +22,7 @@ from pydantic import BaseModel, Field
 
 from api.deps import AppState, Ctx, ctx, jload
 from engine.backtest.run import run_backtest
+from engine.strategies.data import load_1m
 from engine.strategies.mtf import MtfParams
 from engine.strategies.registry import InvalidParams
 from engine.strategies.registry import schema as strategy_schema
@@ -70,26 +71,7 @@ def series(symbol: str, price: str) -> tuple[str, bool]:
 
 
 async def load_candles(st: AppState, symbol: str, days: int, mark: bool) -> list[Bar]:
-    """1m bars, oldest first, read a month at a time as floats (years of Bybit history would
-    otherwise sit in memory as Decimal rows)."""
-    end = datetime.now(UTC)
-    t = end - timedelta(days=days)
-    out: list[Bar] = []
-    while t < end:
-        nxt = min(t + timedelta(days=30), end)
-        rows = await st.pool.fetch(
-            "SELECT extract(epoch FROM ts)::bigint AS t, open::float8 AS o, high::float8 AS h,"
-            " low::float8 AS l, close::float8 AS c, coalesce(volume, 0)::float8 AS v FROM candles"
-            " WHERE symbol = $1 AND resolution = '1m' AND is_mark = $2 AND ts > $3 AND ts <= $4"
-            " ORDER BY ts",
-            symbol,
-            mark,
-            t,
-            nxt,
-        )
-        out += [Bar(r["t"], r["o"], r["h"], r["l"], r["c"], r["v"]) for r in rows]
-        t = nxt
-    return out
+    return await load_1m(st.pool, symbol, datetime.now(UTC) - timedelta(days=days), mark=mark)
 
 
 def contract_value(st: AppState, symbol: str) -> float:

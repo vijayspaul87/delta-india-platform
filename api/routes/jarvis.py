@@ -8,7 +8,11 @@ Jarvis's own book (docs/JARVIS.md §8): PUT /jarvis/book switches it off / paper
 LIVE needs a paper record that passes the readiness checks and step-up; raising its live caps
 needs step-up; less risk (paper, off, lower caps) never does. Its "I'm ready" card (a
 jarvis_live proposal) is approved through the same route. GET /jarvis/heads-up feeds the
-app's spoken heads-ups about the owner's own positions.
+app's spoken heads-ups about the owner's own positions and finished backtests.
+
+The backtest lab (engine/jarvis/lab.py): POST /jarvis/backtests queues "backtest everything"
+(the same as asking Jarvis); the jarvis agent runs it; GET /jarvis/backtests shows the result.
+Read-only for the market: no orders, no strategy settings changed.
 """
 
 from __future__ import annotations
@@ -24,7 +28,7 @@ from api.deps import Ctx, ctx
 from engine.autopilot.review import readiness
 from engine.common.trading.killswitch import get_kill_state
 from engine.common.trading.state import latest_mark
-from engine.jarvis import book, desk, learn, watch
+from engine.jarvis import book, desk, lab, learn, watch
 from engine.jarvis import changes as CH
 from engine.jarvis import engine as E
 from engine.jarvis import ideas as IDEAS
@@ -35,6 +39,12 @@ router = APIRouter(tags=["jarvis"])
 
 class AskBody(BaseModel):
     text: str = Field(min_length=2, max_length=2000)
+
+
+class LabBody(BaseModel):
+    source: Literal["bybit", "delta"] = "bybit"
+    days: int | None = Field(default=None, ge=7, le=1095)
+    symbols: list[str] | None = Field(default=None, max_length=2)
 
 
 class SteerBody(BaseModel):
@@ -271,8 +281,56 @@ async def heads_up(
     ):
         items.append({"key": f"p{p['id']}", "ts": p["ts"].isoformat(), "title": p["title"],
                       "text": p["why"], "proposal": p["id"]})  # fmt: skip
+    for b in await c.st.pool.fetch(
+        "SELECT id, status, finished_at, summary, error FROM jarvis_backtests"
+        " WHERE status IN ('done', 'failed') AND finished_at > $1 ORDER BY finished_at LIMIT 2",
+        t0,
+    ):
+        ok = b["status"] == "done"
+        items.append({"key": f"b{b['id']}", "ts": b["finished_at"].isoformat(),
+                      "title": f"Backtest #{b['id']} {'done' if ok else 'failed'}",
+                      "text": b["summary"] if ok else f"Backtest {b['id']} failed: {b['error']}",
+                      "backtest": b["id"]})  # fmt: skip
     items.sort(key=lambda x: x["ts"])
     return {"now": now.isoformat(), "items": items}
+
+
+def _run(r: Any, full: bool) -> dict[str, Any]:
+    d = {
+        "id": r["id"], "status": r["status"], "source": r["source"], "days": r["days"],
+        "symbols": list(r["symbols"]), "created_at": _ts(r["created_at"]),
+        "created_by": r["created_by"], "finished_at": _ts(r["finished_at"]),
+        "summary": r["summary"], "error": r["error"],
+    }  # fmt: skip
+    if full:
+        d["rows"] = _detail(r["rows"]) or []
+    return d
+
+
+@router.get("/jarvis/backtests")
+async def backtests(c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
+    """The backtest lab: the latest run with every result, and the runs before it."""
+    rows = await c.st.pool.fetch("SELECT * FROM jarvis_backtests ORDER BY id DESC LIMIT 6")
+    return {
+        "latest": _run(rows[0], True) if rows else None,
+        "earlier": [_run(r, False) for r in rows[1:]],
+        "sources": list(lab.SOURCES),
+        "default_days": lab.DEFAULT_DAYS,
+        "max_days": lab.MAX_DAYS,
+    }
+
+
+@router.post("/jarvis/backtests", status_code=202)
+async def start_backtest(body: LabBody, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
+    """Backtest every strategy now (queued for the jarvis agent; one run at a time)."""
+    try:
+        rid, msg = await lab.queue(c.st.pool, c.actor, body.source, body.days, body.symbols)
+    except lab.Busy as e:
+        raise HTTPException(409, {"error": "busy", "detail": str(e)}) from None
+    except ValueError as e:
+        raise HTTPException(422, {"error": "cannot_run", "detail": str(e)}) from None
+    await c.audit("jarvis.backtest", str(rid), source=body.source, days=body.days)
+    return {"id": rid, "status": "queued", "message": msg}
 
 
 async def _desk(pool: Any) -> dict[str, Any]:

@@ -759,6 +759,12 @@ test("jarvis: the core, panels, thoughts with answers and the live behind-the-sc
   await expect(page.getByTestId("jv-book-live")).toHaveCount(0); // never went live
   await expect(bk.getByRole("button", { name: "Live (real orders)" })).toBeDisabled(); // not ready
   await expect(page.getByTestId("jv-watching")).toContainText("Jarvis watches");
+  const labPanel = page.getByTestId("jv-lab");
+  await expect(labPanel).toContainText("#1 · 2 years of Bybit history · BTCUSD, XAUTUSD");
+  await expect(labPanel.getByTestId("jv-lab-row")).toHaveCount(4);
+  await expect(labPanel.getByTestId("jv-lab-row").first()).toContainText("OB zones (3m, trailing)");
+  await expect(labPanel.getByTestId("jv-lab-row").first()).toContainText("promising");
+  await expect(page.getByTestId("jv-lab-run")).toHaveText("Backtest everything");
   await expect(page.getByTestId("jv-memory")).toContainText("1 rules · 1 patterns · 1 mistakes · 1 notes");
   await expect(page.getByTestId("jv-mem-check").first()).toContainText("19 of 22 trades agreed (a proven rule)");
   await expect(page.getByTestId("jv-schedule")).toContainText("Morning plan 08:30 IST · evening report 23:30 IST");

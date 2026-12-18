@@ -3,7 +3,7 @@
 Tiers (docs/JARVIS.md §3):
   read    - look only;
   safe    - takes risk away or only writes Jarvis's own notes (pause a book, kill switch,
-            remember, an idea to build);
+            remember, an idea to build), or starts a backtest (lab.py: reads candles only);
   paper   - tunes a PAPER book (risk, caps), holds a setup off, or lowers a live book's risk;
             logged with an undo;
   trade   - take_trade only: a trade in Jarvis's OWN book. Paper, unless the owner turned that
@@ -708,6 +708,35 @@ async def suggest_build(c: Ctx, a: dict[str, Any]) -> str:
     return f"Added to the build list (#{iid}) for the next Claude Code session."
 
 
+# ------------------------------------------------------------------ the backtest lab
+
+
+async def backtest_all(c: Ctx, a: dict[str, Any]) -> str:
+    from engine.jarvis import lab
+
+    try:
+        _, msg = await lab.queue(
+            c.pool, c.actor if c.actor != "jarvis" else "agent:jarvis",
+            str(a.get("source") or "bybit"), a.get("days"), a.get("symbols") or None,
+        )  # fmt: skip
+    except (ValueError, lab.Busy) as e:
+        return str(e)
+    return msg
+
+
+async def backtest_results(c: Ctx, a: dict[str, Any]) -> str:
+    from engine.jarvis import lab
+
+    r = await lab.latest(c.pool, int(a["run"]) if a.get("run") else None)
+    if r is None:
+        return "No backtest has been run yet (backtest_all starts one)."
+    if r["status"] in ("queued", "running"):
+        return f"Backtest #{r['id']} is still {r['status']} (started {_iso(r['created_at'])})."
+    if r["status"] == "failed":
+        return f"Backtest #{r['id']} failed: {r['error']}"
+    return f"{r['summary']}\n{lab.table(r['rows'] or [])}"
+
+
 # ------------------------------------------------------------------ the desk (trading skills)
 
 PLAYBOOKS = ("scenario", "second_opinion", "postmortem", "daily_check")
@@ -873,6 +902,19 @@ TOOLS: tuple[Tool, ...] = (
     Tool("kill_switch", "safe", "Emergency: block ALL new orders (kill switch on). Only for a real"
          " danger (runaway losses, an agent misbehaving, orders failing). The owner releases it.",
          _obj({"reason": {"type": "string"}}, ["reason"]), kill_switch),
+    Tool("backtest_all", "safe", "Backtest EVERY strategy (the four bot strategies with their"
+         " saved settings, the autopilot's setups, FRVP POC retests) on BTCUSD and XAUTUSD, on"
+         " years of Bybit history (source bybit, default 2 years, up to 3) or Delta's own"
+         " candles (source delta, up to 1 year). Use when the owner asks to backtest / test the"
+         " strategies. Runs in the background for a few minutes, places no orders; the result"
+         " is said aloud and posted when done (then backtest_results).",
+         _obj({"source": {"type": "string", "enum": ["bybit", "delta"]},
+               "days": {"type": "integer", "minimum": 7, "maximum": 1095},
+               "symbols": {"type": "array", "items": SYM}}), backtest_all),
+    Tool("backtest_results", "read", "The latest backtest_all result (or run #N): each strategy"
+         " and symbol with trades, R per trade after fees, win rate, profit factor, drawdown,"
+         " both halves, and a verdict by fixed rules (promising / not proven / losing).",
+         _obj({"run": {"type": "integer"}}), backtest_results),
     Tool("suggest_build", "safe", "Add an improvement to the platform's build list (for the"
          " owner's next Claude Code session): a missing feature, a bug, a better exit... Each"
          " with why and the evidence. Use in the evening report for each 'Build next' item.",

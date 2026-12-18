@@ -63,6 +63,7 @@ ICON = {
     "jarvis.act": ":robot_face:",
     "jarvis.answer": ":robot_face:",
     "jarvis.proposal": ":raised_hand:",
+    "jarvis.backtest": ":test_tube:",
     "watch.order": ":eyes:",
     "recon.mismatch": ":warning:",
     "test": ":bell:",
@@ -486,6 +487,13 @@ def alert_message(
         att["text"] = (
             str(payload.get("note", ""))[:6000]
             + "\n\n_Jarvis: reads, may pause a book or stop trading; never places orders._"
+        )
+    elif kind == "jarvis.backtest":
+        att["title"] = f"{icon} {title}"
+        att["text"] = (
+            str(payload.get("note", ""))[:3000]
+            + "\n\n_A backtest only: no orders, no settings changed. Every strategy and symbol:"
+            " Jarvis screen -> Backtest lab._"
         )
     elif kind == "news.major":
         att["author_name"] = f"{payload.get('source', '')} · {payload.get('topic', '')}".strip(" ·")

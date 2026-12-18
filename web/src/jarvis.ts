@@ -123,6 +123,7 @@ export interface JHeadsUp {
   text: string;
   task?: number;
   proposal?: number;
+  backtest?: number;
 }
 
 /** "Stop 59,200 (1.3% away)" / "NO STOP" for a watched position. */
@@ -451,3 +452,68 @@ export const SETUP_LABEL: Record<string, string> = {
   reversal: "reversal",
   other: "other",
 };
+
+// ---- the backtest lab (engine/jarvis/lab.py) -------------------------------------------
+
+export type JLabVerdict = "promising" | "not proven" | "too few trades" | "losing" | "no data";
+
+export interface JLabRow {
+  strategy: string;
+  label: string;
+  symbol: string;
+  trades: number;
+  avg_r: number | null;
+  win_rate: number | null;
+  pf: number | null;
+  total_r: number;
+  max_dd_r: number;
+  h1: number;
+  h2: number;
+  verdict: JLabVerdict;
+}
+
+export interface JLabRun {
+  id: number;
+  status: "queued" | "running" | "done" | "failed";
+  source: "bybit" | "delta";
+  days: number;
+  symbols: string[];
+  created_at: string;
+  created_by: string;
+  finished_at: string | null;
+  summary: string | null;
+  error: string | null;
+  rows?: JLabRow[];
+}
+
+export interface JLab {
+  latest: JLabRun | null;
+  earlier: JLabRun[];
+  sources: string[];
+  default_days: Record<string, number>;
+  max_days: Record<string, number>;
+}
+
+/** "2 years" / "90 days". */
+export function labPeriod(days: number): string {
+  return days >= 730 ? `${days / 365} years` : `${days} days`;
+}
+
+/** "#4 · 2 years of Bybit history · BTCUSD, XAUTUSD". */
+export function labTitle(r: JLabRun): string {
+  const where = r.source === "bybit" ? "Bybit history" : "Delta's candles";
+  return `#${r.id} · ${labPeriod(r.days)} of ${where} · ${r.symbols.join(", ")}`;
+}
+
+/** CSS tone of a verdict. */
+export function labTone(v: JLabVerdict): "pos" | "neg" | "muted" | "" {
+  if (v === "promising") return "pos";
+  if (v === "losing") return "neg";
+  return v === "not proven" ? "" : "muted";
+}
+
+/** Periods offered for a source (up to its maximum). */
+export function labPeriods(source: string, max: number): number[] {
+  const all = source === "bybit" ? [90, 180, 365, 730, 1095] : [30, 90, 180, 365];
+  return all.filter((d) => d <= max);
+}

@@ -1,0 +1,323 @@
+"""Jarvis's backtest lab: every strategy we have, tested by one command or one sentence.
+
+"Backtest everything" (Jarvis's backtest_all tool, the Jarvis screen, or voice through Jarvis)
+queues a run in jarvis_backtests. The jarvis agent runs it in a separate process
+(`python -m engine.jarvis.lab <id>`, so a long run never stalls Jarvis), then says the result
+aloud in the app and posts it to Mattermost.
+
+A run tests, on each symbol (BTCUSD, XAUTUSD):
+  - the four bot strategies with their SAVED settings (mtf_trend, ob_bands, ob_zones_7m,
+    ob_zones_tp; engine/backtest/run.py, Delta's fees + GST and slippage);
+  - the autopilot's two setups with its current exits (engine/autopilot/pullback.py history);
+  - FRVP POC retests (2R, stop to entry at +1R; engine/scripts/frvp_backtest.py).
+over Bybit history (years: BYBIT:<symbol>, loaded by `server.sh bybit-load` and checked against
+Delta by `bybit-check`) or Delta's own stored candles (mark price when stored). Each result is
+R per trade after fees and gets a verdict by fixed rules (no AI): promising, not proven,
+losing, too few trades. Read-only: nothing here places orders or changes a strategy.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import sys
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import orjson
+
+from engine.jarvis.tools import SYMBOLS
+
+log = logging.getLogger("jarvis.lab")
+
+SOURCES = ("bybit", "delta")
+DEFAULT_DAYS = {"bybit": 730, "delta": 90}
+MAX_DAYS = {"bybit": 1095, "delta": 365}
+MIN_DAYS = 7
+WARMUP_DAYS = 40  # the 4h EMA 200 and the zone indicators need ~33 days first
+MIN_TRADES = 30
+PROMISING_R, PROMISING_PF = 0.10, 1.3
+VERDICTS = ("promising", "not proven", "too few trades", "losing", "no data")
+AUTOPILOT = {"pullback": "Autopilot: pullback in the 4h trend",
+             "countertrend": "Autopilot: counter-trend at a key level"}  # fmt: skip
+
+
+def verdict(trades: int, avg_r: float | None, pf: float | None, h1: float, h2: float) -> str:
+    """Fixed rules, after fees: enough trades, earns, wins more than it loses, and both halves
+    of the period are positive (not one lucky stretch)."""
+    if trades < MIN_TRADES:
+        return "too few trades"
+    if avg_r is None or avg_r <= 0:
+        return "losing"
+    if avg_r >= PROMISING_R and (pf or 0) >= PROMISING_PF and h1 > 0 and h2 > 0:
+        return "promising"
+    return "not proven"
+
+
+def result(strategy: str, label: str, symbol: str, rs: list[float]) -> dict[str, Any]:
+    """One row from a list of R results in time order."""
+    from engine.autopilot.review import halves, stats
+
+    s = stats(rs)
+    h1, h2 = halves(rs)
+    return {
+        "strategy": strategy, "label": label, "symbol": symbol, "trades": s["trades"],
+        "avg_r": s["avg_r"], "win_rate": s["win_rate"], "pf": s["pf"], "total_r": s["total_r"],
+        "max_dd_r": s["max_dd_r"], "h1": round(h1, 3), "h2": round(h2, 3),
+        "verdict": verdict(s["trades"], s["avg_r"], s["pf"], h1, h2),
+    }  # fmt: skip
+
+
+def rank(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Best first: by verdict, then total R."""
+    return sorted(rows, key=lambda r: (VERDICTS.index(r["verdict"]), -(r["total_r"] or 0)))
+
+
+def _years(days: int) -> str:
+    return f"{days / 365:g} years" if days >= 730 else f"{days} days"
+
+
+def summary(rid: int, source: str, days: int, rows: list[dict[str, Any]]) -> str:
+    """Plain words for the owner (spoken in the app, posted to Mattermost)."""
+    where = "Bybit history" if source == "bybit" else "Delta's own candles"
+    tested = [r for r in rows if r["verdict"] != "no data"]
+    head = (f"Backtest #{rid}: {len(tested)} strategy runs on {_years(days)} of {where},"
+            " R per trade after fees.")  # fmt: skip
+    if not tested:
+        return head + " No data to test on: load history first (bybit-load)."
+    parts = [head]
+    good = [r for r in tested if r["verdict"] == "promising"]
+    if good:
+        parts.append(f"Promising ({len(good)}): " + "; ".join(
+            f"{r['label']} on {r['symbol']} {r['avg_r']:+.2f}R over {r['trades']} trades,"
+            f" PF {r['pf']}" for r in good[:4]) + ".")  # fmt: skip
+    else:
+        parts.append("Nothing passed the bar yet (30+ trades, +0.10R, PF 1.3, both halves up).")
+    counts = {v: sum(1 for r in tested if r["verdict"] == v) for v in VERDICTS[1:4]}
+    parts.append(", ".join(f"{n} {v}" for v, n in counts.items() if n) + ".")
+    worst = min(tested, key=lambda r: r["total_r"] or 0)
+    if (worst["total_r"] or 0) < 0:
+        parts.append(f"Worst: {worst['label']} on {worst['symbol']}, {worst['total_r']:+.1f}R.")
+    return " ".join(parts)
+
+
+def table(rows: list[dict[str, Any]]) -> str:
+    """One line per result, for Jarvis to read."""
+    out = []
+    for r in rows:
+        if r["verdict"] == "no data":
+            out.append(f"{r['symbol']} {r['label']}: no data")
+            continue
+        out.append(
+            f"{r['symbol']} {r['label']}: {r['verdict']}; {r['trades']} trades,"
+            f" {(r['avg_r'] or 0):+.2f}R/trade, total {r['total_r']:+.1f}R, win"
+            f" {r['win_rate'] or 0:.0f}%, PF {r['pf'] if r['pf'] is not None else '-'}, max"
+            f" drawdown {r['max_dd_r']}R, halves {r['h1']:+.2f}/{r['h2']:+.2f}"
+        )
+    return "\n".join(out)
+
+
+# --------------------------------------------------------------------------- the tests
+
+
+def _mtf(one: list[Any], name: str, params: dict[str, Any], cv: float, start: int) -> list[float]:
+    from engine.backtest.run import run_backtest
+    from engine.strategies.mtf import MtfParams
+
+    out = run_backtest(one, MtfParams.from_params(params), risk_pct=1.0, contract_value=cv)
+    return [float(t["r"]) for t in out["trades"] if t["entry_time"] >= start]
+
+
+def _autopilot(one: list[Any], sym: str, exits: Any, info: dict[str, float],
+               days: int) -> dict[str, list[float]]:  # fmt: skip
+    from engine.autopilot.profiles import PROFILES
+    from engine.autopilot.pullback import history
+
+    return history(one, PROFILES[sym], exits, info["tick"], info["taker"], days=days)
+
+
+def _frvp(one: list[Any], cv: float, start: int) -> list[float]:
+    from engine.backtest.sim import Costs, SimConfig, simulate
+    from engine.scripts.frvp_backtest import ideas
+    from engine.strategies.mtf import Evaluation, Signal
+
+    ltf, ev, found = ideas(one, 7, start)
+    by_time = {b.time: i for i, b in enumerate(ltf)}
+    sig: list[Signal | None] = [None] * len(ltf)
+    for x in found:
+        i = by_time.get(int(x["time"]))
+        if i is not None:
+            sig[i] = Signal(i, 1 if x["side"] == "buy" else -1, "frvp_poc", float(x["stop"]), 0.0,
+                            float(x["entry"]))  # fmt: skip
+    cfg = SimConfig(rr=2.0, breakeven_r=1.0, trail_atr=0.0, exit_on_htf_flip=False,
+                    max_hold_bars=480, costs=Costs(contract_value=cv))  # fmt: skip
+    res = simulate(ltf, Evaluation(ev.htf_trend, sig, ev.atr), cfg)
+    return [float(t.r) for t in sorted(res.trades, key=lambda t: t.entry_time)]
+
+
+async def _saved(pool: Any, name: str) -> dict[str, Any]:
+    from engine.strategies.registry import SCHEMAS
+
+    defaults = SCHEMAS[name][1]
+    raw = await pool.fetchval("SELECT params FROM strategies WHERE name = $1", name)
+    saved = orjson.loads(raw) if isinstance(raw, str | bytes) else (raw or {})
+    return {**defaults, **{k: v for k, v in dict(saved).items() if k in defaults}}
+
+
+def series(source: str, sym: str) -> str:
+    from engine.scripts.bybit_history import proxy
+
+    return proxy(sym) if source == "bybit" else sym
+
+
+async def test_symbol(pool: Any, source: str, sym: str, days: int) -> list[dict[str, Any]]:
+    from engine.analysis.obsignals import has_mark
+    from engine.autopilot.data import product_info
+    from engine.autopilot.profiles import PROFILES, Exits
+    from engine.strategies.data import load_1m
+    from engine.strategies.registry import SCHEMAS, strategy_name
+
+    now = datetime.now(UTC)
+    start = int((now - timedelta(days=days)).timestamp())
+    mark = source == "delta" and await has_mark(pool, sym)
+    one = await load_1m(pool, series(source, sym), now - timedelta(days=days + WARMUP_DAYS),
+                        mark=mark)  # fmt: skip
+    names = [*SCHEMAS, *AUTOPILOT, "frvp_poc"]
+    if not one or (one[-1].time - one[0].time) < (WARMUP_DAYS + MIN_DAYS) * 86400:
+        return [{"strategy": n, "label": AUTOPILOT.get(n) or strategy_name(n), "symbol": sym,
+                 "trades": 0, "avg_r": None, "win_rate": None, "pf": None, "total_r": 0.0,
+                 "max_dd_r": 0.0, "h1": 0.0, "h2": 0.0, "verdict": "no data"}
+                for n in names]  # fmt: skip
+    info = await product_info(pool, sym)
+    rows = []
+    for name in SCHEMAS:
+        params = {**await _saved(pool, name), "symbol": sym}
+        rs = await asyncio.to_thread(_mtf, one, name, params, info["cv"], start)
+        rows.append(result(name, strategy_name(name), sym, rs))
+    book = await pool.fetchrow("SELECT exits FROM autopilot_books WHERE symbol = $1", sym)
+    ex_raw = book["exits"] if book else None
+    ex_d = orjson.loads(ex_raw) if isinstance(ex_raw, str | bytes) else ex_raw
+    exits = Exits.from_dict(ex_d, PROFILES[sym].exits)
+    ap = await asyncio.to_thread(_autopilot, one, sym, exits, info, days)
+    for setup, label in AUTOPILOT.items():
+        rows.append(result(f"autopilot:{setup}", label, sym, ap.get(setup, [])))
+    rs = await asyncio.to_thread(_frvp, one, info["cv"], start)
+    rows.append(result("frvp_poc", strategy_name("frvp_poc"), sym, rs))
+    return rows
+
+
+# --------------------------------------------------------------------------- queue and run
+
+
+class Busy(Exception):
+    pass
+
+
+async def queue(pool: Any, by: str, source: str = "bybit", days: int | None = None,
+                symbols: list[str] | None = None) -> tuple[int, str]:  # fmt: skip
+    """Queue a run. Returns (id, a sentence for the owner). Raises ValueError for bad input or
+    no data, Busy when a run is already waiting or running."""
+    if source not in SOURCES:
+        raise ValueError(f"source: one of {', '.join(SOURCES)}")
+    days = int(days or DEFAULT_DAYS[source])
+    if not MIN_DAYS <= days <= MAX_DAYS[source]:
+        raise ValueError(f"days: {MIN_DAYS} to {MAX_DAYS[source]} on {source}")
+    syms = [s.upper() for s in (symbols or SYMBOLS)]
+    if not syms or any(s not in SYMBOLS for s in syms):
+        raise ValueError(f"symbols: {', '.join(SYMBOLS)}")
+    busy = await pool.fetchrow(
+        "SELECT id, status, created_at FROM jarvis_backtests WHERE status IN ('queued',"
+        " 'running') AND created_at > now() - interval '2 hours' ORDER BY id LIMIT 1"
+    )
+    if busy:
+        raise Busy(f"Backtest #{busy['id']} is still {busy['status']}; wait for its result.")
+    have = []
+    for s in syms:
+        first = await pool.fetchval(
+            "SELECT min(ts) FROM candles WHERE symbol = $1 AND resolution = '1m' AND NOT is_mark"
+            if source == "bybit" else
+            "SELECT min(ts) FROM candles WHERE symbol = $1 AND resolution = '1m'",
+            series(source, s),
+        )  # fmt: skip
+        if first is not None:
+            have.append((s, (datetime.now(UTC) - first).days))
+    if not have:
+        how = ("the owner runs `bash scripts/server.sh bybit-load` on the server" if source ==
+               "bybit" else "backfill candles first (server.sh backfill)")  # fmt: skip
+        raise ValueError(f"No {source} history stored for {', '.join(syms)}: {how}.")
+    rid = int(await pool.fetchval(
+        "INSERT INTO jarvis_backtests (created_by, source, days, symbols) VALUES ($1, $2, $3, $4)"
+        " RETURNING id", by, source, days, [s for s, _ in have]))  # fmt: skip
+    short = [f"{s} (only {d} days stored)" for s, d in have if d < days + WARMUP_DAYS]
+    where = "Bybit history" if source == "bybit" else "Delta's candles"
+    msg = (f"Started backtest #{rid}: every strategy on {_years(days)} of {where} for"
+           f" {', '.join(s for s, _ in have)}. It takes a few minutes; the result will be said"
+           " aloud in the app and posted to Mattermost.")  # fmt: skip
+    if short:
+        msg += " Shorter history for " + ", ".join(short) + "."
+    return rid, msg
+
+
+async def run(pool: Any, rid: int) -> str:
+    """Run one queued backtest (in its own process) and store the result."""
+    r = await pool.fetchrow(
+        "UPDATE jarvis_backtests SET status = 'running', started_at = now() WHERE id = $1"
+        " AND status IN ('queued', 'running') RETURNING *",
+        rid,
+    )
+    if r is None:
+        return "not queued"
+    try:
+        rows: list[dict[str, Any]] = []
+        for sym in r["symbols"]:
+            rows += await test_symbol(pool, r["source"], sym, int(r["days"]))
+        rows = rank(rows)
+        text = summary(rid, r["source"], int(r["days"]), rows)
+        await pool.execute(
+            "UPDATE jarvis_backtests SET status = 'done', finished_at = now(), rows = $2::jsonb,"
+            " summary = $3 WHERE id = $1",
+            rid,
+            orjson.dumps(rows).decode(),
+            text,
+        )
+        return text
+    except Exception as e:
+        log.exception("backtest %s failed", rid)
+        await pool.execute(
+            "UPDATE jarvis_backtests SET status = 'failed', finished_at = now(), error = $2"
+            " WHERE id = $1",
+            rid,
+            str(e)[:500],
+        )
+        return f"failed: {e}"
+
+
+async def latest(pool: Any, rid: int | None = None) -> dict[str, Any] | None:
+    r = await pool.fetchrow(
+        "SELECT * FROM jarvis_backtests WHERE id = $1" if rid else
+        "SELECT * FROM jarvis_backtests ORDER BY id DESC LIMIT 1",
+        *([rid] if rid else []),
+    )  # fmt: skip
+    if r is None:
+        return None
+    d = dict(r)
+    d["rows"] = orjson.loads(d["rows"]) if isinstance(d["rows"], str | bytes) else d["rows"]
+    return d
+
+
+async def main(argv: list[str]) -> int:
+    from engine.common.config import get_settings
+    from engine.common.db import connect_pool
+    from engine.common.logging import setup_logging
+
+    setup_logging()
+    pool = await connect_pool(get_settings().postgres_dsn, max_size=2)
+    try:
+        print(await run(pool, int(argv[0])))
+    finally:
+        await pool.close()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(asyncio.run(main(sys.argv[1:])))

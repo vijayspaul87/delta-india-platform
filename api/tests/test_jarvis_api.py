@@ -258,3 +258,41 @@ async def test_jarvis_book_switch_ready_card_and_heads_up(api):
     actions = {r["action"] for r in await pool.fetch("SELECT action FROM audit_log")}
     assert {"jarvis.book", "jarvis.approve"} <= actions
     assert (await api.req("PUT", "/jarvis/book", json={"live_risk_usd": 99})).status_code == 422
+
+
+async def test_backtest_lab_start_list_and_heads_up(api):
+    """The lab from the app: needs stored history, one run at a time, audited; the result and
+    its spoken heads-up."""
+    await api.create_user()
+    await api.login()
+    pool = api.pool
+    empty = (await api.c.get("/jarvis/backtests")).json()
+    assert empty["latest"] is None and empty["max_days"] == {"bybit": 1095, "delta": 365}
+    r = await api.req("POST", "/jarvis/backtests", json={})
+    assert r.status_code == 422 and "bybit-load" in r.json()["detail"]["detail"]
+    await pool.execute(
+        "INSERT INTO candles (symbol, resolution, is_mark, ts, open, high, low, close, source)"
+        " VALUES ('BYBIT:BTCUSD', '1m', false, now() - interval '900 days', 1, 1, 1, 1, 'bybit')"
+    )
+    since = (await api.c.get("/jarvis/heads-up")).json()["now"]
+    r = await api.req("POST", "/jarvis/backtests", json={"days": 1095})
+    assert r.status_code == 202 and "3 years of Bybit history" in r.json()["message"]
+    rid = r.json()["id"]
+    assert (await api.req("POST", "/jarvis/backtests", json={})).status_code == 409
+    assert (await api.req("POST", "/jarvis/backtests", json={"days": 2000})).status_code == 422
+    await pool.execute(
+        "UPDATE jarvis_backtests SET status = 'done', finished_at = now(), summary = $2,"
+        " rows = $3::jsonb WHERE id = $1",
+        rid, "Backtest done: 1 promising.",
+        '[{"strategy": "mtf_trend", "label": "MTF trend", "symbol": "BTCUSD", "verdict":'
+        ' "promising", "trades": 40}]',
+    )  # fmt: skip
+    d = (await api.c.get("/jarvis/backtests")).json()
+    assert d["latest"]["id"] == rid and d["latest"]["rows"][0]["verdict"] == "promising"
+    assert d["latest"]["symbols"] == ["BTCUSD"] and d["latest"]["source"] == "bybit"
+    items = (await api.c.get("/jarvis/heads-up", params={"since": since})).json()["items"]
+    assert items == [{"key": f"b{rid}", "ts": items[0]["ts"], "title": f"Backtest #{rid} done",
+                      "text": "Backtest done: 1 promising.", "backtest": rid}]  # fmt: skip
+    assert (
+        await pool.fetchval("SELECT count(*) FROM audit_log WHERE action = 'jarvis.backtest'") == 1
+    )

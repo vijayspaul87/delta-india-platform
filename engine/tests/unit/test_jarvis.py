@@ -2,6 +2,7 @@
 response, response blocks sent back unchanged, and which events deserve a thought."""
 
 import asyncio
+import inspect
 from types import SimpleNamespace
 
 from engine.jarvis import engine as E
@@ -13,7 +14,18 @@ def test_tools_only_read_take_risk_away_tune_paper_trade_own_book_or_ask():
     assert {t.tier for t in T.TOOLS} <= set(T.TIERS) == {"read", "safe", "paper", "trade",
                                                          "propose"}  # fmt: skip
     by = {tier: {t.name for t in T.TOOLS if t.tier == tier} for tier in T.TIERS}
-    assert by["safe"] == {"remember", "pause_autopilot", "kill_switch", "suggest_build"}
+    assert by["safe"] == {
+        "remember",
+        "pause_autopilot",
+        "kill_switch",
+        "suggest_build",
+        "backtest_all",
+    }  # backtest_all only reads candles (lab.py)
+    from engine.jarvis import lab
+
+    lab_src = inspect.getsource(lab)
+    for w in ("order_intents", "Execution", "UPDATE strategies", "INSERT INTO strategies"):
+        assert w not in lab_src, w
     assert by["paper"] == {"book_settings", "hold_setup"}
     assert by["trade"] == {"take_trade"}  # its own book; live only when the owner said so
     assert by["propose"] == {"propose"}
@@ -26,7 +38,6 @@ def test_tools_only_read_take_risk_away_tune_paper_trade_own_book_or_ask():
     assert mode["enum"] == ["paper", "off"]
     # its own trades: no mode, size or risk argument; the book's switch decides
     assert not {"mode", "size", "risk_usd"} & set(T.BY_NAME["take_trade"].schema["properties"])
-    import inspect
 
     from engine.jarvis import book
 

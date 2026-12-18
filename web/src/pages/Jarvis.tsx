@@ -37,6 +37,11 @@ import {
   readyLine,
   watchStop,
   type JWatch,
+  type JLab,
+  labPeriod,
+  labPeriods,
+  labTitle,
+  labTone,
   SETUP_LABEL,
   type JBook,
   type JState,
@@ -430,6 +435,103 @@ function Watching({ list }: { list: JWatch[] }) {
   );
 }
 
+function Lab() {
+  const q = useQuery<JLab>("/jarvis/backtests", { pollMs: 5000 });
+  const act = useAction();
+  const [source, setSource] = useState("bybit");
+  const [days, setDays] = useState(730);
+  const lab = q.data;
+  const run = lab?.latest ?? null;
+  const going = run?.status === "queued" || run?.status === "running";
+  const max = lab?.max_days[source] ?? (source === "bybit" ? 1095 : 365);
+  const start = () =>
+    act.run(async () => {
+      const r = await post<{ message: string }>("/jarvis/backtests", { source, days });
+      toast("ok", r.message);
+      q.reload();
+    });
+  return (
+    <Panel n="12" title="Backtest lab" testid="jv-lab">
+      <p className="small muted">
+        Every strategy (the bot strategies with their saved settings, the autopilot's setups, FRVP retests) on bitcoin and gold, R per trade after
+        fees, judged by fixed rules. Or just ask Jarvis: "backtest all strategies". Places no orders.
+      </p>
+      <div className="row wrap">
+        <select
+          aria-label="Lab history"
+          value={source}
+          onChange={(e) => {
+            const s = e.target.value;
+            setSource(s);
+            setDays(lab?.default_days[s] ?? (s === "bybit" ? 730 : 90));
+          }}
+        >
+          <option value="bybit">Bybit history (years)</option>
+          <option value="delta">Delta's candles</option>
+        </select>
+        <select aria-label="Lab period" value={days} onChange={(e) => setDays(Number(e.target.value))}>
+          {labPeriods(source, max).map((d) => (
+            <option key={d} value={d}>
+              {labPeriod(d)}
+            </option>
+          ))}
+        </select>
+        <button className="btn small primary" disabled={act.busy || going} onClick={() => void start()} data-testid="jv-lab-run">
+          {going ? "Running…" : "Backtest everything"}
+        </button>
+      </div>
+      <ErrorText error={act.error ?? q.error} />
+      {!run ? (
+        <p className="muted small">No backtest yet.</p>
+      ) : (
+        <div data-testid="jv-lab-run-result">
+          <p className="small">
+            <b>{labTitle(run)}</b> · {run.status === "done" ? "done" : run.status === "failed" ? "failed" : "running…"}
+          </p>
+          {run.status === "failed" && <p className="small neg">{run.error}</p>}
+          {run.summary && <p className="small">{run.summary}</p>}
+          {(run.rows ?? []).length > 0 && (
+            <div className="jv-lab-table">
+              <table className="small">
+                <thead>
+                  <tr>
+                    <th>Strategy</th>
+                    <th>Symbol</th>
+                    <th>Verdict</th>
+                    <th>Trades</th>
+                    <th>R/trade</th>
+                    <th>Total</th>
+                    <th>Win</th>
+                    <th>PF</th>
+                    <th>Halves</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(run.rows ?? []).map((r) => (
+                    <tr key={`${r.strategy}-${r.symbol}`} data-testid="jv-lab-row">
+                      <td>{r.label}</td>
+                      <td>{NAMES[r.symbol] ?? r.symbol}</td>
+                      <td className={labTone(r.verdict)}>{r.verdict}</td>
+                      <td className="mono">{r.trades}</td>
+                      <td className="mono">{rText(r.avg_r)}</td>
+                      <td className="mono">{rText(r.total_r)}</td>
+                      <td className="mono">{r.win_rate === null ? "-" : `${r.win_rate.toFixed(0)}%`}</td>
+                      <td className="mono">{r.pf ?? "-"}</td>
+                      <td className="mono">
+                        {rText(r.h1)} / {rText(r.h2)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+    </Panel>
+  );
+}
+
 function BuildList({ ideas, busy, onSet }: { ideas: JIdea[]; busy: boolean; onSet: (i: JIdea, status: "done" | "dismissed") => void }) {
   const copy = async () => {
     try {
@@ -787,6 +889,9 @@ export function JarvisPage() {
       <div className="jv-row2">
         <PaperBook book={s?.book} env={s?.env} busy={act.busy} onMode={setBookMode} />
         <Watching list={s?.watching ?? []} />
+      </div>
+      <div className="jv-lab-wrap">
+        <Lab />
       </div>
 
       {picked && (

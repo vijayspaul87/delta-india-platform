@@ -159,6 +159,14 @@ def test_jarvis_answer_card_says_it_never_trades() -> None:
     assert "never places orders" in a["text"]
 
 
+def test_jarvis_backtest_card() -> None:
+    p = {"severity": "important", "agent": "jarvis:backtest:2", "note": "Backtest #2: ...",
+         "backtest": 2}  # fmt: skip
+    a = att("important", "jarvis.backtest", "JARVIS · backtest #2 done", "", p)
+    assert a["title"].startswith(":test_tube: JARVIS") and "Backtest #2" in a["text"]
+    assert "no orders" in a["text"] and "Backtest lab" in a["text"]
+
+
 def test_jarvis_proposal_card_says_how_to_approve() -> None:
     p = {"severity": "important", "agent": "jarvis:proposal:3", "note": "60 trades, +0.5R",
          "proposal": 3}  # fmt: skip

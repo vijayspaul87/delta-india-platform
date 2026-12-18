@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  labPeriod,
+  labPeriods,
+  labTitle,
+  labTone,
+  type JLabRun,
   answerParts,
   budgetPct,
   budgetText,
@@ -197,5 +202,35 @@ describe("needs you", () => {
     expect(headsUpSince(null, now)).toBe(now); // first visit: nothing old is read out
     expect(headsUpSince("2026-12-18T09:55:00.000Z", now)).toBe("2026-12-18T09:55:00.000Z");
     expect(headsUpSince("2026-12-18T06:00:00.000Z", now)).toBe("2026-12-18T09:45:00.000Z"); // 15 min at most
+  });
+});
+
+describe("backtest lab", () => {
+  it("names the run, the period and the verdict tone", () => {
+    const run: JLabRun = {
+      id: 4,
+      status: "done",
+      source: "bybit",
+      days: 730,
+      symbols: ["BTCUSD", "XAUTUSD"],
+      created_at: "2026-12-18T10:00:00Z",
+      created_by: "agent:jarvis",
+      finished_at: null,
+      summary: null,
+      error: null,
+    };
+    expect(labTitle(run)).toBe("#4 · 2 years of Bybit history · BTCUSD, XAUTUSD");
+    expect(labTitle({ ...run, source: "delta", days: 90, symbols: ["XAUTUSD"] })).toBe(
+      "#4 · 90 days of Delta's candles · XAUTUSD",
+    );
+    expect(labPeriod(1095)).toBe("3 years");
+    expect(labPeriod(365)).toBe("365 days");
+    expect(labTone("promising")).toBe("pos");
+    expect(labTone("losing")).toBe("neg");
+    expect(labTone("not proven")).toBe("");
+    expect(labTone("too few trades")).toBe("muted");
+    expect(labPeriods("bybit", 1095)).toEqual([90, 180, 365, 730, 1095]);
+    expect(labPeriods("delta", 365)).toEqual([30, 90, 180, 365]);
+    expect(labPeriods("bybit", 400)).toEqual([90, 180, 365]);
   });
 });

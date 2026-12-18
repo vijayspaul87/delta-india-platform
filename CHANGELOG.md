@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Added (Jarvis backtests every strategy by one command)
+- Say or type "backtest all our strategies" to Jarvis, or press **Backtest everything** in the
+  new Jarvis panel 12, "Backtest lab". It tests the four bot strategies (with their saved
+  settings), the autopilot's pullback and counter-trend setups and FRVP POC retests on bitcoin
+  and gold, over 2 years of Bybit history by default (up to 3; or Delta's own candles, up to a
+  year). Each gets R per trade after fees, win rate, profit factor, drawdown, both halves of
+  the period, and a verdict by fixed rules: promising (30+ trades, +0.10R, PF 1.3, both halves
+  positive), not proven, too few trades, or losing.
+- It runs in the background for a few minutes (one run at a time); the result is said aloud
+  in the app, posted to Mattermost and shown as a table. Ask "what did the backtest find?"
+  for it again. Places no orders and changes no settings. Deploy brings migration 0046.
+
 ### Added (years of Bybit history for backtests, checked against Delta)
 - `bash scripts/server.sh bybit-load [SYMBOLS] [FROM]`: downloads Bybit's free public trade
   archive day by day (bitcoin since March 2020, XAUT gold since April 2025), turns it into

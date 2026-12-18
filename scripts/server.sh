@@ -16,7 +16,7 @@
 #   bash scripts/server.sh bybit-load [SYMS] [from]  years of Bybit 1m history, for backtests
 #   bash scripts/server.sh bybit-check [SYMS] [d]    Bybit history vs Delta's real candles
 #   bash scripts/server.sh bybit-forget [SYMS]       delete the Bybit history
-#   bash scripts/server.sh jarvis-bench       Jarvis: right tool for 28 owner requests (cents)
+#   bash scripts/server.sh jarvis-bench       Jarvis: right tool for 30 owner requests (cents)
 #   bash scripts/server.sh jarvis-ideas       Jarvis: its build list, to paste into Claude Code
 #   bash scripts/server.sh strategies    each strategy's state, last runner event, open trades
 #   bash scripts/server.sh errors [n]    last n refused / failed order actions and why, open SL / TP

@@ -618,6 +618,31 @@ async def seed_jarvis(pool: asyncpg.Pool) -> None:
         " 'Skip pullbacks at a level tested twice', 'They lost 3 of 4 times this week',"
         " 'trades 41, 44, 47')", t1,
     )  # fmt: skip
+    # the backtest lab: yesterday's "backtest everything" run
+    keys = ("strategy", "label", "symbol", "trades", "avg_r", "win_rate", "pf", "total_r",
+            "max_dd_r", "h1", "h2", "verdict")  # fmt: skip
+    lab_rows = [
+        dict(zip(keys, r, strict=True))
+        for r in (
+            ("ob_zones_7m", "OB zones (3m, trailing)", "BTCUSD", 142, 0.21, 41.0, 1.52, 29.8,
+             6.1, 0.18, 0.24, "promising"),
+            ("mtf_trend", "MTF trend", "XAUTUSD", 61, 0.06, 36.1, 1.11, 3.7, 8.4, 0.12, -0.01,
+             "not proven"),
+            ("autopilot:countertrend", "Autopilot: counter-trend at a key level", "BTCUSD", 12,
+             0.4, 50.0, 1.9, 4.8, 2.0, 0.5, 0.3, "too few trades"),
+            ("frvp_poc", "FRVP POC retest (2R)", "XAUTUSD", 310, -0.22, 21.0, 0.7, -68.2, 74.0,
+             -0.2, -0.24, "losing"),
+        )
+    ]  # fmt: skip
+    await pool.execute(
+        "INSERT INTO jarvis_backtests (created_at, created_by, source, days, symbols, status,"
+        " started_at, finished_at, rows, summary) VALUES (now() - interval '1 day',"
+        " 'agent:jarvis', 'bybit', 730, ARRAY['BTCUSD', 'XAUTUSD'], 'done', now() - interval"
+        " '1 day', now() - interval '1 day', $1::jsonb, $2)",
+        orjson.dumps(lab_rows).decode(),
+        "Backtest #1: 14 strategy runs on 2 years of Bybit history, R per trade after fees."
+        " Promising (1): OB zones (3m, trailing) on BTCUSD +0.21R over 142 trades, PF 1.52.",
+    )
     # its check of a position the owner opened by hand (yesterday's thought, answered just now:
     # the app's heads-up card reads it out)
     await pool.execute(
