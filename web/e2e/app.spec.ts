@@ -744,11 +744,19 @@ test("jarvis: the core, panels, thoughts with answers and the live behind-the-sc
   await expect(page.getByTestId("jv-market")).toContainText("Bitcoin");
   await expect(page.getByTestId("jv-tools")).toContainText("pause_autopilot");
   await expect(page.getByTestId("jv-wakes")).toContainText("second opinion");
+  // thoughts keep their full height in the scrolling list (a squashed row overlapped the next)
+  const squashed = await page
+    .getByTestId("jv-tasks")
+    .locator(".jv-task")
+    .evaluateAll((els) => els.filter((e) => e.scrollHeight > e.clientHeight + 1).length);
+  expect(squashed).toBe(0);
+  await page.getByTestId("jv-tab-activity").click();
   const neural = page.getByTestId("jv-neural");
   await expect(neural.locator("svg")).toBeVisible();
   await expect(neural).toContainText("Chart watch");
   await expect(neural).toContainText("pause_autopilot");
   await expect(page.getByTestId("jv-neural-trace").locator("li").first()).not.toBeEmpty();
+  await page.getByTestId("jv-tab-books").click();
   const bk = page.getByTestId("jv-book");
   await expect(page.getByTestId("jv-book-line")).toHaveText("2 trades · +0.96R · 50% won · PF 1.92");
   await expect(bk).toContainText("2 closed trades (need 50)");
@@ -759,18 +767,14 @@ test("jarvis: the core, panels, thoughts with answers and the live behind-the-sc
   await expect(page.getByTestId("jv-book-live")).toHaveCount(0); // never went live
   await expect(bk.getByRole("button", { name: "Live (real orders)" })).toBeDisabled(); // not ready
   await expect(page.getByTestId("jv-watching")).toContainText("Jarvis watches");
-  // thoughts keep their full height in the scrolling list (a squashed row overlapped the next)
-  const squashed = await page
-    .getByTestId("jv-tasks")
-    .locator(".jv-task")
-    .evaluateAll((els) => els.filter((e) => e.scrollHeight > e.clientHeight + 1).length);
-  expect(squashed).toBe(0);
+  await page.getByTestId("jv-tab-lab").click();
   const labPanel = page.getByTestId("jv-lab");
   await expect(labPanel).toContainText("#1 · 2 years of Bybit history · BTCUSD, XAUTUSD");
   await expect(labPanel.getByTestId("jv-lab-row")).toHaveCount(4);
   await expect(labPanel.getByTestId("jv-lab-row").first()).toContainText("OB zones (3m, trailing)");
   await expect(labPanel.getByTestId("jv-lab-row").first()).toContainText("promising");
   await expect(page.getByTestId("jv-lab-run")).toHaveText("Backtest everything");
+  await page.getByTestId("jv-tab-code").click();
   const code = page.getByTestId("jv-code");
   await expect(code.getByTestId("jv-code-setup")).toBeVisible(); // no GitHub token in tests
   await expect(code.getByTestId("jv-code-row")).toHaveCount(2);
@@ -780,10 +784,12 @@ test("jarvis: the core, panels, thoughts with answers and the live behind-the-sc
   await code.getByLabel("Type DEPLOY").fill("DEPLOY");
   await expect(code.getByTestId("jv-code-merge")).toBeEnabled();
   await expect(code).toContainText("Chart.tsx");
+  await page.getByTestId("jv-tab-live").click();
   await expect(page.getByTestId("jv-memory")).toContainText("1 rules · 1 patterns · 1 mistakes · 1 notes");
   await expect(page.getByTestId("jv-mem-check").first()).toContainText("19 of 22 trades agreed (a proven rule)");
   await expect(page.getByTestId("jv-schedule")).toContainText("Morning plan 08:30 IST · evening report 23:30 IST");
   await expect(page.getByTestId("jv-memory")).toContainText("tested twice before keep failing");
+  await page.getByTestId("jv-tab-activity").click();
   const feed = page.getByTestId("jv-feed");
   await expect(feed).toContainText("Losing streak: AUTOPILOT BTCUSD 4 losses in a row");
   await expect(feed).toContainText("pause_autopilot");
@@ -796,10 +802,13 @@ test("jarvis: the core, panels, thoughts with answers and the live behind-the-sc
   const picked = page.getByTestId("jv-picked");
   await expect(picked.locator("strong").first()).toHaveText("What happened:");
   await expect(picked).toContainText("paused the BTC autopilot for 6 hours");
+  await page.getByTestId("jv-tab-live").click();
   const tasks = page.getByTestId("jv-tasks");
   await expect(tasks).toContainText("thinking");
   await expect(tasks).toContainText("You asked: How is gold doing today?");
   await expect(page.getByRole("button", { name: "Write it up now" })).toBeVisible();
+  await expect(page.getByTestId("jv-tab-badge-needs")).toHaveText("1"); // the pending proposal
+  await page.getByTestId("jv-tab-needs").click();
   const needs = page.getByTestId("jv-needs");
   await expect(needs).toContainText("Needs you (1)");
   await expect(page.getByTestId("jv-proposal")).toContainText("Turn the XAUTUSD autopilot LIVE");
@@ -807,15 +816,42 @@ test("jarvis: the core, panels, thoughts with answers and the live behind-the-sc
   await expect(needs).toContainText("risk per trade 5 -> 3.0");
   await expect(page.getByTestId("jv-ideas")).toContainText("Skip pullbacks at a level tested twice");
   // undo the hold from the feed: the change is struck through, and the hold is gone
+  await page.getByTestId("jv-tab-activity").click();
   await feed.getByTestId("jv-feed-undo").click();
+  await page.getByTestId("jv-tab-needs").click();
   await expect(needs.locator(".jv-undone", { hasText: "held BTCUSD pullback" })).toBeVisible();
   await expect(feed.getByTestId("jv-feed-undo")).toHaveCount(0);
   await page.getByTestId("jv-proposal").getByRole("button", { name: "Reject" }).click();
   await expect(needs).toContainText("rejected by e2e");
+  await expect(page.getByTestId("jv-tab-badge-needs")).toHaveCount(0); // nothing waits now
   await page.getByTestId("jv-idea").getByRole("button", { name: "Built it" }).click();
   await expect(page.getByTestId("jv-idea")).toHaveCount(0);
   await page.getByTestId("jv-ask").fill("Why did BTC lose today?");
   await expect(page.getByRole("button", { name: "Ask", exact: true })).toBeDisabled(); // off without a key
+  errs.check();
+});
+
+test("jarvis: tabs, one section at a time, the tab survives a reload and opens from a link", async ({ page }) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await nav(page, "Jarvis");
+  const tabs = page.getByTestId("jv-tabs");
+  await expect(tabs.getByRole("tab")).toHaveText(["Live", "Activity", "Needs you", "Books", "Lab", /^Code/]);
+  await expect(page.getByTestId("jv-tab-live")).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByTestId("jv-market")).toBeVisible();
+  await expect(page.getByTestId("jv-lab")).toBeHidden();
+  await expect(page.getByTestId("jv-tab-badge-code")).toHaveText("2"); // a draft to send, one to merge
+  await page.getByTestId("jv-tab-lab").click();
+  await expect(page.getByTestId("jv-lab")).toBeVisible();
+  await expect(page.getByTestId("jv-market")).toBeHidden();
+  await expect(page).toHaveURL(/\/jarvis#lab$/);
+  await expect(page.getByTestId("jv-ask")).toBeVisible(); // asking works from every tab
+  await page.reload();
+  await expect(page.getByTestId("jv-tab-lab")).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByTestId("jv-lab")).toBeVisible();
+  await page.goto("/app/jarvis#code");
+  await expect(page.getByTestId("jv-code")).toBeVisible();
+  await expect(page.getByTestId("jv-lab")).toBeHidden();
   errs.check();
 });
 

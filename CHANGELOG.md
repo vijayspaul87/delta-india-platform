@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Changed (Jarvis page in tabs)
+- The Jarvis page is split into tabs: Live, Activity, Needs you, Books, Lab and Code, so one
+  section shows at a time instead of one long page. Needs you and Code show how many things
+  wait for you; Live shows "!" when the kill switch is on. The ask box stays visible on every
+  tab. The page remembers your tab, and links like /app/jarvis#lab open a tab directly.
+
 ### Fixed (CI on GitHub was red, so nothing could deploy with "CI must pass")
 - The Kaggle notebook no longer fails the lint step (notebooks are excluded from it), and the
   iPhone-size browser test of order size tiers passes when it runs after the Android one.

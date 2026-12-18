@@ -7,6 +7,8 @@ import {
   codeOpen,
   codeStage,
   codeTone,
+  codeWaiting,
+  jvTab,
   type JLabRun,
   answerParts,
   budgetPct,
@@ -251,5 +253,17 @@ describe("code changes", () => {
     expect(codeOpen("merged")).toBe(true);
     expect(codeOpen("deployed")).toBe(false);
     expect(codeOpen("rejected")).toBe(false);
+  });
+});
+
+describe("page tabs", () => {
+  it("opens the link's tab, else the last one, else Live", () => {
+    expect(jvTab("#lab", "code")).toBe("lab");
+    expect(jvTab("", "code")).toBe("code");
+    expect(jvTab("#nope", "also-nope")).toBe("live");
+    expect(jvTab("", null)).toBe("live");
+  });
+  it("counts code changes waiting for the owner", () => {
+    expect(codeWaiting([{ status: "proposed" }, { status: "ready" }, { status: "sent" }, { status: "deployed" }])).toBe(2);
   });
 });

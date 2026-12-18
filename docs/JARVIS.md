@@ -129,6 +129,12 @@ One living screen, our own look (dark, cyan accent), works on the phone.
 - **Needs you**: proposals with evidence and Approve / Reject (step-up when it adds risk).
 - **Ask box**: talk to it; `steer` adds a note to the running task; "write it up now".
 - Same on Mattermost: `/jarvis <question>`, proposals and reports posted there.
+- **Tabs** (2026-12-18): the page shows one section at a time under the header: Live (market,
+  agents, what it may do, the core, thoughts, memory), Activity (neural view + behind the
+  scenes), Needs you (approvals, what Jarvis changed, build next), Books, Lab, Code. Badges:
+  waiting approvals on Needs you, code changes waiting on you on Code, "!" on Live when the
+  kill switch is on. The ask box stays under every tab. The tab survives a reload and a link
+  such as `/app/jarvis#lab` opens that tab.
 
 ## 7. Build plan
 

@@ -5131,3 +5131,24 @@ tr.selected td {
 .jv-code p { margin: 4px 0; overflow-wrap: anywhere; }
 .jv-code-files { margin: 4px 0; padding-left: 16px; max-height: 160px; overflow: auto; }
 .jv-code input[aria-label="Type DEPLOY"] { width: 110px; }
+/* Jarvis page tabs: every pane stays mounted (live data keeps updating), only one shows */
+.jv-tabs {
+  display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none;
+  border-bottom: 1px solid var(--jv-dim);
+}
+.jv-tabs::-webkit-scrollbar { display: none; }
+.jv-tabs button {
+  flex: 0 0 auto; background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0;
+  padding: 8px 14px; color: var(--muted); font-weight: 600; letter-spacing: 0.02em; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+}
+.jv-tabs button:hover { color: var(--text); }
+.jv-tabs button.on { color: var(--jv); border-bottom-color: var(--jv); }
+.jv-tab-badge {
+  min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; font-size: 11px; line-height: 18px;
+  text-align: center; background: var(--jv); color: #001018;
+}
+.jv-tab-badge.danger { background: var(--neg); color: #fff; }
+.jv-pane[hidden] { display: none !important; }
+.jv-pane { display: flex; flex-direction: column; gap: 14px; }
+.jv-pane > .jv-row2 { margin-top: 0; }

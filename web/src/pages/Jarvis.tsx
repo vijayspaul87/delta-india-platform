@@ -45,6 +45,11 @@ import {
   codeOpen,
   codeStage,
   codeTone,
+  codeWaiting,
+  jvTab,
+  JV_TAB_KEY,
+  JV_TABS,
+  type JTab,
   type JCode,
   type JCodeChange,
   SETUP_LABEL,
@@ -521,10 +526,12 @@ function CodeChange({ c, busy, onSend, onMerge, onDrop }: {
   );
 }
 
-function Code() {
+function Code({ onWaiting }: { onWaiting?: (n: number) => void }) {
   const q = useQuery<JCode>("/jarvis/code", { pollMs: 10000 });
   const act = useAction();
   const changes = q.data?.changes ?? [];
+  const waiting = codeWaiting(changes);
+  useEffect(() => onWaiting?.(waiting), [waiting, onWaiting]);
   const live = changes.filter((c) => codeOpen(c.status));
   const done = changes.filter((c) => !codeOpen(c.status)).slice(0, 5);
   const call = (path: string, body: unknown, ok: string) =>
@@ -722,6 +729,20 @@ export function JarvisPage() {
   const [steer, setSteer] = useState("");
   const [sel, setSel] = useState<number | null>(null);
   const act = useAction();
+  const [tab, setTabState] = useState<JTab>(() => jvTab(window.location.hash, localStorage.getItem(JV_TAB_KEY)));
+  const [codeCount, setCodeCount] = useState(0);
+  const pendingCount = (s?.proposals ?? []).filter((p) => p.status === "pending").length;
+  useEffect(() => {
+    // a link to another tab (#lab, #code...) while the page is open
+    const onHash = () => setTabState(jvTab(window.location.hash, localStorage.getItem(JV_TAB_KEY)));
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+  const setTab = (t: JTab) => {
+    setTabState(t);
+    localStorage.setItem(JV_TAB_KEY, t);
+    history.replaceState(history.state, "", `${window.location.pathname}${window.location.search}#${t}`);
+  };
 
   useEffect(() => {
     let stop = false;
@@ -891,6 +912,32 @@ export function JarvisPage() {
       </div>
       <ErrorText error={q.error} />
 
+      <div className="jv-tabs" role="tablist" aria-label="Jarvis sections" data-testid="jv-tabs">
+        {JV_TABS.map((t) => {
+          const badge = t.id === "needs" ? pendingCount : t.id === "code" ? codeCount : t.id === "live" && s?.kill ? "!" : 0;
+          return (
+            <button
+              key={t.id}
+              role="tab"
+              id={`jv-tab-${t.id}`}
+              aria-selected={tab === t.id}
+              aria-controls={`jv-pane-${t.id}`}
+              className={tab === t.id ? "on" : ""}
+              onClick={() => setTab(t.id)}
+              data-testid={`jv-tab-${t.id}`}
+            >
+              {t.label}
+              {badge ? (
+                <span className={`jv-tab-badge ${t.id === "live" ? "danger" : ""}`} data-testid={`jv-tab-badge-${t.id}`}>
+                  {badge}
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="jv-pane" role="tabpanel" id="jv-pane-live" aria-labelledby="jv-tab-live" hidden={tab !== "live"}>
       <div className="jv-grid">
         <div className="jv-col">
           <Panel n="01" title="Market & books" testid="jv-market">
@@ -1007,7 +1054,9 @@ export function JarvisPage() {
           </Panel>
         </div>
       </div>
+      </div>
 
+      <div className="jv-pane" role="tabpanel" id="jv-pane-activity" aria-labelledby="jv-tab-activity" hidden={tab !== "activity"}>
       <section className="jv-panel jv-neural-panel">
         <header>
           <span className="jv-n">09</span>
@@ -1016,20 +1065,29 @@ export function JarvisPage() {
         </header>
         <JarvisNeural s={s} steps={steps} mood={m} />
       </section>
+      <Feed steps={steps} onTask={setSel} changes={s?.changes} onUndo={undo} />
+      </div>
 
+      <div className="jv-pane" role="tabpanel" id="jv-pane-needs" aria-labelledby="jv-tab-needs" hidden={tab !== "needs"}>
       <div className="jv-row2">
         <NeedsYou proposals={s?.proposals ?? []} changes={s?.changes ?? []} busy={act.busy} onDecide={decide} onUndo={undo} />
         <BuildList ideas={s?.ideas ?? []} busy={act.busy} onSet={setIdea} />
       </div>
+      </div>
+
+      <div className="jv-pane" role="tabpanel" id="jv-pane-books" aria-labelledby="jv-tab-books" hidden={tab !== "books"}>
       <div className="jv-row2">
         <PaperBook book={s?.book} env={s?.env} busy={act.busy} onMode={setBookMode} />
         <Watching list={s?.watching ?? []} />
       </div>
-      <div className="jv-lab-wrap">
+      </div>
+
+      <div className="jv-pane" role="tabpanel" id="jv-pane-lab" aria-labelledby="jv-tab-lab" hidden={tab !== "lab"}>
         <Lab />
       </div>
-      <div className="jv-lab-wrap">
-        <Code />
+
+      <div className="jv-pane" role="tabpanel" id="jv-pane-code" aria-labelledby="jv-tab-code" hidden={tab !== "code"}>
+        <Code onWaiting={setCodeCount} />
       </div>
 
       {picked && (
@@ -1042,8 +1100,6 @@ export function JarvisPage() {
           {picked.answer ? <Answer text={picked.answer} /> : picked.error ? <p className="neg">{picked.error}</p> : <p className="muted">Still thinking… watch the feed below.</p>}
         </section>
       )}
-
-      <Feed steps={steps} onTask={setSel} changes={s?.changes} onUndo={undo} />
 
       <div className="jv-ask">
         <textarea

@@ -588,3 +588,30 @@ export function codeTone(s: JCodeStatus): "pos" | "neg" | "muted" | "" {
 export function codeOpen(s: JCodeStatus): boolean {
   return ["proposed", "sent", "pr", "ready", "ci_failed", "merged", "deploying"].includes(s);
 }
+
+// ---- page tabs ----------------------------------------------------------------------------
+
+export const JV_TABS = [
+  { id: "live", label: "Live" },
+  { id: "activity", label: "Activity" },
+  { id: "needs", label: "Needs you" },
+  { id: "books", label: "Books" },
+  { id: "lab", label: "Lab" },
+  { id: "code", label: "Code" },
+] as const;
+
+export type JTab = (typeof JV_TABS)[number]["id"];
+export const JV_TAB_KEY = "jv-tab";
+
+/** The tab to open: the link's #hash first, then the last one used, else Live. */
+export function jvTab(hash: string, stored: string | null): JTab {
+  const ids = JV_TABS.map((t) => t.id as string);
+  const h = hash.replace(/^#/, "");
+  if (ids.includes(h)) return h as JTab;
+  return stored && ids.includes(stored) ? (stored as JTab) : "live";
+}
+
+/** Changes waiting for the owner (drafts to send, tested ones to merge). */
+export function codeWaiting(changes: { status: JCodeStatus }[]): number {
+  return changes.filter((c) => c.status === "proposed" || c.status === "ready").length;
+}
