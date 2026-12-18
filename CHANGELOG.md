@@ -24,6 +24,7 @@
   not make and a failed deploy are said plainly; cancel any time before the merge.
 - Jarvis can only draft: sending, merging and deploying are yours. Withdrawals, keys and
   production defaults are refused. The GitHub token is only on the API container.
+- Claude on GitHub uses Opus 5.5 (set in .github/workflows/claude.yml).
 - Faster Claude runs on GitHub: it checks as it goes (Python + web, and only the browser
   tests of the screens it changed) and leaves the full suite to CI on the pull request.
 - One-time setup: docs/SERVER_RUNBOOK.md, "Jarvis deploy flow". Claude on GitHub can run on
