@@ -12,6 +12,7 @@
 #   bash scripts/server.sh research [d]  order-flow filters research on the real data (read-only)
 #   bash scripts/server.sh frvp-backtest [d]  FRVP POC retest backtest, BTC + ETH (read-only)
 #   bash scripts/server.sh autopilot-review   autopilot: re-learn playbook + exits, readiness now
+#   bash scripts/server.sh tardis-check [day] [SYMBOLS]  Tardis data vs Delta's candles (read-only)
 #   bash scripts/server.sh jarvis-bench       Jarvis: right tool for 28 owner requests (cents)
 #   bash scripts/server.sh jarvis-ideas       Jarvis: its build list, to paste into Claude Code
 #   bash scripts/server.sh strategies    each strategy's state, last runner event, open trades
@@ -158,6 +159,11 @@ case "${1:-}" in
     d="${2:-180}"
     [[ "$d" =~ ^[0-9]+$ ]] || { echo "usage: server.sh frvp-backtest [days]"; exit 1; }
     "${COMPOSE[@]}" run --rm market_data python -m engine.scripts.frvp_backtest --days "$d"
+    ;;
+  tardis-check)
+    # read-only: is Tardis.dev's Delta India data accurate? its trades for one day as 1m
+    # candles vs Delta's own 1m candles (default: the 1st of this month, free on Tardis)
+    "${COMPOSE[@]}" run --rm market_data python -m engine.scripts.tardis_check ${2:+"$2"} ${3:+"$3"}
     ;;
   research)
     # order-flow filters research on the server's real data (read-only)

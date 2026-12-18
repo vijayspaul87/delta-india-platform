@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Added (check Tardis.dev data before using it)
+- `bash scripts/server.sh tardis-check [day] [SYMBOLS]` (read-only): downloads Tardis.dev's
+  Delta India trades for one UTC day, builds 1-minute candles and compares them minute by
+  minute with Delta's own 1-minute candles (open / high / low / close within a tick, volume,
+  missing minutes), then says ACCURATE or DIFFERENT. The 1st of each month is free on Tardis;
+  other days need TARDIS_API_KEY. Tardis has Delta India only since 2026-10-29.
+
 ### Added (Jarvis trading, stages 2 and 3; Jarvis watches your own positions)
 - Stage 2, "I'm ready": when Jarvis's paper record passes every readiness check, rules (not
   the model) put one card on the Jarvis screen and in Mattermost: "I'm ready to place real
