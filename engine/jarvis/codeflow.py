@@ -54,7 +54,8 @@ Rules (CLAUDE.md and PLAN.md §0 / §8 always apply; read docs/HANDOFF.md first)
   Risk -> Execution. The kill switch never needs step-up.
 - Verify Delta API details in https://docs.delta.exchange; don't guess.
 - Tests with every change; keep CHANGELOG.md current; update PLAN.md / docs when the design
-  changes. Run `bash scripts/check.sh` before you finish.
+  changes. Run `bash scripts/check.sh web` and the browser tests of the screens you
+  changed before you finish; CI runs the full suite on the pull request.
 - Commit on your claude/ branch only. Do not merge, and do not touch .github/workflows/.
 The owner reviews the pull request, CI must pass, and only the owner merges and deploys."""
 

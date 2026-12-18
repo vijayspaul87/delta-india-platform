@@ -71,6 +71,9 @@ jobs:
       - run: uv sync --locked
       - run: npm ci
         working-directory: web
+      - name: browser for the e2e tests Claude runs
+        run: npx playwright install --with-deps chromium
+        working-directory: web
       - uses: anthropics/claude-code-action@v1
         with:
           # whichever secret is set: the Max plan's token, or an API key (billed per use)
@@ -78,5 +81,5 @@ jobs:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           claude_args: |
             --max-turns 80
-            --allowedTools "Bash(bash scripts/check.sh),Bash(bash scripts/check.sh web),Bash(uv run pytest:*),Bash(uv run ruff:*),Bash(uv run mypy),Bash(npm --prefix web run:*),Bash(npm --prefix web test:*)"
-            --append-system-prompt "You work on a trading platform for its owner. Follow CLAUDE.md and PLAN.md section 0 and 8 exactly. Never write code that enables or calls withdrawal endpoints; never make production the default; never add, print or commit secrets; only the Execution agent calls order endpoints. Do not edit .github/workflows/. Add tests with every change, keep CHANGELOG.md current, and run bash scripts/check.sh before you finish. If the request is unclear or unsafe, ask on the issue instead of guessing."
+            --allowedTools "Bash(bash scripts/check.sh),Bash(bash scripts/check.sh web),Bash(uv run pytest:*),Bash(uv run ruff:*),Bash(uv run mypy),Bash(npm --prefix web run:*),Bash(npm --prefix web test:*),Bash(npm --prefix web run e2e:*)"
+            --append-system-prompt "You work on a trading platform for its owner. Follow CLAUDE.md and PLAN.md section 0 and 8 exactly. Never write code that enables or calls withdrawal endpoints; never make production the default; never add, print or commit secrets; only the Execution agent calls order endpoints. Do not edit .github/workflows/. Add tests with every change and keep CHANGELOG.md current. Work fast: check as you go with bash scripts/check.sh (python) or bash scripts/check.sh web (python + web), and run only the browser tests for screens you changed (npm --prefix web run e2e -- --project=desktop -g "<test name>"). Do not run check.sh all: CI runs the full suite on the pull request. If the request is unclear or unsafe, ask on the issue instead of guessing."

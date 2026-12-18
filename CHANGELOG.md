@@ -24,6 +24,8 @@
   not make and a failed deploy are said plainly; cancel any time before the merge.
 - Jarvis can only draft: sending, merging and deploying are yours. Withdrawals, keys and
   production defaults are refused. The GitHub token is only on the API container.
+- Faster Claude runs on GitHub: it checks as it goes (Python + web, and only the browser
+  tests of the screens it changed) and leaves the full suite to CI on the pull request.
 - One-time setup: docs/SERVER_RUNBOOK.md, "Jarvis deploy flow". Claude on GitHub can run on
   your Claude Max plan (`claude setup-token`) or an API key. Deploy brings migration 0047.
 
