@@ -77,6 +77,8 @@ import {
   speak,
   speakable,
   stopSpeaking,
+  SILENT_HELP,
+  voiceName,
   tooUnsure,
   wakeCommand,
   pageActivated,
@@ -979,7 +981,7 @@ export function JarvisPage() {
       noVoiceSaid.current = bcp;
       toast("error", `This device has no ${JV_LANGS.find((l) => l.id === lang)?.label} voice to read aloud: the answer is on the screen.`);
     }
-    if (voiceOn && said && (lang === "en" || hasVoice(bcp)) && speak(speakable(said), { lang: bcp, onStart: () => setVoice("speaking"), onEnd: next, onWord: () => setLevel(1), onBlocked: () => onBlocked() })) {
+    if (voiceOn && said && (lang === "en" || hasVoice(bcp)) && speak(speakable(said), { lang: bcp, onStart: () => setVoice("speaking"), onEnd: next, onWord: () => setLevel(1), onBlocked: () => onBlocked(), onSilent: () => toast("error", SILENT_HELP) })) {
       setVoice("speaking");
     } else next();
   }, [s, voiceOn, lang]);
@@ -1448,6 +1450,28 @@ export function JarvisPage() {
             <label className="inline">
               <input type="checkbox" data-testid="jv-voice-on" checked={voiceOn} onChange={toggleVoiceOn} /> Read answers aloud
             </label>
+          )}
+          {canSpeak() && (
+            <button
+              type="button"
+              className="link small"
+              data-testid="jv-voice-test"
+              title="Say a short line, to check the sound"
+              onClick={() => {
+                primeSpeech();
+                const bcp = bcpOf(lang);
+                const name = voiceName(bcp) || "the browser's default voice";
+                speak(lang === "hi" ? "नमस्ते, मैं जार्विस हूँ।" : lang === "kn" ? "ನಮಸ್ಕಾರ, ನಾನು ಜಾರ್ವಿಸ್." : "Hello, this is Jarvis. You should hear me now.", {
+                  lang: bcp,
+                  onStart: () =>
+                    toast("ok", `Speaking with ${name}. No sound? Check the computer's volume, its sound output and that this tab isn't muted.`),
+                  onSilent: () => toast("error", SILENT_HELP),
+                  onBlocked: () => onBlocked(),
+                });
+              }}
+            >
+              ▶ Test voice
+            </button>
           )}
           {talk && (
             <label className="inline" title="After each answer the mic opens again by itself">

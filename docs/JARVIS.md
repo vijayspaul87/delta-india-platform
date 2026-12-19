@@ -147,6 +147,12 @@ One living screen, our own look (dark, cyan accent), works on the phone.
   thinks or speaks (it never hears itself) and the screen is kept awake (Wake Lock). This is
   not speaker recognition: anyone who says "Jarvis" is heard. Telling the owner's voice
   apart would need the raw audio and a voice model; the browser's recognizer gives neither.
+- **Speaking reliably** (2026-12-19, voice.ts `speak`): Chrome can take an utterance and
+  play nothing (long text with some voices; a queue left paused). Text is spoken in pieces of
+  up to 160 characters (whole sentences where possible), a paused queue is resumed, local
+  voices are preferred, and when nothing starts within 4 s it retries once with the default
+  voice, then reports `onSilent` (a toast says what to check). "▶ Test voice" says a line and
+  names the voice.
 - **Feed and ask box** (2026-12-19): the behind-the-scenes feed lists the newest step first;
   Enter sends the question, Shift+Enter is a new line (not while an IME is choosing a word).
 - **Screen commands** (2026-12-19, web/src/commands.ts): a typed or spoken command such as

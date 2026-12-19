@@ -19,6 +19,7 @@ import {
   listen,
   speak,
   speakable,
+  SILENT_HELP,
   tooUnsure,
   wakeCommand,
 } from "../voice";
@@ -57,7 +58,7 @@ export function JarvisAnywhere({ path: forced }: { path?: string } = {}) {
   }, [path]);
 
   const say = (text: string, done: () => void) => {
-    if (voiceOn() && canSpeak() && speak(speakable(text), { lang: bcp, onEnd: done })) setBusy("speaking");
+    if (voiceOn() && canSpeak() && speak(speakable(text), { lang: bcp, onEnd: done, onSilent: () => toast("error", SILENT_HELP) })) setBusy("speaking");
     else done();
   };
 

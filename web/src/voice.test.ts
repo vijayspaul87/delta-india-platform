@@ -10,6 +10,9 @@ import {
   listen,
   primeSpeech,
   speak,
+  speechChunks,
+  START_WAIT_MS,
+  voiceName,
   speakable,
   stopSpeaking,
   tooUnsure,
@@ -126,7 +129,7 @@ describe("voice", () => {
     spoken[0].onerror({ error: "not-allowed" });
     spoken[0].onerror({ error: "interrupted" });
     expect(blocked).toBe(1);
-    expect(ended).toBe(2);
+    expect(ended).toBe(1); // the end is reported once
   });
 
   it("accepts the ways Chrome writes the wake word", () => {
@@ -165,23 +168,85 @@ describe("voice", () => {
     const end = vi.fn();
     expect(speak("hello there", { onWord: words, onEnd: end }, w)).toBe(true);
     expect(synth.cancel).not.toHaveBeenCalled(); // nothing was playing: no needless cancel
+    const u = spoken[0];
+    expect(u.voice.name).toBe("in");
+    u.onstart();
+    u.onboundary();
+    u.onend();
+    expect(words).toHaveBeenCalledOnce();
+    expect(end).toHaveBeenCalledOnce();
     (synth as any).speaking = true;
     speak("again", {}, w);
     expect(synth.cancel).toHaveBeenCalledOnce(); // cuts off what is playing
     (synth as any).speaking = false;
     spoken.pop();
-    const u = spoken[0];
-    expect(u.voice.name).toBe("in");
-    u.onboundary();
-    u.onend();
-    expect(words).toHaveBeenCalledOnce();
-    expect(end).toHaveBeenCalledOnce();
     expect(speak("  ", {}, w)).toBe(false);
     expect(speak("hi", {}, {})).toBe(false);
     primeSpeech(w);
-    expect(spoken[1].volume).toBe(0);
+    expect(spoken[spoken.length - 1].volume).toBe(0);
     stopSpeaking(w);
     expect(synth.cancel).toHaveBeenCalledTimes(2);
+  });
+
+  it("cuts long answers into short pieces, whole sentences where it can", () => {
+    const parts = speechChunks("Bitcoin is at 47,101 right now. It's up 4% in the last hour. " + "word ".repeat(60) + "end.");
+    expect(parts[0]).toBe("Bitcoin is at 47,101 right now. It's up 4% in the last hour.");
+    for (const p of parts) expect(p.length).toBeLessThanOrEqual(161);
+    expect(parts.join(" ").replace(/\s+/g, " ")).toContain("word word");
+    expect(speechChunks("Hi. Ok.")).toEqual(["Hi. Ok."]); // short ones ride together
+  });
+
+  it("speaks the pieces one after another, ends once after the last", () => {
+    const { w, spoken } = fakeSpeech();
+    const end = vi.fn();
+    speak("First sentence is long enough to stand on its own here. Second sentence follows it here, also long.", { onEnd: end }, w);
+    expect(spoken).toHaveLength(1);
+    spoken[0].onstart();
+    spoken[0].onend();
+    expect(spoken).toHaveLength(2);
+    expect(end).not.toHaveBeenCalled();
+    spoken[1].onend();
+    expect(end).toHaveBeenCalledOnce();
+  });
+
+  it("nothing plays: once more with the default voice, then says it stayed silent", () => {
+    vi.useFakeTimers();
+    try {
+      const { w, spoken, synth } = fakeSpeech();
+      (synth as any).paused = true;
+      (synth as any).resume = vi.fn();
+      const silent = vi.fn();
+      const end = vi.fn();
+      speak("Hello there.", { onSilent: silent, onEnd: end }, w);
+      expect((synth as any).resume).toHaveBeenCalled(); // a paused queue is resumed first
+      expect(spoken[0].voice.name).toBe("in");
+      vi.advanceTimersByTime(START_WAIT_MS);
+      expect(spoken).toHaveLength(2);
+      expect(spoken[1].voice).toBeNull(); // the browser's default voice
+      spoken[0].onerror({ error: "interrupted" }); // the stuck one, cancelled: doesn't count
+      expect(end).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(START_WAIT_MS);
+      expect(silent).toHaveBeenCalledOnce();
+      expect(end).toHaveBeenCalledOnce();
+      // and when the retry plays, all is well
+      speak("Again.", { onSilent: silent, onEnd: end }, w);
+      vi.advanceTimersByTime(START_WAIT_MS);
+      spoken[spoken.length - 1].onstart();
+      vi.advanceTimersByTime(START_WAIT_MS);
+      expect(silent).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("prefers the device's own voice and names it", () => {
+    const { w } = fakeSpeech();
+    w.speechSynthesis.getVoices = () => [
+      { lang: "en-IN", name: "Google India", localService: false },
+      { lang: "en-IN", name: "Rishi", localService: true },
+    ];
+    expect(voiceName("en-IN", w)).toBe("Rishi");
+    expect(voiceName("en-IN", {})).toBe("");
   });
 
   it("languages: English, Hindi, Kannada; anything else falls back to English", () => {

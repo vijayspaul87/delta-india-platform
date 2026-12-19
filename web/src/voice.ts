@@ -163,9 +163,38 @@ export function speakable(md: string, max = 700): string {
 function voiceFor(w: any, lang: string): any {
   const vs: any[] = w.speechSynthesis.getVoices?.() ?? [];
   const base = lang.split("-")[0];
-  const exact = vs.find((v) => v.lang === lang) ?? vs.find((v) => String(v.lang).replace("_", "-").split("-")[0] === base);
+  // the device's own voices first: Chrome's online ones can accept speech and play nothing
+  const pick = (ok: (v: any) => boolean) => vs.find((v) => ok(v) && v.localService) ?? vs.find(ok);
+  const exact = pick((v) => v.lang === lang) ?? pick((v) => String(v.lang).replace("_", "-").split("-")[0] === base);
   if (exact || base !== "en") return exact ?? null;
-  return vs.find((v) => v.lang === "en-GB") ?? vs.find((v) => String(v.lang).startsWith("en")) ?? null;
+  return pick((v) => v.lang === "en-GB") ?? pick((v) => String(v.lang).startsWith("en")) ?? null;
+}
+
+/** The voice that will read this language here ("" for the browser's default). */
+export function voiceName(lang: string, w: any = typeof window === "undefined" ? {} : window): string {
+  return canSpeak(w) ? String(voiceFor(w, lang)?.name ?? "") : "";
+}
+
+/** Text cut into short pieces (whole sentences where it can): Chrome stops, or never starts,
+ * long utterances with some voices. */
+export function speechChunks(text: string, max = 160): string[] {
+  const out: string[] = [];
+  for (const sentence of text.match(/[^.!?।]+[.!?।]*\s*/g) ?? [text]) {
+    let rest = sentence.trim();
+    while (rest.length > max) {
+      let cut = rest.lastIndexOf(", ", max);
+      if (cut < max / 3) cut = rest.lastIndexOf(" ", max);
+      if (cut < max / 3) cut = max;
+      out.push(rest.slice(0, cut + 1).trim());
+      rest = rest.slice(cut + 1).trim();
+    }
+    if (!rest) continue;
+    const last = out[out.length - 1];
+    // very short sentences ride along with the one before (fewer pauses)
+    if (last !== undefined && last.length < 40 && last.length + rest.length + 1 <= max) out[out.length - 1] = `${last} ${rest}`;
+    else out.push(rest);
+  }
+  return out.filter((c) => c.length > 0);
 }
 
 /** Whether this device has a voice to read the language aloud (Kannada often has none). */
@@ -182,26 +211,80 @@ export interface SpeakOpts {
   onWord?: () => void;
   /** The browser refused to speak (no click on the page yet since it opened). */
   onBlocked?: () => void;
+  /** The browser took the speech but played nothing, even with its default voice. */
+  onSilent?: () => void;
 }
 
-/** Read text aloud (stops anything already speaking). False when the browser cannot. */
+export const START_WAIT_MS = 4000;
+/** What to tell the owner when the browser plays nothing (onSilent). */
+export const SILENT_HELP =
+  "The browser took Jarvis's answer but played no sound, even with its default voice. Check the computer's sound output and volume and that this tab isn't muted, then press “Test voice” on the Jarvis screen.";
+const live: any[] = []; // utterances being spoken, kept referenced (Chrome loses the events of collected ones)
+let run = 0;
+
+/** Read text aloud (stops anything already speaking). False when the browser cannot. Spoken
+ * in short pieces one after another; when nothing starts within 4 s (Chrome sometimes takes
+ * the speech and plays nothing) it tries once more with the browser's default voice, then
+ * gives up with onSilent. onEnd comes once, at the end or on an error. */
 export function speak(text: string, opts: SpeakOpts = {}, w: any = typeof window === "undefined" ? {} : window): boolean {
   if (!canSpeak(w) || !text.trim()) return false;
+  const synth = w.speechSynthesis;
   // cancel only what is playing: Chrome can drop an utterance spoken right after a needless cancel
-  if (w.speechSynthesis.speaking || w.speechSynthesis.pending) w.speechSynthesis.cancel();
-  const u = new w.SpeechSynthesisUtterance(text);
-  u.lang = opts.lang ?? "en-IN";
-  u.rate = opts.rate ?? 1.02;
-  const v = voiceFor(w, u.lang);
-  if (v) u.voice = v;
-  u.onstart = () => opts.onStart?.();
-  u.onend = () => opts.onEnd?.();
-  u.onerror = (e: any) => {
-    if (e?.error === "not-allowed") opts.onBlocked?.();
+  if (synth.speaking || synth.pending) synth.cancel();
+  if (synth.paused) synth.resume?.(); // a queue Chrome left paused plays nothing until resumed
+  const parts = speechChunks(text);
+  let id = ++run;
+  let started = false;
+  let ended = false;
+  const finish = () => {
+    if (ended) return;
+    ended = true;
+    live.length = 0;
     opts.onEnd?.();
   };
-  u.onboundary = () => opts.onWord?.();
-  w.speechSynthesis.speak(u);
+  const say = (k: number, ownVoice: boolean) => {
+    const mine = id;
+    if (mine !== run || ended) return;
+    if (k >= parts.length) return finish();
+    const u = new w.SpeechSynthesisUtterance(parts[k]);
+    u.lang = opts.lang ?? "en-IN";
+    u.rate = opts.rate ?? 1.02;
+    const v = ownVoice ? voiceFor(w, u.lang) : null;
+    if (v) u.voice = v;
+    u.onstart = () => {
+      if (mine !== run || started) return;
+      started = true;
+      opts.onStart?.();
+    };
+    u.onend = () => {
+      if (mine !== run) return;
+      started = true;
+      say(k + 1, ownVoice);
+    };
+    u.onerror = (e: any) => {
+      if (mine !== run) return;
+      if (e?.error === "not-allowed") opts.onBlocked?.();
+      finish();
+    };
+    u.onboundary = () => opts.onWord?.();
+    live.push(u);
+    synth.speak(u);
+  };
+  say(0, true);
+  setTimeout(() => {
+    if (id !== run || started || ended) return;
+    id = ++run; // the stuck pieces' events no longer count
+    synth.cancel();
+    synth.resume?.();
+    say(0, false);
+    setTimeout(() => {
+      if (id !== run || started || ended) return;
+      run++;
+      synth.cancel();
+      opts.onSilent?.();
+      finish();
+    }, START_WAIT_MS);
+  }, START_WAIT_MS);
   return true;
 }
 

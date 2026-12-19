@@ -7,6 +7,15 @@
   about 2 years of 1-minute bitcoin history (gold since April 2026). Load it once with
   `bash scripts/server.sh history`; running it again fetches only what is missing.
 
+### Fixed (Jarvis's voice on desktop Chrome)
+- **Answers that showed but made no sound.** Chrome sometimes accepts speech and plays
+  nothing (long text with some voices, or a speech queue it left paused), so "Jarvis is
+  answering" stayed on in silence. Answers are now read in short pieces, a paused queue is
+  resumed, the computer's own voices are preferred over Chrome's online ones, and if nothing
+  starts within 4 seconds Jarvis tries once more with the browser's default voice, then says
+  what to check instead of staying silent. A **▶ Test voice** button on the Jarvis screen
+  says a line and names the voice used.
+
 ### Added (Jarvis draws trend lines; "Jarvis, …" from any screen)
 - **"Plot trendlines"**: Jarvis draws its own trend lines on the chart from the latest swing
   highs and lows (red through lower highs, green through higher lows), saved as your drawings:
