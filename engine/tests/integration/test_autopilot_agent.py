@@ -132,6 +132,8 @@ async def test_skips_a_chase_and_a_side_in_cooldown(pg_pool, bus, monkeypatch, a
     monkeypatch.setattr(ap, "ob_signals", fake_signals())
     what = await agent.consider(book, NOW.timestamp())
     assert "side cooldown" in what, what
+    blk = await pg_pool.fetchrow("SELECT * FROM entry_blocks")  # logged to score it later
+    assert blk["strategy"] == "autopilot" and blk["guard"] == "side cooldown"
     assert not await pg_pool.fetchval("SELECT 1 FROM bot_trades WHERE strategy = 'autopilot'")
 
 

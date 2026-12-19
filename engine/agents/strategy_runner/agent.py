@@ -392,7 +392,10 @@ class StrategyRunner:
         lim = await LimitStore(self.pool).load(p.symbol)
         mode = "paper" if await self.state_of(name) == "paper" else "live"
         side = "buy" if sig.side > 0 else "sell"
-        blocked = await entry_block(self.pool, lim, name, mode, datetime.now(UTC), p.symbol, side)
+        plan = (float(b.close), float(sig.stop), float(sig.target))
+        blocked = await entry_block(
+            self.pool, lim, name, mode, datetime.now(UTC), p.symbol, side, plan
+        )
         if blocked:
             await self.event(name, "skip", {"why": blocked, "setup": sig.setup})
             day = datetime.now(UTC).strftime("%Y-%m-%d")

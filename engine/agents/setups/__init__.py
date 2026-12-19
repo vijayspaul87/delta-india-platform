@@ -22,12 +22,13 @@ from engine.analysis.entry import VALID_S, Setup, load_params, load_setup
 from engine.analysis.obsignals import ob_signals
 from engine.common.bus import RedisBus
 from engine.common.mmactions import action_key, button, sign
-from engine.common.trading.entryguard import entry_block
+from engine.common.trading.entryguard import entry_block, resolve_blocks
 from engine.common.trading.limits import LimitStore, live_environment
 from engine.common.trading.streams import ALERTS
 from engine.strategies.registry import IDEA_STRATEGIES
 
 NOT_PAPER = {"filtered"}  # near misses: a filter rejected them, so they are not traded
+RESOLVE_EVERY_S = 600  # how often blocked signals are scored (entry_blocks)
 log = logging.getLogger("setups")
 AGENT = "setups"
 SAME_SIDE_S = 20 * 60
@@ -80,6 +81,7 @@ class SetupsAgent:
     ob_symbols: list[str] = field(default_factory=list)  # OB signal alerts (manual ideas)
     ob_minutes: int = 0  # their candle size; 0 = off
     _ob_bucket: int = 0
+    _resolved: float = 0.0
     _posted: list[float] = field(default_factory=list)
     _last: dict[str, float] = field(default_factory=dict)
     _stop: bool = False
@@ -286,7 +288,10 @@ class SetupsAgent:
         lim = await LimitStore(self.pool).load(sym)
         if not s.get("stop") or not s.get("target_2r"):
             return
-        if await entry_block(self.pool, lim, strategy, "paper", datetime.now(UTC), sym, s["side"]):
+        plan = (float(s["entry"]), float(s["stop"]), float(s["target_2r"]))
+        if await entry_block(
+            self.pool, lim, strategy, "paper", datetime.now(UTC), sym, s["side"], plan
+        ):
             return  # news blackout or side guard
         # sized by the bot's risk per trade (1 % of equity at most), like a bot paper trade
         cfg = await self.bot.config() if self.bot else {}
@@ -330,6 +335,13 @@ class SetupsAgent:
             except Exception:
                 self.stats["errors"] += 1
                 log.exception("ob signal check failed")
+            if time.time() - self._resolved >= RESOLVE_EVERY_S:
+                self._resolved = time.time()
+                try:  # score blocked signals: what the entry guards saved or missed
+                    await resolve_blocks(self.pool, datetime.now(UTC))
+                except Exception:
+                    self.stats["errors"] += 1
+                    log.exception("entry block scoring failed")
             for sym in [x for x in self.symbols if not chosen or x in chosen]:
                 try:
                     await self.check(sym)

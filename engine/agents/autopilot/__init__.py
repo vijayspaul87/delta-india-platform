@@ -43,7 +43,7 @@ from engine.autopilot.profiles import COUNTER_SETUPS, PROFILES, SETUP_NAMES, SET
 from engine.autopilot.review import review, summary_line
 from engine.common import jsonx
 from engine.common.bus import RedisBus
-from engine.common.trading.entryguard import side_guard
+from engine.common.trading.entryguard import log_block, side_guard
 from engine.common.trading.streams import ALERTS
 from engine.common.trading.trail import candles, current_atr
 from engine.strategies.data import load_1m
@@ -468,6 +468,10 @@ class AutopilotAgent:
         atr = float(atr_d) if atr_d else None
         guard = await side_guard(self.pool, sym, s["side"], now)
         if guard:
+            e, st = float(s["entry"]), float(s["stop"])
+            mode = "live" if book["mode"] == "live" else "paper"
+            await log_block(self.pool, STRATEGY, mode, sym, s["side"], guard,
+                            (e, st, e + 2 * (e - st)), now)  # fmt: skip
             msg = f"skipped {name} {s['side'].upper()}: {guard}"
             await self.note(sym, msg)
             return msg

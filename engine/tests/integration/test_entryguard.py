@@ -4,7 +4,14 @@
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal as D
 
-from engine.common.trading.entryguard import breaker_trip, entry_block, side_guard
+from engine.common.trading.entryguard import (
+    block_stats,
+    breaker_trip,
+    entry_block,
+    log_block,
+    resolve_blocks,
+    side_guard,
+)
 from engine.common.trading.limits import RiskLimits
 
 LIM = RiskLimits()  # defaults: 30 min blackout, 4 losses in a row, -3R a day
@@ -114,3 +121,51 @@ async def test_reversal_lock_holds_the_other_side_until_a_1h_close_beyond_the_st
     await pg_pool.execute("DELETE FROM candles")
     assert await side_guard(pg_pool, "BTCUSD", "sell", t0 + timedelta(hours=23)) is not None
     assert await side_guard(pg_pool, "BTCUSD", "sell", t0 + timedelta(hours=24, minutes=1)) is None
+
+
+async def test_bounce_filter_blocks_shorts_logs_and_scores_them(pg_pool):
+    now = datetime(2026, 12, 19, 2, 0, tzinfo=UTC)
+    # 40 days of steady fall from 60,000 to 44,000, then an 8 h bounce to about 45,800
+    await pg_pool.execute(
+        "INSERT INTO candles (symbol, resolution, ts, open, high, low, close, source)"
+        " SELECT 'BTCUSD', '1m', t, p, p + 5, p - 5, p, 'test' FROM ("
+        "  SELECT t, CASE WHEN t < $1::timestamptz - interval '8 hours'"
+        "   THEN 60000 - 16000 * extract(epoch FROM t - ($1 - interval '40 days'))"
+        "        / extract(epoch FROM interval '40 days' - interval '8 hours')"
+        "   ELSE 44000 + 1800 * extract(epoch FROM t - ($1 - interval '8 hours'))"
+        "        / extract(epoch FROM interval '8 hours') END AS p"
+        "  FROM generate_series($1::timestamptz - interval '40 days',"
+        "   $1::timestamptz - interval '1 minute',"
+        "   interval '1 minute') t) x",
+        now,
+    )
+    plan = (45_790.0, 46_100.0, 45_170.0)
+    why = await entry_block(pg_pool, LIM, "ob_zones_7m", "paper", now, "BTCUSD", "sell", plan)
+    assert why and why.startswith("bounce filter: up"), why
+    assert await side_guard(pg_pool, "BTCUSD", "buy", now) is None  # longs are not held
+    # each blocked signal is logged once, with its plan
+    await entry_block(pg_pool, LIM, "ob_zones_7m", "paper", now, "BTCUSD", "sell", plan)
+    rows = await pg_pool.fetch("SELECT * FROM entry_blocks")
+    assert len(rows) == 1 and rows[0]["guard"] == "bounce filter"
+    assert rows[0]["strategy"] == "ob_zones_7m" and float(rows[0]["stop_loss"]) == 46_100
+    # a second blocked short (another strategy) whose target would have come first
+    await log_block(pg_pool, "autopilot", "paper", "BTCUSD", "sell", why,
+                    (45_700.0, 46_300.0, 45_000.0), now)  # fmt: skip
+    # afterwards price spikes to 46,200 (the first one's stop, not the second's), then dumps
+    for i, px in enumerate((46_000, 46_200, 45_500, 44_900)):
+        await pg_pool.execute(
+            "INSERT INTO candles (symbol, resolution, ts, open, high, low, close, source)"
+            " VALUES ('BTCUSD', '1m', $1, $2::numeric, $2::numeric + 1, $2::numeric - 1, $2,"
+            " 'test')",
+            now + timedelta(minutes=5 + i), D(px),
+        )  # fmt: skip
+    assert await resolve_blocks(pg_pool, now + timedelta(hours=1)) == 2
+    got = dict(await pg_pool.fetch("SELECT strategy, outcome FROM entry_blocks"))
+    assert got == {"ob_zones_7m": "sl", "autopilot": "tp"}  # one loss saved, one win missed
+    (st,) = await block_stats(pg_pool, 3650)
+    assert (st["guard"], st["blocked"], st["saved"], st["missed"]) == ("bounce filter", 2, 1, 1)
+    # a block that hits neither in 3 days is scored 'none'
+    await log_block(pg_pool, "pullback", "paper", "BTCUSD", "sell", why,
+                    (45_000.0, 47_000.0, 41_000.0), now + timedelta(hours=2))  # fmt: skip
+    assert await resolve_blocks(pg_pool, now + timedelta(hours=3)) == 0
+    assert await resolve_blocks(pg_pool, now + timedelta(hours=75)) == 1

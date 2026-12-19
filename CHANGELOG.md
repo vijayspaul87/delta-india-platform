@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Added (bounce filter: no shorting a bounce in a downtrend; what the guards saved)
+- From Jarvis's change #4: in a 4h downtrend, when BTC or gold has risen more than 1.5x the
+  1h ATR from the last day's 15m low and the 15m lows keep rising, no strategy (bot, idea
+  paper trades, strategies, autopilot) opens a new short until a 15m lower high forms (the
+  bounce has ended). On 18-19 Dec, 16 of 17 BTC shorts were stopped out in such a bounce.
+- Every entry a guard blocks (bounce filter, side cooldown, reversal lock, news blackout,
+  circuit breaker) is now recorded with its entry, stop and target, and checked against the
+  candles afterwards: stop first = a loss saved, target first = a winner missed. Ask Jarvis
+  "what did the guards save?" (its new guard_stats tool).
+
 ### Changed (Jarvis's build list of 19 Dec, all 7 ideas built)
 - **R on every trade** (idea 1): every closed bot trade now stores its R, so the circuit
   breaker and the reviews count all losses (some idea and strategy trades had none; they are

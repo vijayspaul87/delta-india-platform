@@ -27,7 +27,8 @@ origin `autopilot`): the autopilot container holds no keys and never calls Delta
 
 ## Rules to keep
 - Entries pass the shared side guard (`side_guard` in engine/common/trading/entryguard.py:
-  side cooldown, reversal lock; every strategy uses it) and the chase guard (SLIP_ATR);
+  side cooldown, reversal lock, bounce filter; every strategy uses it; blocks are logged
+  with `log_block` to entry_blocks) and the chase guard (SLIP_ATR);
   test fixtures put the signal's entry within 0.15 ATR of the last closed price.
 - BTC and gold stay separate: own book, caps, exits, units. Show distances in the symbol's unit.
 - Trade with the 4h trend (reversal setups excepted); when it turns against an open trade:

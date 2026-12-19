@@ -538,8 +538,13 @@ docs/JARVIS.md.
   news blackout; circuit breaker (live only); **side cooldown**: 3 losing trades on one side
   of a symbol within 6 h (any strategy) and that side waits 4 h after the last; **reversal
   lock**: after a 30m trend-reversal alert the other side waits until a 1h candle closes
-  back beyond the reversal's stop, or 24 h. The autopilot also skips an entry when the price
-  is over 0.15 ATR(15m) from the signal's price (no chasing a late fill).
+  back beyond the reversal's stop, or 24 h; **bounce filter** (shorts): in a 4h downtrend
+  (EMA 50/200), price over 1.5 ATR(1h) above the last day's 15m swing low with rising 15m
+  lows holds new shorts until a 15m lower high. The autopilot also skips an entry when the
+  price is over 0.15 ATR(15m) from the signal's price (no chasing a late fill). Every block
+  is logged with its plan (`entry_blocks`, migration 0050) and scored on the candles by the
+  setups agent every 10 min (stop first = loss saved, target first = winner missed; 3 days
+  without either = none); Jarvis's `guard_stats` tool reports it.
 - **Sizing by risk, capped at 1 % of equity** (2026-12-19): bot, idea paper trades and
   strategies size from the stop with the risk per trade capped at 1 % of the latest wallet
   equity; PAPER_CONTRACTS is only a cap on a paper trade's size now. Every bot close stores

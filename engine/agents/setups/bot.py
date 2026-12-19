@@ -257,8 +257,9 @@ class Bot:
         if mode == "live" and pnl <= -lim.max_daily_loss:
             self.last_skip = "today's loss limit is reached"
             return None
+        plan = (float(s.entry), float(s.stop_loss), float(s.take_profit))
         blocked = await entry_block(
-            self.pool, lim, "pullback", mode, datetime.now(UTC), s.symbol, s.side
+            self.pool, lim, "pullback", mode, datetime.now(UTC), s.symbol, s.side, plan
         )
         if blocked:
             self.last_skip = blocked

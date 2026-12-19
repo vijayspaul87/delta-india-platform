@@ -780,6 +780,24 @@ async def circuit_breaker(c: Ctx, a: dict[str, Any]) -> str:
     return "\n".join(out)
 
 
+async def guard_stats(c: Ctx, a: dict[str, Any]) -> str:
+    from engine.common.trading.entryguard import block_stats
+
+    days = int(a.get("days") or 30)
+    rows = await block_stats(c.pool, days)
+    if not rows:
+        return f"No automated entry was blocked in the last {days} days."
+    out = [f"Entries blocked by the entry guards, last {days} days (scored on the candles:"
+           " saved = the stop came first, missed = the target came first):"]  # fmt: skip
+    for r in rows:
+        out.append(
+            f"- {r['guard']} {r['symbol']}: {r['blocked']} blocked, {r['saved']} losses saved,"
+            f" {r['missed']} winners missed, {r['neither']} neither in 3 days,"
+            f" {r['pending']} still open"
+        )
+    return "\n".join(out)
+
+
 async def pre_trade_check(c: Ctx, a: dict[str, Any]) -> str:
     from engine.jarvis import desk
 
@@ -885,6 +903,10 @@ TOOLS: tuple[Tool, ...] = (
          " COOLDOWN / HALTED with until when. scope autopilot (per book) or all strategies.",
          _obj({"symbol": SYM, "scope": {"type": "string", "enum": ["autopilot", "all"]}}),
          circuit_breaker),
+    Tool("guard_stats", "read", "What the entry guards (side cooldown, reversal lock, bounce"
+         " filter, news blackout, circuit breaker) blocked, per guard and symbol, and how each"
+         " blocked signal would have ended: losses saved vs winners missed.",
+         _obj({"days": {"type": "integer", "minimum": 1, "maximum": 365}}), guard_stats),
     Tool("pre_trade_check", "read", "The discipline checklist for ONE planned trade the owner"
          " is considering: stop planned and sane, size within plan, revenge risk after a loss,"
          " circuit breaker, regime. GO / REVIEW_REQUIRED / NO_GO. Never places anything.",

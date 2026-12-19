@@ -9,7 +9,13 @@ two reasons not to open a new trade, from the Risk page.
   - cooldown: SIDE_LOSSES losing trades on one side of a symbol within SIDE_WINDOW_H hours
     (any strategy) and that side waits SIDE_COOLDOWN_H hours from the last of them;
   - reversal lock: after a 30m trend-reversal alert (signal.reversal), the other side waits
-    until a 1h candle closes back beyond the reversal's stop, or REVERSAL_LOCK_H hours pass.
+    until a 1h candle closes back beyond the reversal's stop, or REVERSAL_LOCK_H hours pass;
+  - bounce filter (shorts): in a 4h downtrend (EMA 50/200, as the strategies), when price has
+    risen more than BOUNCE_ATR x ATR(1h) from the last day's 15m swing low and the 15m lows
+    are rising, no new short until a 15m lower high forms (the bounce has ended).
+- Every block with the signal's plan is logged (entry_blocks, `log_block`) and later scored
+  against the candles (`resolve_blocks`): a stop hit first = a loss saved, the target = a
+  winner missed (`block_stats`, Jarvis's guard_stats tool).
 
 Open trades keep their stops and exits; only new entries wait. Manual orders are not blocked.
 Paper trades wait for the news blackout and the side guard, not the circuit breaker.
@@ -22,11 +28,17 @@ from decimal import Decimal
 from typing import Any
 
 from engine.common.trading.limits import RiskLimits
+from engine.strategies.mtf import MtfParams, htf_trend_series
+from engine.strategies.ta import Bar, atr, resample
 
 SIDE_LOSSES = 3
 SIDE_WINDOW_H = 6
 SIDE_COOLDOWN_H = 4
 REVERSAL_LOCK_H = 24
+BOUNCE_ATR = 1.5  # rise from the swing low, in ATR(1h), that makes it a bounce
+SWING_BARS = 96  # the swing low: the lowest 15m low of the last day
+PIVOT = 2  # a 15m pivot high / low: higher / lower than 2 bars either side
+RESOLVE_H = 72  # a blocked signal that hit neither stop nor target in 3 days: none
 
 
 async def news_blackout(pool: Any, lim: RiskLimits, now: datetime) -> str | None:
@@ -138,11 +150,171 @@ async def reversal_lock(pool: Any, symbol: str, side: str, now: datetime) -> str
     )
 
 
+def _pivots(vals: list[float], high: bool) -> list[int]:
+    out = []
+    for i in range(PIVOT, len(vals) - PIVOT):
+        left, right = vals[i - PIVOT : i], vals[i + 1 : i + 1 + PIVOT]
+        if high and vals[i] > max(left) and vals[i] >= max(right):
+            out.append(i)
+        elif not high and vals[i] < min(left) and vals[i] <= min(right):
+            out.append(i)
+    return out
+
+
+def bounce_check(b15: list[Bar], atr_1h: float, trend: int) -> str | None:
+    """A bounce in a 4h downtrend (trend -1), from closed 15m bars, or None."""
+    if trend != -1 or atr_1h <= 0 or len(b15) < 2 * PIVOT + 2:
+        return None
+    w = b15[-SWING_BARS:]
+    lows, highs = [b.low for b in w], [b.high for b in w]
+    lo = min(range(len(w)), key=lambda i: lows[i])
+    rise = w[-1].close - lows[lo]
+    if rise <= BOUNCE_ATR * atr_1h:
+        return None
+    ph = [i for i in _pivots(highs, True) if i > lo]
+    if len(ph) >= 2 and highs[ph[-1]] < highs[ph[-2]]:
+        return None  # a 15m lower high: the bounce has ended
+    pl = [lows[lo]] + [lows[i] for i in _pivots(lows, False) if i > lo]
+    if len(pl) >= 2 and pl[-1] <= pl[-2]:
+        return None  # a lower low: not a clean bounce
+    return (
+        f"bounce filter: up {rise:,.1f} ({rise / atr_1h:.1f}x the 1h ATR) from the"
+        f" {lows[lo]:,.1f} low in a 4h downtrend, 15m lows rising"
+        f" (no shorts until a 15m lower high)"
+    )
+
+
+async def _bars_4h(pool: Any, symbol: str, now: datetime, mark: bool) -> list[Bar]:
+    rows = await pool.fetch(
+        "SELECT extract(epoch FROM b)::bigint AS t, (array_agg(open ORDER BY ts))[1]::float8"
+        " AS o, max(high)::float8 AS h, min(low)::float8 AS l,"
+        " (array_agg(close ORDER BY ts DESC))[1]::float8 AS c FROM ("
+        "  SELECT date_bin('4 hours', ts, 'epoch'::timestamptz) AS b, ts, open, high, low, close"
+        "  FROM candles WHERE symbol = $1 AND resolution = '1m' AND is_mark = $2"
+        "  AND ts >= $3 AND ts < date_bin('4 hours', $4::timestamptz, 'epoch'::timestamptz)"
+        ") x GROUP BY b ORDER BY b",
+        symbol,
+        mark,
+        now - timedelta(days=40),
+        now,
+    )
+    return [Bar(int(r["t"]), r["o"], r["h"], r["l"], r["c"], 0.0) for r in rows]
+
+
+async def bounce_filter(pool: Any, symbol: str, side: str, now: datetime) -> str | None:
+    if side != "sell":
+        return None
+    mark = bool(
+        await pool.fetchval(
+            "SELECT 1 FROM candles WHERE symbol = $1 AND resolution = '1m' AND is_mark"
+            " AND ts > $2::timestamptz - interval '1 day' AND ts <= $2 LIMIT 1",
+            symbol,
+            now,
+        )
+    )
+    h4 = await _bars_4h(pool, symbol, now, mark)
+    p = MtfParams()
+    if len(h4) < p.htf_ema_slow:
+        return None  # not enough history for the 4h trend
+    trend = htf_trend_series(h4, p)[-1]
+    if trend != -1:
+        return None
+    rows = await pool.fetch(
+        "SELECT extract(epoch FROM ts)::bigint AS t, open::float8 AS o, high::float8 AS h,"
+        " low::float8 AS l, close::float8 AS c FROM candles WHERE symbol = $1"
+        " AND resolution = '1m' AND is_mark = $2 AND ts >= $3 AND ts < $4 ORDER BY ts",
+        symbol,
+        mark,
+        now - timedelta(days=2),
+        now,
+    )
+    one = [Bar(int(r["t"]), r["o"], r["h"], r["l"], r["c"], 0.0) for r in rows]
+    cut = int(now.timestamp())
+    b15 = [b for b in resample(one, 15) if b.time + 900 <= cut]
+    b60 = [b for b in resample(one, 60) if b.time + 3600 <= cut]
+    a = atr(b60, 14)
+    if not a or a[-1] != a[-1]:
+        return None
+    return bounce_check(b15, float(a[-1]), trend)
+
+
 async def side_guard(pool: Any, symbol: str, side: str, now: datetime) -> str | None:
     """Why a new entry on this side of the symbol must wait, or None (every strategy)."""
-    return await side_cooldown(pool, symbol, side, now) or await reversal_lock(
-        pool, symbol, side, now
+    return (
+        await side_cooldown(pool, symbol, side, now)
+        or await reversal_lock(pool, symbol, side, now)
+        or await bounce_filter(pool, symbol, side, now)
     )
+
+
+Plan = tuple[float, float, float]  # entry, stop, target
+
+
+async def log_block(
+    pool: Any, strategy: str, mode: str, symbol: str, side: str, reason: str, plan: Plan,
+    now: datetime,
+) -> None:  # fmt: skip
+    """Record a blocked signal (once per signal) to score what the guard saved or missed."""
+    entry, stop, target = plan
+    if not (entry and stop and target):
+        return
+    await pool.execute(
+        "INSERT INTO entry_blocks (ts, strategy, mode, symbol, side, guard, reason, entry,"
+        " stop_loss, take_profit) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)"
+        " ON CONFLICT DO NOTHING",
+        now, strategy, mode, symbol, side, reason.split(":")[0], reason,
+        Decimal(str(entry)), Decimal(str(stop)), Decimal(str(target)),
+    )  # fmt: skip
+
+
+async def resolve_blocks(pool: Any, now: datetime) -> int:
+    """Score open blocked signals against the 1m candles since: the stop first (also when one
+    candle touches both) = 'sl' (a loss saved), the target = 'tp' (a winner missed); neither in
+    RESOLVE_H hours = 'none'."""
+    rows = await pool.fetch(
+        "SELECT id, ts, symbol, side, stop_loss, take_profit FROM entry_blocks"
+        " WHERE outcome IS NULL AND ts < $1 ORDER BY ts LIMIT 200",
+        now - timedelta(minutes=2),
+    )
+    done = 0
+    for r in rows:
+        buy = r["side"] == "buy"
+        end = min(now, r["ts"] + timedelta(hours=RESOLVE_H))
+        hit = await pool.fetchrow(
+            "SELECT ts, CASE WHEN (CASE WHEN $5 THEN low <= $3 ELSE high >= $3 END) THEN 'sl'"
+            " ELSE 'tp' END AS o FROM candles WHERE symbol = $1 AND resolution = '1m'"
+            " AND ts >= date_trunc('minute', $2::timestamptz) AND ts < $6"
+            " AND (CASE WHEN $5 THEN low <= $3 OR high >= $4 ELSE high >= $3 OR low <= $4 END)"
+            " ORDER BY ts LIMIT 1",
+            r["symbol"], r["ts"], r["stop_loss"], r["take_profit"], buy, end,
+        )  # fmt: skip
+        if hit is not None:
+            outcome = hit["o"]
+        elif now - r["ts"] >= timedelta(hours=RESOLVE_H):
+            outcome = "none"
+        else:
+            continue
+        await pool.execute(
+            "UPDATE entry_blocks SET outcome = $2, resolved_at = $3 WHERE id = $1",
+            r["id"], outcome, now,
+        )  # fmt: skip
+        done += 1
+    return done
+
+
+async def block_stats(pool: Any, days: int = 30) -> list[dict[str, Any]]:
+    """Per guard and symbol: signals blocked, losses saved (stop first), winners missed."""
+    rows = await pool.fetch(
+        "SELECT guard, symbol, count(*) AS blocked,"
+        " count(*) FILTER (WHERE outcome = 'sl') AS saved,"
+        " count(*) FILTER (WHERE outcome = 'tp') AS missed,"
+        " count(*) FILTER (WHERE outcome = 'none') AS neither,"
+        " count(*) FILTER (WHERE outcome IS NULL) AS pending"
+        " FROM entry_blocks WHERE ts >= now() - make_interval(days => $1)"
+        " GROUP BY guard, symbol ORDER BY guard, symbol",
+        days,
+    )
+    return [dict(r) for r in rows]
 
 
 async def entry_block(
@@ -153,6 +325,7 @@ async def entry_block(
     now: datetime,
     symbol: str | None = None,
     side: str | None = None,
+    plan: Plan | None = None,
 ) -> str | None:
     """Why an automated entry must wait, or None. Paper takes every trade it can (more data,
     no money at risk): the news blackout (its fills there would be unreal) and the side guard
@@ -160,6 +333,8 @@ async def entry_block(
     blocked = await news_blackout(pool, lim, now)
     if not blocked and symbol and side:
         blocked = await side_guard(pool, symbol, side, now)
-    if blocked or mode == "paper":
-        return blocked
-    return await circuit_breaker(pool, lim, strategy, mode, now)
+    if not blocked and mode != "paper":
+        blocked = await circuit_breaker(pool, lim, strategy, mode, now)
+    if blocked and plan and symbol and side:
+        await log_block(pool, strategy, mode, symbol, side, blocked, plan, now)
+    return blocked
