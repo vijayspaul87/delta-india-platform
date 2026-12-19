@@ -27,6 +27,8 @@ description: Finish and deliver any change on this repo - checks, docs, commit, 
 - [ ] Something visible changed: a screenshot sent (see the `screenshot` skill).
 
 ## 2. Commit and push
+Ask the owner before pushing (each push runs CI and may trigger a deploy; they may want to
+bundle more into the same build). Commit locally and push once they say go.
 ```
 git add -A
 git -c user.name="Claude" -c user.email="noreply@anthropic.com" commit -F <message file>

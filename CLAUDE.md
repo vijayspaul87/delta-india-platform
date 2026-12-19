@@ -16,6 +16,8 @@ Hard rules (from PLAN.md):
 
 Workflow:
 - Work on `main` and push there (agreed with the owner). Don't open pull requests unless asked.
+- Ask the owner before each push (CI and deploys take time; they may have more to bundle
+  into the same build). Commit locally meanwhile.
 - Commit as `git -c user.name="Claude" -c user.email="noreply@anthropic.com" commit`, with the
   attribution lines the session provides; no model identifiers in commits or code.
 - Checks: `bash scripts/check.sh` (python), `bash scripts/check.sh web`, `bash scripts/check.sh all`
