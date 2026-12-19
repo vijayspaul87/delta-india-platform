@@ -1317,7 +1317,7 @@ export function JarvisPage() {
                   <span className={`jv-st jv-st-${t.status}`}>{STATUS[t.status]}</span>
                   <span className="jv-task-title">{t.title}</span>
                   <span className="muted small">
-                    {time(t.created_at)} · {modelName(t.model)} · {t.rounds} rounds{t.cost_usd ? ` · $${t.cost_usd.toFixed(3)}` : ""}
+                    {time(t.created_at)} · {t.model === "none" ? "quick answer from the app's data · no AI · $0" : `${modelName(t.model)} · ${t.rounds} rounds${t.cost_usd ? ` · $${t.cost_usd.toFixed(3)}` : ""}`}
                   </span>
                 </button>
               ))}

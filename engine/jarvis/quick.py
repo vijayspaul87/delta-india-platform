@@ -1,0 +1,351 @@
+"""Quick answers: what the app already knows, answered from its own data, without the AI.
+
+The owner asks Jarvis many small things ("BTC price?", "my positions", "today's P&L", "are
+you awake") that are facts in the database, not questions that need thinking. 26 of them cost
+$2.04 on one day (2026-12-19). These are matched here by plain rules and answered at once for
+nothing; anything that asks for a view ("explain", "should I", "what do you think", "why ...",
+"plan") goes to the AI as before. Starting a question with "think" (or "ask AI") always sends
+it to the AI.
+
+match() is pure (tested on many phrasings); answer() reads the same data as Jarvis's tools.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from engine.jarvis import tools as T
+
+log = logging.getLogger("jarvis.quick")
+MAX_WORDS = 16  # longer questions are rarely a plain fact
+
+KINDS = (
+    "why_no_trades", "kill", "budget", "awake", "time", "positions", "orders", "pnl",
+    "trades", "autopilot", "levels", "news", "trend", "health", "price",
+)  # fmt: skip
+
+
+@dataclass(frozen=True)
+class Quick:
+    kind: str
+    symbol: str | None = None
+
+
+_FORCE_AI = re.compile(r"^(think|ask ai|ask claude|deep|ai)\b")
+_NEEDS_AI = re.compile(
+    r"\b(explain|analy[sz]e|analysis|should (i|we)|shall (i|we)|would you|could you explain|"
+    r"what do you think|your (view|opinion|take)|opinion|predict|prediction|forecast|advice|"
+    r"advise|suggest|recommend|plan for|good (time|idea)|worth|compare|better|best|"
+    r"teach|learn|improve|fix|build|change|backtest|test the|strategy|buy|sell|long|short|"
+    r"go long|go short|enter|exit|why\b(?!.*\b(no|not|n't)\b))"
+)
+_SYMS = ((re.compile(r"\b(btc|bitcoin|btcusd|bit coin)\b"), "BTCUSD"),
+         (re.compile(r"\b(gold|xau|xaut|xautusd|xauusd)\b"), "XAUTUSD"))  # fmt: skip
+
+_RULES: list[tuple[str, re.Pattern[str]]] = [
+    (
+        "why_no_trades",
+        re.compile(
+            r"\bwhy\b.*(\b(no|not|zero|nothing)\b|n't\b).*\b(trades?|orders?|entries|entry|positions?|"
+            r"trading|buying|selling)\b|\bno trades\b"
+        ),
+    ),
+    ("kill", re.compile(r"\bkill ?switch\b")),
+    (
+        "budget",
+        re.compile(
+            r"\b(budget|ai (cost|spend|bill)|how much (have )?you (spent|used)|spent today|"
+            r"cost today|your (cost|spend))\b"
+        ),
+    ),
+    (
+        "awake",
+        re.compile(
+            r"^(are you (awake|there|up|listening|alive|ok|online|working)|hello|hi|hey|test(ing)?|"
+            r"can you hear me|you there|wake up|good (morning|evening|afternoon|night))$"
+        ),
+    ),
+    ("time", re.compile(r"\b(what time|time now|current time|what is the time|time is it)\b")),
+    ("positions", re.compile(r"\b(positions?|open trades?|holding|holdings|exposure)\b")),
+    (
+        "orders",
+        re.compile(
+            r"\b(open orders?|my orders?|working orders?|pending orders?|orders)\b"
+            r"(?! ?blocks?)"
+        ),
+    ),
+    (
+        "pnl",
+        re.compile(
+            r"\b(p ?& ?l|p ?n ?l|pnl|profit|loss(es)?|equity|balance|account|wallet|"
+            r"how much (did|have|am) (i|we) (make|made|making|lose|lost|losing|up|down)|"
+            r"(am|are) (i|we) (up|down))\b"
+        ),
+    ),
+    (
+        "trades",
+        re.compile(
+            r"\b(trades? today|today'?s trades?|closed trades?|results?|win ?rate|"
+            r"how (did|is|are) (the )?(bots?|autopilot|trades?) (do|doing|done|going))\b"
+        ),
+    ),
+    ("autopilot", re.compile(r"\b(autopilot|auto pilot|bot status|is the bot|bots? running)\b")),
+    ("levels", re.compile(r"\b(key levels?|levels?|supports?|resistances?)\b")),
+    ("news", re.compile(r"\b(news|headlines?|calendar|events?|cpi|fomc|fed|nfp|data release)\b")),
+    ("trend", re.compile(r"\b(trend|regime|bullish|bearish|direction|market mood)\b")),
+    (
+        "health",
+        re.compile(
+            r"\b(agents?|services?|health|system status|platform status|everything (ok|running|"
+            r"fine|working)|is it running|status)\b"
+        ),
+    ),
+    (
+        "price",
+        re.compile(
+            r"\b(price|prices|trading at|how much is|rate|quote|where is|where's|what is|what's|"
+            r"value|now|today)\b"
+        ),
+    ),
+]
+
+
+def _clean(text: str) -> str:
+    t = text.lower().replace("\u2019", "'")
+    t = re.sub(r"[?!.,:;\"\u201c\u201d]+", " ", t)
+    t = re.sub(r"\s+", " ", t).strip()
+    return re.sub(r"^(jarvis|hey jarvis|ok jarvis|please|hey)\s+", "", t).strip()
+
+
+def symbol_of(text: str) -> str | None:
+    t = _clean(text)
+    return next((s for re_, s in _SYMS if re_.search(t)), None)
+
+
+def match(text: str) -> Quick | None:
+    """The quick answer a question asks for, or None (the AI answers it)."""
+    t = _clean(text)
+    if not t or len(t.split()) > MAX_WORDS or _FORCE_AI.match(t):
+        return None
+    if re.search(r"[\u0900-\u0DFF]", t):  # Hindi / Kannada script: the AI answers in that language
+        return None
+    sym = symbol_of(t)
+    for kind, rule in _RULES:
+        if not rule.search(t):
+            continue
+        if kind == "why_no_trades":
+            return Quick(kind, sym)
+        if _NEEDS_AI.search(t):
+            return None
+        if kind == "price" and sym is None and not re.search(r"\b(price|prices|quote|rate)\b", t):
+            return None  # "what is ...", "now" alone: not about a price
+        return Quick(kind, sym)
+    if sym and len(t.split()) <= 3 and not _NEEDS_AI.search(t):
+        return Quick("price", sym)  # "bitcoin?", "gold now"
+    return None
+
+
+# ------------------------------------------------------------------ answers
+
+
+def _pct(a: float, b: float | None) -> str:
+    if not b:
+        return "-"
+    return f"{(a - b) / b * 100:+.1f}%"
+
+
+def _px(sym: str, v: float) -> str:
+    return f"{v:,.2f}" if sym == "XAUTUSD" else f"{v:,.1f}"
+
+
+NAME = {"BTCUSD": "Bitcoin", "XAUTUSD": "Gold"}
+
+
+async def price(c: T.Ctx, sym: str) -> str:
+    pool = c.pool
+    now = datetime.now(UTC)
+    row = await pool.fetchrow(
+        "SELECT price, ts FROM mark_prices WHERE symbol = $1 ORDER BY ts DESC LIMIT 1", sym
+    )
+    if row is None:
+        return f"No live price for {NAME[sym]} yet."
+    p = float(row["price"])
+
+    async def at(h: float) -> float | None:
+        v = await pool.fetchval(
+            "SELECT price FROM mark_prices WHERE symbol = $1 AND ts <= $2 ORDER BY ts DESC LIMIT 1",
+            sym, now - timedelta(hours=h),
+        )  # fmt: skip
+        return float(v) if v is not None else None
+
+    day = await pool.fetchrow(
+        "SELECT max(price) AS hi, min(price) AS lo FROM mark_prices WHERE symbol = $1 AND ts > $2",
+        sym, now - timedelta(hours=24),
+    )  # fmt: skip
+    out = (
+        f"{NAME[sym]} is at {_px(sym, p)} ({row['ts']:%H:%M} UTC): {_pct(p, await at(1))} in the"
+        f" last hour, {_pct(p, await at(24))} in 24 hours"
+    )
+    if day and day["hi"] is not None:
+        out += f" (24 h range {_px(sym, float(day['lo']))} to {_px(sym, float(day['hi']))})"
+    out += "."
+    try:
+        from engine.autopilot import levels
+
+        strong = [x for x in await levels.load(pool, sym) if x.strong]
+        above = min((x.price for x in strong if x.price > p), default=None)
+        below = max((x.price for x in strong if x.price < p), default=None)
+        if above is not None or below is not None:
+            out += " Nearest strong levels:"
+            if above is not None:
+                out += f" resistance {_px(sym, above)}"
+            if below is not None:
+                out += f"{',' if above is not None else ''} support {_px(sym, below)}"
+            out += "."
+    except Exception:  # levels are a bonus
+        log.debug("levels for %s", sym, exc_info=True)
+    try:
+        from engine.jarvis import desk
+
+        r = await desk.regime(pool, sym)
+        if r.score is not None:
+            out += f" Daily trend: {r.zone} ({r.score:.0f}/100)."
+    except Exception:
+        log.debug("regime for %s", sym, exc_info=True)
+    return out
+
+
+async def pnl(c: T.Ctx) -> str:
+    from engine.common.trading.limits import LimitStore
+    from engine.common.trading.state import equity
+
+    now = datetime.now(UTC)
+    asset = (await LimitStore(c.pool).load(None)).pnl_asset
+    eq_now, eq_day = await equity(c.pool, asset, now)
+    upnl = float(
+        await c.pool.fetchval("SELECT COALESCE(sum(unrealized_pnl), 0) FROM positions") or 0
+    )
+    out = []
+    if eq_now is not None:
+        ch = "" if eq_day is None else f", {float(eq_now - eq_day):+,.2f} today"
+        out.append(f"Account equity {float(eq_now):,.2f} {asset}{ch}.")
+    out.append(f"Open positions: {upnl:+,.2f} unrealized.")
+    rows = await c.pool.fetch(
+        "SELECT mode, count(*) AS n, coalesce(sum(r_mult), 0) AS r,"
+        " coalesce(sum(pnl_usd), 0) AS usd,"
+        " count(*) FILTER (WHERE r_mult > 0) AS won FROM bot_trades"
+        " WHERE closed_at >= date_trunc('day', now()) AND result IS DISTINCT FROM 'refused'"
+        " GROUP BY mode ORDER BY mode"
+    )
+    for r in rows:
+        out.append(
+            f"Bots ({r['mode']}) today: {r['n']} closed, {r['won']} won,"
+            f" {float(r['r']):+.2f}R, ${float(r['usd']):+,.2f}."
+        )
+    if not rows:
+        out.append("No bot trades closed today.")
+    return " ".join(out)
+
+
+async def orders(c: T.Ctx) -> str:
+    rows = await c.pool.fetch(
+        "SELECT symbol, side, order_type, size, limit_price, stop_price, origin FROM orders"
+        " WHERE state IN ('open', 'pending') ORDER BY created_at DESC LIMIT 15"
+    )
+    if not rows:
+        return "No open orders."
+    lines = [f"{len(rows)} open order{'s' if len(rows) > 1 else ''}:"]
+    for r in rows:
+        at = r["limit_price"] or r["stop_price"]
+        lines.append(
+            f"- {r['symbol']} {r['side']} {r['size']} {r['order_type'].replace('_', ' ')}"
+            + (f" at {float(at):,.1f}" if at is not None else "")
+            + f" ({r['origin']})"
+        )
+    return "\n".join(lines)
+
+
+async def budget(c: T.Ctx, limit: float) -> str:
+    from engine.jarvis import engine as E
+
+    spent = await E.spent_today(c.pool)
+    n = await c.pool.fetchval(
+        "SELECT count(*) FROM jarvis_tasks WHERE trigger_kind = 'quick'"
+        " AND created_at >= date_trunc('day', now())"
+    )
+    return (
+        f"Today's AI spend: ${spent:.2f} of ${limit:g} (resets at midnight UTC, 5:30 IST)."
+        f" {n} quick answers today cost nothing."
+    )
+
+
+async def answer(c: T.Ctx, q: Quick, *, daily_usd: float = 3.0) -> str:
+    syms = [q.symbol] if q.symbol else list(T.SYMBOLS)
+    a = {"symbol": q.symbol} if q.symbol else {}
+    if q.kind == "price":
+        return "\n".join([await price(c, s) for s in syms])
+    if q.kind == "awake":
+        return (
+            "Yes, I'm here. Prices, positions, orders, P&L, levels, news and the bots' results"
+            ' come straight from the app\'s data, instantly and free. Start with "think" when'
+            " you want my view."
+        )
+    if q.kind == "time":
+        now = datetime.now(UTC)
+        ist = now + timedelta(hours=5, minutes=30)
+        return f"It's {ist:%H:%M} in India ({now:%H:%M} UTC), {ist:%A %d %B}."
+    if q.kind == "budget":
+        return await budget(c, daily_usd)
+    if q.kind == "kill":
+        from engine.common.trading.killswitch import get_kill_state
+
+        k = await get_kill_state(c.pool)
+        return f"The kill switch is {'ON: ' + str(k.reason) if k.active else 'off'}."
+    if q.kind == "positions":
+        return await T.positions(c, {})
+    if q.kind == "orders":
+        return await orders(c)
+    if q.kind == "pnl":
+        return await pnl(c)
+    if q.kind == "trades":
+        return await T.trades(c, {"days": 1, **a})
+    if q.kind == "autopilot":
+        return await T.autopilot(c, {})
+    if q.kind == "levels":
+        return "\n\n".join([await T.key_levels(c, {"symbol": s}) for s in syms])
+    if q.kind == "news":
+        return await T.news(c, {"hours": 12})
+    if q.kind == "trend":
+        return await T.regime(c, a)
+    if q.kind == "health":
+        return await T.health(c, {})
+    if q.kind == "why_no_trades":
+        return "\n\n".join([await T.why_no_trades(c, {"symbol": s, "hours": 24}) for s in syms])
+    raise ValueError(f"unknown quick answer {q.kind}")
+
+
+async def record(pool: Any, *, text: str, q: Quick, answer_text: str, by: str) -> int:
+    """Store a quick answer as a finished task (it shows in the feed; never queued, so the AI
+    worker never picks it up), with one step saying it was free."""
+    from engine.jarvis import engine as E
+
+    tid = int(
+        await pool.fetchval(
+            "INSERT INTO jarvis_tasks (origin, trigger_kind, title, prompt, model, created_by,"
+            " status, answer, started_at, finished_at)"
+            " VALUES ('owner', 'quick', $1, $2, 'none', $3, 'done', $4, now(), now()) RETURNING id",
+            f"You asked: {text[:200]}",
+            text,
+            by,
+            answer_text,
+        )
+    )
+    await E.step(
+        pool, tid, "answer", f"Quick answer from the app's data ({q.kind}): no AI, $0",
+        {"kind": q.kind, "symbol": q.symbol},
+    )  # fmt: skip
+    return tid

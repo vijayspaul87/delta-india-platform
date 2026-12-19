@@ -52,7 +52,7 @@ async def test_page_feed_ask_steer_finish_cancel(api):
     full = (await api.c.get(f"/jarvis/tasks/{t}")).json()
     assert full["prompt"] == "p" and len(full["steps"]) == 2
 
-    r = await api.req("POST", "/jarvis/ask", json={"text": "How did gold do today?"})
+    r = await api.req("POST", "/jarvis/ask", json={"text": "Explain how gold did today"})
     assert r.status_code == 200
     q = r.json()["id"]
     row = await pool.fetchrow("SELECT * FROM jarvis_tasks WHERE id = $1", q)
@@ -76,6 +76,50 @@ async def test_page_feed_ask_steer_finish_cancel(api):
     await pool.execute("UPDATE jarvis_tasks SET cost_usd = 2")
     r = await api.req("POST", "/jarvis/ask", json={"text": "again?"})
     assert r.status_code == 429 and r.json()["detail"]["error"] == "budget"
+
+
+async def test_quick_answers_come_from_the_apps_data_without_ai(api):
+    await api.create_user()
+    await api.login()
+    pool = api.pool
+    await pool.execute(
+        "INSERT INTO mark_prices (symbol, ts, price) VALUES"
+        " ('BTCUSD', now() - interval '2 hours', 46000), ('BTCUSD', now(), 47101.5)"
+    )
+    r = await api.req("POST", "/jarvis/ask", json={"text": "what's the price of the BTC now"})
+    assert r.status_code == 200 and r.json()["status"] == "done" and r.json()["quick"] == "price"
+    row = await pool.fetchrow("SELECT * FROM jarvis_tasks WHERE id = $1", r.json()["id"])
+    assert (row["status"], row["model"], row["trigger_kind"], float(row["cost_usd"])) == (
+        "done", "none", "quick", 0.0)  # fmt: skip
+    assert (
+        row["answer"].startswith("Bitcoin is at 47,101.5")
+        and "+2.4% in the last hour" in row["answer"]
+    )
+    steps = await pool.fetch("SELECT kind, title FROM jarvis_steps WHERE task_id = $1", row["id"])
+    assert [s["kind"] for s in steps] == ["answer"] and "no AI, $0" in steps[0]["title"]
+    # answered even over budget and with Jarvis off: no AI is used
+    await pool.execute("UPDATE jarvis_tasks SET cost_usd = 5 WHERE id <> $1", row["id"])
+    asks = [
+        ("are you awake", "awake"), ("my positions", "positions"),
+        ("show open orders", "orders"), ("today's P&L", "pnl"), ("any news?", "news"),
+        ("how much have you spent today", "budget"), ("is the kill switch on", "kill"),
+        ("btc key levels", "levels"), ("how did the bots do today", "trades"),
+        ("is the autopilot running", "autopilot"), ("what's the btc trend", "trend"),
+        ("is everything running", "health"), ("why no BTC trades today?", "why_no_trades"),
+        ("what time is it", "time"),
+    ]  # fmt: skip
+    for text, kind in asks:
+        r = await api.req("POST", "/jarvis/ask", json={"text": text})
+        assert r.status_code == 200 and r.json()["quick"] == kind, (text, r.json())
+        assert await pool.fetchval("SELECT answer FROM jarvis_tasks WHERE id = $1", r.json()["id"])
+    api.app.state.core.settings = api.app.state.core.settings.model_copy(
+        update={"anthropic_api_key": ""}
+    )
+    assert (await api.req("POST", "/jarvis/ask", json={"text": "gold price"})).status_code == 200
+    # a view still needs the AI (refused here: Jarvis is off)
+    r = await api.req("POST", "/jarvis/ask", json={"text": "should I buy btc now"})
+    assert r.status_code == 503
+    assert await pool.fetchval("SELECT count(*) FROM jarvis_tasks WHERE status = 'queued'") == 0
 
 
 async def test_ask_in_hindi_or_kannada(api):
@@ -151,6 +195,13 @@ async def test_memory_evidence_schedule_and_mattermost_jarvis(api):
     assert "why did gold drop?" in t["prompt"] and t["model"] == "claude-opus-5-5"
     audit = await api.pool.fetchval("SELECT count(*) FROM audit_log WHERE action = 'jarvis.ask'")
     assert audit == 1
+    # a plain fact from Mattermost: answered in the reply, from the app's data
+    r = await api.c.post(url, content="token=tok9&command=/trend&user_name=vijay"
+                         "&text=jarvis+is+the+kill+switch+on%3F", headers=hdr)  # fmt: skip
+    j = r.json()
+    assert "The kill switch is off." in j["text"] and "no AI" in j["text"]
+    t = await api.pool.fetchrow("SELECT * FROM jarvis_tasks ORDER BY id DESC LIMIT 1")
+    assert (t["status"], t["model"], t["created_by"]) == ("done", "none", "mattermost:vijay")
 
 
 async def test_needs_you_undo_approve_with_step_up_reject_and_build_list(api):

@@ -18,6 +18,7 @@ Read-only for the market: no orders, no strategy settings changed.
 from __future__ import annotations
 
 import json
+import logging
 from datetime import UTC, datetime
 from typing import Any, Literal
 
@@ -28,12 +29,13 @@ from api.deps import Ctx, ctx
 from engine.autopilot.review import readiness
 from engine.common.trading.killswitch import get_kill_state
 from engine.common.trading.state import latest_mark
-from engine.jarvis import book, codeflow, desk, lab, learn, watch
+from engine.jarvis import book, codeflow, desk, lab, learn, quick, watch
 from engine.jarvis import changes as CH
 from engine.jarvis import engine as E
 from engine.jarvis import ideas as IDEAS
 from engine.jarvis import tools as T
 
+log = logging.getLogger("api.jarvis")
 router = APIRouter(tags=["jarvis"])
 
 
@@ -453,8 +455,23 @@ async def task(tid: int, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
 
 @router.post("/jarvis/ask")
 async def ask(body: AskBody, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
-    """Queue a question for Jarvis (deep model, goes before event thoughts)."""
+    """Queue a question for Jarvis (deep model, goes before event thoughts). A plain fact the
+    app already has (a price, positions, P&L, ...) is answered at once from its data, without
+    the AI and for nothing (engine/jarvis/quick.py), even with Jarvis off or over budget."""
     s = c.st.settings
+    asked = body.text.strip()
+    q = quick.match(asked)
+    if q is not None:
+        try:
+            text = await quick.answer(
+                T.Ctx(pool=c.st.pool, bus=c.st.bus, actor=c.actor), q, daily_usd=s.jarvis_daily_usd
+            )
+        except Exception:  # a quick answer that fails goes to the AI as before
+            log.warning("quick answer %s failed", q.kind, exc_info=True)
+        else:
+            tid = await quick.record(c.st.pool, text=asked, q=q, answer_text=text, by=c.actor)
+            await c.audit("jarvis.ask", str(tid), quick=q.kind)
+            return {"id": tid, "status": "done", "quick": q.kind}
     if not (s.anthropic_api_key and s.jarvis_enabled):
         raise HTTPException(
             503, {"error": "jarvis_off", "detail": "Jarvis is off: ANTHROPIC_API_KEY is not set."}

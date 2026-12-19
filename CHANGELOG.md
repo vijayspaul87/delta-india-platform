@@ -7,6 +7,14 @@
   about 2 years of 1-minute bitcoin history (gold since April 2026). Load it once with
   `bash scripts/server.sh history`; running it again fetches only what is missing.
 
+### Added (quick answers: facts from the app's data, no AI)
+- **Prices, positions, orders, P&L, levels, news, trend, the bots' results, agents, the kill
+  switch, "why no trades", the time and "are you awake" are answered at once from the app's
+  own data, for nothing**, typed, spoken or from Mattermost. On 2026-12-19, 26 such questions
+  cost $2.04 of the $3 day. They work with Jarvis over budget or off, and show in Thoughts as
+  "quick answer · no AI · $0". A question asking for a view ("explain", "should I", "what do
+  you think", "why did …") still goes to the AI; start with "think" to always ask the AI.
+
 ### Fixed (Jarvis's voice on desktop Chrome)
 - **Answers that showed but made no sound.** Chrome sometimes accepts speech and plays
   nothing (long text with some voices, or a speech queue it left paused), so "Jarvis is

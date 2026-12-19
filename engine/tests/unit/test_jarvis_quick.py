@@ -1,0 +1,67 @@
+"""Quick answers: which questions are plain facts (no AI) and which still go to the AI."""
+
+import pytest
+
+from engine.jarvis.quick import Quick, match
+
+
+@pytest.mark.parametrize(
+    ("text", "want"),
+    [
+        ("what's the price of the BTC now", Quick("price", "BTCUSD")),
+        ("Jarvis, gold price?", Quick("price", "XAUTUSD")),
+        ("how much is bitcoin", Quick("price", "BTCUSD")),
+        ("bitcoin?", Quick("price", "BTCUSD")),
+        ("gold now", Quick("price", "XAUTUSD")),
+        ("prices", Quick("price", None)),
+        ("are you awake", Quick("awake")),
+        ("hello", Quick("awake")),
+        ("can you hear me?", Quick("awake")),
+        ("what time is it", Quick("time")),
+        ("my positions", Quick("positions")),
+        ("do I have any open positions", Quick("positions")),
+        ("show open orders", Quick("orders")),
+        ("today's P&L", Quick("pnl")),
+        ("what is my balance", Quick("pnl")),
+        ("how much did I make today", Quick("pnl")),
+        ("how did the bots do today", Quick("trades")),
+        ("win rate", Quick("trades")),
+        ("is the autopilot running", Quick("autopilot")),
+        ("btc key levels", Quick("levels", "BTCUSD")),
+        ("where is support for gold", Quick("levels", "XAUTUSD")),
+        ("any news?", Quick("news")),
+        ("is there any fed event", Quick("news")),
+        ("what's the btc trend", Quick("trend", "BTCUSD")),
+        ("is the kill switch on", Quick("kill")),
+        ("how much have you spent today", Quick("budget")),
+        ("is everything running", Quick("health")),
+        ("Why no BTC trades today?", Quick("why_no_trades", "BTCUSD")),
+        ("why aren't we trading gold", Quick("why_no_trades", "XAUTUSD")),
+    ],
+)
+def test_plain_facts_are_quick(text, want):
+    assert match(text) == want
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "should I buy btc now",
+        "buy btc",
+        "explain the gold move today",
+        "what do you think about bitcoin",
+        "why did gold drop",
+        "think: what's the btc price",  # "think" always asks the AI
+        "ask ai gold price",
+        "suggest a better strategy for gold",
+        "is it a good time to go long on btc",
+        "what is happening",
+        "how can we improve the autopilot",
+        "सोने का भाव क्या है",  # Hindi script: the AI answers in Hindi
+        "hello there, can you check something long for me about the market and tell me"
+        " if this is a good idea",
+        "",
+    ],
+)
+def test_views_and_long_questions_go_to_the_ai(text):
+    assert match(text) is None

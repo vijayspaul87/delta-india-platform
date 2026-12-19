@@ -53,6 +53,8 @@ from engine.common.trading.orders import split_refusal
 from engine.common.trading.state import latest_mark
 from engine.common.trading.streams import ALERTS, submit_intent
 from engine.jarvis import engine as jarvis_engine
+from engine.jarvis import quick as jarvis_quick
+from engine.jarvis import tools as jarvis_tools
 
 log = logging.getLogger("api.mattermost")
 router = APIRouter(tags=["mattermost"])
@@ -431,6 +433,26 @@ async def _jarvis_command(st: AppState, text: str, who: str) -> dict[str, Any]:
     if text.lower() in ("", "status", "help", "?"):
         return _private(await _jarvis_status(st))
     s = st.settings
+    fact = jarvis_quick.match(text)
+    if fact is not None:  # a plain fact: from the app's data, no AI (engine/jarvis/quick.py)
+        try:
+            ans = await jarvis_quick.answer(
+                jarvis_tools.Ctx(pool=st.pool, bus=st.bus), fact, daily_usd=s.jarvis_daily_usd
+            )
+        except Exception:
+            ans = None
+        if ans is not None:
+            tid = await jarvis_quick.record(
+                st.pool, text=text[:2000], q=fact, answer_text=ans, by=f"mattermost:{who}"
+            )
+            await audit(
+                st.pool, f"mattermost:{who}", "jarvis.ask", str(tid), details={"quick": fact.kind}
+            )
+            return {
+                "response_type": "in_channel",
+                "text": f":robot_face: **{who} asked Jarvis:** {text[:300]}\n{ans}"
+                "\n_(from the app's data, no AI)_",
+            }
     if not (s.anthropic_api_key and s.jarvis_enabled):
         return _private("Jarvis is off: put ANTHROPIC_API_KEY in the server's .env.")
     if await jarvis_engine.spent_today(st.pool) >= s.jarvis_daily_usd:

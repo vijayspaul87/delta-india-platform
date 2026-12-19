@@ -147,6 +147,15 @@ One living screen, our own look (dark, cyan accent), works on the phone.
   thinks or speaks (it never hears itself) and the screen is kept awake (Wake Lock). This is
   not speaker recognition: anyone who says "Jarvis" is heard. Telling the owner's voice
   apart would need the raw audio and a voice model; the browser's recognizer gives neither.
+- **Quick answers** (2026-12-19, engine/jarvis/quick.py): before a question is queued
+  (POST /jarvis/ask, Mattermost /jarvis), plain rules check whether it is a fact the app has:
+  price (mark, 1 h / 24 h change, 24 h range, nearest strong levels, daily regime), positions,
+  open orders, P&L (equity, unrealized, bots today), trades today, autopilot, key levels, news,
+  trend, agents, kill switch, why no trades (the decision log), AI spend, time, "are you
+  awake". Those are answered from the same data as the tools and stored as a finished task
+  (model `none`, trigger `quick`, $0, never queued); they work over budget and with Jarvis
+  off. Words asking for a view (explain, should I, think, suggest, buy/sell, why did …),
+  Hindi / Kannada script and questions over 16 words go to the AI; "think …" forces it.
 - **Speaking reliably** (2026-12-19, voice.ts `speak`): Chrome can take an utterance and
   play nothing (long text with some voices; a queue left paused). Text is spoken in pieces of
   up to 160 characters (whole sentences where possible), a paused queue is resumed, local
