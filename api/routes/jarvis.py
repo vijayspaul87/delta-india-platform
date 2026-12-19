@@ -29,7 +29,7 @@ from api.deps import Ctx, ctx
 from engine.autopilot.review import readiness
 from engine.common.trading.killswitch import get_kill_state
 from engine.common.trading.state import latest_mark
-from engine.jarvis import book, codeflow, desk, lab, learn, quick, watch
+from engine.jarvis import book, codeflow, desk, lab, learn, quick, screen, watch
 from engine.jarvis import changes as CH
 from engine.jarvis import engine as E
 from engine.jarvis import ideas as IDEAS
@@ -43,6 +43,24 @@ class AskBody(BaseModel):
     text: str = Field(min_length=2, max_length=2000)
     # The language the owner spoke or picked; Jarvis answers in it.
     lang: Literal["en", "hi", "kn"] = "en"
+
+
+class ScreenLogBody(BaseModel):
+    text: str = Field(min_length=2, max_length=300)
+    command: str = Field(min_length=2, max_length=300)
+    how: Literal["guess"] = "guess"
+
+
+_screen: dict[str, Any] = {}
+
+
+def _screen_client(api_key: str) -> Any:
+    """One shared client for the screen-command reader (tests swap this function)."""
+    if _screen.get("key") != api_key:
+        import anthropic
+
+        _screen.update(key=api_key, client=anthropic.AsyncAnthropic(api_key=api_key, timeout=20.0))
+    return _screen["client"]
 
 
 LANG_RULE = {
@@ -482,6 +500,25 @@ async def ask(body: AskBody, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: 
             {"error": "budget", "detail": f"Jarvis has used today's ${s.jarvis_daily_usd:g}."},
         )
     text = body.text.strip()
+    # odd wording for a screen ("get the yellow metal up on the quarter-hour view"): one tiny
+    # call to the small model; a command goes back to the browser to run, anything else on
+    spent = 0.0
+    if s.jarvis_screen_ai and screen.looks_like_screen(text):
+        try:
+            cmd, usage = await screen.read(
+                _screen_client(s.anthropic_api_key), s.jarvis_screen_model, text
+            )
+            spent = E.cost(s.jarvis_screen_model, usage)
+        except Exception:
+            log.warning("screen reader failed", exc_info=True)
+            cmd = None
+        if cmd is not None:
+            tid = await screen.record(
+                c.st.pool, text=text, said=screen.describe(cmd), how="model", by=c.actor,
+                model=s.jarvis_screen_model, cost_usd=spent,
+            )  # fmt: skip
+            await c.audit("jarvis.ask", str(tid), screen=cmd["kind"])
+            return {"id": tid, "status": "done", "screen": cmd}
     tid = await E.create_task(
         c.st.pool,
         origin="owner",
@@ -492,8 +529,30 @@ async def ask(body: AskBody, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: 
         model=s.jarvis_deep_model,
         by=c.actor,
     )
+    if spent:  # the screen reader's cents count in the day's budget
+        await c.st.pool.execute(
+            "UPDATE jarvis_tasks SET cost_usd = cost_usd + $2 WHERE id = $1", tid, spent
+        )
     await c.audit("jarvis.ask", str(tid))
     return {"id": tid, "status": "queued"}
+
+
+@router.post("/jarvis/screen-log")
+async def screen_log(body: ScreenLogBody, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
+    """The owner said yes to "Did you mean …?": keep the wording for the free reader."""
+    tid = await screen.record(
+        c.st.pool, text=body.text.strip(), said=body.command.strip(), how=body.how, by=c.actor
+    )
+    return {"id": tid}
+
+
+@router.get("/jarvis/screen-log")
+async def screen_log_list(
+    c: Ctx = Depends(ctx),  # noqa: B008
+    limit: int = Query(20, ge=1, le=100),
+) -> dict[str, Any]:
+    """Wordings the free reader missed (guessed and confirmed, or read by the small model)."""
+    return {"items": await screen.recent(c.st.pool, limit)}
 
 
 async def _open(c: Ctx, tid: int) -> None:

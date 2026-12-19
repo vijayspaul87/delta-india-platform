@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { applyOverlays, CHART_CMD_KEY, chartPath, parseCommand, takeChartCommand, timeframeOf } from "./commands";
+import {
+  guessCommand,
+  yesNo,
+  commandFrom, applyOverlays, CHART_CMD_KEY, chartPath, parseCommand, takeChartCommand, timeframeOf } from "./commands";
 
 describe("timeframeOf", () => {
   it("reads spoken and short timeframes", () => {
@@ -85,5 +88,58 @@ describe("takeChartCommand", () => {
     const old = { [CHART_CMD_KEY]: JSON.stringify({ symbol: "BTCUSD", res: null, overlays: {}, draw: false, at: 0 }) };
     expect(takeChartCommand("BTCUSD", 60_000, mem(old))).toBeNull();
     expect(old[CHART_CMD_KEY]).toBeUndefined(); // stale: dropped
+  });
+});
+
+describe("wider wording", () => {
+  it("takes Hinglish, synonyms and phrases with no verb", () => {
+    expect(parseCommand("BTC ka 7 minute chart dikhao")).toMatchObject({ kind: "chart", symbol: "BTCUSD", res: "7m" });
+    expect(parseCommand("gold 1 hour chart")).toMatchObject({ symbol: "XAUTUSD", res: "1h" });
+    expect(parseCommand("gold 1hr")).toMatchObject({ symbol: "XAUTUSD", res: "1h" });
+    expect(parseCommand("btc 15 mins")).toMatchObject({ res: "15m" });
+    expect(parseCommand("btc daily chart")).toMatchObject({ res: "1d" });
+    expect(parseCommand("trendlines on gold")).toMatchObject({ symbol: "XAUTUSD", overlays: { trend: true } });
+    expect(parseCommand("gold par trendline lagao")).toMatchObject({ symbol: "XAUTUSD", draw: true });
+    expect(parseCommand("positions page")).toMatchObject({ kind: "page", path: "/positions" });
+    expect(parseCommand("orders kholo")).toMatchObject({ kind: "page", path: "/orders" });
+    expect(parseCommand("take me to my trades")).toMatchObject({ kind: "page", path: "/history" });
+    expect(parseCommand("pull up the P&L page")).toMatchObject({ kind: "page", path: "/history" });
+    expect(parseCommand("can I see the gold chart")).toMatchObject({ kind: "chart", symbol: "XAUTUSD" });
+    expect(parseCommand("launch autopilot")).toMatchObject({ kind: "page", path: "/bot" });
+    expect(parseCommand("show sup res zones on btc")).toMatchObject({ overlays: { zones: true } });
+  });
+  it("still leaves facts and remarks to Jarvis", () => {
+    expect(parseCommand("my positions")).toBeNull();
+    expect(parseCommand("btc price")).toBeNull();
+    expect(parseCommand("gold trend")).toBeNull();
+    expect(parseCommand("btc chart looks weak today")).toBeNull();
+    expect(parseCommand("what is my pnl")).toBeNull();
+  });
+});
+
+describe("guessCommand / yesNo / commandFrom", () => {
+  it("guesses a screen for near misses, never for a clear command or plain question", () => {
+    expect(guessCommand("is the gold 15 chart there")).toMatchObject({ kind: "chart", symbol: "XAUTUSD", res: "15m" });
+    expect(guessCommand("positions?")).toBeNull(); // a fact: quick answer
+    expect(guessCommand("where are my positions page")).toMatchObject({ kind: "page", path: "/positions" });
+    expect(guessCommand("open btc chart")).toBeNull(); // clear: parseCommand runs it
+    expect(guessCommand("why did btc fall")).toBeNull();
+  });
+  it("reads yes and no", () => {
+    expect(yesNo("Yes please")).toBe("yes");
+    expect(yesNo("haan")).toBe("yes");
+    expect(yesNo("no, ask jarvis")).toBe("no");
+    expect(yesNo("nahi")).toBe("no");
+    expect(yesNo("maybe later")).toBeNull();
+  });
+  it("builds a command from the fallback reader's fields", () => {
+    expect(commandFrom({ kind: "page", path: "/orders" })).toMatchObject({ kind: "page", path: "/orders" });
+    expect(commandFrom({ kind: "page", path: "/evil" })).toBeNull();
+    expect(commandFrom({ kind: "chart", symbol: "XAUTUSD", res: "4h", draw: true })).toMatchObject({
+      symbol: "XAUTUSD",
+      res: "4h",
+      draw: true,
+    });
+    expect(commandFrom({ kind: "chart", symbol: "ETHUSD", res: "9m" })).toMatchObject({ symbol: "BTCUSD", res: null });
   });
 });

@@ -5,7 +5,50 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from api.routes import jarvis as jarvis_routes
 from engine.jarvis import engine as E
+from engine.jarvis import screen
+
+
+class _Usage:
+    input_tokens = 900
+    output_tokens = 60
+
+
+class _Block:
+    type = "text"
+
+    def __init__(self, text):
+        self.text = text
+
+
+class _Reply:
+    def __init__(self, text, stop="end_turn"):
+        self.content = [_Block(text)]
+        self.stop_reason = stop
+        self.usage = _Usage()
+
+
+class FakeScreen:
+    """Stands in for the small model: answers with canned JSON, records each request."""
+
+    def __init__(self):
+        self.calls = []
+        self.reply = '{"kind": "none"}'
+        self.messages = self
+
+    async def create(self, **kw):
+        self.calls.append(kw)
+        if self.reply == "boom":
+            raise RuntimeError("api down")
+        return _Reply(self.reply)
+
+
+@pytest.fixture(autouse=True)
+def fake_screen(monkeypatch):
+    f = FakeScreen()
+    monkeypatch.setattr(jarvis_routes, "_screen_client", lambda key: f)
+    return f
 
 
 @pytest.fixture
@@ -467,3 +510,90 @@ async def test_code_changes_draft_send_merge_reject(api):
     await api.expire_stepup()
     r = await api.req("POST", f"/jarvis/code/{other}/reject")  # dropping never asks
     assert r.status_code == 200 and r.json()["status"] == "rejected"
+
+
+async def test_screen_reader_turns_odd_wording_into_a_command(api, fake_screen):
+    await api.create_user()
+    await api.login()
+    pool = api.pool
+    fake_screen.reply = (
+        '{"kind": "chart", "symbol": "XAUTUSD", "res": "15m", "full": false, "draw": true,'
+        ' "trend": "unchanged", "zones": "on", "va": "unchanged", "ob": "off", "page": "none"}'
+    )
+    r = await api.req(
+        "POST", "/jarvis/ask", json={"text": "get the yellow metal up on the quarter-hour view"}
+    )
+    assert r.status_code == 200 and r.json()["status"] == "done"
+    assert r.json()["screen"] == {
+        "kind": "chart", "symbol": "XAUTUSD", "res": "15m", "full": False, "draw": True,
+        "overlays": {"zones": True, "ob": False},
+    }  # fmt: skip
+    call = fake_screen.calls[0]
+    assert call["model"] == "claude-haiku-5-5" and call["thinking"] == {"type": "disabled"}
+    assert call["output_config"]["format"]["schema"]["additionalProperties"] is False
+    row = await pool.fetchrow("SELECT * FROM jarvis_tasks WHERE id = $1", r.json()["id"])
+    assert (row["status"], row["trigger_kind"], row["model"]) == (
+        "done",
+        "screen",
+        "claude-haiku-5-5",
+    )
+    assert 0 < float(row["cost_usd"]) < 0.001 and "gold 15m chart" in row["answer"]
+
+    # "not a command": queued for Jarvis as before, the reader's cents counted on that task
+    fake_screen.reply = (
+        '{"kind": "none", "symbol": "none", "res": "none", "full": false, "draw": false,'
+        ' "trend": "unchanged", "zones": "unchanged", "va": "unchanged", "ob": "unchanged",'
+        ' "page": "none"}'
+    )
+    r = await api.req(
+        "POST", "/jarvis/ask", json={"text": "show me what you think of the gold view"}
+    )
+    assert r.json()["status"] == "queued" and "screen" not in r.json()
+    assert (
+        float(
+            await pool.fetchval("SELECT cost_usd FROM jarvis_tasks WHERE id = $1", r.json()["id"])
+        )
+        > 0
+    )
+    # an error falls through to Jarvis too; plain questions and trade words never call it
+    fake_screen.reply = "boom"
+    assert (
+        await api.req("POST", "/jarvis/ask", json={"text": "open the yellow metal thing"})
+    ).json()["status"] == "queued"
+    n = len(fake_screen.calls)
+    for text in ["Explain how gold did today", "should I buy btc on the 15m chart"]:
+        assert (await api.req("POST", "/jarvis/ask", json={"text": text})).json()[
+            "status"
+        ] == "queued"
+    assert len(fake_screen.calls) == n
+    # a page; an unknown page is not a command
+    fake_screen.reply = '{"kind": "page", "page": "/orders"}'
+    r = await api.req("POST", "/jarvis/ask", json={"text": "take me where my pending stuff is"})
+    assert r.json()["screen"] == {"kind": "page", "path": "/orders"}
+
+    # the owner said yes to "Did you mean …?": logged for free, listed with the reader's
+    r = await api.req(
+        "POST",
+        "/jarvis/screen-log",
+        json={"text": "is the gold 15 chart there", "command": "Opening the gold 15m chart"},
+    )
+    assert r.status_code == 200
+    row = await pool.fetchrow("SELECT * FROM jarvis_tasks WHERE id = $1", r.json()["id"])
+    assert (row["trigger_kind"], row["model"], float(row["cost_usd"])) == (
+        "screen_guess",
+        "none",
+        0.0,
+    )
+    items = (await api.c.get("/jarvis/screen-log")).json()["items"]
+    assert [i["how"] for i in items] == ["guess", "model", "model"]
+    assert items[0]["text"] == "is the gold 15 chart there"
+
+
+def test_looks_like_screen_and_command():
+    assert screen.looks_like_screen("can you get gold up on the quarter hour view")
+    assert not screen.looks_like_screen("why did gold fall")
+    assert not screen.looks_like_screen("sell btc on this chart now")
+    assert not screen.looks_like_screen("open " + "word " * 20)
+    assert screen.command({"kind": "page", "page": "/nowhere"}) is None
+    assert screen.command({"kind": "none"}) is None
+    assert screen.command({"kind": "chart", "symbol": "ETH", "res": "9m"})["symbol"] == "BTCUSD"

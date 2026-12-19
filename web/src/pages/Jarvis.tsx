@@ -61,7 +61,7 @@ import {
   type JTask,
 } from "../jarvis";
 import { ErrorText, toast } from "../components/ui";
-import { parseCommand, runCommand } from "../commands";
+import { type Command, commandFrom, confirmByVoice, guessCommand, logScreenCommand, parseCommand, runCommand, type ScreenFields } from "../commands";
 import { JarvisNeural } from "../components/JarvisNeural";
 import {
   bcpOf,
@@ -213,6 +213,34 @@ function Panel({ n, title, children, testid }: { n: string; title: string; child
       </header>
       {children}
     </section>
+  );
+}
+
+interface ScreenMiss {
+  text: string;
+  command: string;
+  how: "guess" | "model";
+  at: string;
+}
+
+/** Wordings the free screen-command reader missed: a "Did you mean …?" the owner said yes to,
+ * or a sentence the small model read. Each is a candidate to add to the free reader. */
+function ScreenMisses() {
+  const q = useQuery<{ items: ScreenMiss[] }>("/jarvis/screen-log", { pollMs: 30000 });
+  const items = q.data?.items ?? [];
+  if (!items.length) return null;
+  return (
+    <Panel n="14" title="Commands Jarvis had to guess" testid="jv-screen-misses">
+      <p className="small muted">These worded screen commands the free reader did not know. Send the list to Claude to teach it (then they cost nothing and need no &ldquo;Did you mean&rdquo;).</p>
+      {items.map((m) => (
+        <p key={m.at + m.text} className="small">
+          &ldquo;{m.text}&rdquo; → {m.command}{" "}
+          <span className="muted">
+            ({m.how === "model" ? "small model, ~$0.0001" : "you said yes"} · {time(m.at)})
+          </span>
+        </p>
+      ))}
+    </Panel>
   );
 }
 
@@ -871,8 +899,15 @@ export function JarvisPage() {
   const picked = s?.tasks.find((t) => t.id === sel) ?? null;
   const askJarvis = (asked: string, byVoice: boolean) =>
     act.run(async () => {
-      const r = await post<{ id: number }>("/jarvis/ask", { text: asked, lang });
+      const r = await post<{ id: number; screen?: ScreenFields }>("/jarvis/ask", { text: asked, lang });
       setText("");
+      // Jarvis's small reader turned odd wording into a screen command: run it here
+      const sc = r.screen ? commandFrom(r.screen) : null;
+      if (sc) {
+        runIt(sc, byVoice);
+        q.reload();
+        return;
+      }
       setSel(r.id);
       if (byVoice) {
         voiceTask.current = r.id;
@@ -920,17 +955,47 @@ export function JarvisPage() {
   };
   // screen commands ("open BTC 7 minute chart full screen with trendlines", "go to positions")
   // run here at once; anything else is a question for Jarvis
-  const doCommand = (asked: string, byVoice: boolean): boolean => {
-    const c = parseCommand(asked);
-    if (!c) return false;
+  const runIt = (c: Command, byVoice: boolean) => {
     setText("");
+    setGuess(null);
     setConvoOn(false);
     toast("ok", c.say);
     runCommand(c, { speakIt: byVoice && voiceOn, lang: bcpOf(lang), onBlocked: () => onBlocked() });
+  };
+  const doCommand = (asked: string, byVoice: boolean): boolean => {
+    const c = parseCommand(asked);
+    if (!c) return false;
+    runIt(c, byVoice);
     return true;
   };
-  const ask = (asked: string = text, byVoice = false) =>
-    doCommand(asked, byVoice) ? undefined : askJarvis(asked, byVoice);
+  // near misses ("is the gold 15 chart there"): ask "Did you mean …?" before running anything
+  const [guess, setGuess] = useState<{ c: Command; asked: string } | null>(null);
+  const takeGuess = (g: { c: Command; asked: string }, byVoice: boolean) => {
+    logScreenCommand(g.asked, g.c, "guess");
+    runIt(g.c, byVoice);
+  };
+  const ask = (asked: string = text, byVoice = false) => {
+    if (doCommand(asked, byVoice)) return;
+    const g = guessCommand(asked);
+    if (!g) return void askJarvis(asked, byVoice);
+    const pick = { c: g, asked };
+    setGuess(pick);
+    if (byVoice && voiceOn) {
+      setVoice("speaking");
+      confirmByVoice(g, {
+        lang: bcpOf(lang),
+        onBlocked: () => onBlocked(),
+        onAnswer: (a) => {
+          setVoice("idle");
+          if (a === "yes") takeGuess(pick, true);
+          else if (a === "no" && s?.on) {
+            setGuess(null);
+            void askJarvis(asked, true);
+          }
+        },
+      });
+    }
+  };
   const [again, setAgain] = useState(0);
   const startListening = () => {
     setHeard("");
@@ -1323,6 +1388,7 @@ export function JarvisPage() {
               ))}
             </div>
           </Panel>
+          <ScreenMisses />
           <Panel n="05" title="Memory" testid="jv-memory">
             <div className="small muted">
               {["rule", "pattern", "mistake", "note", "fact"].map((k) => `${s?.memory.counts[k] ?? 0} ${k}s`).join(" · ")}
@@ -1404,6 +1470,31 @@ export function JarvisPage() {
         </section>
       )}
 
+      {guess && (
+        <div className="jv-guess" data-testid="jv-guess" role="dialog" aria-label="Did you mean">
+          <span>
+            Did you mean: <b>{guess.c.say.replace(/^Opening/, "open")}</b>?
+          </span>
+          <button className="primary" data-testid="jv-guess-yes" onClick={() => takeGuess(guess, false)}>
+            Yes, open
+          </button>
+          {s?.on && (
+            <button
+              data-testid="jv-guess-ask"
+              onClick={() => {
+                setGuess(null);
+                void askJarvis(guess.asked, false);
+              }}
+            >
+              Ask Jarvis instead
+            </button>
+          )}
+          <button className="link" onClick={() => setGuess(null)} aria-label="Dismiss">
+            ✕
+          </button>
+        </div>
+      )}
+
       <div className="jv-ask">
         <textarea
           data-testid="jv-ask"
@@ -1415,7 +1506,7 @@ export function JarvisPage() {
           onKeyDown={(e) => {
             if (askKey(e.key, e.shiftKey, e.nativeEvent.isComposing || e.keyCode === 229) !== "send") return;
             e.preventDefault(); // Enter sends; Shift+Enter is a new line
-            if (text.trim().length > 1 && !act.busy && (s?.on || parseCommand(text))) void ask();
+            if (text.trim().length > 1 && !act.busy && (s?.on || parseCommand(text) || guessCommand(text))) ask();
           }}
         />
         <div className="jv-ask-btns">
@@ -1431,7 +1522,7 @@ export function JarvisPage() {
               <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
             </svg>
           </button>
-          <button className="primary" disabled={act.busy || text.trim().length < 2 || (!s?.on && !parseCommand(text))} onClick={() => void ask()}>
+          <button className="primary" disabled={act.busy || text.trim().length < 2 || (!s?.on && !parseCommand(text) && !guessCommand(text))} onClick={() => ask()}>
             Ask
           </button>
         </div>

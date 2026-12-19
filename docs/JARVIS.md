@@ -174,6 +174,28 @@ One living screen, our own look (dark, cyan accent), works on the phone.
   or, for full screen, the chart's own page /app/chart/<symbol>?res=. Leaving the Jarvis page
   "show trendlines" / "auto trend" turns on the chart's automatic lines; "plot / draw
   trendlines" has Jarvis draw its own (below).
+- **Screen commands, wider** (2026-12-19, owner: "any data that is available on the app should
+  not use AI"): three layers, cheapest first.
+  1. The free reader (commands.ts `parseCommand`) also takes Hinglish (dikhao, kholo, lagao,
+     "BTC ka 7 minute chart"), more verbs (pull up, launch, view, take me to, give me, can I
+     see …), synonyms (1hr, 15 mins, hourly, daily, TL, sup res, P&L / my trades page) and
+     **verb-less phrases** made only of screen words ("BTC 7 minute chart", "gold 1 hour",
+     "positions page", "trendlines on gold"; `screenPhrase`). Bare facts ("my positions",
+     "btc price", "gold trend") stay quick answers; remarks ("btc chart looks weak") go to Jarvis.
+  2. A near miss (`guessCommand`: a short sentence with a screen target that is not a clear
+     command, e.g. "is the gold 15 chart there") asks **"Did you mean: open the gold 15m
+     chart?"**: typed, a card with Yes, open / Ask Jarvis instead; spoken, Jarvis says it and
+     listens once for yes / no (haan / nahi too). Nothing runs on a guess without a yes.
+  3. Odd wording that still sounds like a screen request (engine/jarvis/screen.py
+     `looks_like_screen`: ≤14 words, a screen word, no trade words) gets one structured call to
+     the small model (`JARVIS_SCREEN_MODEL`, default claude-haiku-5-5, effort low, thinking off,
+     a strict JSON schema; about $0.0001) before it would be queued for the deep model. A
+     command comes back as `screen` in the ask reply and the browser runs it; "not a command"
+     or an error queues the question as before (the call's cost is added to that task). Off
+     with `JARVIS_SCREEN_AI=false`. The reader only reads; it can open a chart or a page, nothing else.
+  Wordings layers 2 and 3 caught are stored as done tasks (`screen_guess`, $0; `screen`) and
+  listed on the Jarvis screen under **Commands Jarvis had to guess** (GET /jarvis/screen-log),
+  to add to the free reader later.
 - **Jarvis's trend lines** (2026-12-19): on "plot trendlines" the chart runs the Auto trend
   swing rule (indicator/trendlines.ts: from the newest extreme through the newest lower high /
   higher low that no close has crossed) on its own timeframe's last 200 candles and saves the

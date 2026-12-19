@@ -180,6 +180,8 @@ class Settings(BaseSettings):
     jarvis_enabled: bool = True
     jarvis_model: str = "claude-sonnet-5-5"  # routine thoughts
     jarvis_deep_model: str = "claude-opus-5-5"  # owner questions, live money, daily plans
+    jarvis_screen_ai: bool = True  # odd wording for a screen: one tiny call to read it
+    jarvis_screen_model: str = "claude-haiku-5-5"
     jarvis_daily_usd: float = Field(default=3.0, ge=0)
     jarvis_max_rounds: int = Field(default=12, ge=1, le=40)
     jarvis_max_minutes: float = Field(default=3.0, gt=0, le=30)

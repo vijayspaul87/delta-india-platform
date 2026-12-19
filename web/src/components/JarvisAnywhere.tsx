@@ -5,7 +5,7 @@
 // that the mic is on, with a button to turn it off. Speech stays in the browser.
 import { useEffect, useRef, useState } from "react";
 import { get, post } from "../api";
-import { parseCommand, runCommand } from "../commands";
+import { type Command, commandFrom, confirmByVoice, guessCommand, logScreenCommand, parseCommand, runCommand, type ScreenFields } from "../commands";
 import type { JState } from "../jarvis";
 import { Link, usePath } from "../router";
 import { toast } from "./ui";
@@ -62,13 +62,35 @@ export function JarvisAnywhere({ path: forced }: { path?: string } = {}) {
     else done();
   };
 
-  const handle = (heard: string) => {
+  const runIt = (c: Command) => {
+    toast("ok", c.say);
+    setCard(null);
+    setBusy("idle");
+    setTick((n) => n + 1); // listen again (on the page it opens)
+    runCommand(c, { speakIt: voiceOn(), lang: bcp });
+  };
+
+  const handle = (heard: string, guessed = false) => {
     const c = parseCommand(heard);
-    if (c) {
-      toast("ok", c.say);
-      setBusy("idle");
-      setTick((n) => n + 1); // listen again (on the page it opens)
-      runCommand(c, { speakIt: voiceOn(), lang: bcp });
+    if (c) return runIt(c);
+    // a near miss: "Did you mean …?" out loud, then yes runs it, anything else asks Jarvis
+    const g = guessed ? null : guessCommand(heard);
+    if (g && voiceOn() && canSpeak()) {
+      setBusy("speaking");
+      setCard({ q: heard, a: `Did you mean: ${g.say.replace(/^Opening/, "open")}?` });
+      confirmByVoice(g, {
+        lang: bcp,
+        onAnswer: (a) => {
+          if (a === "yes") {
+            logScreenCommand(heard, g, "guess");
+            runIt(g);
+          } else if (a === "no") handle(heard, true);
+          else {
+            setCard(null);
+            setBusy("idle");
+          }
+        },
+      });
       return;
     }
     // a question: Jarvis answers it (the mic waits so it never hears itself)
@@ -76,7 +98,9 @@ export function JarvisAnywhere({ path: forced }: { path?: string } = {}) {
     setCard({ q: heard, a: null });
     void (async () => {
       try {
-        const r = await post<{ id: number }>("/jarvis/ask", { text: heard, lang });
+        const r = await post<{ id: number; screen?: ScreenFields }>("/jarvis/ask", { text: heard, lang });
+        const sc = r.screen ? commandFrom(r.screen) : null;
+        if (sc) return runIt(sc);
         const until = Date.now() + ANSWER_WAIT_MS;
         while (Date.now() < until) {
           await new Promise((ok) => setTimeout(ok, 2000));

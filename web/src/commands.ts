@@ -1,5 +1,6 @@
 import { BASE, navigate } from "./router";
-import { canSpeak, speak } from "./voice";
+import { post } from "./api";
+import { canSpeak, listen, speak } from "./voice";
 
 // Jarvis screen commands: "open BTC 7 minute chart full screen with trendlines",
 // "go to positions". Read in the browser (no AI, instant), before a question goes to Jarvis.
@@ -37,88 +38,199 @@ const SYMBOLS: [RegExp, string][] = [
 ];
 
 const PAGES: [RegExp, string, string][] = [
-  [/\b(dashboard|home)\b/, "/", "dashboard"],
+  [/\b(dashboard|home|main screen|overview)\b/, "/", "dashboard"],
   [/\bpositions?\b/, "/positions", "positions"],
+  [/\b(trade history|closed trades|my trades|past trades|history|p ?& ?l|pnl)\b/, "/history", "history"],
   [/\borders?\b/, "/orders", "orders"],
-  [/\bnews\b/, "/news", "news"],
-  [/\bhistory\b/, "/history", "history"],
+  [/\b(news|calendar)\b/, "/news", "news"],
   [/\bjournal\b/, "/journal", "journal"],
   [/\bstrateg(y|ies)\b/, "/strategies", "strategies"],
-  [/\bmulti ?charts?\b/, "/multichart", "multi chart"],
+  [/\bmulti ?-?charts?\b/, "/multichart", "multi chart"],
   [/\brisk\b/, "/risk", "risk"],
-  [/\bsettings\b/, "/settings", "settings"],
-  [/\b(bot|autopilot)\b/, "/bot", "bot"],
+  [/\bsettings?\b/, "/settings", "settings"],
+  [/\b(bot|bots|autopilot|auto pilot)\b/, "/bot", "bot"],
+  [/\bjarvis\b/, "/jarvis", "Jarvis"],
+  [/\baudit\b/, "/audit", "audit"],
+  [/\bserver\b/, "/server", "server"],
+  [/\b(trade|trading) (screen|page|tab)\b|\border ticket\b/, "/trade", "trade"],
 ];
 
-const VERB = /\b(open|show|bring|display|pull up|go to|goto|take me to|switch to|load|plot|draw|put|navigate to)\b/;
-const QUESTION = /^(why|what|how|when|where|who|should|is|are|can|could|would|do|does|did|will|explain|tell)\b/;
+const VERB =
+  /\b(open|show|bring|display|pull up|pull|go to|goto|go back to|take me to|take me|switch to|change to|load|launch|view|plot|draw|put|add|navigate to|jump to|give me|let me see|i want to see|i wanna see|can i see|can i get|move to|dikhao|dikha do|dikhana|dikhaiye|kholo|khol do|kholiye|lagao|laga do|chalao|le chalo)\b/;
+const QUESTION =
+  /^(why|what|how|when|where|who|should|is|are|can|could|would|do|does|did|will|explain|tell|which|kya|kyun|kaise)\b/;
+/** Polite requests that are commands, not questions: "can I see the gold chart" */
+const POLITE = /^(can|could|would) (you|i|we) (please )?(open|show|see|get|bring|pull up|display|load|draw|plot|go to|take me)\b/;
 
 const NUM: Record<string, number> = {
   one: 1, a: 1, an: 1, two: 2, three: 3, four: 4, five: 5, seven: 7, ten: 10, fifteen: 15, thirty: 30,
 };
 
-/** "7 minute", "7 mins", "7m", "seven minute", "1 hour", "4h", "daily" -> "7m" / "1h" / "1d". */
+/** "7 minute", "7 mins", "7m", "seven minute", "1 hour", "4h", "hourly", "daily" -> "7m" / "1h" / "1d". */
 export function timeframeOf(t: string): string | null {
-  if (/\b(daily|1 ?day|one day|1d)\b/.test(t)) return "1d";
+  if (/\b(daily|1 ?day|one day|1d|day chart)\b/.test(t)) return "1d";
+  if (/\b(half (an )?hour|half hourly)\b/.test(t)) return "30m";
+  if (/\b(4 ?hourly|four hourly)\b/.test(t)) return "4h";
+  if (/\bhourly\b/.test(t)) return "1h";
   const m = t.match(
-    /\b(\d{1,2}|one|a|an|two|three|four|five|seven|ten|fifteen|thirty)[ -]?(m|min|mins|minute|minutes|h|hr|hrs|hour|hours)\b/,
+    /\b(\d{1,2}|one|a|an|two|three|four|five|seven|ten|fifteen|thirty)[ -]?(m|min|mins|minute|minutes|minit|h|hr|hrs|hour|hours|ghanta|ghante)\b/,
   );
   if (!m) return null;
   const n = /^\d+$/.test(m[1]!) ? Number(m[1]) : (NUM[m[1]!] ?? 0);
-  const res = `${n}${m[2]!.startsWith("h") ? "h" : "m"}`;
+  const res = `${n}${/^(h|g)/.test(m[2]!) ? "h" : "m"}`;
   return RESOLUTIONS.includes(res) ? res : null;
 }
 
 function wants(t: string, word: RegExp): boolean | undefined {
   if (!word.test(t)) return undefined;
-  const hide = new RegExp(`\\b(hide|remove|without|no|turn off|switch off)\\b[\\w\\s]{0,12}${word.source}`);
-  return !hide.test(t);
+  const hide = new RegExp(`\\b(hide|remove|without|no|turn off|switch off|hatao|band karo)\\b[\\w\\s]{0,12}${word.source}`);
+  return !hide.test(t) && !new RegExp(`${word.source}[\\w\\s]{0,6}\\b(hatao|band karo|off)\\b`).test(t);
 }
 
-/** A screen command in what was typed or said, or null for a question for Jarvis. */
-export function parseCommand(raw: string): Command | null {
-  const t = raw
+function normalize(raw: string): string {
+  return raw
     .toLowerCase()
+    .replace(/[’']/g, "'")
     .replace(/[.,!?।"“”]+/g, " ")
     .replace(/\s+/g, " ")
     .trim()
-    .replace(/^(jarvis|please|hey|ok|okay)\s+/, "")
-    .replace(/^(please|can you|could you)\s+/, "");
-  if (!t || t.split(" ").length > 16) return null;
-  if (QUESTION.test(t) || !VERB.test(t)) return null;
+    .replace(/^(jarvis|hey jarvis|ok jarvis|please|hey|ok|okay)\s+/, "")
+    .replace(/^(please|can you|could you|would you)\s+(?=(open|show|bring|display|pull|load|draw|plot|go|take|launch|switch|put|add)\b)/, "")
+    .replace(/\s+please$/, "");
+}
 
-  const res = timeframeOf(t);
-  const full = /\b(full ?screen|maximi[sz]e|big chart)\b|\bfull\b(?=(?: \S+){0,3} (?:chart|graph)\b)/.test(t);
+/** Words a verb-less screen phrase is made of ("BTC ka 7 minute chart", "positions page",
+ * "trendlines on gold"): anything else ("btc chart looks weak") is a remark for Jarvis. */
+const PHRASE_WORDS = new Set(
+  (
+    "the a an my me of on for with and in ka ki ke wala vala par pe aur bhi now please full screen big bada chart charts graph " +
+    "candles candle candlestick candlesticks page screen tab section view trend trendline trendlines line lines tl tls " +
+    "auto zone zones supply demand value area vah poc volume profile order orders block blocks ob signals sup res support " +
+    "bit coin resistance s r minute minutes min mins m h hr hrs hour hours hourly daily day ghanta ghante minit half"
+  ).split(" "),
+);
+function screenPhrase(t: string): boolean {
+  const words = t.split(" ");
+  if (words.length > 7) return false;
+  return words.every(
+    (w) =>
+      PHRASE_WORDS.has(w) ||
+      /^\d{1,2}(m|h|d|hr|hrs|min|mins)?$/.test(w) ||
+      /^(one|two|three|four|five|seven|ten|fifteen|thirty)$/.test(w) ||
+      SYMBOLS.some(([re]) => re.test(w)) ||
+      PAGES.some(([re]) => re.test(w)) ||
+      /^(p|&|pnl|multi|multichart|multicharts|trade|trading|history|news)$/.test(w),
+  );
+}
+
+const TREND_WORD = /(trend ?lines?|\btls?\b|auto ?trend|trend)/;
+const TREND_LINES = /(trend ?lines?|\btls?\b)/; // "trend" alone is a question about the trend
+
+/** What a sentence asks to see. `strict`: only a clear command (a verb, a polite request, or a
+ * strong screen word); otherwise any target counts (a guess to confirm). */
+function readCommand(raw: string, strict: boolean): Command | null {
+  const t = normalize(raw);
+  if (!t || t.split(" ").length > (strict ? 16 : 10)) return null;
+  const polite = POLITE.test(t);
+  const verb = VERB.test(t);
+  const question = QUESTION.test(t) && !polite;
+  let res = timeframeOf(t);
+  if (!res && !strict) {
+    // a guess may read a bare number as minutes: "gold 15", "the 5 chart"
+    const n = t.match(/\b(?:btc|bitcoin|gold|xau|the) (\d{1,2})\b|\b(\d{1,2}) (?:chart|graph)\b/);
+    const m = n ? `${n[1] ?? n[2]}m` : null;
+    if (m && RESOLUTIONS.includes(m)) res = m;
+  }
+  const full = /\b(full ?screen|maximi[sz]e|big chart|bada chart)\b|\bfull\b(?=(?: \S+){0,3} (?:chart|graph)\b)/.test(t);
+  const chartWord = /\b(chart|charts|graph|candles?|candlesticks?)\b/.test(t) && !/\bmulti ?-?charts?\b/.test(t);
+  const pageWord = /\b(page|screen|tab|section)\b/.test(t) && !/\bfull ?screen\b/.test(t);
+  const linesWord = TREND_LINES.test(t);
+  if (strict) {
+    if (question) return null;
+    // no verb: only strong screen words ("BTC 7 minute chart", "positions page", "trendlines on gold")
+    if (!verb && !polite && (!(chartWord || res || full || linesWord || pageWord) || !screenPhrase(t))) return null;
+  } else if (!chartWord && !res && !full && !TREND_WORD.test(t) && !pageWord && !PAGES.some(([re]) => re.test(t))) {
+    return null;
+  }
+
   const overlays: Overlays = {};
-  const trend = wants(t, /(trend ?lines?|auto ?trend|trend)/);
-  const zones = wants(t, /(zones?|supply|demand)/);
-  const va = wants(t, /(value area|vah|poc)/);
+  const trend = wants(t, strict && !verb && !polite ? TREND_LINES : TREND_WORD);
+  const zones = wants(t, /(zones?|supply|demand|support and resistance|sup ?res|s ?r zones?)/);
+  const va = wants(t, /(value area|vah|poc|volume profile)/);
   const ob = wants(t, /(order ?blocks?|ob signals?)/);
   // "plot / draw trendlines": Jarvis draws its own lines (kept as drawings); "show trendlines"
   // or "auto trend": the chart's automatic lines
-  const draw = !!trend && /\b(plot|draw|put)\b/.test(t) && !/auto ?trend/.test(t);
+  const draw = !!trend && /\b(plot|draw|put|add|lagao|laga do|bana do|banao|mark)\b/.test(t) && !/auto ?trend/.test(t);
   if (trend !== undefined && !draw) overlays.trend = trend;
   if (zones !== undefined) overlays.zones = zones;
   if (va !== undefined) overlays.va = va;
   if (ob !== undefined) overlays.ob = ob;
   const symbol = SYMBOLS.find(([re]) => re.test(t))?.[1] ?? null;
-  const chartWord = /\b(chart|charts|graph|candles?)\b/.test(t) && !/\bmulti ?charts?\b/.test(t);
-
-  if (chartWord || res || full || draw || Object.keys(overlays).length > 0) {
-    const sym = symbol ?? "BTCUSD";
-    const name = sym === "XAUTUSD" ? "gold" : "BTC";
-    const bits = [
-      `Opening the ${name}${res ? ` ${res}` : ""} chart${full ? " full screen" : ""}`,
-      ...(draw ? ["drawing trendlines"] : []),
-      ...Object.entries(overlays).map(
-        ([k, on]) => `${on ? "with" : "without"} ${{ trend: "trendlines", zones: "zones", va: "value area", ob: "order blocks" }[k]}`,
-      ),
-    ];
-    return { kind: "chart", symbol: sym, res, full, overlays, draw, say: bits.join(", ") };
-  }
   const page = PAGES.find(([re]) => re.test(t));
-  if (page) return { kind: "page", path: page[1], say: `Opening ${page[2]}` };
+
+  // a page named with "page / screen / tab" (or with a verb) beats a chart only when no chart
+  // word is there: "open orders page", "go to positions"
+  if (page && !chartWord && !res && !full && !draw && !Object.keys(overlays).length) {
+    if (!verb && !polite && !pageWord) return null; // "positions?" is a fact for the quick answers
+    return { kind: "page", path: page[1], say: `Opening ${page[2]}` };
+  }
+  if (chartWord || res || full || draw || Object.keys(overlays).length > 0 || (symbol && (verb || polite || !strict))) {
+    return chartCommand({ symbol: symbol ?? "BTCUSD", res, full, overlays, draw });
+  }
   return null;
+}
+
+/** The chart command and what Jarvis says about it. */
+export function chartCommand(c: { symbol: string; res: string | null; full: boolean; overlays: Overlays; draw: boolean }): Command {
+  const name = c.symbol === "XAUTUSD" ? "gold" : "BTC";
+  const bits = [
+    `Opening the ${name}${c.res ? ` ${c.res}` : ""} chart${c.full ? " full screen" : ""}`,
+    ...(c.draw ? ["drawing trendlines"] : []),
+    ...Object.entries(c.overlays).map(
+      ([k, on]) => `${on ? "with" : "without"} ${{ trend: "trendlines", zones: "zones", va: "value area", ob: "order blocks" }[k]}`,
+    ),
+  ];
+  return { kind: "chart", ...c, say: bits.join(", ") };
+}
+
+/** A screen command in what was typed or said, or null for a question for Jarvis. */
+export function parseCommand(raw: string): Command | null {
+  return readCommand(raw, true);
+}
+
+/** A best guess at a screen command for a short sentence that is not a clear one ("can we look
+ * at gold 15", "positions?"): offered as "Did you mean …?", never run on its own. */
+export function guessCommand(raw: string): Command | null {
+  if (parseCommand(raw)) return null;
+  return readCommand(raw, false);
+}
+
+/** Yes / no to "Did you mean …?" (English and Hindi). */
+export function yesNo(raw: string): "yes" | "no" | null {
+  const t = normalize(raw);
+  if (/^(yes|yeah|yep|yup|sure|ok|okay|do it|go ahead|open it|correct|right|haan|ha|han|ji|haan ji|theek hai|thik hai)\b/.test(t)) return "yes";
+  if (/^(no|nope|nah|don't|do not|cancel|wrong|nahi|nahin|na)\b/.test(t)) return "no";
+  return null;
+}
+
+/** A command from Jarvis's fallback reader (the server's small model). */
+export interface ScreenFields {
+  kind: "chart" | "page";
+  symbol?: string | null;
+  res?: string | null;
+  full?: boolean;
+  draw?: boolean;
+  overlays?: Overlays;
+  path?: string | null;
+}
+export function commandFrom(f: ScreenFields): Command | null {
+  if (f.kind === "page") {
+    const page = PAGES.find(([, path]) => path === f.path);
+    return page ? { kind: "page", path: page[1], say: `Opening ${page[2]}` } : null;
+  }
+  const symbol = f.symbol === "XAUTUSD" ? "XAUTUSD" : "BTCUSD";
+  const res = f.res && RESOLUTIONS.includes(f.res) ? f.res : null;
+  return chartCommand({ symbol, res, full: !!f.full, overlays: f.overlays ?? {}, draw: !!f.draw });
 }
 
 /** Where a chart command goes: the Trade screen, or the chart's own full-screen page. */
@@ -208,4 +320,34 @@ export function runCommand(
   }
   if (talk) speak(c.say, { lang: opts.lang, onBlocked: opts.onBlocked });
   go();
+}
+
+/** "Did you mean …?" out loud: Jarvis asks, then listens once for yes / no. */
+export function confirmByVoice(
+  c: Command,
+  opts: { lang?: string; onAnswer: (a: "yes" | "no" | null) => void; onBlocked?: () => void },
+): void {
+  let done = false;
+  const finish = (a: "yes" | "no" | null) => {
+    if (done) return;
+    done = true;
+    opts.onAnswer(a);
+  };
+  const hear = () => {
+    const r = listen({
+      lang: opts.lang,
+      onFinal: (t) => finish(yesNo(t)),
+      onEnd: () => finish(null),
+      onError: () => finish(null),
+    });
+    if (!r) finish(null);
+  };
+  const q = `Did you mean: ${c.say.replace(/^Opening/, "open")}? Say yes or no.`;
+  if (!canSpeak() || !speak(q, { lang: opts.lang, onEnd: hear, onBlocked: opts.onBlocked })) hear();
+}
+
+/** Wordings the free reader missed (a confirmed guess, or the small model's reading): kept on
+ * the Jarvis screen so they can be added to the free reader. Never blocks the command. */
+export function logScreenCommand(text: string, c: Command, how: "guess"): void {
+  void post("/jarvis/screen-log", { text, command: c.say, how }).catch(() => undefined);
 }

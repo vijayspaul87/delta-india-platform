@@ -7,6 +7,20 @@
   about 2 years of 1-minute bitcoin history (gold since April 2026). Load it once with
   `bash scripts/server.sh history`; running it again fetches only what is missing.
 
+### Added (Jarvis understands more ways to ask for a screen)
+- **More wordings open charts and pages for free**: Hinglish ("BTC ka 7 minute chart dikhao",
+  "orders kholo", "gold par trendline lagao"), more verbs (pull up, launch, take me to, can I
+  see …), 1hr / 15 mins / hourly / daily, and short phrases with no verb ("gold 1 hour chart",
+  "positions page", "trendlines on gold").
+- **"Did you mean …?"** for near misses ("is the gold 15 chart there"): a card with Yes, open /
+  Ask Jarvis instead, or out loud by voice (answer yes or no). Nothing opens on a guess alone.
+- **A tiny fallback for odd wording**: a short sentence that sounds like a screen request but
+  isn't recognised is read by the smallest model (about $0.0001) instead of the deep one;
+  anything that is not a screen request goes to Jarvis as before. `JARVIS_SCREEN_AI=false`
+  turns it off.
+- **Commands Jarvis had to guess**: a list on the Jarvis screen of the wordings that needed a
+  guess or the small model, to teach the free reader later.
+
 ### Added (quick answers: facts from the app's data, no AI)
 - **Prices, positions, orders, P&L, levels, news, trend, the bots' results, agents, the kill
   switch, "why no trades", the time and "are you awake" are answered at once from the app's
