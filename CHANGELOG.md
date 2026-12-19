@@ -9,6 +9,9 @@
   when a screen closes.
 - **"Jarvis", "hey Jarvis", "hello Jarvis" on their own were sent to the AI** (about $0.05 each
   on Opus). The wake word and greetings alone now get the free "I'm listening" answer.
+- **One or two misheard words** ("Sel Karen") were a paid question too: now Jarvis asks to
+  hear it again, for free. Short follow-ups ("yes", "why", "do it", "think gold") still go
+  to the AI.
 - "Did you mean …?" no longer catches questions ("what's the btc trend"); those stay free
   quick answers or go to Jarvis.
 - `bash scripts/server.sh jarvis-spend [n]`: today's Jarvis spend by kind and model, and the

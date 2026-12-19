@@ -25,7 +25,7 @@ MAX_WORDS = 16  # longer questions are rarely a plain fact
 
 KINDS = (
     "why_no_trades", "kill", "budget", "awake", "time", "positions", "orders", "pnl",
-    "trades", "autopilot", "levels", "news", "trend", "health", "price",
+    "trades", "autopilot", "levels", "news", "trend", "health", "price", "unclear",
 )  # fmt: skip
 
 
@@ -134,11 +134,38 @@ _CALL_WORDS = {
 }  # fmt: skip
 
 
+# Short replies that make sense after Jarvis's last answer ("yes", "why", "do it"): the AI.
+_FOLLOW_UP = {
+    "yes", "yeah", "yep", "yup", "no", "nope", "nah", "why", "how", "what", "when", "where", "who",
+    "which", "more", "continue", "go", "ahead", "sure", "explain", "details", "detail", "again",
+    "repeat", "stop", "cancel", "thanks", "thank", "do", "it", "that", "this", "both", "all",
+    "retest", "test", "backtest", "run", "buy", "sell", "long", "short", "gold", "btc",
+    "bitcoin", "xau", "plan", "today", "tomorrow", "haan", "nahi", "kyun", "kya", "theek",
+    "achha", "ok", "okay", "summary", "summarise", "summarize", "elaborate", "example",
+}  # fmt: skip
+
+
 def match(text: str) -> Quick | None:
     """The quick answer a question asks for, or None (the AI answers it)."""
     words = re.sub(r"[?!.,:;\"\u201c\u201d]+", " ", text.lower()).split()
     if words and len(words) <= 4 and all(w in _CALL_WORDS for w in words):
         return Quick("awake", None)
+    q = _match(text)
+    # One or two words that are no known fact ("Sel Karen": the mic misheard) are not a
+    # question worth a paid answer; Jarvis asks to hear it again. "think ..." still goes to the AI.
+    rest = [w for w in words if w not in _CALL_WORDS]
+    if (
+        q is None
+        and 0 < len(rest) <= 2
+        and not _FORCE_AI.match(_clean(text))
+        and not any(w in _FOLLOW_UP for w in rest)
+        and all(w.isascii() for w in rest)
+    ):
+        return Quick("unclear", None)
+    return q
+
+
+def _match(text: str) -> Quick | None:
     t = _clean(text)
     if not t or len(t.split()) > MAX_WORDS or _FORCE_AI.match(t):
         return None
@@ -299,6 +326,11 @@ async def answer(c: T.Ctx, q: Quick, *, daily_usd: float = 3.0) -> str:
     a = {"symbol": q.symbol} if q.symbol else {}
     if q.kind == "price":
         return "\n".join([await price(c, s) for s in syms])
+    if q.kind == "unclear":
+        return (
+            "Sorry, I didn't catch that. Say the whole question again, or start with"
+            ' "think" if a short one needs my view.'
+        )
     if q.kind == "awake":
         return (
             "Yes, I'm here. Prices, positions, orders, P&L, levels, news and the bots' results"

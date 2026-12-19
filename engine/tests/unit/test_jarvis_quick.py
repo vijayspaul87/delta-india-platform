@@ -80,3 +80,12 @@ def test_wake_word_alone_is_free():
     ]:
         assert match(t) == Quick("awake", None), t
     assert match("Jarvis why did gold fall") is None
+
+
+def test_misheard_short_noise_is_free_but_follow_ups_go_to_the_ai():
+    assert match("Sel Karen") == Quick("unclear", None)
+    assert match("Jarvis blorp") == Quick("unclear", None)
+    for t in ("yes", "why", "do it", "go ahead", "think gold", "explain more", "retest btc"):
+        assert match(t) is None or match(t).kind != "unclear", t
+    assert match("show me the locks why sound was not played") is None
+    assert match("btc price") == Quick("price", "BTCUSD")
