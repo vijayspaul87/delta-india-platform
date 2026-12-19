@@ -183,3 +183,15 @@ def test_jarvis_proposal_card_says_how_to_approve() -> None:
     a = att("important", "jarvis.proposal", title, "", p)
     assert a["title"].startswith(":raised_hand: JARVIS proposes") and "60 trades" in a["text"]
     assert "Approve or reject on the Jarvis screen" in a["text"] and "expires in 24 h" in a["text"]
+
+
+def test_jarvis_view_rides_in_the_same_card() -> None:
+    from engine.common.mmformat import alert_message
+
+    msg = alert_message(
+        "info", "chart.level", "Gold at 3,656", "price: 3656", {"jarvis": "a bounce"}
+    )
+    att = msg["attachments"][0]
+    assert att["text"].endswith("**Jarvis:** a bounce") and att["title"].endswith("Gold at 3,656")
+    plain = alert_message("info", "chart.level", "Gold at 3,656", "price: 3656", {})
+    assert "Jarvis" not in str(plain)

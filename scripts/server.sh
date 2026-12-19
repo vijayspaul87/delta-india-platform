@@ -19,7 +19,7 @@
 #   bash scripts/server.sh bybit-forget [SYMS]       delete the Bybit history
 #   bash scripts/server.sh jarvis-bench       Jarvis: right tool for 30 owner requests (cents)
 #   bash scripts/server.sh jarvis-ideas       Jarvis: its build list, to paste into Claude Code
-#   bash scripts/server.sh jarvis-spend [n]   Jarvis: today's AI spend by kind, the last n paid thoughts
+#   bash scripts/server.sh jarvis-spend [n]   today's whole AI bill (Jarvis + check-ins, reviews), last n paid thoughts
 #   bash scripts/server.sh strategies    each strategy's state, last runner event, open trades
 #   bash scripts/server.sh errors [n]    last n refused / failed order actions and why, open SL / TP
 #   bash scripts/server.sh kill          KILL SWITCH: cancel all orders, close all positions
@@ -158,13 +158,15 @@ case "${1:-}" in
     "${COMPOSE[@]}" run --rm market_data python -m engine.autopilot.review
     ;;
   jarvis-spend)
-    # read-only: what Jarvis spent today (IST day) and on what; quick answers ($0) are left out
+    # read-only: the whole AI bill today (UTC day): Jarvis's thoughts and every other AI call
+    # (market check-ins, trade reviews, the analyst); quick answers ($0) are left out
     n="${2:-25}"
     [[ "$n" =~ ^[0-9]+$ ]] || { echo "usage: server.sh jarvis-spend [count]"; exit 1; }
     day="date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'"
     "${COMPOSE[@]}" exec -T postgres psql -U delta -d delta -P pager=off \
       -c "SELECT origin, trigger_kind, model, count(*) AS n, round(sum(cost_usd), 3) AS usd FROM jarvis_tasks WHERE created_at >= $day GROUP BY 1, 2, 3 ORDER BY usd DESC" \
-      -c "SELECT round(sum(cost_usd), 3) AS usd_today_utc FROM jarvis_tasks WHERE created_at >= $day" \
+      -c "SELECT purpose AS other_ai, model, count(*) AS n, round(sum(cost_usd), 3) AS usd FROM ai_usage WHERE ts >= $day GROUP BY 1, 2 ORDER BY usd DESC" \
+      -c "SELECT round(j, 3) AS jarvis_usd, round(o, 3) AS other_usd, round(j + o, 3) AS total_usd_today_utc FROM (SELECT (SELECT coalesce(sum(cost_usd), 0) FROM jarvis_tasks WHERE created_at >= $day) AS j, (SELECT coalesce(sum(cost_usd), 0) FROM ai_usage WHERE ts >= $day) AS o) x" \
       -c "SELECT to_char(created_at AT TIME ZONE 'Asia/Kolkata', 'DD Mon HH24:MI') AS ist, trigger_kind, model, round(cost_usd, 3) AS usd, left(title, 90) AS title FROM jarvis_tasks WHERE cost_usd > 0 ORDER BY created_at DESC LIMIT $n"
     ;;
   jarvis-ideas)

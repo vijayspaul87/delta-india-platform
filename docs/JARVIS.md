@@ -259,7 +259,7 @@ short sentences meant to be read aloud). The chart watch then checks each such p
 minute (`watch.position_flags`): no stop-loss order 2 minutes after it opened
 (`position.nostop`), 75 % of the way to its stop (`near_stop`), 80 % of the way to its target
 (`near_target`); once an hour each, then the usual cooldown and budget. The answers are posted
-(Mattermost) and served by GET /jarvis/heads-up; the app's heads-up card
+(Mattermost, in the same message as the alert: see PLAN.md §4.7 "One message per event") and served by GET /jarvis/heads-up; the app's heads-up card
 (web/src/components/JarvisHeadsUp.tsx) shows them on every screen and reads them out when
 "Read answers aloud" is on. Jarvis cannot change the owner's positions. JARVIS_POSITIONS=false
 turns this off.

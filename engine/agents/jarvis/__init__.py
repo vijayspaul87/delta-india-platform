@@ -118,8 +118,27 @@ class JarvisAgent:
         key = f"{self.bus.prefix}jarvis:cool:{name}"
         return bool(await self.bus.redis.set(key, "1", nx=True, ex=ttl))
 
-    async def on_event(self, kind: str, data: dict[str, Any]) -> int | None:
-        """Maybe queue a task for one alert. Returns the task id, or None."""
+    async def on_event(self, kind: str, data: dict[str, Any], alert_id: str = "") -> int | None:
+        """Maybe queue a task for one alert. Returns the task id, or None. An alert Jarvis
+        could comment on but won't (off, cooldown, budget, not the owner's) is passed back to
+        the alert agent at once, so its plain message is not held for nothing."""
+        tid = await self._on_event(kind, data, alert_id)
+        if tid is None and alert_id and triggers.comments_on(kind, data):
+            await self.pass_alert(alert_id)
+        return tid
+
+    async def pass_alert(self, alert_id: str) -> None:
+        await self.bus.publish_json(ALERTS, "jarvis.pass", {"for_alert": alert_id})
+
+    async def _alert_of(self, tid: int) -> str:
+        v = await self.pool.fetchval(
+            "SELECT detail->>'alert_id' FROM jarvis_steps WHERE task_id = $1 AND kind = 'trigger'"
+            " ORDER BY id LIMIT 1",
+            tid,
+        )
+        return str(v or "")
+
+    async def _on_event(self, kind: str, data: dict[str, Any], alert_id: str) -> int | None:
         self.stats["events"] += 1
         t = triggers.match(kind, data)
         if t is not None and t.name.startswith("setup_") and not self.s.jarvis_setup_review:
@@ -145,8 +164,9 @@ class JarvisAgent:
         model = triggers.model_for(t, self.s.jarvis_model, self.s.jarvis_deep_model)
         return await E.create_task(
             self.pool, origin="event", trigger_kind=t.name, title=t.title, prompt=t.prompt,
-            model=model, detail={"alert": kind, **{k: data[k] for k in ("trade_id", "symbol",
-                                 "strategy") if k in data}},
+            model=model, detail={"alert": kind, **({"alert_id": alert_id} if alert_id else {}),
+                                 **{k: data[k] for k in ("trade_id", "symbol", "strategy")
+                                    if k in data}},
         )  # fmt: skip
 
     async def schedules(self, now: datetime | None = None) -> int | None:
@@ -264,7 +284,10 @@ class JarvisAgent:
     async def post(self, tid: int) -> bool:
         """Post the answer of a plan / report / Mattermost question / thought that acted."""
         t = await self.pool.fetchrow("SELECT * FROM jarvis_tasks WHERE id = $1", tid)
+        alert_id = await self._alert_of(tid) if t is not None else ""
         if t is None or t["status"] != "done" or not t["answer"]:
+            if alert_id:  # no view after all: the plain alert goes out now
+                await self.pass_alert(alert_id)
             return False
         acted = await self.pool.fetchval(
             "SELECT count(*) FROM jarvis_steps WHERE task_id = $1 AND kind = 'act'", tid
@@ -272,7 +295,7 @@ class JarvisAgent:
         by = str(t["created_by"])
         kind = str(t["trigger_kind"] or "")
         # the owner asked to hear these (position heads-ups are also read aloud in the app)
-        verdict = kind.startswith(("setup_", "chart_", "position_", "pos_"))
+        verdict = kind.startswith(triggers.VERDICT)
         if not (t["origin"] == "schedule" or by.startswith("mattermost:") or acted or verdict):
             return False
         title = str(t["title"])
@@ -289,6 +312,8 @@ class JarvisAgent:
                 "title": f"JARVIS · {title}",
                 "note": t["answer"],
                 "task": tid,
+                # one message per event: the alert agent puts this view in the held alert
+                **({"for_alert": alert_id} if alert_id else {}),
             },
         )
         return True
@@ -297,7 +322,7 @@ class JarvisAgent:
         msgs = await self.bus.read_group(GROUP, AGENT, [ALERTS], count=50, block_ms=self.block_ms)
         for stream, entry_id, kind, data in msgs:
             try:
-                await self.on_event(kind, data)
+                await self.on_event(kind, data, entry_id)
             except Exception:
                 log.exception("jarvis event failed")
             await self.bus.ack(stream, GROUP, entry_id)
@@ -321,6 +346,7 @@ class JarvisAgent:
                 " finished_at = now() WHERE id = $1",
                 tid,
             )
+            await self.post(tid)  # passes a held alert back
             return
         self.stats["tasks"] += 1
         await self.thinker.work(tid)

@@ -36,6 +36,8 @@ async def main() -> None:
             agent_down_s=s.alert_agent_down_s,
             daily_summary_utc=s.alert_daily_summary_utc,
             weekly_report_day=s.alert_weekly_report_day,
+            # Jarvis comments on some alerts: wait for its view only while it is on
+            jarvis_wait_s=s.alert_jarvis_wait_s if s.jarvis_enabled and s.anthropic_api_key else 0,
         )
         loop = asyncio.get_running_loop()
         for sig in (signal.SIGINT, signal.SIGTERM):

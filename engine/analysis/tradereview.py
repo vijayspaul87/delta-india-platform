@@ -23,7 +23,7 @@ from typing import Any, cast
 import anthropic
 from anthropic.types.beta import BetaOutputConfigParam, BetaTextBlock, BetaUserMessageParam
 
-from engine.analysis import ai
+from engine.analysis import ai, usage
 from engine.common.config import Settings
 
 log = logging.getLogger("tradereview")
@@ -352,8 +352,11 @@ async def _call(
     *,
     model: str | None = None,
     effort: str | None = None,
+    pool: Any = None,
+    purpose: str = "",
 ) -> tuple[str, str]:
-    """One request. Returns (text, model); raises ReviewError with a plain reason."""
+    """One request. Returns (text, model); raises ReviewError with a plain reason. With a pool,
+    its cost goes in ai_usage under `purpose`."""
     c = client or make_client(settings)
     cfg: dict[str, Any] = {"effort": effort or settings.ai_review_effort}
     if schema is not None:
@@ -377,6 +380,7 @@ async def _call(
         raise ReviewError(f"API error {e.status_code}") from e
     except anthropic.APIConnectionError as e:
         raise ReviewError("could not reach the API") from e
+    await usage.record(pool, purpose or "review", str(msg.model), getattr(msg, "usage", None))
     if msg.stop_reason == "refusal":
         raise ReviewError("declined")
     if msg.stop_reason == "max_tokens":
@@ -424,7 +428,9 @@ async def review_trade(
         f"<data>\n## Trade\n{facts_text(facts)}\n\n## History\n{hist}\n\n"
         f"## Market now\n{market}\n</data>\n\nPhase: {phase}. Review this trade."
     )
-    text, model = await _call(settings, client, SYSTEM, SCHEMA, content)
+    text, model = await _call(
+        settings, client, SYSTEM, SCHEMA, content, pool=pool, purpose="trade_review"
+    )
     return _parse(text, model)
 
 
@@ -441,7 +447,9 @@ async def ask_trade(
         f"<data>\n## Trade\n{facts_text(facts)}\n\n## History\n{hist}\n\n"
         f"## Market now\n{market}\n</data>\n\nQuestion about this trade: {question.strip()}"
     )
-    return await _call(settings, client, ai.SYSTEM, None, content)
+    return await _call(
+        settings, client, ai.SYSTEM, None, content, pool=pool, purpose="trade_question"
+    )
 
 
 # ------------------------------------------------------------------ the weekly digest
@@ -507,7 +515,9 @@ async def digest(
         + ("\n".join(per_sym) or "No graded calls.")
         + "\n</data>\n\nWhat should change next week?"
     )
-    text, model = await _call(settings, client, DIGEST_SYSTEM, DIGEST_SCHEMA, content)
+    text, model = await _call(
+        settings, client, DIGEST_SYSTEM, DIGEST_SCHEMA, content, pool=pool, purpose="digest"
+    )
     try:
         d = json.loads(text)
     except ValueError as e:

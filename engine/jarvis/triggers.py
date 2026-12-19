@@ -41,6 +41,17 @@ def _facts(kind: str, data: dict[str, Any]) -> str:
     return f"Event `{kind}`:\n" + "\n".join(lines)
 
 
+# Triggers whose answer is posted to the owner as Jarvis's view of that event (agent.post).
+VERDICT = ("setup_", "chart_", "position_", "pos_")
+
+
+def comments_on(kind: str, data: dict[str, Any]) -> bool:
+    """Jarvis may add its view to this alert: the alert agent holds the plain message a short
+    while and sends one message with the view in it (or plain, on jarvis.pass / time out)."""
+    t = match(kind, data)
+    return t is not None and t.name.startswith(VERDICT)
+
+
 def match(kind: str, data: dict[str, Any]) -> Trigger | None:
     """The trigger for one alert, or None (most alerts)."""
     if kind.startswith("jarvis."):

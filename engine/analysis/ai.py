@@ -20,7 +20,7 @@ from typing import Any, cast
 import anthropic
 from anthropic.types.beta import BetaOutputConfigParam, BetaTextBlock, BetaUserMessageParam
 
-from engine.analysis import paper
+from engine.analysis import paper, usage
 from engine.analysis.trend import load_report
 from engine.common.config import Settings
 from engine.common.trading.limits import LimitStore
@@ -328,6 +328,7 @@ async def ask(
         return Answer(f"The AI analyst failed (API {e.status_code}); try again later.", False)
     except anthropic.APIConnectionError:
         return Answer("The AI analyst could not reach the API; try again later.", False)
+    await usage.record(pool, "analyst", str(msg.model), getattr(msg, "usage", None))
     if msg.stop_reason == "refusal":
         return Answer("The AI analyst declined this question.", False, msg.model)
     text = "\n".join(b.text for b in msg.content if isinstance(b, BetaTextBlock)).strip()

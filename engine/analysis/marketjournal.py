@@ -388,7 +388,7 @@ async def ask(
     )
     text, model = await tr._call(
         settings, client, SYSTEM, SCHEMA, content, model=settings.ai_checkin_model or None,
-        effort=settings.ai_checkin_effort,
+        effort=settings.ai_checkin_effort, pool=pool, purpose="checkin",
     )  # fmt: skip
     return f, _parse(text, model)
 

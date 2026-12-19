@@ -259,7 +259,7 @@ Access application**: Mattermost's own login protects it (turn on MFA, no open s
    shows its status. `bash scripts/server.sh jarvis-bench` checks it picks the right tools.
    It may tune paper books and hold a setup off by itself (each change has an Undo on the
    Jarvis screen); going live or more live risk comes to you as a card there to approve with
-   your code. `bash scripts/server.sh jarvis-ideas` prints its build list; `bash scripts/server.sh jarvis-spend` shows what it spent today and on what.
+   your code. `bash scripts/server.sh jarvis-ideas` prints its build list; `bash scripts/server.sh jarvis-spend` shows today's whole AI bill: Jarvis's thoughts plus the market check-ins, trade reviews and analyst calls (table `ai_usage`).
    Jarvis gives a second opinion on every bot trade that opens and watches the charts every
    minute (gold moves, strong key levels, regime changes), posting its short verdict to
    Mattermost; `JARVIS_SETUP_REVIEW=false` / `JARVIS_WATCH=false` turn these off.

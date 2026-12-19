@@ -153,6 +153,10 @@ class Settings(BaseSettings):
     vapid_public_key: str = ""
     vapid_subject: str = "mailto:admin@localhost"
     alert_agent_down_s: int = Field(default=60, ge=15)
+    # One message per event: an alert Jarvis comments on (a bot trade opening, a chart level,
+    # your position) waits up to this long for Jarvis's view and goes out once, with it.
+    # 0 = send at once and post Jarvis's view separately (two messages, as before).
+    alert_jarvis_wait_s: int = Field(default=90, ge=0, le=600)
     # Daily summary to the phone at this UTC time (HH:MM; "" = off). 15:30 UTC = 21:00 IST.
     alert_daily_summary_utc: str = "15:30"
     # AI analyst (Mattermost /ask): read-only market and account analysis by Claude. The key

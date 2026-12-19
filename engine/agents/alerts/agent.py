@@ -36,6 +36,7 @@ from engine.common.trading.limits import LimitStore
 from engine.common.trading.pricealerts import check_price_alerts
 from engine.common.trading.state import latest_mark
 from engine.common.trading.streams import ALERTS, OUTCOMES
+from engine.jarvis import triggers as jarvis_triggers
 
 log = logging.getLogger(__name__)
 
@@ -126,8 +127,12 @@ class AlertAgent:
         daily_summary_utc: str = "",
         weekly_report_day: str = "",
         clock: Any = None,
+        jarvis_wait_s: float = 0,
     ) -> None:
         self.pool, self.bus = pool, bus
+        # alerts waiting for Jarvis's view: stream entry id -> (deadline, emit args)
+        self.jarvis_wait_s = jarvis_wait_s
+        self._held: dict[str, tuple[float, str, str, str, dict[str, Any], str, float | None]] = {}
         self.daily_summary_utc = daily_summary_utc
         self.weekly_report_day = weekly_report_day.strip().lower()[:3]
         self._clock = clock or (lambda: datetime.now(UTC))
@@ -284,6 +289,7 @@ class AlertAgent:
         for t in tasks:
             t.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+        await self.release_held(force=True)  # never drop a held alert on a restart
         log.info("alert agent stopped")
 
     # ------------------------------------------------------------------ consume
@@ -295,11 +301,12 @@ class AlertAgent:
                 entries = await self.bus.read_group(GROUP, self.consumer, STREAMS, block_ms=1000)
                 for stream, entry_id, kind, data in entries:
                     try:
-                        await self.handle(stream, kind, data)
+                        await self.handle(stream, kind, data, entry_id)
                     except Exception:
                         self.stats["errors"] += 1
                         log.exception("alert handling failed", extra={"kind": kind})
                     await self.bus.ack(stream, GROUP, entry_id)
+                await self.release_held()
                 backoff = 0.5
             except asyncio.CancelledError:
                 raise
@@ -309,8 +316,21 @@ class AlertAgent:
                 await asyncio.sleep(backoff)
                 backoff = min(backoff * 2, 10)
 
-    async def handle(self, stream: str, kind: str, data: dict[str, Any]) -> None:
+    async def handle(
+        self, stream: str, kind: str, data: dict[str, Any], entry_id: str = ""
+    ) -> None:
         self.stats["received"] += 1
+        if stream == ALERTS and kind in ("jarvis.pass", "jarvis.answer"):
+            held = self._held.pop(str(data.get("for_alert") or ""), None)
+            if held is not None:
+                _, k, title, body, payload, subject, dedupe = held
+                if kind == "jarvis.answer":  # one message: the event, with Jarvis's view
+                    payload = {**payload, "jarvis_task": data.get("task"),
+                               "jarvis": str(data.get("note") or "")}  # fmt: skip
+                await self.emit(k, title, body, payload, subject=subject, dedupe_s=dedupe)
+                return
+            if kind == "jarvis.pass":
+                return  # nothing held (sent already): nothing to say
         if stream == ALERTS:
             who = (
                 data.get("symbol")
@@ -320,14 +340,25 @@ class AlertAgent:
                 or ""
             )
             subject = f"{who}|{data.get('severity', '')}"
-            await self.emit(kind, self._title(kind, data), _fmt(data), data, subject=subject,
-                            dedupe_s=KIND_DEDUPE_S.get(kind))  # fmt: skip
+            args = (kind, self._title(kind, data), _fmt(data), data, subject,
+                    KIND_DEDUPE_S.get(kind))  # fmt: skip
+            if self.jarvis_wait_s > 0 and entry_id and jarvis_triggers.comments_on(kind, data):
+                self._held[entry_id] = (time.monotonic() + self.jarvis_wait_s, *args)
+                return
+            await self.emit(*args[:4], subject=subject, dedupe_s=args[5])
         elif stream == OUTCOMES:
             await self._outcome(data)
         elif stream == "acct.fills":
             await self._fill(data)
         elif stream == "acct.positions":
             await self._position(data)
+
+    async def release_held(self, force: bool = False) -> None:
+        """Send the held alerts whose wait for Jarvis is over, plain (all of them on a stop)."""
+        now = time.monotonic()
+        for eid in [e for e, h in self._held.items() if force or h[0] <= now]:
+            _, k, title, body, payload, subject, dedupe = self._held.pop(eid)
+            await self.emit(k, title, body, payload, subject=subject, dedupe_s=dedupe)
 
     @staticmethod
     def _title(kind: str, data: dict[str, Any]) -> str:

@@ -84,6 +84,16 @@ async def test_checkins_graded_and_learned_from(pg_pool, bus):
     content = dfake.calls[0]["messages"][0]["content"]
     assert "## Market journal" in content and "BTCUSD" in content and "hit rate" in content
     assert ai is not None
+    # every AI call is on the bill (server.sh jarvis-spend): Sonnet check-ins, the Opus digest
+    bill = await pg_pool.fetch(
+        "SELECT purpose, model, count(*) AS n, sum(cost_usd) AS usd FROM ai_usage"
+        " GROUP BY 1, 2 ORDER BY 1"
+    )
+    assert [(r["purpose"], r["model"], r["n"]) for r in bill] == [
+        ("checkin", "claude-sonnet-5-5", 3),
+        ("digest", "claude-opus-5-5", 1),
+    ]
+    assert float(bill[0]["usd"]) == 3 * (2000 * 2 + 500 * 10) / 1_000_000
 
 
 async def test_gold_closed_daily_cap_and_failures(pg_pool, bus):

@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Changed (one message per event; the whole AI bill)
+- **One message per event instead of two.** When Jarvis comments on an alert (a bot trade
+  opening, a chart level / move / regime change, your own position), the alert waits up to
+  90 s (`ALERT_JARVIS_WAIT_S`) and goes out once, with Jarvis's view in the same Mattermost
+  card, push and ntfy message. When Jarvis won't comment (cooldown, budget, off) it says so at
+  once and the plain alert goes straight out; a late view still arrives on its own; held
+  alerts go out on a restart; danger alerts never wait. `ALERT_JARVIS_WAIT_S=0` = as before.
+- **`server.sh jarvis-spend` shows the whole AI bill**: Jarvis's thoughts plus every other AI
+  call (market check-ins, trade reviews and questions, the weekly digest, the analyst), now
+  recorded with their cost in a new `ai_usage` table (migration 0052).
+
 ### Fixed (Jarvis listening on its own screen; the wake word cost money)
 - **Always listening stopped on the Jarvis screen** (it worked on other screens): when Chrome
   refused to start the mic (the previous screen's listener still held it), the Jarvis screen

@@ -39,6 +39,7 @@ class FakeClaude:
             stop_reason="end_turn",
             model=kw["model"],
             content=[BetaTextBlock(type="text", text=text, citations=None)],
+            usage=SimpleNamespace(input_tokens=2000, output_tokens=500),
         )
 
 

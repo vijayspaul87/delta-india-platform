@@ -41,6 +41,12 @@ class Alert:
     payload: dict[str, Any]
 
 
+def _text(a: Alert) -> str:
+    """The body for plain-text channels, with Jarvis's view of the event when it has one."""
+    view = str(a.payload.get("jarvis") or "")
+    return f"{a.body}\n\nJarvis: {view}".strip() if view else a.body
+
+
 def _err(e: Exception) -> str:
     if isinstance(e, httpx.HTTPStatusError):
         return f"error: HTTP {e.response.status_code}"
@@ -99,7 +105,7 @@ class Ntfy:
         msg = {
             "topic": self.topic,
             "title": a.title[:250],
-            "message": (a.body or a.title)[:4000],
+            "message": (_text(a) or a.title)[:4000],
             "priority": 5 if critical else 4 if a.severity == "important" else 3,
             "tags": ["rotating_light"] if critical else ["warning"],
         }
@@ -126,7 +132,7 @@ class WebPush:
         if not subs:
             return "skipped: no subscriptions"
         payload = jsonx.dumps(
-            {"title": a.title, "body": a.body, "severity": a.severity, "kind": a.kind}
+            {"title": a.title, "body": _text(a), "severity": a.severity, "kind": a.kind}
         ).decode()
         ok = 0
         errors: list[str] = []

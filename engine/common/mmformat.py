@@ -520,6 +520,9 @@ def alert_message(
             att["fields"].append(
                 {"short": True, "title": "PnL", "value": f"{dot(pnl)}{money(pnl)}"}
             )
+    if payload.get("jarvis"):  # Jarvis's view of this event, in the same message
+        view = f"**Jarvis:** {str(payload['jarvis'])[:3000]}"
+        att["text"] = f"{att['text']}\n\n{view}" if att.get("text") else view
     if isinstance(payload.get("mm_actions"), list):
         att["actions"] = payload["mm_actions"]
     att["footer"] = f"TradeArena · {kind}"
