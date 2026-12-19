@@ -743,7 +743,7 @@ test("jarvis: the core, panels, thoughts with answers and the live behind-the-sc
   await expect(page.getByText(/Jarvis is off|cannot listen/)).toBeVisible();
   await expect(page.getByTestId("jv-core")).toHaveAttribute("data-mood", "off");
   await expect(j).toContainText("today: 3 thoughts · 3 actions");
-  await expect(j).toContainText("Sonnet 5.5 for routine · Opus 5.5 for you and live money");
+  await expect(j).toContainText("Sonnet 5.5 for routine · Sonnet 5.5 for your questions · Opus 5.5 for live money and plans");
   await expect(page.getByTestId("jv-market")).toContainText("Bitcoin");
   await expect(page.getByTestId("jv-tools")).toContainText("pause_autopilot");
   await expect(page.getByTestId("jv-wakes")).toContainText("second opinion");

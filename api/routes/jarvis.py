@@ -199,7 +199,11 @@ async def jarvis(c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
         "now": {k: hb.get(k) for k in ("state", "task", "title", "tool", "round")} if hb else None,
         "budget": {"spent": _f(today["usd"]), "limit": s.jarvis_daily_usd},
         "today": {"thoughts": today["n"], "asked": today["asked"], "actions": acts},
-        "models": {"fast": s.jarvis_model, "deep": s.jarvis_deep_model},
+        "models": {
+            "fast": s.jarvis_model,
+            "deep": s.jarvis_deep_model,
+            "ask": s.jarvis_ask_model or s.jarvis_deep_model,
+        },
         "schedule": {
             "plan_utc": s.jarvis_plan_utc,
             "report_utc": s.jarvis_report_utc,
@@ -526,7 +530,7 @@ async def ask(body: AskBody, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: 
         title=f"You asked: {text[:200]}",
         prompt=f"The owner asks:\n<question>\n{text}\n</question>"
         + (f"\n{LANG_RULE[body.lang]}{LANG_KEEP}" if body.lang in LANG_RULE else ""),
-        model=s.jarvis_deep_model,
+        model=s.jarvis_ask_model or s.jarvis_deep_model,
         by=c.actor,
     )
     if spent:  # the screen reader's cents count in the day's budget

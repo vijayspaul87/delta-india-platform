@@ -85,7 +85,7 @@ export interface JState {
   now: { state?: string; task?: number; title?: string; tool?: string; round?: number } | null;
   budget: { spent: number | null; limit: number };
   today: { thoughts: number; asked: number; actions: number };
-  models: { fast: string; deep: string };
+  models: { fast: string; deep: string; ask?: string };
   schedule?: { plan_utc: string; report_utc: string; promote: { confidence: number; trades: number } };
   tasks: JTask[];
   memory: {

@@ -464,7 +464,7 @@ async def _jarvis_command(st: AppState, text: str, who: str) -> dict[str, Any]:
         trigger_kind="ask",
         title=f"You asked: {q[:200]}",
         prompt=f"The owner asks (from Mattermost):\n<question>\n{q}\n</question>",
-        model=s.jarvis_deep_model,
+        model=s.jarvis_ask_model or s.jarvis_deep_model,
         by=f"mattermost:{who}",
     )
     await audit(st.pool, f"mattermost:{who}", "jarvis.ask", str(tid), details={"question": q})

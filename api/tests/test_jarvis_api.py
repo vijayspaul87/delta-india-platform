@@ -99,7 +99,7 @@ async def test_page_feed_ask_steer_finish_cancel(api):
     assert r.status_code == 200
     q = r.json()["id"]
     row = await pool.fetchrow("SELECT * FROM jarvis_tasks WHERE id = $1", q)
-    assert row["origin"] == "owner" and row["model"] == "claude-opus-5-5"
+    assert row["origin"] == "owner" and row["model"] == "claude-sonnet-5-5"
     assert "<question>" in row["prompt"] and row["created_by"] == "user:vijay"
     assert "Hindi" not in row["prompt"] and "Kannada" not in row["prompt"]
     assert await pool.fetchval("SELECT count(*) FROM audit_log WHERE action = 'jarvis.ask'") == 1
@@ -235,7 +235,7 @@ async def test_memory_evidence_schedule_and_mattermost_jarvis(api):
     assert j["response_type"] == "in_channel" and "why did gold drop?" in j["text"]
     t = await api.pool.fetchrow("SELECT * FROM jarvis_tasks ORDER BY id DESC LIMIT 1")
     assert t["created_by"] == "mattermost:vijay" and t["origin"] == "owner"
-    assert "why did gold drop?" in t["prompt"] and t["model"] == "claude-opus-5-5"
+    assert "why did gold drop?" in t["prompt"] and t["model"] == "claude-sonnet-5-5"
     audit = await api.pool.fetchval("SELECT count(*) FROM audit_log WHERE action = 'jarvis.ask'")
     assert audit == 1
     # a plain fact from Mattermost: answered in the reply, from the app's data
@@ -597,3 +597,15 @@ def test_looks_like_screen_and_command():
     assert screen.command({"kind": "page", "page": "/nowhere"}) is None
     assert screen.command({"kind": "none"}) is None
     assert screen.command({"kind": "chart", "symbol": "ETH", "res": "9m"})["symbol"] == "BTCUSD"
+
+
+async def test_questions_use_the_ask_model_or_fall_back_to_deep(api):
+    await api.create_user()
+    await api.login()
+    st = api.app.state.core
+    d = (await api.c.get("/jarvis")).json()
+    assert d["models"]["ask"] == "claude-sonnet-5-5" and d["models"]["deep"] == "claude-opus-5-5"
+    st.settings = st.settings.model_copy(update={"jarvis_ask_model": ""})
+    r = await api.req("POST", "/jarvis/ask", json={"text": "Explain the gold plan for today"})
+    row = await api.pool.fetchrow("SELECT model FROM jarvis_tasks WHERE id = $1", r.json()["id"])
+    assert row["model"] == "claude-opus-5-5"

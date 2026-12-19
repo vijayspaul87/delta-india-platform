@@ -71,6 +71,8 @@ which still goes through its own gates and Risk.
   before it runs). Each round is saved, so a restart resumes.
 - **Models by job**: Sonnet 5.5 for event thoughts and routine checks (effort low); Opus 5.5
   for the morning plan, the evening report and anything touching live money (effort medium).
+  The owner's questions (app and Mattermost) go to `JARVIS_ASK_MODEL`, Sonnet 5.5 by default
+  (about half Opus's price); set it empty to answer them on `JARVIS_DEEP_MODEL` again.
   Prompt caching on the fixed system prompt + tool list (same order every call).
 - **Budgets**: `JARVIS_DAILY_USD` (default $3), per-task round cap (12) and minutes cap (3);
   over budget it falls back to rules-only and says so on the page.

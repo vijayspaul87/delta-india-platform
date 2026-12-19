@@ -14,6 +14,9 @@
   to the AI.
 - "Did you mean …?" no longer catches questions ("what's the btc trend"); those stay free
   quick answers or go to Jarvis.
+- **Your questions now go to Sonnet 5.5** (`JARVIS_ASK_MODEL`, about half Opus's price,
+  nearly as good); Opus stays on the morning plan, the evening report and live money. Set
+  `JARVIS_ASK_MODEL=` (empty) in `.env` to answer questions on Opus again.
 - `bash scripts/server.sh jarvis-spend [n]`: today's Jarvis spend by kind and model, and the
   last n paid thoughts with their cost.
 

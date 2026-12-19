@@ -326,8 +326,8 @@ on key levels it learns from past prices.
   the PR and follows CI; "Merge & deploy" (step-up + DEPLOY) squash-merges the tested commit
   and queues the host deployer once main's CI is green. GitHub token only on the API
   container (JARVIS_GITHUB_TOKEN). Table jarvis_code_changes (migration 0047).
-One agent that joins the loop: watches events, thinks with Claude (Sonnet for routine, Opus
-for plans and anything touching live money), acts inside a tier table (read / safe / paper
+One agent that joins the loop: watches events, thinks with Claude (Sonnet for routine and the owner's questions,
+Opus for plans and anything touching live money), acts inside a tier table (read / safe / paper
 changes / needs the owner / never), learns patterns with evidence and confidence, and shows
 it all on a Jarvis page. No Delta keys, never places orders. Design and build plan:
 docs/JARVIS.md.

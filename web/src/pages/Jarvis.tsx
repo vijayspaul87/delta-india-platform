@@ -1272,7 +1272,7 @@ export function JarvisPage() {
               <i style={{ width: `${budgetPct(s.budget)}%` }} />
               {budgetText(s.budget)}
             </span>
-            <span className="muted">{modelName(s.models.fast)} for routine · {modelName(s.models.deep)} for you and live money</span>
+            <span className="muted">{modelName(s.models.fast)} for routine · {modelName(s.models.ask ?? s.models.deep)} for your questions · {modelName(s.models.deep)} for live money and plans</span>
           </div>
         )}
       </div>

@@ -179,7 +179,10 @@ class Settings(BaseSettings):
     # Claude + tools inside a tier table (read / safe), never places orders. Budget in USD a day.
     jarvis_enabled: bool = True
     jarvis_model: str = "claude-sonnet-5-5"  # routine thoughts
-    jarvis_deep_model: str = "claude-opus-5-5"  # owner questions, live money, daily plans
+    jarvis_deep_model: str = "claude-opus-5-5"  # live money, daily plan and report
+    # The owner's questions (app, Mattermost): Sonnet answers them at about half Opus's price,
+    # nearly as well (owner's choice); "" = JARVIS_DEEP_MODEL.
+    jarvis_ask_model: str = "claude-sonnet-5-5"
     jarvis_screen_ai: bool = True  # odd wording for a screen: one tiny call to read it
     jarvis_screen_model: str = "claude-haiku-5-5"
     jarvis_daily_usd: float = Field(default=3.0, ge=0)
