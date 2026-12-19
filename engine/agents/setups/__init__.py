@@ -16,7 +16,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
-from engine.agents.setups.bot import Bot, open_paper_trade
+from engine.agents.setups.bot import IDEA_BE_R, Bot, bot_size, capped_risk, open_paper_trade
 from engine.agents.setups.monitor import TradeMonitor
 from engine.analysis.entry import VALID_S, Setup, load_params, load_setup
 from engine.analysis.obsignals import ob_signals
@@ -27,6 +27,7 @@ from engine.common.trading.limits import LimitStore, live_environment
 from engine.common.trading.streams import ALERTS
 from engine.strategies.registry import IDEA_STRATEGIES
 
+NOT_PAPER = {"filtered"}  # near misses: a filter rejected them, so they are not traded
 log = logging.getLogger("setups")
 AGENT = "setups"
 SAME_SIDE_S = 20 * 60
@@ -265,7 +266,8 @@ class SetupsAgent:
                 )
                 # every idea type is paper-traded as its own strategy: its record decides
                 # whether it is ever worth real orders
-                if status in IDEA_STRATEGIES:
+                # (a near miss is a setup a filter rejected: alerted, not paper-traded)
+                if status in IDEA_STRATEGIES and status not in NOT_PAPER:
                     await self._paper_idea(IDEA_STRATEGIES[status], sym, s)
                 if strong:
                     await self._paper_idea("confluence_strong", sym, s)
@@ -284,13 +286,22 @@ class SetupsAgent:
         lim = await LimitStore(self.pool).load(sym)
         if not s.get("stop") or not s.get("target_2r"):
             return
-        if await entry_block(self.pool, lim, strategy, "paper", datetime.now(UTC)):
-            return  # news blackout
-        size = (self.bot.paper_contracts if self.bot else 0) or 1
+        if await entry_block(self.pool, lim, strategy, "paper", datetime.now(UTC), sym, s["side"]):
+            return  # news blackout or side guard
+        # sized by the bot's risk per trade (1 % of equity at most), like a bot paper trade
+        cfg = await self.bot.config() if self.bot else {}
+        risk = await capped_risk(self.pool, Decimal(str(cfg.get("risk_usd") or 0)))
+        cv = await self.pool.fetchval("SELECT contract_value FROM products WHERE symbol = $1", sym)
+        cap = (self.bot.paper_contracts if self.bot else 0) or lim.max_order_size or 100_000
+        size = bot_size(risk, abs(Decimal(str(s["entry"])) - Decimal(str(s["stop"]))),
+                        Decimal(cv) if cv else Decimal(1), cap) if risk > 0 else 1  # fmt: skip
+        if size < 1:
+            return  # one contract risks more than the risk per trade
+        risk_pts = abs(Decimal(str(s["entry"])) - Decimal(str(s["stop"])))
         await open_paper_trade(
             self.pool, self.bus, strategy, sym, s["side"], size,
             Decimal(str(s["entry"])), Decimal(str(s["stop"])), Decimal(str(s["target_2r"])),
-            f"{strategy}:{sym}:{s['time']}",
+            f"{strategy}:{sym}:{s['time']}", {"be_r": IDEA_BE_R, "risk_pts": float(risk_pts)},
         )  # fmt: skip
 
     async def run(self) -> None:

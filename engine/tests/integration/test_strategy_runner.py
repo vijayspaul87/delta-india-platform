@@ -278,12 +278,13 @@ async def test_live_trade_is_recorded_in_the_ledger_and_breaker_pauses(world):
     await r.cycle()
     t = await pool.fetchrow("SELECT * FROM bot_trades")
     assert t["result"] == "sl" and float(t["exit_price"]) == 2969 and t["pnl_usd"] < 0
-    # 4 losses today: the circuit breaker stops new entries and says so once
+    # 4 losses today: the circuit breaker stops new entries and says so once (shorts here:
+    # three lost longs would hit the side cooldown first)
     for i in range(3):
         await pool.execute(
             "INSERT INTO bot_trades (mode, strategy, symbol, side, size, entry, stop_loss,"
             " take_profit, risk_usd, setup_id, opened_at, closed_at, result, pnl_usd)"
-            " VALUES ($1,'mtf_trend','ETHUSD','buy',1,3000,2970,3060,1,$2,now(),now(),'sl',-1)",
+            " VALUES ($1,'mtf_trend','ETHUSD','sell',1,3000,2970,3060,1,$2,now(),now(),'sl',-1)",
             t["mode"], f"x{i}",
         )  # fmt: skip
     script.by_bar[bar0 + 900] = ((1, "pullback", 2970.0, 0.0, 3000.0), 1, 10.0)
@@ -342,8 +343,9 @@ async def test_paper_on_a_live_server_runs_the_live_steps_simulated(world):
     await r.cycle()
     t = await paper_trade(pool)
     assert t["runner_managed"] and t["entry_kind"] == "limit" and t["filled_at"] is None
-    assert (t["mode"], t["strategy"], t["side"], t["size"]) == ("paper", "mtf_trend", "buy", 1000)
-    assert float(t["risk_usd"]) == 300  # 30 x 1000 x 0.01
+    # sized by risk like live (PAPER_CONTRACTS=1000 only caps it)
+    assert (t["mode"], t["strategy"], t["side"], t["size"]) == ("paper", "mtf_trend", "buy", 50)
+    assert float(t["risk_usd"]) == 15  # 30 x 50 x 0.01
     assert (await state(pool)).phase == "entry"
     await r.cycle()  # the 00:15 candle reaches 3000: filled
     assert (await paper_trade(pool))["filled_at"] is not None

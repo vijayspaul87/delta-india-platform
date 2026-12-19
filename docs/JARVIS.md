@@ -196,7 +196,8 @@ their saved settings (engine/backtest), the autopilot's two setups with its curr
 idea strategies as it paper-trades them: Confluence (30m, 2R), Confluence STRONG and the four
 missed-idea types (near miss, trend reversal, retest, false break). Those are replayed with
 the live alert code on a rolling window every 5 days (no look-ahead past each step), each idea
-traded with its stop and a 2R target on 1m candles, one open at a time. History is
+traded with its stop and a 2R target on 1m candles (stop to the entry at +0.8R, as the
+paper trades do), one open at a time. History is
 Bybit's (`BYBIT:<symbol>`, years, loaded by `server.sh bybit-load` and checked against Delta
 by `bybit-check`; default 2 years, up to 3) or Delta's own stored candles (up to a year).
 

@@ -55,6 +55,19 @@ def bot_size(risk_usd: D, stop_points: D, usd_per_point_per_lot: D, max_size: in
     return min(int(risk_usd / (stop_points * usd_per_point_per_lot)), max_size)
 
 
+RISK_CAP_PCT = D("0.01")  # never more than 1 % of the account's equity on one trade
+
+
+async def capped_risk(pool: Any, risk_usd: D) -> D:
+    """The per-trade risk, never above 1 % of the latest USD equity (when one is stored)."""
+    eq = await pool.fetchval(
+        "SELECT equity FROM wallet_snapshots WHERE asset = 'USD' ORDER BY ts DESC LIMIT 1"
+    )
+    if eq is not None and D(eq) > 0:
+        return min(risk_usd, (D(eq) * RISK_CAP_PCT).quantize(D("0.01")))
+    return risk_usd
+
+
 def paper_exit(side: str, sl: D, tp: D, bars: list[tuple[D, D]]) -> tuple[str, D] | None:
     """First (result, price) hit by 1m bars (high, low) after the entry; the stop wins when a
     bar touches both (we cannot know which came first)."""
@@ -65,6 +78,30 @@ def paper_exit(side: str, sl: D, tp: D, bars: list[tuple[D, D]]) -> tuple[str, D
         if (high >= tp) if long else (low <= tp):
             return "tp", tp
     return None
+
+
+IDEA_BE_R = 0.8  # idea paper trades: the stop goes to entry once price is this many R ahead
+
+
+def paper_exit_be(
+    side: str, entry: D, sl: D, tp: D, be_r: D, risk_pts: D, bars: list[tuple[D, D]]
+) -> tuple[str | None, D | None, D]:
+    """Stop, target, and the stop to entry once price reaches +be_r R (from the next candle
+    on; the stop wins a candle touching both). Returns (result, price, current stop); result
+    'trail' when the moved stop is hit."""
+    long = side == "buy"
+    d = 1 if long else -1
+    stop = sl
+    moved = (stop - entry) * d >= 0
+    trigger = entry + d * be_r * risk_pts
+    for high, low in bars:
+        if (low <= stop) if long else (high >= stop):
+            return ("trail" if moved else "sl"), stop, stop
+        if (high >= tp) if long else (low <= tp):
+            return "tp", tp, stop
+        if not moved and ((high >= trigger) if long else (low <= trigger)):
+            stop, moved = entry, True
+    return None, None, stop
 
 
 def paper_exit_trail(
@@ -220,7 +257,9 @@ class Bot:
         if mode == "live" and pnl <= -lim.max_daily_loss:
             self.last_skip = "today's loss limit is reached"
             return None
-        blocked = await entry_block(self.pool, lim, "pullback", mode, datetime.now(UTC))
+        blocked = await entry_block(
+            self.pool, lim, "pullback", mode, datetime.now(UTC), s.symbol, s.side
+        )
         if blocked:
             self.last_skip = blocked
             return None
@@ -231,10 +270,13 @@ class Bot:
             return None  # never pile onto a position (manual or otherwise)
         cv, _, _ = await self._product(s.symbol)
         entry, sl, tp = D(str(s.entry)), D(str(s.stop_loss)), D(str(s.take_profit))
+        # by risk in paper too (a fixed size made the risk swing with the stop: 2-4 % of
+        # equity), never above 1 % of equity; PAPER_CONTRACTS caps a paper trade's size
+        risk = await capped_risk(self.pool, D(cfg["risk_usd"]))
+        cap = lim.max_order_size
         if mode == "paper" and self.paper_contracts > 0:
-            size = self.paper_contracts  # fixed paper size (PAPER_CONTRACTS)
-        else:
-            size = bot_size(D(cfg["risk_usd"]), abs(entry - sl), cv, lim.max_order_size)
+            cap = self.paper_contracts  # paper is not held to the live order size limit
+        size = bot_size(risk, abs(entry - sl), cv, cap)
         if size < 1:
             self.last_skip = "the risk per trade is too small for 1 contract at this stop"
             return None
@@ -461,6 +503,16 @@ class Bot:
         lim = await LimitStore(self.pool).load(t["symbol"])
         if lim.trailing_stop:
             return await self._paper_trailing(t, lim)
+        if trail and "be_r" in trail:  # an idea paper trade: break-even at +0.8R
+            res, price, stop = paper_exit_be(
+                t["side"], D(t["entry"]), D(t["stop_loss"]), D(t["take_profit"]),
+                D(str(trail["be_r"])), D(str(trail["risk_pts"])), bars,
+            )  # fmt: skip
+            if stop != D(t["stop_loss"]):
+                await self.pool.execute(
+                    "UPDATE bot_trades SET stop_loss = $2 WHERE id = $1", t["id"], stop
+                )
+            return None if res is None else await self._close(t, res, price)
         hit = paper_exit(t["side"], D(t["stop_loss"]), D(t["take_profit"]), bars)
         if hit is None:
             return None
@@ -562,9 +614,11 @@ class Bot:
         await self.pool.execute(
             "UPDATE bot_trades SET closed_at = now(), exit_price = $2, result = $3,"
             " pnl_usd = $4, fees_usd = $5, note = $6,"
-            # Jarvis's own book is graded in R (its circuit breaker and readiness need it)
-            " r_mult = CASE WHEN strategy = 'jarvis' AND risk_usd > 0 AND $4::numeric IS NOT NULL"
-            " THEN round($4::numeric / risk_usd, 3) ELSE r_mult END WHERE id = $1",
+            # every trade is graded in R (the circuit breaker, the coach and Jarvis's readiness
+            # count R; a bot loss without it was invisible to them)
+            " r_mult = CASE WHEN (strategy = 'jarvis' OR r_mult IS NULL) AND risk_usd > 0"
+            " AND $4::numeric IS NOT NULL THEN round($4::numeric / risk_usd, 3) ELSE r_mult END"
+            " WHERE id = $1",
             t["id"],
             price,
             result,

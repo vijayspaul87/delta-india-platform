@@ -192,7 +192,9 @@ the other is batch work over the journal.
   Distances are shown in each symbol's units: BTCUSD points ($1), XAUTUSD pips ($0.01), so
   1000 BTC points sit next to 10000 gold pips ($100), as the owner counts them.
 - **Entries**: the newest fresh idea on a closed 7m candle (OB zone idea, retest, false break,
-  confluence, FRVP POC, near miss, reversal) unless the playbook dropped that type.
+  confluence, FRVP POC, near miss, reversal) unless the playbook dropped that type, the side
+  guard holds that side (cooldown / reversal lock, §5), or the price is over 0.15 ATR(15m)
+  from the signal's price (chasing).
 - **Stop-loss**: beyond the setup's structure, widened to >= 0.8 ATR(15m) and the symbol's
   minimum %, no trade when it would exceed the maximum %; tick-rounded away from the entry.
 - **Cutting losses / letting profits run**: break-even at +1R, trailing 1.5 ATR from +1.5R,
@@ -531,6 +533,22 @@ docs/JARVIS.md.
   while it waits. A waiting limit counts toward the day's cap; an unfilled one does not.
   Each setup is taken at most once. Turning it on, or letting it wait longer, for a live bot
   needs the code.
+- **Entry guards for every automated entry** (Jarvis build list, 2026-12-19; bot, strategy
+  runner, idea paper trades, autopilot; paper and live; `engine/common/trading/entryguard.py`):
+  news blackout; circuit breaker (live only); **side cooldown**: 3 losing trades on one side
+  of a symbol within 6 h (any strategy) and that side waits 4 h after the last; **reversal
+  lock**: after a 30m trend-reversal alert the other side waits until a 1h candle closes
+  back beyond the reversal's stop, or 24 h. The autopilot also skips an entry when the price
+  is over 0.15 ATR(15m) from the signal's price (no chasing a late fill).
+- **Sizing by risk, capped at 1 % of equity** (2026-12-19): bot, idea paper trades and
+  strategies size from the stop with the risk per trade capped at 1 % of the latest wallet
+  equity; PAPER_CONTRACTS is only a cap on a paper trade's size now. Every bot close stores
+  its R (risk > 0), so the circuit breaker and reviews see every trade (0049 backfills).
+- **Idea stops and confluence location** (2026-12-19): retest and confluence stops sit
+  beyond the zone's far side plus 0.2 ATR(30m); a confluence idea needs the price inside a
+  supply / demand zone (a value-area edge alone is not enough). Near misses (filtered) are
+  alerted but not paper-traded. Idea paper trades (and the lab) move the stop to the entry
+  at +0.8R.
 - **Paper never trades on a live server** (2026-12-13): with `DELTA_ENV=production` the
   strategy runner's Paper state simulates trades in the bot ledger instead of sending orders.
 - **Position guard** (2026-12-12): every open position, however it was opened (also by hand

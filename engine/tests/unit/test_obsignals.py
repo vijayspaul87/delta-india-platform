@@ -129,7 +129,8 @@ def _b(i: int, o: float, h: float, lo: float, c: float) -> Bar:
 
 def test_retest_of_a_supply_zone_near_miss_is_a_probable_sell() -> None:
     """After a near-miss sell from a supply zone: price moves away below it, comes back into
-    it and a red candle closes back below: one probable SELL, stop above the retest high."""
+    it and a red candle closes back below: one probable SELL, stop above the whole zone (not
+    just the retest high inside it), plus the ATR buffer when one is given."""
     from engine.analysis.obsignals import retests
 
     parent = {"time": 0, "close_time": 420, "side": "sell", "status": "filtered",
@@ -142,8 +143,10 @@ def test_retest_of_a_supply_zone_near_miss_is_a_probable_sell() -> None:
     ]
     [r] = retests(ltf, [parent], 7)
     assert r["status"] == "retest" and r["side"] == "sell" and r["entry"] == 99.2
-    assert r["stop"] == round(100.6 * 1.001, 1) and r["after"] == "near miss"
+    assert r["stop"] == round(101.0 * 1.001, 1) and r["after"] == "near miss"  # beyond the zone
     assert "retest of the supply zone 100.0 to 101.0 held: closed back below" in r["why"]
+    [rb] = retests(ltf, [parent], 7, lambda t: 0.5)  # + 0.2 x ATR, given by the caller
+    assert rb["stop"] == round(101.0 * 1.001 + 0.5, 1)
     # a close above the zone first: the zone failed, no retest
     broken = [ltf[0], _b(2, 99.0, 101.5, 98.9, 101.4), ltf[2]]
     assert retests(broken, [parent], 7) == []

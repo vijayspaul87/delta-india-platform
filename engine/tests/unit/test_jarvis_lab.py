@@ -68,6 +68,10 @@ def test_idea_trades_as_the_bot_paper_trades_them():
     one = _bars([100, 100, 100])
     both = [_idea(one[0].time, "buy", 100.5, 100.0)]  # stop 100, target 101.5: low 99, high 101
     assert lab.idea_trades(one, both, "confluence", False, FEES)[0] < -1
+    # +0.8R reached, then back: out at entry (break-even, as the bot), only the fees lost
+    be = lab.idea_trades(_bars([100, 109, 104, 99]), [_idea(1_000_000, "buy", 100.0, 90.0)],
+                         "confluence", False, FEES)  # fmt: skip
+    assert len(be) == 1 and -0.03 < be[0] < 0
     # still open at the end of the data: not counted
     assert lab.idea_trades(_bars([100, 101]), [_idea(1_000_000, "buy", 100, 50)], "confluence",
                            False, FEES) == []  # fmt: skip

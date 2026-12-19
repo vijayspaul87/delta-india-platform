@@ -2,6 +2,27 @@
 
 ## [Unreleased]
 
+### Changed (Jarvis's build list of 19 Dec, all 7 ideas built)
+- **R on every trade** (idea 1): every closed bot trade now stores its R, so the circuit
+  breaker and the reviews count all losses (some idea and strategy trades had none; they are
+  filled in by the upgrade).
+- **Stops beyond the zone, with room** (ideas 2 and 7): retest and confluence stops now sit
+  past the zone's far edge plus 0.2 ATR (30m), not at the level where price wicks through.
+  A confluence idea needs the price inside a supply / demand zone (a value-area edge alone no
+  longer makes one). Near misses are still alerted but no longer paper-traded (the lab still
+  measures them). Idea paper trades move their stop to the entry at +0.8R (the lab too).
+- **Sizing by risk, at most 1 % of equity** (idea 4): bot and idea paper trades are sized from
+  the stop like live, instead of a fixed 1000 contracts (which made the risk swing between 2
+  and 4 % of equity); strategies never risk more than 1 %. PAPER_CONTRACTS only caps a paper
+  size now. The autopilot's "planned vs actual size" note was not a bug: it sizes by its own
+  book's risk ($ per trade, Bot -> Autopilot), smaller than 1 % of equity on purpose.
+- **Side cooldown** (idea 5): after 3 losing trades on the same side of a symbol within 6 h
+  (any strategy, paper or live), that side waits 4 h.
+- **Reversal lock** (idea 6): after a 30m "Trend reversal UP / DOWN" alert, trades the other
+  way wait until a 1h candle closes back past the reversal's stop (it failed), or 24 h.
+- **No chasing** (idea 3): the autopilot skips an entry when the price is already more than
+  0.15 ATR (15m) away from the signal's price. Its log says why.
+
 ### Changed (Build next goes to Claude as one change)
 - Jarvis → Needs you → Build next: tick the ideas you want and press **Send all to Claude as
   one change**. They become one drafted change in the Code tab (press Send to Claude there,

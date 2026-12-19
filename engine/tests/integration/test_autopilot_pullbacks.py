@@ -20,7 +20,7 @@ T = int(NOW.timestamp()) - 900
 
 
 def sig(status, side, stop, **kw):
-    return {"time": T, "close_time": T + 900, "side": side, "entry": 100_000.0, "stop": stop,
+    return {"time": T, "close_time": T + 900, "side": side, "entry": 99_980.0, "stop": stop,
             "status": status, "trend": "up", "why": f"{status} test", "level": 99_600.0,
             "depth_atr": 2.1, "retrace_pct": 48, **kw}  # fmt: skip
 

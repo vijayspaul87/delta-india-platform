@@ -38,7 +38,7 @@ async def candles(pool, rows):
     )
 
 
-def fake_signals(side="buy", stop=99_500.0, status="idea", t=None, trend=None):
+def fake_signals(side="buy", stop=99_500.0, status="idea", t=None, trend=None, entry=99_980.0):
     t = t or int(NOW.timestamp()) - 420
     trend = trend or ("up" if side == "buy" else "down")
 
@@ -46,7 +46,7 @@ def fake_signals(side="buy", stop=99_500.0, status="idea", t=None, trend=None):
         return {
             "trend": trend,
             "value_area": None,
-            "signals": [{"time": t, "close_time": t + 420, "side": side, "entry": 100_000.0,
+            "signals": [{"time": t, "close_time": t + 420, "side": side, "entry": entry,
                          "stop": stop, "status": status, "why": "rejected at a demand zone",
                          "trend": "up"}],
         }  # fmt: skip
@@ -108,6 +108,31 @@ async def test_takes_an_idea_runs_it_to_target_and_journals_it(pg_pool, bus, mon
     assert any("take-profit" in x["text"] for x in log)
     assert any(x["text"].startswith("opened BUY") for x in log)
     assert t["lesson"].startswith("Worked") and any("Worked" in x["text"] for x in log)
+
+
+async def test_skips_a_chase_and_a_side_in_cooldown(pg_pool, bus, monkeypatch, at_now):
+    await world(pg_pool)
+    await pg_pool.execute("UPDATE autopilot_books SET mode = 'off' WHERE symbol = 'XAUTUSD'")
+    book = dict(await pg_pool.fetchrow("SELECT * FROM autopilot_books WHERE symbol = 'BTCUSD'"))
+    agent = AutopilotAgent(pg_pool, bus)
+    # price (99,975) is 175 from the signal's 99,800: over 0.15 ATR (15), don't chase
+    monkeypatch.setattr(ap, "ob_signals", fake_signals(entry=99_800.0, stop=99_300.0))
+    what = await agent.consider(book, NOW.timestamp())
+    assert "chasing" in what, what
+    # three losing BTC longs in the last hours (any strategy): longs cool down
+    for i in range(3):
+        await pg_pool.execute(
+            "INSERT INTO bot_trades (mode, strategy, symbol, side, size, entry, stop_loss,"
+            " take_profit, risk_usd, setup_id, opened_at, closed_at, result, pnl_usd)"
+            " VALUES ('paper','ob_zones_7m','BTCUSD','buy',10,50000,49700,50600,5,$1,$2,$2,"
+            " 'sl',-5)",
+            f"x{i}",
+            NOW - timedelta(hours=3 - i),
+        )
+    monkeypatch.setattr(ap, "ob_signals", fake_signals())
+    what = await agent.consider(book, NOW.timestamp())
+    assert "side cooldown" in what, what
+    assert not await pg_pool.fetchval("SELECT 1 FROM bot_trades WHERE strategy = 'autopilot'")
 
 
 async def test_follows_the_trend_and_reacts_when_it_turns(pg_pool, bus, monkeypatch, at_now):

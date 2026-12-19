@@ -7,8 +7,10 @@ low / lower high (1); a location, required (1): a demand / supply zone, the HL /
 line, the value area's low / high, or its POC; a rejection candle, required (1): the idea's
 colour, closing in its outer 40 %; RSI room (1): RSI <= 65 for a buy, >= 35 for a sell; inside
 the 3-day value area or at its edge (1). A probable BUY / SELL at 6 of 8 or more with both
-required ones. Entry the close; stop beyond the location's level (at least 0.3 %); 2R / 4R.
-One per side per 2 hours.
+required ones AND price inside a demand (buy) / supply (sell) zone: a trend line or a value
+area level alone is not enough (the 18-19 Dec losses: sells mid-range, not from supply).
+Entry the close; stop beyond the zone's far side and the candle, plus 0.2 x the 30m ATR (at
+least 0.3 %); 2R / 4R. One per side per 2 hours.
 """
 
 from __future__ import annotations
@@ -16,7 +18,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from typing import Any
 
-from engine.strategies.ta import Bar, ema, isna, rma
+from engine.strategies.ta import Bar, atr, ema, isna, rma
 
 NEAR = 0.003  # "at" a level: within 0.3 %
 MIN_SCORE = 6
@@ -25,6 +27,8 @@ COOLDOWN_BARS = 4  # 2 hours of 30m candles
 MIN_STOP = 0.003
 MAX_STOP = 0.015  # ideas needing a stop wider than 1.5 % are skipped
 TL_LOOKBACK, TL_GAP, TL_TOL = 240, 6, 0.0015
+STOP_ATR = 0.2  # the stop's buffer beyond the zone: this many 30m ATRs
+ATR_N = 14
 
 
 def rsi(close: Sequence[float], n: int = 14) -> list[float]:
@@ -101,6 +105,7 @@ def confluence(
     like the value area's POC)."""
     close = [b.close for b in z30]
     e20, e50, r = ema(close, 20), ema(close, 50), rsi(close)
+    a = atr(z30, ATR_N)
     out: list[dict[str, Any]] = []
     last_at: dict[int, int] = {}
     for k in range(60, len(z30)):
@@ -119,15 +124,16 @@ def confluence(
             edge = b.low if buy else b.high  # the candle's end that reached the level
             where = []  # (name, level beyond which the stop goes)
             z = demand if buy else supply
-            if (
+            in_zone = (
                 z is not None and (b.low <= z.top * (1 + NEAR) and b.close > z.btm)
                 if buy
                 else (z is not None and b.high >= z.btm * (1 - NEAR) and b.close < z.top)
-            ):
+            )
+            if in_zone and z is not None:
                 where.append(
                     (
                         f"{'demand' if buy else 'supply'} zone {z.btm:,.0f}-{z.top:,.0f}",
-                        z.top if buy else z.btm,
+                        z.btm if buy else z.top,  # its far side: the stop goes beyond the zone
                     )
                 )
             line = hl if buy else lh
@@ -187,11 +193,14 @@ def confluence(
                 ("value area", in_va, "inside or at its edge" if in_va else "outside", 1),
             ]
             score = sum(w for _, ok, _, w in checks if ok)
-            if not (where and colour and outer) or score < MIN_SCORE:
+            if not (in_zone and colour and outer) or score < MIN_SCORE:
                 continue
-            # stop just beyond the candle's end that tested the level (or the level itself)
+            # stop beyond the zone (and every level and the candle) plus an ATR buffer
             lvl = min(w[1] for w in where) if buy else max(w[1] for w in where)
-            stop = min(lvl, b.low) * (1 - 0.001) if buy else max(lvl, b.high) * (1 + 0.001)
+            buf = STOP_ATR * a[k] if not isna(a[k]) else 0.0
+            stop = (
+                min(lvl, b.low) * (1 - 0.001) - buf if buy else max(lvl, b.high) * (1 + 0.001) + buf
+            )
             if abs(b.close - stop) < b.close * MIN_STOP:
                 stop = b.close - side * b.close * MIN_STOP
             risk = abs(b.close - stop)

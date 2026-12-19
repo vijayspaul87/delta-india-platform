@@ -1,9 +1,10 @@
-"""Automated entries wait for big news and stop after a bad day (bot and strategies)."""
+"""Automated entries wait for big news, stop after a bad day and stop fighting the move
+(bot, strategies, idea paper trades, autopilot)."""
 
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal as D
 
-from engine.common.trading.entryguard import breaker_trip, entry_block
+from engine.common.trading.entryguard import breaker_trip, entry_block, side_guard
 from engine.common.trading.limits import RiskLimits
 
 LIM = RiskLimits()  # defaults: 30 min blackout, 4 losses in a row, -3R a day
@@ -46,3 +47,70 @@ async def test_news_blackout_and_breaker(pg_pool):
     why = await entry_block(pg_pool, LIM, "ob_zones_7m", "live", later)
     assert why and why.startswith("circuit breaker: 4 losses in a row")
     assert await entry_block(pg_pool, LIM, "mtf_trend", "live", later) is None  # per strategy
+
+
+async def loss(pool, sym, side, at, strategy="ob_zones_7m", pnl=-5, tag=""):
+    await pool.execute(
+        "INSERT INTO bot_trades (mode, strategy, symbol, side, size, entry, stop_loss,"
+        " take_profit, risk_usd, setup_id, opened_at, closed_at, result, pnl_usd)"
+        " VALUES ('paper',$1,$2,$3,10,50000,49700,50600,5,$4,$5,$5,'sl',$6)",
+        strategy, sym, side, f"{strategy}{tag}{at.timestamp()}", at, D(pnl),
+    )  # fmt: skip
+
+
+async def test_side_cooldown_after_three_losses_on_a_side(pg_pool):
+    now = datetime(2026, 12, 18, 12, 0, tzinfo=UTC)
+    # three losing longs in 6 h, from three strategies: longs wait 4 h after the last
+    await loss(pg_pool, "BTCUSD", "buy", now - timedelta(hours=5), "ob_zones_7m")
+    await loss(pg_pool, "BTCUSD", "buy", now - timedelta(hours=2), "autopilot")
+    assert await side_guard(pg_pool, "BTCUSD", "buy", now) is None  # two are not enough
+    await loss(pg_pool, "BTCUSD", "buy", now - timedelta(hours=1), "pullback")
+    why = await side_guard(pg_pool, "BTCUSD", "buy", now)
+    assert why and why.startswith("side cooldown: 3 losing BTCUSD longs")
+    assert "until 15:00 UTC" in why
+    why = await entry_block(pg_pool, LIM, "mtf_trend", "paper", now, "BTCUSD", "buy")
+    assert why and why.startswith("side cooldown")  # paper too, any strategy
+    assert await side_guard(pg_pool, "BTCUSD", "sell", now) is None  # the other side trades
+    assert await side_guard(pg_pool, "XAUTUSD", "buy", now) is None  # per symbol
+    assert await side_guard(pg_pool, "BTCUSD", "buy", now + timedelta(hours=3, minutes=1)) is None
+    # a win does not count as a loss
+    await loss(pg_pool, "BTCUSD", "sell", now - timedelta(hours=3), pnl=4)
+    await loss(pg_pool, "BTCUSD", "sell", now - timedelta(hours=2))
+    await loss(pg_pool, "BTCUSD", "sell", now - timedelta(hours=1))
+    assert await side_guard(pg_pool, "BTCUSD", "sell", now) is None
+
+
+async def test_reversal_lock_holds_the_other_side_until_a_1h_close_beyond_the_stop(pg_pool):
+    t0 = datetime(2026, 12, 18, 10, 5, tzinfo=UTC)
+    await pg_pool.execute(
+        "INSERT INTO alert_log (ts, severity, kind, title, channels, payload) VALUES"
+        " ($1, 'info', 'signal.reversal', 'Trend reversal UP? BTCUSD', '{}'::jsonb,"
+        " jsonb_build_object('symbol', 'BTCUSD', 'side', 'buy', 'stop', 49500))",
+        t0,
+    )
+    now = t0 + timedelta(hours=1)
+    why = await entry_block(pg_pool, LIM, "ob_zones_7m", "live", now, "BTCUSD", "sell")
+    assert why and why.startswith("reversal lock: trend reversal UP on BTCUSD")
+    assert await side_guard(pg_pool, "BTCUSD", "buy", now) is None  # longs are fine
+    assert await side_guard(pg_pool, "XAUTUSD", "sell", now) is None
+    # a dip below the stop inside the hour is not a 1h close: still locked
+    for ts, close in ((datetime(2026, 12, 18, 11, 30, tzinfo=UTC), 49400),
+                      (datetime(2026, 12, 18, 11, 59, tzinfo=UTC), 49600)):  # fmt: skip
+        await pg_pool.execute(
+            "INSERT INTO candles (symbol, resolution, ts, open, high, low, close, source)"
+            " VALUES ('BTCUSD', '1m', $1, $2, $2, $2, $2, 'test')",
+            ts, D(close),
+        )  # fmt: skip
+    later = datetime(2026, 12, 18, 12, 10, tzinfo=UTC)
+    assert await side_guard(pg_pool, "BTCUSD", "sell", later) is not None
+    # the 12:00-13:00 candle closes below the stop: the reversal failed, sells are free
+    await pg_pool.execute(
+        "INSERT INTO candles (symbol, resolution, ts, open, high, low, close, source)"
+        " VALUES ('BTCUSD', '1m', $1, 49450, 49450, 49450, 49450, 'test')",
+        datetime(2026, 12, 18, 12, 59, tzinfo=UTC),
+    )
+    assert await side_guard(pg_pool, "BTCUSD", "sell", later + timedelta(hours=1)) is None
+    # and without that close the lock ends after 24 h
+    await pg_pool.execute("DELETE FROM candles")
+    assert await side_guard(pg_pool, "BTCUSD", "sell", t0 + timedelta(hours=23)) is not None
+    assert await side_guard(pg_pool, "BTCUSD", "sell", t0 + timedelta(hours=24, minutes=1)) is None

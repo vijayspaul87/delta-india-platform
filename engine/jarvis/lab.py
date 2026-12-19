@@ -48,6 +48,7 @@ IDEAS = {"confluence": "confluence", "confluence_strong": "confluence_strong",
          "failed": "missed_failed"}  # fmt: skip
 IDEA_STEP_DAYS = 5  # the live signals look at the last 400 30m candles (~8 days)
 IDEA_MAX_HOLD_DAYS = 30
+IDEA_BE_R = 0.8  # as engine/agents/setups/bot.py
 AUTOPILOT = {"pullback": "Autopilot: pullback in the 4h trend",
              "countertrend": "Autopilot: counter-trend at a key level"}  # fmt: skip
 
@@ -202,7 +203,8 @@ def idea_signals(one: list[Any], minutes: int, start: int,
 def idea_trades(one: list[Any], sigs: list[dict[str, Any]], status: str, strong: bool,
                 info: dict[str, float]) -> list[float]:  # fmt: skip
     """R per trade of one idea strategy, as the bot paper-trades it: entry the alert's close,
-    its stop, a 2R target, on 1m candles (the stop wins a candle touching both), taker in,
+    its stop, a 2R target, the stop to entry at +0.8R, on 1m candles (the stop wins a candle
+    touching both), taker in,
     maker at the target, taker at the stop, GST on fees; one open at a time."""
     import bisect
 
@@ -223,6 +225,7 @@ def idea_trades(one: list[Any], sigs: list[dict[str, Any]], status: str, strong:
         i = bisect.bisect_left(times, int(x["close_time"]))
         last = bisect.bisect_left(times, int(x["close_time"]) + IDEA_MAX_HOLD_DAYS * 86400)
         hit: tuple[float, bool] | None = None
+        trigger = entry + d * IDEA_BE_R * risk  # then the stop goes to entry, as the bot does
         for b in one[i:last]:
             if (b.low <= sl) if d == 1 else (b.high >= sl):
                 hit = (sl, False)
@@ -231,6 +234,8 @@ def idea_trades(one: list[Any], sigs: list[dict[str, Any]], status: str, strong:
             if hit:
                 free_at = b.time + 60
                 break
+            if (b.high >= trigger) if d == 1 else (b.low <= trigger):
+                sl = entry
         if hit is None:
             if last >= len(one):
                 break  # still open at the end of the data

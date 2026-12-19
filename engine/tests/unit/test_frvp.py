@@ -115,15 +115,20 @@ def test_confluence_counts_the_frvp_poc_as_a_level() -> None:
     k_last = len(z) - 1
     far = {"val": 10.0, "vah": 20.0, "poc": 15.0}
     poc = z[-1].high - 0.2  # the rejected candle's high is at the FRVP POC
+    zone = SimpleNamespace(top=z[-1].high + 0.2, btm=z[-1].high - 0.8)
     res = confluence(
         z,
         lambda k: -1,
-        lambda k: (None, None),
+        lambda k: (None, zone if k == k_last else None),
         lambda k: far,
         z[k_last].time,
         frvp_poc_at=lambda k: poc,
     )
     assert res and "FRVP POC" in res[0]["why"]
+    # a level alone (no supply zone) is not enough any more
+    alone = confluence(z, lambda k: -1, lambda k: (None, None), lambda k: far, z[k_last].time,
+                       frvp_poc_at=lambda k: poc)  # fmt: skip
+    assert alone == []
 
 
 def test_frvp_idea_is_routed_and_named() -> None:

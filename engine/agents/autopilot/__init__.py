@@ -43,6 +43,7 @@ from engine.autopilot.profiles import COUNTER_SETUPS, PROFILES, SETUP_NAMES, SET
 from engine.autopilot.review import review, summary_line
 from engine.common import jsonx
 from engine.common.bus import RedisBus
+from engine.common.trading.entryguard import side_guard
 from engine.common.trading.streams import ALERTS
 from engine.common.trading.trail import candles, current_atr
 from engine.strategies.data import load_1m
@@ -85,6 +86,7 @@ def pick_signal(signals: list[dict[str, Any]], now: float, minutes: int) -> dict
 
 
 HIST_MIN = 20  # replayed trades before the history counts
+SLIP_ATR = 0.15  # skip an entry this far (in ATR) from the signal's price: chasing
 
 
 def history_says_no(setup: str, pb: Any, live: bool) -> str | None:
@@ -464,6 +466,19 @@ class AutopilotAgent:
         price = bars[-1].close
         atr_d = await current_atr(self.pool, sym, prof.atr_minutes)
         atr = float(atr_d) if atr_d else None
+        guard = await side_guard(self.pool, sym, s["side"], now)
+        if guard:
+            msg = f"skipped {name} {s['side'].upper()}: {guard}"
+            await self.note(sym, msg)
+            return msg
+        slip = abs(price - float(s["entry"]))
+        if atr and slip > SLIP_ATR * atr:  # the move left without us: don't chase it
+            msg = (
+                f"skipped {name} {s['side'].upper()}: price {price:g} is {slip:g} from the"
+                f" signal's {float(s['entry']):g} (over {SLIP_ATR:g} ATR {atr:g}: chasing)"
+            )
+            await self.note(sym, msg)
+            return msg
         if s.get("tp_r"):  # a counter-trend pullback aims at the next level, not the full target
             exits = Exits.from_dict({"tp_r": float(s["tp_r"])}, exits)
         info = await product_info(self.pool, sym)

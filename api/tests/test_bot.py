@@ -72,13 +72,16 @@ async def test_paper_trade_and_caps(api):
     kinds = [k for _, k, _ in await bus.read(ALERTS)]
     assert kinds.count("bot.open") == 1 and kinds.count("bot.close") == 1
     # paper has no daily cap (3 a day is for live): it keeps taking trades
-    for sid in ("a", "b", "c", "d"):
+    for sid in ("a", "b", "c"):
         x = await bot.consider(setup(sid))
         assert x, bot.last_skip
         await api.pool.execute(
             "UPDATE bot_trades SET closed_at = now(), result = 'sl', pnl_usd = -1 WHERE id = $1",
             x["id"],
         )
+    # ... until three longs lost in a row: longs cool down (any strategy, paper too)
+    assert await bot.consider(setup("d")) is None
+    assert bot.last_skip.startswith("side cooldown: 3 losing BTCUSD longs")
 
 
 async def test_live_mode_sends_bot_intent(api):
@@ -242,6 +245,10 @@ async def test_paper_limit_fill_candle_that_also_hits_the_stop(api):
     await candle(api, m0 + timedelta(minutes=1), 50_100, 49_600)  # entry and stop 49,700
     (c,) = await bot.manage()
     assert c["result"] == "sl" and c["pnl"] < 0
+    # graded in R like every trade (the circuit breaker and the coach count R)
+    r = await api.pool.fetchrow("SELECT r_mult, pnl_usd, risk_usd FROM bot_trades")
+    assert r["r_mult"] is not None and r["r_mult"] < -0.9
+    assert abs(float(r["r_mult"]) - float(r["pnl_usd"] / r["risk_usd"])) < 0.001
 
 
 async def test_live_limit_entry_cancelled_at_expiry_or_filled(api):
@@ -559,15 +566,17 @@ async def test_ob_signal_alerts_once_per_fresh_signal(api, monkeypatch):
     t = await api.pool.fetchrow("SELECT * FROM bot_trades WHERE strategy = 'confluence'")
     assert t["mode"] == "paper" and t["side"] == "buy" and t["entry"] == 45000
     assert t["stop_loss"] == 44600 and t["take_profit"] == 45800 and not t["runner_managed"]
-    # every idea type is paper-traded as its own strategy (the zone break has no entry)
+    # every idea type is paper-traded as its own strategy (the zone break has no entry; a near
+    # miss is a setup a filter rejected: alerted, not traded)
     strategies = {
         r["strategy"]
         for r in await api.pool.fetch("SELECT strategy FROM bot_trades WHERE mode = 'paper'")
     }
     assert strategies == {
-        "confluence", "confluence_strong", "missed_near", "missed_reversal", "missed_retest",
-        "missed_failed",
+        "confluence", "confluence_strong", "missed_reversal", "missed_retest", "missed_failed",
     }  # fmt: skip
+    tr = jsonx.loads(t["trail"]) if isinstance(t["trail"], str) else t["trail"]
+    assert tr == {"be_r": 0.8, "risk_pts": 400.0}  # break-even at +0.8R
     assert await agent.ob_signal_alerts(now + 10) == 0  # same 7m candle: not checked again
     [nm] = [d for _, k, d in await bus.read(ALERTS) if k == "signal.near"]
     assert nm["severity"] == "info" and "own risk" in nm["note"] and nm["zone"]["btm"] == 44900.0
@@ -625,3 +634,51 @@ async def test_ob_signals_endpoint_without_history(api):
     assert r.status_code == 200
     j = r.json()
     assert j["signals"] == [] and "backfill" in j["note"]
+
+
+async def test_paper_sizes_by_risk_capped_at_one_percent_of_equity(api):
+    """Paper trades risk the bot's risk per trade (not a fixed size, which made the risk swing
+    with the stop), never above 1 % of the latest equity; idea trades the same."""
+    from decimal import Decimal
+
+    from engine.agents.setups import SetupsAgent
+    from engine.agents.setups.bot import capped_risk
+
+    await add_products(api.pool, BTC)
+    pool = api.pool
+    await pool.execute("UPDATE bot_config SET risk_usd = 200")
+    assert await capped_risk(pool, Decimal(200)) == 200  # no equity known: as set
+    await pool.execute(
+        "INSERT INTO wallet_snapshots (ts, asset, balance, equity, raw) VALUES (now(), 'USD',"
+        " 13500, 13500, '{}')"
+    )
+    assert await capped_risk(pool, Decimal(200)) == Decimal("135.00")
+    assert await capped_risk(pool, Decimal(50)) == 50
+    bus = api.app.state.core.bus
+    bot = Bot(pool, bus, ["BTCUSD"], 1000)
+    agent = SetupsAgent(pool, bus, ["BTCUSD"], "http://x", bot=bot)
+    await pool.execute("UPDATE strategies SET state = 'paper', paused = false"
+                       " WHERE name = 'confluence'")  # fmt: skip
+    # stop 300 points away: $135 / (300 x 0.001) = 450 contracts (a fixed 1000 risked $300)
+    s = {"side": "sell", "entry": 46000.0, "stop": 46300.0, "target_2r": 45400.0, "time": 1}
+    await agent._paper_idea("confluence", "BTCUSD", s)
+    t = await pool.fetchrow("SELECT size, risk_usd FROM bot_trades WHERE strategy = 'confluence'")
+    assert t["size"] == 450 and t["risk_usd"] == Decimal("135.00")
+
+
+def test_idea_paper_trade_goes_to_break_even_at_08r():
+    from decimal import Decimal as Dd
+
+    from engine.agents.setups.bot import paper_exit_be
+
+    e, sl, tp, be, r = Dd(100), Dd(90), Dd(120), Dd("0.8"), Dd(10)
+    # reaches 108 (+0.8R), then falls back to entry: closed at entry (stop moved)
+    assert paper_exit_be("buy", e, sl, tp, be, r, [(Dd(108), Dd(99)), (Dd(104), Dd(99))]) == (
+        "trail", e, e)  # fmt: skip
+    # never +0.8R: the first stop
+    assert paper_exit_be("buy", e, sl, tp, be, r, [(Dd(105), Dd(89))])[:2] == ("sl", sl)
+    # the target
+    assert paper_exit_be("buy", e, sl, tp, be, r, [(Dd(121), Dd(99))])[:2] == ("tp", tp)
+    # open, stop moved: reported so the row shows it
+    assert paper_exit_be("sell", e, Dd(110), Dd(80), be, r, [(Dd(101), Dd(92))]) == (
+        None, None, e)  # fmt: skip

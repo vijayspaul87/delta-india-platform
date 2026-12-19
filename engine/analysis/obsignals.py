@@ -18,11 +18,12 @@ from __future__ import annotations
 
 import bisect
 import time
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from engine.analysis.confluence import confluence
+from engine.analysis.confluence import ATR_N, STOP_ATR, confluence
 from engine.analysis.frvp import frvp_series, poc_retests
 from engine.strategies.bayes import BayesSettings, OrderBlock, compute_bayes
 from engine.strategies.data import load_1m
@@ -303,12 +304,18 @@ RETEST_TOL = 0.001  # "at the level": within 0.1 %
 MIN_STOP_PCT = 0.003  # a retest stop at least 0.3 % away (noise)
 
 
-def retests(ltf: list[Bar], parents: list[dict[str, Any]], minutes: int) -> list[dict[str, Any]]:
+def retests(
+    ltf: list[Bar],
+    parents: list[dict[str, Any]],
+    minutes: int,
+    buffer_at: Callable[[int], float] | None = None,
+) -> list[dict[str, Any]]:
     """The retest of each missed idea (a near miss from a zone, or a trend reversal): price
     moves away from the level, comes back to it and a candle closes back on the idea's side,
     in the idea's colour: a probable BUY / SELL, stronger than the first touch. The zone (near
     miss) or the broken swing level (reversal) is the level; a close through its far side
-    first cancels it. Stop beyond the retest's extreme, 2R / 4R. One per idea, within 24 h."""
+    first cancels it. Stop beyond the retest's extreme and, for a zone, beyond its far side,
+    plus `buffer_at(time)` (0.2 x the 30m ATR then); 2R / 4R. One per idea, within 24 h."""
     times = [b.time for b in ltf]
     out = []
     for p in parents:
@@ -361,7 +368,11 @@ def retests(ltf: list[Bar], parents: list[dict[str, Any]], minutes: int) -> list
             if not held:
                 continue
             entry = b.close
-            stop = extreme * (1 - RETEST_TOL) if side == 1 else extreme * (1 + RETEST_TOL)
+            far = extreme
+            if p.get("zone") and p.get("status") != "reversal":  # beyond the whole zone
+                far = min(extreme, btm) if side == 1 else max(extreme, top)
+            buf = buffer_at(b.time) if buffer_at else 0.0
+            stop = far * (1 - RETEST_TOL) - buf if side == 1 else far * (1 + RETEST_TOL) + buf
             if abs(entry - stop) < entry * MIN_STOP_PCT:
                 stop = entry - side * entry * MIN_STOP_PCT
             r = abs(entry - stop)
@@ -502,9 +513,17 @@ def signals_from(one: list[Bar], minutes: int, days: float) -> dict[str, Any]:
             "guide": guide_row(tr, kind, "break"),
         })  # fmt: skip
     # the retest of a missed idea: a stronger, probable BUY / SELL
+    a30 = atr(zone, ATR_N)
+    z_times = [b.time for b in zone]
+
+    def buffer_at(t: int) -> float:  # 0.2 x the ATR of the last closed 30m candle at t
+        j = bisect.bisect_right(z_times, t - 1800) - 1
+        return STOP_ATR * a30[j] if j >= 0 and not isna(a30[j]) else 0.0
+
     out += retests(
-        ltf, [x for x in out if x["status"] in ("filtered", "reversal", "break")], minutes
-    )
+        ltf, [x for x in out if x["status"] in ("filtered", "reversal", "break")], minutes,
+        buffer_at,
+    )  # fmt: skip
     # FRVP 1 (the chart's automatic profile of the last big swing) at each 30m close since the
     # window: its POC retests, and its POC as one of the confluence levels
     k0 = max(0, bisect.bisect_left([b.time for b in closed30], since - 3600))

@@ -65,6 +65,9 @@ TRADING_STATES = ("paper", "live_small", "live")
 OPEN_ORDER_STATES = ("open", "pending")
 
 
+MAX_RISK_PCT = 1.0  # a strategy's risk per trade, whatever its settings say
+
+
 @dataclass
 class RunState:
     phase: str = "flat"  # flat | entry | open | closing
@@ -388,7 +391,8 @@ class StrategyRunner:
             return
         lim = await LimitStore(self.pool).load(p.symbol)
         mode = "paper" if await self.state_of(name) == "paper" else "live"
-        blocked = await entry_block(self.pool, lim, name, mode, datetime.now(UTC))
+        side = "buy" if sig.side > 0 else "sell"
+        blocked = await entry_block(self.pool, lim, name, mode, datetime.now(UTC), p.symbol, side)
         if blocked:
             await self.event(name, "skip", {"why": blocked, "setup": sig.setup})
             day = datetime.now(UTC).strftime("%Y-%m-%d")
@@ -586,8 +590,8 @@ class StrategyRunner:
         self, name: str, p: MtfParams, st: RunState, sig: Any, bar: int, size: int, span: int
     ) -> None:
         """Paper on a live server: the same entry as live, against a simulated exchange."""
-        if self.paper_contracts > 0:
-            size = self.paper_contracts
+        if self.paper_contracts > 0:  # by risk like live; PAPER_CONTRACTS only caps it
+            size = min(size, self.paper_contracts)
         st.size = size
         limit = p.entry_mode == "limit"
         side = "buy" if sig.side == 1 else "sell"
@@ -681,7 +685,7 @@ class StrategyRunner:
         eq, _ = await equity(self.pool, limits.pnl_asset, datetime.now(UTC))
         if eq is None or eq <= 0:
             return 0, "no wallet equity known yet"
-        risk_usd = float(eq) * p.risk_pct / 100
+        risk_usd = float(eq) * min(p.risk_pct, MAX_RISK_PCT) / 100  # never above 1 % a trade
         size = min(math.floor(risk_usd / (dist * cv)), p.max_contracts)
         return size, f"risk {risk_usd:.2f} USD / stop {dist:.2f} too small for one contract"
 

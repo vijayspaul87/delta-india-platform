@@ -26,6 +26,9 @@ origin `autopilot`): the autopilot container holds no keys and never calls Delta
 | Tables | bot_trades (context, plan, events, exit_reason, mfe_r, mae_r, r_mult, lesson), autopilot_books / _playbook / _reviews |
 
 ## Rules to keep
+- Entries pass the shared side guard (`side_guard` in engine/common/trading/entryguard.py:
+  side cooldown, reversal lock; every strategy uses it) and the chase guard (SLIP_ATR);
+  test fixtures put the signal's entry within 0.15 ATR of the last closed price.
 - BTC and gold stay separate: own book, caps, exits, units. Show distances in the symbol's unit.
 - Trade with the 4h trend (reversal setups excepted); when it turns against an open trade:
   cut a loser, lock half the gain on a winner. Every close writes a lesson.

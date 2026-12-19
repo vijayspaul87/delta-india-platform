@@ -2,9 +2,9 @@
 
 from types import SimpleNamespace
 
-from engine.analysis.confluence import MAX_SCORE, confluence, rsi, trend_line_at
+from engine.analysis.confluence import ATR_N, MAX_SCORE, STOP_ATR, confluence, rsi, trend_line_at
 from engine.common.mmformat import alert_message
-from engine.strategies.ta import Bar
+from engine.strategies.ta import Bar, atr
 
 
 def _down_then_retest() -> list[Bar]:
@@ -41,6 +41,13 @@ def test_a_probable_sell_when_the_indicators_agree() -> None:
     checks = {c["name"]: c["ok"] for c in s["checklist"]}
     assert checks["4h trend"] and checks["location"] and checks["rejection candle"]
     assert s["stop"] > z[-1].high and s["target_2r"] < s["entry"]  # stop beyond the candle
+    # and beyond the whole zone (its far side, not its near edge) plus 0.2 x the 30m ATR
+    a = atr(z, ATR_N)[k_last]
+    assert s["stop"] >= round(zone.top * 1.001 + STOP_ATR * a, 1) - 0.1
+    # at a level (value area high) but not inside a supply zone: no idea (Jarvis idea #2)
+    at_vah = {"val": 900.0, "vah": z[-1].high, "poc": 950.0}
+    assert confluence(z, lambda k: -1, lambda k: (None, None), lambda k: at_vah,
+                      z[k_last].time) == []  # fmt: skip
     # the same candle without the location: nothing
     far = {"val": 10.0, "vah": 20.0, "poc": 15.0}
     none = confluence(z, lambda k: -1, lambda k: (None, None), lambda k: far, z[k_last].time)
