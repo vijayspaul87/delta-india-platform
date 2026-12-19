@@ -146,6 +146,12 @@ export function autoTrendLines(bars: OHLCV[], minutes?: number): Drawing[] {
   return out;
 }
 
+/** On a light page the pale minor lines turn a deep teal so they read in sunlight. */
+export const MINOR_COLOR_LIGHT = "#0e7490";
+export function forTone<T extends { color: string }>(lines: T[], light: boolean): T[] {
+  return light ? lines.map((l) => (l.color === MINOR_COLOR ? { ...l, color: MINOR_COLOR_LIGHT } : l)) : lines;
+}
+
 export const JV_SUP_COLOR = "#16a34a";
 export const JV_RES_COLOR = "#dc2626";
 export const JV_SHORT_SUP_COLOR = "#4ade80";

@@ -12,7 +12,11 @@ export type Theme =
   | "neural"
   | "soft"
   | "compact"
-  | "paper";
+  | "paper"
+  | "astral-nebula"
+  | "astral-solar"
+  | "astral-pulsar"
+  | "astral-day";
 export const THEMES: [Theme, string][] = [
   ["black", "Black"],
   ["dark", "Dark"],
@@ -24,9 +28,15 @@ export const THEMES: [Theme, string][] = [
   ["soft", "Soft (rounded look)"],
   ["compact", "Compact (terminal look)"],
   ["paper", "Paper (editorial look)"],
+  ["astral-nebula", "Astral Nebula (HUD, magenta)"],
+  ["astral-solar", "Astral Solar (HUD, amber)"],
+  ["astral-pulsar", "Astral Pulsar (HUD, lime)"],
+  ["astral-day", "Astral Daylight (HUD, for sunlight)"],
 ];
+/** Themes with the HUD shapes (glass panels, corner brackets, mono labels): data-look="hud". */
+export const HUD_THEMES: Theme[] = ["neural", "astral-nebula", "astral-solar", "astral-pulsar", "astral-day"];
 /** Themes with a light background (light inputs, dark text). */
-export const LIGHT_THEMES: Theme[] = ["light", "soft", "paper"];
+export const LIGHT_THEMES: Theme[] = ["light", "soft", "paper", "astral-day"];
 export const isLight = (t: Theme): boolean => LIGHT_THEMES.includes(t);
 const DEFAULT: Theme = "black";
 const BAR: Record<Theme, string> = {
@@ -40,6 +50,10 @@ const BAR: Record<Theme, string> = {
   soft: "#eceff3",
   compact: "#15181b",
   paper: "#fffdf8",
+  "astral-nebula": "#0a0514",
+  "astral-solar": "#0d0704",
+  "astral-pulsar": "#030b08",
+  "astral-day": "#f4f4ef",
 };
 const KEY = "ta.theme";
 const listeners = new Set<() => void>();
@@ -126,6 +140,43 @@ export const CHART_COLORS = {
     up: "#2b7a52",
     down: "#b8433a",
   },
+  "astral-nebula": {
+    bg: "#0d0619",
+    text: "#f3d9ff",
+    grid: "#1d0f2e",
+    border: "#3a1d52",
+    mid: "#7a5a92",
+    up: "#3dffb0",
+    down: "#ff4d6a",
+  },
+  "astral-solar": {
+    bg: "#110906",
+    text: "#ffe6c4",
+    grid: "#24140a",
+    border: "#4a2c12",
+    mid: "#8a6648",
+    up: "#4dff9a",
+    down: "#ff4d5e",
+  },
+  "astral-pulsar": {
+    bg: "#04100b",
+    text: "#d4ffde",
+    grid: "#0c2118",
+    border: "#1a4030",
+    mid: "#4f7a64",
+    up: "#7cff4f",
+    down: "#ff4d7d",
+  },
+  // sunlight: white plot, dark text and lines, deep green / red candles
+  "astral-day": {
+    bg: "#ffffff",
+    text: "#070a10",
+    grid: "#e2e2da",
+    border: "#1b2433",
+    mid: "#5a6372",
+    up: "#005c30",
+    down: "#a3001f",
+  },
   sunset: {
     bg: "#1c1020",
     text: "#f1d9d2",
@@ -152,6 +203,8 @@ let current: Theme = read();
 export function applyTheme(t: Theme = current): void {
   document.documentElement.dataset.theme = t;
   document.documentElement.dataset.tone = isLight(t) ? "light" : "dark";
+  if (HUD_THEMES.includes(t)) document.documentElement.dataset.look = "hud";
+  else delete document.documentElement.dataset.look;
   const bar = BAR[t];
   document
     .querySelector('meta[name="theme-color"]')

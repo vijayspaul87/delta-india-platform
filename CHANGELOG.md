@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Added (Astral themes)
+- **Four Astral themes with the Neural HUD look** (corner brackets, mono labels, square
+  corners, glass panels), in vibrant colours: **Nebula** (magenta / violet), **Solar** (amber /
+  flame), **Pulsar** (lime / teal), and **Astral Daylight** for direct sunlight: a matte
+  near-white page, near-black text, thick dark lines and deep colours (every text colour at
+  least 7:1 contrast), with no glow, blur, gloss or shadows. Pick one in the theme menu at
+  the top. Jarvis's screen takes the theme's colour. On light themes the chart's pale minor
+  trend lines turn deep teal.
+- The HUD shapes are now shared (`data-look="hud"`), so all five HUD themes look alike apart
+  from colour. Fixed: in a HUD theme the phone's LONG / SHORT buttons had lost their green /
+  red.
+
 ### Changed (2 years of Delta history for the lab)
 - **The backtest lab tests up to 2 years of Delta's own candles** (was 1 year): Delta serves
   about 2 years of 1-minute bitcoin history (gold since April 2026). Load it once with

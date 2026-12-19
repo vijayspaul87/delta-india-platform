@@ -2,7 +2,9 @@
    spacing, cards and borders, shadows and motion. Colours come from the variables; the
    shapes from the rules under each [data-theme]. */
 
-/* ---- Neural: a futuristic HUD (dark glass, cyan glow, chamfered cards, mono labels) ---- */
+/* ---- HUD looks (Neural and the Astral family): dark glass, glow, corner brackets, mono
+   labels, square corners. The shapes are shared (data-look="hud", set by theme.ts); each theme
+   gives its colours, --hud-rgb (the glow colour as "r, g, b") and --hud-rgb2 (a second glow). */
 :root[data-theme="neural"] {
   --bg: #05080d;
   --panel: rgba(10, 18, 28, 0.82);
@@ -24,31 +26,140 @@
   --danger-bg: #2a0716;
   --danger-text: #ffb3c8;
   --on-accent: #001218;
+  --hud-rgb: 64, 224, 255;
+  --hud-rgb2: 138, 125, 255;
   color-scheme: dark;
 }
-:root[data-theme="neural"] body {
+/* Astral Nebula: deep violet space, magenta and violet glow */
+:root[data-theme="astral-nebula"] {
+  --bg: #0a0514;
+  --panel: rgba(24, 10, 40, 0.82);
+  --panel2: rgba(40, 18, 64, 0.9);
+  --line: rgba(255, 79, 216, 0.26);
+  --text: #fbe6ff;
+  --muted: #a98bbd;
+  --pos: #3dffb0;
+  --neg: #ff4d6a;
+  --warn: #ffd166;
+  --accent: #ff4fd8;
+  --brand: linear-gradient(90deg, #ff4fd8, #8a5cff);
+  --radius: 2px;
+  --header-bg: rgba(12, 5, 22, 0.9);
+  --panel-end: rgba(18, 8, 32, 0.88);
+  --hover: rgba(255, 79, 216, 0.09);
+  --subtle: rgba(255, 79, 216, 0.04);
+  --shadow: 0 0 0 1px rgba(255, 79, 216, 0.07), 0 0 18px rgba(255, 79, 216, 0.08);
+  --danger-bg: #2c0714;
+  --danger-text: #ffb3c2;
+  --on-accent: #1a0016;
+  --hud-rgb: 255, 79, 216;
+  --hud-rgb2: 138, 92, 255;
+  color-scheme: dark;
+}
+/* Astral Solar: dark ember, vivid amber and flame glow */
+:root[data-theme="astral-solar"] {
+  --bg: #0d0704;
+  --panel: rgba(30, 16, 8, 0.82);
+  --panel2: rgba(48, 26, 12, 0.9);
+  --line: rgba(255, 176, 32, 0.26);
+  --text: #fff1dc;
+  --muted: #b8967a;
+  --pos: #4dff9a;
+  --neg: #ff4d5e;
+  --warn: #ffe14d;
+  --accent: #ffb020;
+  --brand: linear-gradient(90deg, #ffb020, #ff5e3a);
+  --radius: 2px;
+  --header-bg: rgba(14, 7, 3, 0.9);
+  --panel-end: rgba(22, 12, 6, 0.88);
+  --hover: rgba(255, 176, 32, 0.09);
+  --subtle: rgba(255, 176, 32, 0.04);
+  --shadow: 0 0 0 1px rgba(255, 176, 32, 0.07), 0 0 18px rgba(255, 176, 32, 0.08);
+  --danger-bg: #2c0a07;
+  --danger-text: #ffbcb3;
+  --on-accent: #1a0c00;
+  --hud-rgb: 255, 176, 32;
+  --hud-rgb2: 255, 94, 58;
+  color-scheme: dark;
+}
+/* Astral Pulsar: deep green-black, electric lime and teal glow */
+:root[data-theme="astral-pulsar"] {
+  --bg: #030b08;
+  --panel: rgba(8, 26, 20, 0.82);
+  --panel2: rgba(14, 42, 32, 0.9);
+  --line: rgba(124, 255, 79, 0.24);
+  --text: #e4ffe9;
+  --muted: #7fa892;
+  --pos: #7cff4f;
+  --neg: #ff4d7d;
+  --warn: #ffd84d;
+  --accent: #7cff4f;
+  --brand: linear-gradient(90deg, #7cff4f, #00e0c6);
+  --radius: 2px;
+  --header-bg: rgba(3, 11, 8, 0.9);
+  --panel-end: rgba(6, 20, 15, 0.88);
+  --hover: rgba(124, 255, 79, 0.08);
+  --subtle: rgba(124, 255, 79, 0.04);
+  --shadow: 0 0 0 1px rgba(124, 255, 79, 0.06), 0 0 18px rgba(124, 255, 79, 0.07);
+  --danger-bg: #2a0716;
+  --danger-text: #ffb3c8;
+  --on-accent: #041400;
+  --hud-rgb: 124, 255, 79;
+  --hud-rgb2: 0, 224, 198;
+  color-scheme: dark;
+}
+/* Astral Daylight: the same HUD shapes for direct sun: a matte near-white page, near-black
+   text (18:1; every colour 7:1 or more, WCAG AAA), thick dark lines, deep saturated colours; no glow, blur, gloss or
+   shadows (they wash out and catch glare outdoors). */
+:root[data-theme="astral-day"] {
+  --bg: #f4f4ef;
+  --panel: #fbfbf7;
+  --panel2: #e9e9e2;
+  --line: #1b2433;
+  --text: #070a10;
+  --muted: #3a4352;
+  --pos: #005c30;
+  --neg: #a3001f;
+  --warn: #6b4500;
+  --accent: #0036b8;
+  --brand: linear-gradient(90deg, #0036b8, #a3006f);
+  --radius: 0px;
+  --header-bg: #fbfbf7;
+  --panel-end: #fbfbf7;
+  --hover: rgba(0, 54, 184, 0.1);
+  --subtle: rgba(7, 10, 16, 0.04);
+  --shadow: none;
+  --danger-bg: #ffe3e8;
+  --danger-text: #8c001e;
+  --on-accent: #ffffff;
+  --hud-rgb: 0, 54, 184;
+  --hud-rgb2: 176, 0, 122;
+  color-scheme: light;
+}
+:root[data-look="hud"] body {
   font-family: "Rajdhani", "Exo 2", "Segoe UI", system-ui, sans-serif;
   letter-spacing: 0.015em;
   background:
-    linear-gradient(rgba(64, 224, 255, 0.035) 1px, transparent 1px) 0 0 / 32px 32px,
-    linear-gradient(90deg, rgba(64, 224, 255, 0.035) 1px, transparent 1px) 0 0 / 32px 32px,
-    radial-gradient(900px 500px at 50% -10%, rgba(64, 224, 255, 0.12), transparent 65%),
+    linear-gradient(rgba(var(--hud-rgb), 0.035) 1px, transparent 1px) 0 0 / 32px 32px,
+    linear-gradient(90deg, rgba(var(--hud-rgb), 0.035) 1px, transparent 1px) 0 0 / 32px 32px,
+    radial-gradient(900px 500px at 50% -10%, rgba(var(--hud-rgb), 0.12), transparent 65%),
+    radial-gradient(700px 420px at 100% 110%, rgba(var(--hud-rgb2, var(--hud-rgb)), 0.08), transparent 60%),
     var(--bg);
   background-attachment: fixed;
 }
-:root[data-theme="neural"] h1,
-:root[data-theme="neural"] h2,
-:root[data-theme="neural"] h3,
-:root[data-theme="neural"] th,
-:root[data-theme="neural"] nav.nav a {
+:root[data-look="hud"] h1,
+:root[data-look="hud"] h2,
+:root[data-look="hud"] h3,
+:root[data-look="hud"] th,
+:root[data-look="hud"] nav.nav a {
   font-family: ui-monospace, "JetBrains Mono", SFMono-Regular, Menlo, monospace;
   text-transform: uppercase;
   letter-spacing: 0.12em;
   font-size: 0.86em;
 }
-:root[data-theme="neural"] h2 { font-size: 15px; }
-:root[data-theme="neural"] .card,
-:root[data-theme="neural"] .jv-panel {
+:root[data-look="hud"] h2 { font-size: 15px; }
+:root[data-look="hud"] .card,
+:root[data-look="hud"] .jv-panel {
   /* HUD corner brackets drawn in the background (no clipping: menus inside stay visible) */
   background:
     linear-gradient(var(--accent), var(--accent)) left top / 16px 2px no-repeat,
@@ -60,55 +171,103 @@
   border: 1px solid var(--line);
   transition: border-color 0.2s, box-shadow 0.2s;
 }
-:root[data-theme="neural"] .card:hover,
-:root[data-theme="neural"] .jv-panel:hover {
-  border-color: rgba(64, 224, 255, 0.5);
-  box-shadow: 0 0 24px rgba(64, 224, 255, 0.14);
+:root[data-look="hud"] .card:hover,
+:root[data-look="hud"] .jv-panel:hover {
+  border-color: rgba(var(--hud-rgb), 0.5);
+  box-shadow: 0 0 24px rgba(var(--hud-rgb), 0.14);
 }
-:root[data-theme="neural"] input,
-:root[data-theme="neural"] select,
-:root[data-theme="neural"] textarea,
-:root[data-theme="neural"] button,
-:root[data-theme="neural"] .button {
+:root[data-look="hud"] input,
+:root[data-look="hud"] select,
+:root[data-look="hud"] textarea,
+:root[data-look="hud"] button,
+:root[data-look="hud"] .button {
   border-radius: 0;
-  border-color: rgba(64, 224, 255, 0.3);
+  border-color: rgba(var(--hud-rgb), 0.3);
   transition: box-shadow 0.15s, border-color 0.15s;
 }
 /* plain controls get the glass tint; coloured buttons (kill, primary, danger, buy/sell) keep
    their colour: the kill switch is red in every look */
-:root[data-theme="neural"] input,
-:root[data-theme="neural"] select,
-:root[data-theme="neural"] textarea,
-:root[data-theme="neural"] button:not(.kill):not(.primary):not(.danger):not(.released-btn):not(.link):not(.co-buy):not(.co-sell) {
-  background: rgba(64, 224, 255, 0.04);
+:root[data-look="hud"] input,
+:root[data-look="hud"] select,
+:root[data-look="hud"] textarea,
+:root[data-look="hud"] button:not(.kill):not(.primary):not(.danger):not(.released-btn):not(.link):not(.co-buy):not(.co-sell):not(.buy):not(.sell) {
+  background: rgba(var(--hud-rgb), 0.04);
 }
-:root[data-theme="neural"] button.kill { border-color: #ff5353; }
-:root[data-theme="neural"] button:hover:not(:disabled) {
+:root[data-look="hud"] button.kill { border-color: #ff5353; }
+:root[data-look="hud"] button:hover:not(:disabled) {
   border-color: var(--accent);
-  box-shadow: 0 0 12px rgba(64, 224, 255, 0.35), inset 0 0 8px rgba(64, 224, 255, 0.12);
+  box-shadow: 0 0 12px rgba(var(--hud-rgb), 0.35), inset 0 0 8px rgba(var(--hud-rgb), 0.12);
 }
-:root[data-theme="neural"] button.primary {
+:root[data-look="hud"] button.primary {
   text-transform: uppercase;
   letter-spacing: 0.1em;
 }
 /* phone tab bar: five labels must fit, so no wide letter spacing there */
 @media (max-width: 800px) {
-  :root[data-theme="neural"] nav.nav a { letter-spacing: 0.02em; font-size: 0.78em; }
+  :root[data-look="hud"] nav.nav a { letter-spacing: 0.02em; font-size: 0.78em; }
 }
-:root[data-theme="neural"] nav.nav,
-:root[data-theme="neural"] header.top {
-  background: rgba(4, 9, 14, 0.88);
-  border-color: rgba(64, 224, 255, 0.18);
+:root[data-look="hud"] nav.nav,
+:root[data-look="hud"] header.top {
+  background: var(--header-bg);
+  border-color: rgba(var(--hud-rgb), 0.18);
 }
-:root[data-theme="neural"] .num,
-:root[data-theme="neural"] td {
+:root[data-look="hud"] .num,
+:root[data-look="hud"] td {
   font-variant-numeric: tabular-nums;
 }
-:root[data-theme="neural"] .badge {
+:root[data-look="hud"] .badge {
   border-radius: 0;
   text-transform: uppercase;
   letter-spacing: 0.08em;
 }
+
+
+/* Astral Daylight: matte. Glow, glass and the grid go; lines get thicker and darker. */
+:root[data-theme="astral-day"] body {
+  background: var(--bg);
+  letter-spacing: 0.01em;
+  font-weight: 500;
+}
+:root[data-theme="astral-day"] .card,
+:root[data-theme="astral-day"] .jv-panel {
+  backdrop-filter: none;
+  border: 2px solid var(--line);
+  background:
+    linear-gradient(var(--accent), var(--accent)) left top / 18px 4px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) left top / 4px 18px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) right bottom / 18px 4px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) right bottom / 4px 18px no-repeat,
+    var(--panel);
+}
+:root[data-theme="astral-day"] .card:hover,
+:root[data-theme="astral-day"] .jv-panel:hover {
+  border-color: var(--accent);
+  box-shadow: none;
+}
+:root[data-theme="astral-day"] input,
+:root[data-theme="astral-day"] select,
+:root[data-theme="astral-day"] textarea,
+:root[data-theme="astral-day"] button:not(.kill):not(.primary):not(.danger):not(.released-btn):not(.link):not(.co-buy):not(.co-sell):not(.buy):not(.sell) {
+  background: #ffffff;
+  border: 2px solid #3a4352;
+  color: var(--text);
+}
+:root[data-theme="astral-day"] button:hover:not(:disabled) {
+  box-shadow: none;
+  border-color: var(--accent);
+  background: var(--hover);
+}
+:root[data-theme="astral-day"] :focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 1px;
+}
+:root[data-theme="astral-day"] nav.nav,
+:root[data-theme="astral-day"] header.top {
+  border-color: var(--line);
+  border-width: 2px;
+  backdrop-filter: none;
+}
+:root[data-theme="astral-day"] .muted { color: var(--muted); }
 
 /* ---- Soft: rounded and calm (pill buttons, big radii, soft raised cards, airy) ---- */
 :root[data-theme="soft"] {
@@ -162,7 +321,7 @@
   transition: box-shadow 0.18s, transform 0.18s;
 }
 /* plain buttons get the soft panel; coloured ones (kill, primary, danger, buy/sell) keep theirs */
-:root[data-theme="soft"] button:not(.kill):not(.primary):not(.danger):not(.released-btn):not(.link):not(.co-buy):not(.co-sell) {
+:root[data-theme="soft"] button:not(.kill):not(.primary):not(.danger):not(.released-btn):not(.link):not(.co-buy):not(.co-sell):not(.buy):not(.sell) {
   background: var(--panel);
 }
 :root[data-theme="soft"] button:active:not(:disabled) {
@@ -295,3 +454,25 @@
 }
 :root[data-theme="paper"] nav.nav,
 :root[data-theme="paper"] header.top { background: var(--bg); }
+
+/* Jarvis's screen takes the Astral colour (Neural keeps its cyan) */
+:root[data-look="hud"]:not([data-theme="neural"]) .jv {
+  --jv: var(--accent);
+  --jv-dim: rgba(var(--hud-rgb), 0.18);
+}
+:root[data-theme="astral-day"] .jv-core.jv-listening,
+:root[data-theme="astral-day"] .jv-headsup-head b,
+:root[data-theme="astral-day"] .jvn-tool.jvn-read {
+  color: var(--accent);
+}
+:root[data-theme="astral-day"] .jv-mic.on {
+  color: var(--accent);
+  border-color: var(--accent);
+  box-shadow: none;
+}
+:root[data-theme="astral-day"] .jv-anywhere-dot.on { background: var(--accent); box-shadow: none; }
+/* the phone tab bar's "More" is a tab, not a boxed button */
+:root[data-theme="astral-day"] nav.nav button:not(.kill) {
+  background: transparent;
+  border-color: transparent;
+}

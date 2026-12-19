@@ -36,6 +36,7 @@ import {
   chartColors,
   getTheme,
   useTheme,
+  isLight,
   THEMES,
   setTheme,
   type Theme,
@@ -75,6 +76,7 @@ import { obLines, obMarkers, type ObSignals } from "../obSignals";
 import { crosshairLabel, tickLabel } from "../axisTime";
 import {
   autoTrendLines,
+  forTone,
   jarvisLinesNote,
   jarvisTrendLines,
   JV_PREFIX,
@@ -1384,8 +1386,8 @@ export function Charts({
   // follow the timeframe): below 30m as lighter minor lines with the 30m ones, above 30m in
   // place of them (30m swings are too fine there)
   const ownLines = useMemo(
-    () => (showTL && minutes !== 30 ? autoTrendLines(ohlcv, minutes) : []),
-    [showTL, minutes, ohlcv],
+    () => (showTL && minutes !== 30 ? forTone(autoTrendLines(ohlcv, minutes), isLight(theme)) : []),
+    [showTL, minutes, ohlcv, theme],
   );
   // Jarvis commands ("open BTC 7 minute chart and plot trendlines", src/commands.ts): the
   // timeframe, the layers, and Jarvis's own trend lines, saved as drawings to keep or delete

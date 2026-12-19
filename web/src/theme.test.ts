@@ -15,5 +15,14 @@ describe("themes", () => {
     expect(document.documentElement.dataset.tone).toBe("light");
     applyTheme("compact");
     expect(document.documentElement.dataset.tone).toBe("dark");
+    expect(document.documentElement.dataset.look).toBeUndefined();
+  });
+  it("gives Neural and the Astral themes the HUD look; Astral Daylight is light", () => {
+    for (const t of ["neural", "astral-nebula", "astral-solar", "astral-pulsar", "astral-day"] as const) {
+      applyTheme(t);
+      expect(document.documentElement.dataset.look).toBe("hud");
+    }
+    expect(document.documentElement.dataset.tone).toBe("light");
+    expect(isLight("astral-nebula") || isLight("astral-solar") || isLight("astral-pulsar")).toBe(false);
   });
 });
