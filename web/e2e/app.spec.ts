@@ -615,7 +615,10 @@ test("TradingView webhook: create with step-up, alerts trade through risk, log s
     .getByTestId("webhook-tv-e2e")
     .getByRole("button", { name: "Turn off" })
     .click();
-  await expect(page.getByTestId("webhook-tv-e2e")).toContainText("off");
+  // wait for Turn on (the server has it off): "off" alone also matches the Turn off button
+  await expect(
+    page.getByTestId("webhook-tv-e2e").getByRole("button", { name: "Turn on" }),
+  ).toBeVisible();
   expect((await send({ action: "buy", size: 1, id: "e2e-4" })).status()).toBe(
     403,
   );
