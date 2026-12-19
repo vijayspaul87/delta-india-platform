@@ -69,7 +69,8 @@ export interface JIdea {
   title: string;
   why: string;
   evidence: string | null;
-  status: "open" | "done" | "dismissed";
+  status: "open" | "done" | "dismissed" | "sent";
+  code_change_id?: number | null;
 }
 
 export interface JDeskSymbol {

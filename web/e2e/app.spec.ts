@@ -824,7 +824,25 @@ test("jarvis: the core, panels, thoughts with answers and the live behind-the-sc
   await page.getByTestId("jv-proposal").getByRole("button", { name: "Reject" }).click();
   await expect(needs).toContainText("rejected by e2e");
   await expect(page.getByTestId("jv-tab-badge-needs")).toHaveCount(0); // nothing waits now
-  await page.getByTestId("jv-idea").getByRole("button", { name: "Built it" }).click();
+  // build next: "I built it" takes it off the list; it can be brought back
+  await page.getByTestId("jv-idea").getByRole("button", { name: "I built it" }).click();
+  await expect(page.getByTestId("jv-idea")).toHaveCount(0);
+  await page.getByTestId("jv-ideas-hidden").click();
+  const hidden = page.getByTestId("jv-idea-hidden");
+  await expect(hidden).toContainText("Skip pullbacks at a level tested twice · marked done");
+  await hidden.getByRole("button", { name: "Bring back" }).click();
+  await expect(page.getByTestId("jv-idea")).toHaveCount(1);
+  // ticked ideas go to Claude as ONE drafted change, in the Code tab; dropping it brings them back
+  await expect(page.getByTestId("jv-ideas-send")).toHaveText("Send all to Claude as one change");
+  await page.getByTestId("jv-ideas-send").click();
+  await expect(page.getByTestId("jv-tab-code")).toHaveAttribute("aria-selected", "true");
+  const drafted = page.getByTestId("jv-code-row").filter({ hasText: "Skip pullbacks at a level tested twice" });
+  await expect(drafted).toBeVisible();
+  await drafted.getByTestId("jv-code-drop").click();
+  await expect(drafted).toContainText(/rejected/i);
+  await page.getByTestId("jv-tab-needs").click();
+  await expect(page.getByTestId("jv-idea")).toHaveCount(1);
+  await page.getByTestId("jv-idea").getByRole("button", { name: "I built it" }).click();
   await expect(page.getByTestId("jv-idea")).toHaveCount(0);
   await page.getByTestId("jv-ask").fill("Why did BTC lose today?");
   await expect(page.getByRole("button", { name: "Ask", exact: true })).toBeDisabled(); // off without a key

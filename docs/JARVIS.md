@@ -221,6 +221,11 @@ charge of every step that changes something (engine/jarvis/codeflow.py):
 1. **Draft.** Jarvis's `request_code_change` tool (tier propose: it only writes a row) or the
    owner (POST /jarvis/code) drafts a title, what to change and why, and how to tell it works.
    Withdrawals, keys/secrets and production defaults are refused. At most 3 in flight.
+   The Build next panel (Needs you tab) drafts one too: the ticked ideas become ONE change
+   (POST /jarvis/ideas/send; each idea with its reason and evidence). Those ideas leave the
+   list (status `sent`, with the change's id) and come back if the change is rejected,
+   cancelled or not made. "I built it" / "Dismiss" only take an idea off the list;
+   "Show ideas taken off the list" brings one back.
 2. **Send** (owner, step-up): the API opens a GitHub issue that mentions `@claude`, with the
    request and the CLAUDE.md / PLAN §0 rules. `.github/workflows/claude.yml` (only for the
    repository owner) runs Claude Code on GitHub's runners with Postgres and Redis, so it can

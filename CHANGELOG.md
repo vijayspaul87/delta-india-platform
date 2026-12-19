@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Changed (Build next goes to Claude as one change)
+- Jarvis → Needs you → Build next: tick the ideas you want and press **Send all to Claude as
+  one change**. They become one drafted change in the Code tab (press Send to Claude there,
+  with your code, as for any change). If that change is dropped or not made, the ideas come
+  back on the list.
+- "Built it" is now **I built it** (for something you built yourself; it only takes the idea
+  off the list). **Show ideas taken off the list** shows done, dismissed and sent ideas and
+  brings any of them back.
+- The unused pull request from the cancelled GitHub run (tabs) was closed; the tabs were
+  built directly.
+
 ### Added (the backtest lab tests the Confluence and missed-idea strategies too)
 - "Backtest everything" now also tests Confluence (30m, 2R), Confluence STRONG and the four
   missed-idea strategies (near miss, trend reversal, retest, false break): 13 strategies per

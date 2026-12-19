@@ -210,6 +210,33 @@ async def test_needs_you_undo_approve_with_step_up_reject_and_build_list(api):
     iid = ideas["items"][0]["id"]
     r = await api.req("POST", f"/jarvis/ideas/{iid}", json={"status": "done"})
     assert r.json()["status"] == "done" and (await api.c.get("/jarvis/ideas")).json()["items"] == []
+    r = await api.req("POST", f"/jarvis/ideas/{iid}", json={"status": "open"})
+    assert r.status_code == 200
+
+    # the build list to Claude as ONE drafted change; dropping it puts the ideas back
+    await pool.execute(
+        "INSERT INTO jarvis_ideas (title, why, evidence) VALUES ('Second idea', 'because it helps',"
+        " NULL)"
+    )
+    ids = [i["id"] for i in (await api.c.get("/jarvis/ideas")).json()["items"]]
+    assert len(ids) == 2
+    r = await api.req("POST", "/jarvis/ideas/send", json={"ids": ids})
+    assert r.status_code == 201
+    cid = r.json()["id"]
+    ch = await pool.fetchrow("SELECT * FROM jarvis_code_changes WHERE id = $1", cid)
+    assert ch["status"] == "proposed" and ch["title"].startswith("Build list: ")
+    assert "(+1 more)" in ch["title"]
+    assert "1. " in ch["request"] and "2. Second idea: because it helps" in ch["request"]
+    assert "Evidence: trades 41, 57" in ch["request"]
+    assert (await api.c.get("/jarvis/ideas")).json()["items"] == []
+    sent = (await api.c.get("/jarvis/ideas?status=sent")).json()["items"]
+    assert {i["code_change_id"] for i in sent} == {cid}
+    assert (await api.req("POST", "/jarvis/ideas/send", json={"ids": ids})).status_code == 422
+    assert (await api.req("POST", f"/jarvis/code/{cid}/reject")).json()["status"] == "rejected"
+    back = (await api.c.get("/jarvis/ideas")).json()["items"]
+    assert sorted(i["id"] for i in back) == sorted(ids)
+    assert all(not i["code_change_id"] for i in back)
+    assert (await api.req("POST", "/jarvis/ideas/send", json={"ids": []})).status_code == 422
 
 
 async def test_jarvis_book_switch_ready_card_and_heads_up(api):

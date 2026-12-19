@@ -689,7 +689,21 @@ function Lab() {
   );
 }
 
-function BuildList({ ideas, busy, onSet }: { ideas: JIdea[]; busy: boolean; onSet: (i: JIdea, status: "done" | "dismissed") => void }) {
+function BuildList({
+  ideas,
+  busy,
+  onSet,
+  onSent,
+}: {
+  ideas: JIdea[];
+  busy: boolean;
+  onSet: (i: JIdea, status: "open" | "done" | "dismissed") => void;
+  onSent: () => void;
+}) {
+  const act = useAction();
+  const [skip, setSkip] = useState<Set<number>>(new Set());
+  const [hidden, setHidden] = useState<JIdea[] | null>(null);
+  const picked = ideas.filter((i) => !skip.has(i.id));
   const copy = async () => {
     try {
       const r = await get<{ markdown: string }>("/jarvis/ideas");
@@ -699,23 +713,54 @@ function BuildList({ ideas, busy, onSet }: { ideas: JIdea[]; busy: boolean; onSe
       toast("error", "Could not copy; run ta jarvis-ideas on the server instead");
     }
   };
+  const send = () =>
+    act.run(async () => {
+      const r = await post<{ id: number; detail: string }>("/jarvis/ideas/send", { ids: picked.map((i) => i.id) });
+      toast("ok", `Change #${r.id} drafted from ${picked.length} idea${picked.length > 1 ? "s" : ""}: press Send to Claude in the Code tab`);
+      setSkip(new Set());
+      onSent();
+    });
+  const loadHidden = () =>
+    act.run(async () => {
+      const lists = await Promise.all(
+        (["done", "dismissed", "sent"] as const).map((st) => get<{ items: JIdea[] }>(`/jarvis/ideas?status=${st}`)),
+      );
+      setHidden(lists.flatMap((l) => l.items).sort((x, y) => y.id - x.id));
+    });
+  const toggle = (id: number) =>
+    setSkip((cur) => {
+      const n = new Set(cur);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  const HID = { done: "marked done", dismissed: "dismissed", sent: "sent to Claude", open: "on the list" } as const;
   return (
     <Panel n="08" title="Build next" testid="jv-ideas">
       {ideas.length === 0 ? (
-        <p className="muted small">Jarvis adds ideas here (with evidence) in its evening report, for your next Claude Code session.</p>
+        <p className="muted small">Jarvis adds ideas here (with evidence) in its evening report. Tick the ones you want and send them to Claude as one change.</p>
       ) : (
-        <button className="btn small" onClick={() => void copy()}>
-          Copy for Claude Code
-        </button>
+        <div className="row wrap">
+          <button className="btn small primary" data-testid="jv-ideas-send" disabled={busy || act.busy || picked.length === 0} onClick={() => void send()}>
+            Send {picked.length === ideas.length ? "all" : picked.length} to Claude as one change
+          </button>
+          <button className="btn small" onClick={() => void copy()}>
+            Copy for Claude Code
+          </button>
+        </div>
       )}
+      <ErrorText error={act.error} />
       {ideas.map((i) => (
         <div key={i.id} className="jv-idea" data-testid="jv-idea">
-          <b>{i.title}</b>
+          <label className="check">
+            <input type="checkbox" data-testid="jv-idea-pick" checked={!skip.has(i.id)} onChange={() => toggle(i.id)} />
+            <b>{i.title}</b>
+          </label>
           <p className="small">{i.why}</p>
           {i.evidence && <p className="small muted">Evidence: {i.evidence}</p>}
           <div className="jv-prop-act">
-            <button className="link" disabled={busy} onClick={() => onSet(i, "done")}>
-              Built it
+            <button className="link" disabled={busy} title="You built it yourself: take it off the list" onClick={() => onSet(i, "done")}>
+              I built it
             </button>
             <button className="link" disabled={busy} onClick={() => onSet(i, "dismissed")}>
               Dismiss
@@ -723,6 +768,35 @@ function BuildList({ ideas, busy, onSet }: { ideas: JIdea[]; busy: boolean; onSe
           </div>
         </div>
       ))}
+      {hidden === null ? (
+        <button className="link small" data-testid="jv-ideas-hidden" onClick={() => void loadHidden()}>
+          Show ideas taken off the list
+        </button>
+      ) : (
+        <div className="jv-ideas-hidden" data-testid="jv-ideas-hidden-list">
+          <p className="small muted">Taken off the list{hidden.length ? "" : ": none"}</p>
+          {hidden.map((i) => (
+            <div key={i.id} className="jv-idea muted small" data-testid="jv-idea-hidden">
+              <span>
+                {i.title} · {HID[i.status]}
+                {i.status === "sent" && i.code_change_id ? ` (change #${i.code_change_id})` : ""}
+              </span>{" "}
+              {i.status !== "sent" && (
+                <button
+                  className="link"
+                  disabled={busy}
+                  onClick={() => {
+                    onSet(i, "open");
+                    setHidden((h) => (h ?? []).filter((x) => x.id !== i.id));
+                  }}
+                >
+                  Bring back
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
     </Panel>
   );
 }
@@ -959,7 +1033,7 @@ export function JarvisPage() {
       q.reload();
     });
   };
-  const setIdea = (i: JIdea, status: "done" | "dismissed") =>
+  const setIdea = (i: JIdea, status: "open" | "done" | "dismissed") =>
     act.run(async () => {
       await post(`/jarvis/ideas/${i.id}`, { status });
       q.reload();
@@ -1145,7 +1219,15 @@ export function JarvisPage() {
       <div className="jv-pane" role="tabpanel" id="jv-pane-needs" aria-labelledby="jv-tab-needs" hidden={tab !== "needs"}>
       <div className="jv-row2">
         <NeedsYou proposals={s?.proposals ?? []} changes={s?.changes ?? []} busy={act.busy} onDecide={decide} onUndo={undo} />
-        <BuildList ideas={s?.ideas ?? []} busy={act.busy} onSet={setIdea} />
+        <BuildList
+          ideas={s?.ideas ?? []}
+          busy={act.busy}
+          onSet={setIdea}
+          onSent={() => {
+            q.reload();
+            setTab("code");
+          }}
+        />
       </div>
       </div>
 

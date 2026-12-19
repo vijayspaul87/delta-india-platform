@@ -238,9 +238,56 @@ async def create(
                       " the Jarvis screen; nothing changes until they do.")  # fmt: skip
 
 
+IDEAS_MAX = 10
+DROPPED = ("rejected", "cancelled", "failed")
+
+
+async def from_ideas(pool: Any, by: str, ids: list[int]) -> tuple[int | None, str]:
+    """The picked build-list ideas as ONE proposed change (drafted, not sent): each idea with
+    its reason and evidence. The ideas leave the list (status 'sent') until the change is
+    dropped."""
+    rows = await pool.fetch(
+        "SELECT * FROM jarvis_ideas WHERE id = ANY($1) AND status = 'open' ORDER BY id", ids
+    )
+    if not rows:
+        return None, "None of those ideas is on the build list any more."
+    if len(rows) == 1:
+        title = rows[0]["title"]
+        request = f"{rows[0]['why']}"
+    else:
+        title = f"Build list: {rows[0]['title']} (+{len(rows) - 1} more)"
+        request = "Make these build-list items together, as one change:"
+    items = []
+    for n, r in enumerate(rows, start=1):
+        ev = f" Evidence: {r['evidence']}" if r["evidence"] else ""
+        items.append(f"{n}. {r['title']}: {r['why']}{ev}" if len(rows) > 1 else ev.strip())
+    request = "\n\n".join([request, *[i for i in items if i]])
+    if len(request) > 4000:
+        request = request[:3990].rsplit("\n", 1)[0] + "\n(cut)"
+    acceptance = "; ".join(f"{r['title']} is done" for r in rows)
+    cid, msg = await create(pool, by, title, request, acceptance, idea_id=rows[0]["id"])
+    if cid is not None:
+        await pool.execute(
+            "UPDATE jarvis_ideas SET status = 'sent', code_change_id = $2, decided_by = $3,"
+            " decided_at = now() WHERE id = ANY($1)",
+            [r["id"] for r in rows], cid, by,
+        )  # fmt: skip
+    return cid, msg
+
+
+async def reopen_ideas(pool: Any, cid: int) -> None:
+    """A dropped change puts its ideas back on the build list."""
+    await pool.execute(
+        "UPDATE jarvis_ideas SET status = 'open', code_change_id = NULL WHERE code_change_id = $1"
+        " AND status = 'sent'",
+        cid,
+    )
+
+
 async def set_status(pool: Any, cid: int, old: str | tuple[str, ...], new: str, message: str,
                      **cols: Any) -> bool:  # fmt: skip
-    """Move one change from `old` to `new` (only if it is still `old`)."""
+    """Move one change from `old` to `new` (only if it is still `old`). A change dropped
+    (rejected, cancelled, not made) puts its build-list ideas back."""
     olds = [old] if isinstance(old, str) else list(old)
     sets = "".join(f", {k} = ${i}" for i, k in enumerate(cols, start=5))
     n = await pool.fetchval(
@@ -250,6 +297,8 @@ async def set_status(pool: Any, cid: int, old: str | tuple[str, ...], new: str, 
         cid, olds, new, message, *[jsonx.dumps(v).decode() if k == "files" else v
                                    for k, v in cols.items()],
     )  # fmt: skip
+    if n and new in DROPPED:
+        await reopen_ideas(pool, cid)
     return bool(n)
 
 

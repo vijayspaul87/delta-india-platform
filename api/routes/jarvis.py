@@ -28,7 +28,7 @@ from api.deps import Ctx, ctx
 from engine.autopilot.review import readiness
 from engine.common.trading.killswitch import get_kill_state
 from engine.common.trading.state import latest_mark
-from engine.jarvis import book, desk, lab, learn, watch
+from engine.jarvis import book, codeflow, desk, lab, learn, watch
 from engine.jarvis import changes as CH
 from engine.jarvis import engine as E
 from engine.jarvis import ideas as IDEAS
@@ -405,7 +405,8 @@ def _proposal(r: Any) -> dict[str, Any]:
 
 def _idea(r: Any) -> dict[str, Any]:
     return {"id": r["id"], "ts": _ts(r["ts"]), "task_id": r["task_id"], "title": r["title"],
-            "why": r["why"], "evidence": r["evidence"], "status": r["status"]}  # fmt: skip
+            "why": r["why"], "evidence": r["evidence"], "status": r["status"],
+            "code_change_id": r.get("code_change_id")}  # fmt: skip
 
 
 @router.get("/jarvis/steps")
@@ -614,9 +615,24 @@ class IdeaBody(BaseModel):
     status: Literal["open", "done", "dismissed"]
 
 
+class IdeasToClaude(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=10)
+
+
+@router.post("/jarvis/ideas/send", status_code=201)
+async def ideas_to_claude(body: IdeasToClaude, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
+    """The picked build-list ideas as one code change for Claude, drafted (the owner sends it
+    from the Code tab with a fresh code, as any change)."""
+    cid, msg = await codeflow.from_ideas(c.st.pool, c.actor, body.ids)
+    if cid is None:
+        raise HTTPException(422, {"error": "refused", "detail": msg})
+    await c.audit("jarvis.ideas.draft", str(cid), ideas=body.ids)
+    return {"id": cid, "status": "proposed", "detail": msg}
+
+
 @router.get("/jarvis/ideas")
 async def ideas(
-    status: Literal["open", "done", "dismissed"] = "open",
+    status: Literal["open", "done", "dismissed", "sent"] = "open",
     c: Ctx = Depends(ctx),  # noqa: B008
 ) -> dict[str, Any]:
     """The build list, also as Markdown to paste into a Claude Code session."""
@@ -633,5 +649,7 @@ async def set_idea(iid: int, body: IdeaBody, c: Ctx = Depends(ctx)) -> dict[str,
     )  # fmt: skip
     if done is None:
         raise HTTPException(404, {"error": "not_found", "detail": f"No idea {iid}"})
+    if body.status == "open":  # brought back: no longer part of a change
+        await c.st.pool.execute("UPDATE jarvis_ideas SET code_change_id = NULL WHERE id = $1", iid)
     await c.audit("jarvis.idea", str(iid), status=body.status)
     return {"id": iid, "status": body.status}
