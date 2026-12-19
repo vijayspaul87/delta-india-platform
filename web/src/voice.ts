@@ -69,7 +69,7 @@ const ERRORS: Record<string, string> = {
 };
 
 /** Start listening once; returns a stop function (or null when the browser cannot listen). */
-export function listen(opts: ListenOpts, w?: any): { stop: () => void } | null {
+export function listen(opts: ListenOpts, w?: any): { stop: () => void; abort: () => void } | null {
   const C = recognitionCtor(w);
   if (!C) return null;
   const rec = new C();
@@ -103,7 +103,9 @@ export function listen(opts: ListenOpts, w?: any): { stop: () => void } | null {
     opts.onError?.("Could not start the microphone.");
     return null;
   }
-  return { stop: () => rec.stop() };
+  // abort() lets go of the mic at once (stop() first waits for a final result): used when a
+  // page closes, so the next page's listener can start
+  return { stop: () => rec.stop(), abort: () => (typeof rec.abort === "function" ? rec.abort() : rec.stop()) };
 }
 
 // The wake word as the browser writes it (English, Hindi, Kannada), with near-misses it

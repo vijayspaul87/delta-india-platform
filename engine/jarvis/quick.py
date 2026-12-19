@@ -126,8 +126,19 @@ def symbol_of(text: str) -> str | None:
     return next((s for re_, s in _SYMS if re_.search(t)), None)
 
 
+# Only the wake word and greetings ("Jarvis", "hey Jarvis", "hello Jarvis"): Jarvis says it is
+# listening, for free (each cost about $0.05 on the deep model before).
+_CALL_WORDS = {
+    "jarvis", "jervis", "javis", "jarves", "jarvish", "jarwis", "jaarvis", "jarviss", "jarvis's",
+    "hey", "hi", "hello", "ok", "okay", "yo", "there", "you", "please", "namaste",
+}  # fmt: skip
+
+
 def match(text: str) -> Quick | None:
     """The quick answer a question asks for, or None (the AI answers it)."""
+    words = re.sub(r"[?!.,:;\"\u201c\u201d]+", " ", text.lower()).split()
+    if words and len(words) <= 4 and all(w in _CALL_WORDS for w in words):
+        return Quick("awake", None)
     t = _clean(text)
     if not t or len(t.split()) > MAX_WORDS or _FORCE_AI.match(t):
         return None

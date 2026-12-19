@@ -872,6 +872,64 @@ test("jarvis: the core, panels, thoughts with answers and the live behind-the-sc
   errs.check();
 });
 
+test("jarvis: always listening on the Jarvis screen survives a refused start", async ({ page }) => {
+  const errs = watchErrors(page);
+  // a stand-in microphone whose start() throws once (Chrome does that while the previous
+  // page's listener still holds the mic)
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown>;
+    const recs: { live: boolean; onresult?: (e: unknown) => void; onend?: () => void }[] = [];
+    let refuse = 1;
+    class FakeRec {
+      continuous = false;
+      live = false;
+      onresult?: (e: unknown) => void;
+      onend?: () => void;
+      start() {
+        if (location.pathname.endsWith("/jarvis") && refuse-- > 0) throw new Error("InvalidStateError");
+        this.live = true;
+        recs.push(this);
+      }
+      stop() {
+        if (!this.live) return;
+        this.live = false;
+        setTimeout(() => this.onend?.(), 10);
+      }
+      abort() {
+        this.stop();
+      }
+    }
+    w.SpeechRecognition = FakeRec;
+    w.webkitSpeechRecognition = FakeRec;
+    w.__say = (text: string) => {
+      const r = [...recs].reverse().find((x) => x.live);
+      r?.onresult?.({ resultIndex: 0, results: [Object.assign([{ transcript: text, confidence: 0.9 }], { isFinal: true })] });
+      return !!r;
+    };
+  });
+  // Jarvis on, as on the server (the test server has no AI key)
+  await page.route(/\/jarvis(\?.*)?$/, async (route) => {
+    const r = await route.fetch();
+    const j = await r.json();
+    await route.fulfill({ response: r, json: { ...j, on: true } });
+  });
+  const asks: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().endsWith("/jarvis/ask")) asks.push(r.postData() ?? "");
+  });
+  await login(page);
+  await page.evaluate(() => {
+    localStorage.setItem("jv-wake", "on");
+    localStorage.setItem("jv-voice", "off");
+  });
+  await nav(page, "Jarvis");
+  const say = (t: string) => page.evaluate((x) => (window as unknown as { __say: (t: string) => boolean }).__say(x), t);
+  await expect.poll(() => say("Jarvis what is the btc price"), { timeout: 8000 }).toBe(true);
+  await expect.poll(() => asks.length).toBe(1);
+  expect(asks[0]).toContain("what is the btc price");
+  errs.check();
+});
+
 test("jarvis: \"Jarvis, …\" works from any screen: opens the chart and draws its own trend lines", async ({ page }) => {
   const errs = watchErrors(page);
   // a stand-in microphone: window.__say("…") is heard as one finished phrase

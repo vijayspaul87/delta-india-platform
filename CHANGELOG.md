@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Fixed (Jarvis listening on its own screen; the wake word cost money)
+- **Always listening stopped on the Jarvis screen** (it worked on other screens): when Chrome
+  refused to start the mic (the previous screen's listener still held it), the Jarvis screen
+  never tried again. Both listeners now retry, slower each time, and let go of the mic at once
+  when a screen closes.
+- **"Jarvis", "hey Jarvis", "hello Jarvis" on their own were sent to the AI** (about $0.05 each
+  on Opus). The wake word and greetings alone now get the free "I'm listening" answer.
+- "Did you mean …?" no longer catches questions ("what's the btc trend"); those stay free
+  quick answers or go to Jarvis.
+- `bash scripts/server.sh jarvis-spend [n]`: today's Jarvis spend by kind and model, and the
+  last n paid thoughts with their cost.
+
 ### Added (Astral themes)
 - **Four Astral themes with the Neural HUD look** (corner brackets, mono labels, square
   corners, glass panels), in vibrant colours: **Nebula** (magenta / violet), **Solar** (amber /

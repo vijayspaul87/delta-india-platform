@@ -149,8 +149,11 @@ function readCommand(raw: string, strict: boolean): Command | null {
     if (question) return null;
     // no verb: only strong screen words ("BTC 7 minute chart", "positions page", "trendlines on gold")
     if (!verb && !polite && (!(chartWord || res || full || linesWord || pageWord) || !screenPhrase(t))) return null;
-  } else if (!chartWord && !res && !full && !TREND_WORD.test(t) && !pageWord && !PAGES.some(([re]) => re.test(t))) {
-    return null;
+  } else {
+    // a guess never takes a real question ("what's the btc trend", "why …"): those are facts
+    // or thoughts for Jarvis; only "is / are / can / where …" may be a screen asked oddly
+    if (/^(why|what|what's|whats|how|when|who|should|explain|tell|which|kya|kyun|kaise|do|does|did|will)\b/.test(t)) return null;
+    if (!chartWord && !res && !full && !linesWord && !pageWord) return null;
   }
 
   const overlays: Overlays = {};

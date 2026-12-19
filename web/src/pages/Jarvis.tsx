@@ -928,7 +928,7 @@ export function JarvisPage() {
   const [convo, setConvo] = useState(false);
   const convoRef = useRef(false);
   const voiceTask = useRef<number | null>(null);
-  const rec = useRef<{ stop: () => void } | null>(null);
+  const rec = useRef<{ stop: () => void; abort: () => void } | null>(null);
   const noVoiceSaid = useRef<string | null>(null);
   const talk = canListen();
   const setConvoOn = (on: boolean) => {
@@ -1109,7 +1109,7 @@ export function JarvisPage() {
   const [wake, setWake] = useState(() => localStorage.getItem("jv-wake") === "on");
   const [wakeTick, setWakeTick] = useState(0);
   const [wakeLive, setWakeLive] = useState(false);
-  const wakeRec = useRef<{ stop: () => void } | null>(null);
+  const wakeRec = useRef<{ stop: () => void; abort: () => void } | null>(null);
   const wakeNext = useRef<string | null>(null);
   const wakeFails = useRef(0);
   useEffect(() => {
@@ -1160,9 +1160,15 @@ export function JarvisPage() {
       },
     });
     setWakeLive(!!wakeRec.current);
+    // the browser refused to start (the mic is still held, e.g. by the listener of the page just
+    // left): try again, slower each time, instead of staying deaf until a reload
+    const retry = wakeRec.current
+      ? null
+      : setTimeout(() => setWakeTick((n) => n + 1), Math.min(30_000, 1_000 * 2 ** Math.min(wakeFails.current++, 4)));
     return () => {
       alive = false;
-      if (wakeNext.current === null) wakeRec.current?.stop();
+      if (retry) clearTimeout(retry);
+      if (wakeNext.current === null) wakeRec.current?.abort();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wake, talk, s?.on, voice, convo, lang, wakeTick]);

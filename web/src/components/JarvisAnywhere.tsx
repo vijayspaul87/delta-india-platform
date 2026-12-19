@@ -42,7 +42,7 @@ export function JarvisAnywhere({ path: forced }: { path?: string } = {}) {
   const [tick, setTick] = useState(0);
   const [live, setLive] = useState(false);
   const [card, setCard] = useState<{ q: string; a: string | null } | null>(null);
-  const rec = useRef<{ stop: () => void } | null>(null);
+  const rec = useRef<{ stop: () => void; abort: () => void } | null>(null);
   const next = useRef<string | null>(null);
   const fails = useRef(0);
   const lang = jvLang(localStorage.getItem(JV_LANG_KEY));
@@ -184,9 +184,12 @@ export function JarvisAnywhere({ path: forced }: { path?: string } = {}) {
       },
     });
     setLive(!!rec.current);
+    // the browser refused to start (the mic is still held, e.g. by the page just left): try again
+    const retry = rec.current ? null : setTimeout(() => setTick((n) => n + 1), Math.min(30_000, 1_000 * 2 ** Math.min(fails.current++, 4)));
     return () => {
       alive = false;
-      if (next.current === null) rec.current?.stop();
+      if (retry) clearTimeout(retry);
+      if (next.current === null) rec.current?.abort();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- restart on these only
   }, [runs, busy, tick, bcp]);

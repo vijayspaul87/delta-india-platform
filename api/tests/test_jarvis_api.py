@@ -198,7 +198,7 @@ async def test_ask_refused_when_jarvis_is_off(api):
     api.app.state.core.settings = api.app.state.core.settings.model_copy(
         update={"anthropic_api_key": ""}
     )
-    r = await api.req("POST", "/jarvis/ask", json={"text": "hello there"})
+    r = await api.req("POST", "/jarvis/ask", json={"text": "why did my last trade lose"})
     assert r.status_code == 503 and r.json()["detail"]["error"] == "jarvis_off"
 
 

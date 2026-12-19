@@ -65,3 +65,18 @@ def test_plain_facts_are_quick(text, want):
 )
 def test_views_and_long_questions_go_to_the_ai(text):
     assert match(text) is None
+
+
+def test_wake_word_alone_is_free():
+    for t in [
+        "Jarvis",
+        "hey Jarvis",
+        "Jarvis?",
+        "hi jarvis",
+        "jarvis jarvis",
+        "ok jarvis",
+        "hello Jarvis",
+        "Jervis",
+    ]:
+        assert match(t) == Quick("awake", None), t
+    assert match("Jarvis why did gold fall") is None

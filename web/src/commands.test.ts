@@ -124,6 +124,9 @@ describe("guessCommand / yesNo / commandFrom", () => {
     expect(guessCommand("where are my positions page")).toMatchObject({ kind: "page", path: "/positions" });
     expect(guessCommand("open btc chart")).toBeNull(); // clear: parseCommand runs it
     expect(guessCommand("why did btc fall")).toBeNull();
+    expect(guessCommand("what's the btc trend")).toBeNull(); // a free quick answer
+    expect(guessCommand("what does the gold chart say")).toBeNull();
+    expect(guessCommand("gold trend")).toBeNull();
   });
   it("reads yes and no", () => {
     expect(yesNo("Yes please")).toBe("yes");
