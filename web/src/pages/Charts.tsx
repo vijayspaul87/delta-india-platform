@@ -75,6 +75,7 @@ import { obLines, obMarkers, type ObSignals } from "../obSignals";
 import { crosshairLabel, tickLabel } from "../axisTime";
 import {
   autoTrendLines,
+  jarvisLinesNote,
   jarvisTrendLines,
   JV_PREFIX,
 } from "../indicator/trendlines";
@@ -1435,10 +1436,7 @@ export function Charts({
         ...lines,
       ]);
       flag(DRAWN_KEY, setShowDrawn, true);
-      toast(
-        "ok",
-        `Jarvis drew ${lines.length} trend line${lines.length > 1 ? "s" : ""} on ${res}: click one to move or delete it`,
-      );
+      toast("ok", jarvisLinesNote(lines, res));
     };
   });
   useEffect(() => {

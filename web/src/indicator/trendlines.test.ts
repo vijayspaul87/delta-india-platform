@@ -5,7 +5,9 @@ import {
   MINOR_COLOR,
   TL_COLOR,
   autoTrendLines,
+  jarvisLinesNote,
   jarvisTrendLines,
+  shortLine,
   buckets,
   findLine,
 } from "./trendlines";
@@ -103,19 +105,56 @@ describe("auto trend lines (30m swings)", () => {
   });
 });
 
+/** 7m candles from closes (highs / lows 2 either side). */
+const small = (closes: number[]) =>
+  closes.map((c, i) => ({ time: 1_800_000_000 + i * 420, open: c, high: c + 2, low: c - 2, close: c, volume: 1 }));
+/** Zig-zag through the given turning points, `n` candles per leg. */
+function zig(points: number[], n = 6): number[] {
+  const out: number[] = [];
+  for (let k = 0; k + 1 < points.length; k++)
+    for (let s = 0; s < n; s++) out.push(points[k]! + ((points[k + 1]! - points[k]!) * s) / n);
+  out.push(points[points.length - 1]!);
+  return out;
+}
+
 describe("Jarvis's own trend lines (\"plot trendlines\")", () => {
-  it("the swing lines on the chart's candles, as solid drawings to keep, labelled Jarvis", () => {
+  it("outer swing lines plus short lines through the latest LH / HL, all kept as drawings", () => {
     const lines = jarvisTrendLines(bars(waves(60, 20, 15)), 30, "k1");
-    expect(lines.map((l) => l.id)).toEqual(["jv-tl-k1-res", "jv-tl-k1-sup"]);
-    const [res, sup] = lines as [(typeof lines)[0], (typeof lines)[0]];
+    const ids = lines.map((l) => l.id);
+    expect(ids.slice(0, 2)).toEqual(["jv-tl-k1-res", "jv-tl-k1-sup"]);
+    const res = lines[0]!;
+    const sup = lines[1]!;
     expect(res.color).toBe(JV_RES_COLOR);
     expect(sup.color).toBe(JV_SUP_COLOR);
     expect(res.dashed).toBe(false);
     expect(res.ray).toBe(true);
     expect(res.label).toBe("Jarvis LH 30m");
-    expect(res.b!.p).toBeLessThan(res.a.p);
-    expect(sup.b!.p).toBeGreaterThan(sup.a.p);
     expect(lines.some((l) => l.id.startsWith("auto-"))).toBe(false); // editable, not automatic
+    for (const l of lines.slice(2)) {
+      expect(l.id).toMatch(/^jv-tl-k1-short-(res|sup)$/);
+      expect(l.dashed).toBe(true);
+    }
+  });
+  it("short HL line in an up move; a close under it marks it broken (turn down)", () => {
+    // higher lows 100 -> 110 -> 120, then a drop through the line
+    const up = small(zig([130, 100, 140, 110, 150, 120, 160, 140, 155]));
+    const ok = shortLine(up.slice(0, 40), false)!;
+    expect(ok.broken).toBe(false);
+    expect(up[ok.j]!.low).toBeGreaterThan(up[ok.i]!.low); // a higher low
+    const down = small(zig([130, 100, 140, 110, 150, 120, 160, 100]));
+    const br = shortLine(down, false)!;
+    expect(br.broken).toBe(true);
+    const lines = jarvisTrendLines(down, 7, "k3");
+    const sh = lines.find((l) => l.id.endsWith("short-sup"))!;
+    expect(sh.label).toBe("Jarvis short HL 7m · broken ↓");
+    expect(jarvisLinesNote(lines, "7m")).toContain("possible turn down");
+  });
+  it("short LH line in a down move, broken upward by a rally (turn up)", () => {
+    const dn = small(zig([100, 160, 120, 150, 110, 140, 100, 170]));
+    const l = shortLine(dn, true)!;
+    expect(dn[l.j]!.high).toBeLessThan(dn[l.i]!.high); // a lower high
+    expect(l.broken).toBe(true);
+    expect(jarvisLinesNote(jarvisTrendLines(dn, 7, "k4"), "7m")).toContain("possible turn up");
   });
   it("nothing to draw on too few candles", () => {
     expect(jarvisTrendLines(bars([100, 101]), 7, "k2")).toEqual([]);

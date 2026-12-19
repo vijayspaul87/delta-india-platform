@@ -148,14 +148,71 @@ export function autoTrendLines(bars: OHLCV[], minutes?: number): Drawing[] {
 
 export const JV_SUP_COLOR = "#16a34a";
 export const JV_RES_COLOR = "#dc2626";
+export const JV_SHORT_SUP_COLOR = "#4ade80";
+export const JV_SHORT_RES_COLOR = "#fb7185";
 export const JV_PREFIX = "jv-tl-";
+const SHORT_BARS = 80; // short lines: swings among the chart's last 80 candles
+const SHORT_LEFT = 3; // a short swing beats 3 candles before ...
+const SHORT_RIGHT = 2; // ... and 2 after it
+const SHORT_PICK = 6; // look back over this many earlier swings for the line's start
 
-/** Trend lines Jarvis draws when asked ("plot trendlines"): the same swing-high / swing-low
- * rule as the automatic lines, on the chart's own candles (the last 200), but saved as your
- * own drawings (solid, a ray to the price axis, labelled "Jarvis …"): move them, keep them or
- * delete them. Ids start "jv-tl-" so asking again replaces the earlier pair. */
+/** Small swing highs (lows) of the chart's own candles, as indexes. */
+function smallSwings(bars: OHLCV[], high: boolean, from: number): number[] {
+  const v = (i: number) => (high ? bars[i]!.high : -bars[i]!.low);
+  const out: number[] = [];
+  for (let i = Math.max(from, SHORT_LEFT); i < bars.length - SHORT_RIGHT; i++) {
+    let ok = true;
+    for (let j = i - SHORT_LEFT; j <= i + SHORT_RIGHT && ok; j++)
+      if (j !== i && (v(j) > v(i) || (j < i && v(j) === v(i)))) ok = false;
+    if (ok) out.push(i);
+  }
+  return out;
+}
+
+export interface ShortLine {
+  i: number; // start swing
+  j: number; // touch swing
+  broken: boolean; // a close since the touch went through it: the swing trend may be turning
+}
+
+/** The short line through the latest higher lows (lows) or lower highs (highs): the newest
+ * swing and the nearest earlier one past it (lower low / higher high), with no close through
+ * the line between them. Broken when a close after the touch went through it. */
+export function shortLine(bars: OHLCV[], high: boolean): ShortLine | null {
+  const from = Math.max(0, bars.length - SHORT_BARS);
+  const piv = smallSwings(bars, high, from);
+  const px = (k: number) => (high ? bars[k]!.high : bars[k]!.low);
+  const through = (i: number, j: number, m: number) => {
+    const line = px(i) + ((px(j) - px(i)) / (j - i)) * (m - i);
+    return high ? bars[m]!.close > line * (1 + CROSS_TOL) : bars[m]!.close < line * (1 - CROSS_TOL);
+  };
+  for (let b = piv.length - 1; b >= Math.max(1, piv.length - 2); b--) {
+    const j = piv[b]!;
+    for (let a = b - 1; a >= Math.max(0, b - SHORT_PICK); a--) {
+      const i = piv[a]!;
+      if (j - i < 3) continue;
+      if (high ? px(j) >= px(i) : px(j) <= px(i)) continue; // a lower high / higher low only
+      let clean = true;
+      for (let m = i + 1; m < j && clean; m++) if (through(i, j, m)) clean = false;
+      if (!clean) continue;
+      let broken = false;
+      for (let m = j + 1; m < bars.length && !broken; m++) if (through(i, j, m)) broken = true;
+      return { i, j, broken };
+    }
+  }
+  return null;
+}
+
+/** Trend lines Jarvis draws when asked ("plot trendlines"), saved as your own drawings
+ * (a ray to the price axis, labelled "Jarvis …"): move them, keep them or delete them. Ids
+ * start "jv-tl-" so asking again replaces the earlier set.
+ * - outer: the same swing rule as the automatic lines on the chart's own candles (the last
+ *   200), solid red / green;
+ * - short: through the latest lower highs and higher lows (small swings of the last 80
+ *   candles), dashed, lighter; "broken" when price has closed through one since: the first
+ *   sign of a reversal. */
 export function jarvisTrendLines(bars: OHLCV[], minutes: number, stamp: string): Drawing[] {
-  return autoTrendLines(bars, minutes).map((d) => {
+  const outer = autoTrendLines(bars, minutes).map((d) => {
     const res = d.id.endsWith("res");
     return {
       ...d,
@@ -165,4 +222,41 @@ export function jarvisTrendLines(bars: OHLCV[], minutes: number, stamp: string):
       label: `Jarvis ${d.label ?? ""}`.trim(),
     };
   });
+  const out: Drawing[] = [...outer];
+  const tf = tfName(minutes);
+  for (const high of [true, false]) {
+    const l = shortLine(bars, high);
+    if (!l) continue;
+    const a = { t: bars[l.i]!.time, p: high ? bars[l.i]!.high : bars[l.i]!.low };
+    const b = { t: bars[l.j]!.time, p: high ? bars[l.j]!.high : bars[l.j]!.low };
+    // the same line as an outer one: once is enough
+    if (outer.some((d) => d.a.t === a.t && d.b?.t === b.t)) continue;
+    const name = high ? "LH" : "HL";
+    out.push({
+      id: `${JV_PREFIX}${stamp}-short-${high ? "res" : "sup"}`,
+      kind: "trend",
+      a,
+      b,
+      color: high ? JV_SHORT_RES_COLOR : JV_SHORT_SUP_COLOR,
+      dashed: true,
+      ray: true,
+      label: `Jarvis short ${name} ${tf}${l.broken ? (high ? " · broken ↑" : " · broken ↓") : ""}`,
+    });
+  }
+  return out;
+}
+
+/** One line for the owner about what was drawn: which short lines price has broken. */
+export function jarvisLinesNote(lines: Drawing[], res: string): string {
+  const base = `Jarvis drew ${lines.length} trend line${lines.length > 1 ? "s" : ""} on ${res}`;
+  const up = lines.some((d) => d.label?.includes("broken ↑"));
+  const down = lines.some((d) => d.label?.includes("broken ↓"));
+  const turn = up && down
+    ? ": both short lines broken (choppy, no clear side)"
+    : up
+      ? ": the short lower-high line is broken upward (a possible turn up)"
+      : down
+        ? ": the short higher-low line is broken downward (a possible turn down)"
+        : "";
+  return `${base}${turn}. Click one to move or delete it.`;
 }

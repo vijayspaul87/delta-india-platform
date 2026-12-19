@@ -162,8 +162,13 @@ One living screen, our own look (dark, cyan accent), works on the phone.
 - **Jarvis's trend lines** (2026-12-19): on "plot trendlines" the chart runs the Auto trend
   swing rule (indicator/trendlines.ts: from the newest extreme through the newest lower high /
   higher low that no close has crossed) on its own timeframe's last 200 candles and saves the
-  pair as ordinary drawings (red resistance, green support, solid rays, "Jarvis LH 7m"), ids
-  `jv-tl-…`; asking again replaces the pair. Click one to move or delete it. The command reaches
+  pair as ordinary drawings (red resistance, green support, solid rays, "Jarvis LH 7m"), plus
+  the **short lines** (owner, 2026-12-19: "not just the outer ones"): through the latest lower
+  high and the nearest earlier higher high, and the latest higher low and the nearest earlier
+  lower low (small swings: 3 candles before, 2 after, among the last 80), no close through the
+  line between them; dashed, lighter red / green, "Jarvis short HL 7m". When a close since has
+  gone through one it is labelled "broken ↓ / ↑" and the note says a turn may be starting.
+  Ids `jv-tl-…`; asking again replaces the set. Click one to move or delete it. The command reaches
   the chart through `ta.chart.cmd` (a chart that opens reads it) and the `ta:chart-cmd` event
   (a chart already open), used up by the first chart of that symbol, dropped after 20 s.
 - **From any screen** (2026-12-19, components/JarvisAnywhere.tsx): with Always listening on,

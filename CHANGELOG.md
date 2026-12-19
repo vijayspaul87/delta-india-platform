@@ -10,7 +10,9 @@
 ### Added (Jarvis draws trend lines; "Jarvis, …" from any screen)
 - **"Plot trendlines"**: Jarvis draws its own trend lines on the chart from the latest swing
   highs and lows (red through lower highs, green through higher lows), saved as your drawings:
-  move, keep or delete them; asking again replaces them. "Show trendlines" still turns on the
+  move, keep or delete them; asking again replaces them. Besides the two outer lines it
+  draws the short ones through the latest lower highs and higher lows (dashed); a short line
+  price has already closed through is marked "broken ↓ / ↑" as an early sign of a reversal. "Show trendlines" still turns on the
   automatic dashed Auto trend lines.
 - **Voice from any screen**: with Always listening on, "Jarvis, open the gold 1 hour chart",
   "Jarvis, plot trendlines" or "Jarvis, why no trades today?" work on every screen, the

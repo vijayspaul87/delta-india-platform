@@ -912,7 +912,7 @@ test("jarvis: \"Jarvis, …\" works from any screen: opens the chart and draws i
     (JSON.parse(localStorage.getItem("ta.draw.BTCUSD") ?? "[]") as { id: string }[]).map((d) => d.id).filter((i) => i.startsWith("jv-tl-")),
   );
   expect(ids.length).toBeGreaterThan(0);
-  expect(ids.length).toBeLessThanOrEqual(2);
+  expect(ids.length).toBeLessThanOrEqual(4); // outer pair + short LH / HL pair
   // the Jarvis screen has its own listener: no pill there
   await nav(page, "Jarvis");
   await expect(page.getByTestId("jv-anywhere")).toHaveCount(0);
