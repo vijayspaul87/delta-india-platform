@@ -94,7 +94,7 @@ function normalize(raw: string): string {
     .replace(/[.,!?।"“”]+/g, " ")
     .replace(/\s+/g, " ")
     .trim()
-    .replace(/^(jarvis|hey jarvis|ok jarvis|please|hey|ok|okay)\s+/, "")
+    .replace(/^(jarvis|monkey|hey jarvis|hey monkey|ok jarvis|ok monkey|please|hey|ok|okay)\s+/, "")
     .replace(/^(please|can you|could you|would you)\s+(?=(open|show|bring|display|pull|load|draw|plot|go|take|launch|switch|put|add)\b)/, "")
     .replace(/\s+please$/, "");
 }

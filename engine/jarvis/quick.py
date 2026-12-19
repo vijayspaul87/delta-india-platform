@@ -118,7 +118,9 @@ def _clean(text: str) -> str:
     t = text.lower().replace("\u2019", "'")
     t = re.sub(r"[?!.,:;\"\u201c\u201d]+", " ", t)
     t = re.sub(r"\s+", " ", t).strip()
-    return re.sub(r"^(jarvis|hey jarvis|ok jarvis|please|hey)\s+", "", t).strip()
+    return re.sub(
+        r"^(jarvis|monkey|hey jarvis|hey monkey|ok jarvis|ok monkey|please|hey)\s+", "", t
+    ).strip()
 
 
 def symbol_of(text: str) -> str | None:
@@ -130,6 +132,7 @@ def symbol_of(text: str) -> str | None:
 # listening, for free (each cost about $0.05 on the deep model before).
 _CALL_WORDS = {
     "jarvis", "jervis", "javis", "jarves", "jarvish", "jarwis", "jaarvis", "jarviss", "jarvis's",
+    "monkey", "monkey's", "monkeys", "monkee", "monky", "munkey", "mankey", "manki",
     "hey", "hi", "hello", "ok", "okay", "yo", "there", "you", "please", "namaste",
 }  # fmt: skip
 

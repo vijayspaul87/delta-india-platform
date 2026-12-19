@@ -81,6 +81,7 @@ import {
   voiceName,
   tooUnsure,
   wakeCommand,
+  WAKE_WORD,
   pageActivated,
   type JLang,
 } from "../voice";
@@ -1104,7 +1105,7 @@ export function JarvisPage() {
     if (!on) setConvoOn(false);
   };
   // ---- always listening: the mic stays open while the page is open; only phrases that start
-  // with "Jarvis" are acted on (a TV or other people are ignored), low-confidence phrases are
+  // with the wake word ("Monkey") are acted on (a TV or other people are ignored), low-confidence phrases are
   // dropped, and the mic pauses while Jarvis thinks or speaks so it never hears itself.
   const [wake, setWake] = useState(() => localStorage.getItem("jv-wake") === "on");
   const [wakeTick, setWakeTick] = useState(0);
@@ -1139,7 +1140,7 @@ export function JarvisPage() {
         if (cmd !== null) {
           setConvoOn(handsFree);
           if (cmd.length > 1) void ask(cmd, true);
-          else startListening(); // just "Jarvis": listen for the question
+          else startListening(); // just the wake word: listen for the question
           return;
         }
         if (!alive) return;
@@ -1576,7 +1577,7 @@ export function JarvisPage() {
             </label>
           )}
           {talk && (
-            <label className="inline" title="The mic stays open while this page is open; only what starts with “Jarvis” is acted on">
+            <label className="inline" title={`The mic stays open while this page is open; only what starts with “${WAKE_WORD}” is acted on`}>
               <input type="checkbox" data-testid="jv-wake" checked={wake} onChange={toggleWake} /> Always listening (say “Jarvis, …”)
             </label>
           )}
@@ -1587,7 +1588,7 @@ export function JarvisPage() {
           )}
           {wake && wakeLive && voice === "idle" && activated && (
             <span className="jv-convo-on" data-testid="jv-wake-on">
-              Listening for “Jarvis”: e.g. “Jarvis, why no BTC trades today?”
+              Listening for “{WAKE_WORD}”: e.g. “{WAKE_WORD}, why no BTC trades today?”
             </span>
           )}
           {convo && (

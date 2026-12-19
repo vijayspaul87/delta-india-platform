@@ -89,3 +89,9 @@ def test_misheard_short_noise_is_free_but_follow_ups_go_to_the_ai():
         assert match(t) is None or match(t).kind != "unclear", t
     assert match("show me the locks why sound was not played") is None
     assert match("btc price") == Quick("price", "BTCUSD")
+
+
+def test_the_wake_word_monkey_alone_is_free_and_stripped():
+    assert match("Monkey") == Quick("awake", None)
+    assert match("hey monkey") == Quick("awake", None)
+    assert match("monkey btc price") == Quick("price", "BTCUSD")

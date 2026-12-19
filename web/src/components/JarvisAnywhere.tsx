@@ -1,6 +1,6 @@
-// "Jarvis, …" from any screen: with Always listening on (the Jarvis screen's switch), the mic
+// "Monkey, …" (WAKE_WORD) from any screen: with Always listening on (the Jarvis screen's switch), the mic
 // keeps listening on every page, not only on Jarvis's own (which runs its own, fuller listener).
-// Screen commands ("Jarvis, open the gold 1 hour chart", "Jarvis, plot trendlines") run at once;
+// Screen commands ("Monkey, open the gold 1 hour chart", "Monkey, plot trendlines") run at once;
 // a question goes to Jarvis and its answer is shown in a card and read aloud. A small pill shows
 // that the mic is on, with a button to turn it off. Speech stays in the browser.
 import { useEffect, useRef, useState } from "react";
@@ -22,6 +22,7 @@ import {
   SILENT_HELP,
   tooUnsure,
   wakeCommand,
+  WAKE_WORD,
 } from "../voice";
 
 const WAKE_KEY = "jv-wake";
@@ -147,7 +148,7 @@ export function JarvisAnywhere({ path: forced }: { path?: string } = {}) {
         if (cmd !== null) {
           if (cmd.length > 1) handle(cmd);
           else {
-            // just "Jarvis": listen once for what comes next
+            // just the wake word: listen once for what comes next
             setBusy("question");
             let got = false;
             const one = listen({
@@ -218,7 +219,7 @@ export function JarvisAnywhere({ path: forced }: { path?: string } = {}) {
               ? "Jarvis is thinking…"
               : busy === "speaking"
                 ? "Jarvis is answering"
-                : "Say “Jarvis, …”"}
+                : `Say “${WAKE_WORD}, …”`}
         </span>
         <button className="link" aria-label="Stop always listening" title="Stop always listening" onClick={off}>
           ✕

@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Fixed / changed (Jarvis screen deaf until a click; wake word "Monkey")
+- **The Jarvis screen only listened after a click** (every other screen was fine): the other
+  screens' listener stays open as you move between them, but opening the Jarvis screen hands
+  the mic from it to the Jarvis screen's own listener, and Chrome starts a listener asked for
+  while the last one is still letting go without an error and then hears nothing. `listen()`
+  now hands the mic over: the last one lets go first (at most 1.5 s), then the new one starts;
+  a start Chrome never confirms (no `onstart` in 5 s) is ended and retried by itself.
+- **The wake word is now "Monkey"** ("Monkey, why no BTC trades?"; "hey monkey", and the ways
+  Chrome writes it, in English, Hindi and Kannada); "Jarvis" no longer wakes it. The page is
+  still called Jarvis. "Monkey" alone gets the free "I'm listening" answer.
+
 ### Changed (one message per event; the whole AI bill)
 - **One message per event instead of two.** When Jarvis comments on an alert (a bot trade
   opening, a chart level / move / regime change, your own position), the alert waits up to

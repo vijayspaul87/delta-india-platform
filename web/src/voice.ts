@@ -68,6 +68,18 @@ const ERRORS: Record<string, string> = {
   network: "Speech recognition needs the internet.",
 };
 
+// The one recognition that holds the mic, and a promise that settles when it has let go.
+// Chrome lets only one listen at a time: a new one started while the last is still letting go
+// (the other screens' "Monkey, ..." listener when the Jarvis screen opens, or the other way
+// round) can start without an error and then hear nothing until it is restarted by a tap.
+let holder: { rec: any; gone: Promise<void> } | null = null;
+/** Tests only: forget who holds the mic (each test starts with a free mic). */
+export function forgetMicHolder(): void {
+  holder = null;
+}
+const HANDOVER_MS = 1500; // the longest we wait for the last one to let go
+const START_MS = 5000; // a start the browser never confirms (no onstart) is retried
+
 /** Start listening once; returns a stop function (or null when the browser cannot listen). */
 export function listen(opts: ListenOpts, w?: any): { stop: () => void; abort: () => void } | null {
   const C = recognitionCtor(w);
@@ -77,7 +89,13 @@ export function listen(opts: ListenOpts, w?: any): { stop: () => void; abort: ()
   rec.interimResults = true;
   rec.continuous = !!opts.continuous;
   rec.maxAlternatives = 1;
+  const confirms = "onstart" in rec; // real browsers have it; test stand-ins do not
   let final = "";
+  let started = false; // start() was called
+  let cancelled = false; // stopped before it started
+  let watchdog: ReturnType<typeof setTimeout> | undefined;
+  let letGo: () => void = () => undefined;
+  const gone = new Promise<void>((r) => (letGo = r));
   rec.onresult = (e: any) => {
     let interim = "";
     for (let i = e.resultIndex; i < e.results.length; i++) {
@@ -92,31 +110,82 @@ export function listen(opts: ListenOpts, w?: any): { stop: () => void; abort: ()
   rec.onerror = (e: any) => {
     if (e.error !== "aborted") opts.onError?.(ERRORS[e.error] ?? `Speech recognition failed (${e.error}).`);
   };
+  rec.onstart = () => clearTimeout(watchdog);
   rec.onend = () => {
+    clearTimeout(watchdog);
+    if (holder?.rec === rec) holder = null;
+    letGo();
     const t = final.trim();
     if (t) opts.onFinal(t);
     opts.onEnd?.();
   };
-  try {
-    rec.start();
-  } catch {
+  const begin = (): boolean => {
+    started = true;
+    try {
+      rec.start();
+    } catch {
+      letGo();
+      return false;
+    }
+    holder = { rec, gone };
+    // a real browser says "started" (onstart); one that never does is stuck: end it, so the
+    // caller listens again by itself (test stand-ins have no onstart and are left alone)
+    if (confirms)
+      watchdog = setTimeout(() => {
+        opts.onError?.("Could not start the microphone.");
+        abort();
+      }, START_MS);
+    return true;
+  };
+  const abort = () => {
+    if (!started) {
+      cancelled = true;
+      return;
+    }
+    if (typeof rec.abort === "function") rec.abort();
+    else rec.stop();
+  };
+  const handle = {
+    stop: () => (started ? rec.stop() : (cancelled = true)),
+    // abort() lets go of the mic at once (stop() first waits for a final result): used when a
+    // page closes, so the next page's listener can start
+    abort,
+  };
+  const prev = holder;
+  if (!prev) {
+    if (begin()) return handle;
     opts.onError?.("Could not start the microphone.");
     return null;
   }
-  // abort() lets go of the mic at once (stop() first waits for a final result): used when a
-  // page closes, so the next page's listener can start
-  return { stop: () => rec.stop(), abort: () => (typeof rec.abort === "function" ? rec.abort() : rec.stop()) };
+  // hand the mic over: the last listener lets go first, then this one starts
+  try {
+    if (typeof prev.rec.abort === "function") prev.rec.abort();
+    else prev.rec.stop();
+  } catch {
+    /* already ended */
+  }
+  void Promise.race([prev.gone, new Promise((r) => setTimeout(r, HANDOVER_MS))]).then(() => {
+    if (holder === prev) holder = null; // it never said it ended
+    if (cancelled) return opts.onEnd?.();
+    if (!begin()) {
+      opts.onError?.("Could not start the microphone.");
+      opts.onEnd?.(); // the caller's own "listen again" runs, slower after the error
+    }
+  });
+  return handle;
 }
 
+/** What you say to wake Jarvis (the owner's choice; the page is still called Jarvis). */
+export const WAKE_WORD = "Monkey";
 // The wake word as the browser writes it (English, Hindi, Kannada), with near-misses it
 // often hears. Only phrases that start with it are acted on in always-on mode, so a TV or
 // people talking nearby are ignored.
-const WAKE = ["jarvis", "jarvis's", "jarviss", "jervis", "jarves", "javis", "jarvish", "jarwis", "jaarvis", "जार्विस", "जारविस", "जार्विज़", "ಜಾರ್ವಿಸ್", "ಜಾರ್ವಿಸ"];
+const WAKE = ["monkey", "monkey's", "monkeys", "monkee", "monky", "munkey", "mankey", "manki", "mankee", "monki", "मंकी", "मन्की", "मनकी", "ಮಂಕಿ", "ಮಂಕೀ"];
 const LEAD = ["hey", "hi", "ok", "okay", "hello", "हे", "ओके", "ಹೇ"];
 
 /**
- * Always-on mode: the command after the wake word ("Jarvis, why no BTC trades?" ->
- * "why no BTC trades?"), "" when only "Jarvis" was said, null when the phrase is not for
+ * Always-on mode: the command after the wake word ("Monkey, why no BTC trades?" ->
+ * "why no BTC trades?"), "" when only "Monkey" was said, null when the phrase is not for
  * Jarvis. The wake word must open the phrase (after an optional "hey" / "ok").
  */
 export function wakeCommand(heard: string): string | null {

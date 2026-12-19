@@ -44,6 +44,8 @@ class FakeClaude:
 
 
 def settings(**kw):
+    # no daily digest unless a test asks for one (the clock is real: after 19:00 UTC it would run)
+    kw.setdefault("ai_review_digest_utc", "")
     return Settings(anthropic_api_key="test-key", **kw)
 
 

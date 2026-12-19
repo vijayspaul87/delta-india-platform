@@ -924,13 +924,77 @@ test("jarvis: always listening on the Jarvis screen survives a refused start", a
   });
   await nav(page, "Jarvis");
   const say = (t: string) => page.evaluate((x) => (window as unknown as { __say: (t: string) => boolean }).__say(x), t);
-  await expect.poll(() => say("Jarvis what is the btc price"), { timeout: 8000 }).toBe(true);
+  await expect.poll(() => say("Monkey what is the btc price"), { timeout: 8000 }).toBe(true);
   await expect.poll(() => asks.length).toBe(1);
   expect(asks[0]).toContain("what is the btc price");
   errs.check();
 });
 
-test("jarvis: \"Jarvis, …\" works from any screen: opens the chart and draws its own trend lines", async ({ page }) => {
+test("jarvis: the Jarvis screen hears at once when the other screens' listener is slow to let go", async ({ page }) => {
+  const errs = watchErrors(page);
+  // like Chrome: letting go of the mic takes a moment, and a listener started before the last
+  // one has let go starts without an error but hears nothing (it used to need a tap)
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown>;
+    const recs: { live: boolean; deaf: boolean; stopping: boolean; onresult?: (e: unknown) => void; onend?: () => void }[] = [];
+    class FakeRec {
+      continuous = false;
+      live = false;
+      deaf = false;
+      stopping = false; // told to let go: hears nothing more, but still holds the mic
+      onresult?: (e: unknown) => void;
+      onend?: () => void;
+      start() {
+        this.deaf = recs.some((r) => r.live);
+        this.live = true;
+        recs.push(this);
+      }
+      stop() {
+        if (!this.live || this.stopping) return;
+        this.stopping = true;
+        setTimeout(() => {
+          this.live = false;
+          this.onend?.();
+        }, 1000);
+      }
+      abort() {
+        this.stop();
+      }
+    }
+    w.SpeechRecognition = FakeRec;
+    w.webkitSpeechRecognition = FakeRec;
+    w.__say = (text: string) => {
+      const r = [...recs].reverse().find((x) => x.live && !x.stopping);
+      if (!r || r.deaf) return false;
+      r.onresult?.({ resultIndex: 0, results: [Object.assign([{ transcript: text, confidence: 0.9 }], { isFinal: true })] });
+      return true;
+    };
+  });
+  await page.route(/\/jarvis(\?.*)?$/, async (route) => {
+    const r = await route.fetch();
+    const j = await r.json();
+    await route.fulfill({ response: r, json: { ...j, on: true } });
+  });
+  const asks: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().endsWith("/jarvis/ask")) asks.push(r.postData() ?? "");
+  });
+  await login(page);
+  await page.evaluate(() => {
+    localStorage.setItem("jv-wake", "on");
+    localStorage.setItem("jv-voice", "off");
+  });
+  await nav(page, "Positions");
+  await expect(page.getByTestId("jv-anywhere")).toBeVisible(); // the other screens' listener
+  await nav(page, "Jarvis");
+  const say = (t: string) => page.evaluate((x) => (window as unknown as { __say: (t: string) => boolean }).__say(x), t);
+  await expect.poll(() => say("Monkey what is the gold price"), { timeout: 5000 }).toBe(true);
+  await expect.poll(() => asks.length).toBe(1);
+  expect(asks[0]).toContain("what is the gold price");
+  errs.check();
+});
+
+test("jarvis: \"Monkey, …\" works from any screen: opens the chart and draws its own trend lines", async ({ page }) => {
   const errs = watchErrors(page);
   // a stand-in microphone: window.__say("…") is heard as one finished phrase
   await page.addInitScript(() => {
@@ -964,8 +1028,8 @@ test("jarvis: \"Jarvis, …\" works from any screen: opens the chart and draws i
     localStorage.setItem("jv-voice", "off");
   });
   await nav(page, "Positions");
-  await expect(page.getByTestId("jv-anywhere")).toContainText("Say “Jarvis, …”");
-  await page.evaluate(() => (window as unknown as { __say: (t: string) => void }).__say("Jarvis open the BTC 1 minute chart and plot trendlines"));
+  await expect(page.getByTestId("jv-anywhere")).toContainText("Say “Monkey, …”");
+  await page.evaluate(() => (window as unknown as { __say: (t: string) => void }).__say("Monkey open the BTC 1 minute chart and plot trendlines"));
   await expect(page).toHaveURL(/\/app\/trade\/BTCUSD\?res=1m$/);
   await expect(page.getByLabel("Resolution").first()).toHaveValue("1m");
   await expect(page.getByTestId("jv-anywhere")).toBeVisible(); // still listening on the new page
@@ -973,7 +1037,7 @@ test("jarvis: \"Jarvis, …\" works from any screen: opens the chart and draws i
     .poll(() => page.evaluate(() => localStorage.getItem("ta.draw.BTCUSD") ?? ""))
     .toContain("jv-tl-");
   // asked again: the new pair replaces the old one
-  await page.evaluate(() => (window as unknown as { __say: (t: string) => void }).__say("Jarvis draw trendlines"));
+  await page.evaluate(() => (window as unknown as { __say: (t: string) => void }).__say("Monkey draw trendlines"));
   await expect(page.getByText(/Jarvis drew \d trend line/).first()).toBeVisible();
   const ids = await page.evaluate(() =>
     (JSON.parse(localStorage.getItem("ta.draw.BTCUSD") ?? "[]") as { id: string }[]).map((d) => d.id).filter((i) => i.startsWith("jv-tl-")),

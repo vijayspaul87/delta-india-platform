@@ -1,9 +1,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   bcpOf,
   canListen,
   canSpeak,
+  forgetMicHolder,
   hasVoice,
   isStopWord,
   jvLang,
@@ -38,6 +39,7 @@ class FakeRec {
     this.onend?.();
   }
 }
+beforeEach(() => forgetMicHolder());
 const res = (t: string, isFinal: boolean) => Object.assign([{ transcript: t }], { isFinal });
 
 function fakeSpeech() {
@@ -104,13 +106,14 @@ describe("voice", () => {
   });
 
   it("acts only on phrases that start with the wake word", () => {
-    expect(wakeCommand("Jarvis, why no BTC trades today?")).toBe("why no BTC trades today?");
-    expect(wakeCommand("hey Jarvis how is gold")).toBe("how is gold");
-    expect(wakeCommand("ok jervis. status")).toBe("status");
-    expect(wakeCommand("Jarvis")).toBe("");
-    expect(wakeCommand("जार्विस आज बीटीसी क्यों नहीं")).toBe("आज बीटीसी क्यों नहीं");
-    expect(wakeCommand("ಜಾರ್ವಿಸ್ ಚಿನ್ನ ಹೇಗಿದೆ")).toBe("ಚಿನ್ನ ಹೇಗಿದೆ");
-    expect(wakeCommand("I told jarvis about it")).toBeNull(); // not addressed to Jarvis
+    expect(wakeCommand("Monkey, why no BTC trades today?")).toBe("why no BTC trades today?");
+    expect(wakeCommand("hey Monkey how is gold")).toBe("how is gold");
+    expect(wakeCommand("ok monkey. status")).toBe("status");
+    expect(wakeCommand("Monkey")).toBe("");
+    expect(wakeCommand("मंकी आज बीटीसी क्यों नहीं")).toBe("आज बीटीसी क्यों नहीं");
+    expect(wakeCommand("ಮಂಕಿ ಚಿನ್ನ ಹೇಗಿದೆ")).toBe("ಚಿನ್ನ ಹೇಗಿದೆ");
+    expect(wakeCommand("I told monkey about it")).toBeNull(); // not addressed to Jarvis
+    expect(wakeCommand("Jarvis what is the price")).toBeNull(); // the old wake word is gone
     expect(wakeCommand("the market is up")).toBeNull();
     expect(wakeCommand("")).toBeNull();
   });
@@ -133,8 +136,8 @@ describe("voice", () => {
   });
 
   it("accepts the ways Chrome writes the wake word", () => {
-    expect(wakeCommand("Javis are you awake")).toBe("are you awake");
-    expect(wakeCommand("jarvish status")).toBe("status");
+    expect(wakeCommand("Munkey are you awake")).toBe("are you awake");
+    expect(wakeCommand("manki status")).toBe("status");
   });
 
   it("drops phrases the browser is unsure of (0 means it gave no confidence)", () => {
@@ -275,5 +278,58 @@ describe("voice", () => {
   it("hears 'stop' in English, Hindi and Kannada, but not inside a question", () => {
     for (const t of ["Stop", "stop.", "that's all", "बस", "रुको", "ruko", "ಸಾಕು", "ನಿಲ್ಲಿಸು", "Bas!"]) expect(isStopWord(t)).toBe(true);
     for (const t of ["stop loss kahan hai", "should I stop trading gold", "बस इतना बताओ सोना कैसा है"]) expect(isStopWord(t)).toBe(false);
+  });
+});
+
+
+describe("one mic at a time (the Jarvis screen's listener after the other screens')", () => {
+  it("waits for the last listener to let go, then starts", async () => {
+    const ends: string[] = [];
+    listen({ continuous: true, onFinal: () => {}, onEnd: () => ends.push("a") }, { SpeechRecognition: FakeRec });
+    const a = FakeRec.last!;
+    const h = listen({ continuous: true, onFinal: () => {}, onEnd: () => ends.push("b") }, { SpeechRecognition: FakeRec });
+    const b = FakeRec.last!;
+    expect(h).not.toBeNull();
+    expect(ends).toEqual(["a"]); // the last one was told to let go
+    expect(a.started && !b.started).toBe(true); // not started yet: the mic was still held
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(b.started).toBe(true);
+  });
+
+  it("a listener closed before its turn never starts, and says it ended", async () => {
+    listen({ continuous: true, onFinal: () => {} }, { SpeechRecognition: FakeRec });
+    let ended = false;
+    const h = listen({ continuous: true, onFinal: () => {}, onEnd: () => (ended = true) }, { SpeechRecognition: FakeRec });
+    const b = FakeRec.last!;
+    h!.abort();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(b.started).toBe(false);
+    expect(ended).toBe(true);
+  });
+
+  it("a start the browser never confirms is ended, so the caller listens again", () => {
+    vi.useFakeTimers();
+    try {
+      class RealRec extends FakeRec {
+        onstart: (() => void) | null = null; // like Chrome: it says when it really started
+      }
+      const errs: string[] = [];
+      let ended = 0;
+      listen({ continuous: true, onFinal: () => {}, onError: (m) => errs.push(m), onEnd: () => ended++ }, { SpeechRecognition: RealRec });
+      vi.advanceTimersByTime(4900);
+      expect(ended).toBe(0);
+      vi.advanceTimersByTime(200);
+      expect(errs).toEqual(["Could not start the microphone."]);
+      expect(ended).toBe(1);
+      // one that does start is left alone
+      listen({ continuous: true, onFinal: () => {}, onError: (m) => errs.push(m) }, { SpeechRecognition: RealRec });
+      (FakeRec.last as any).onstart();
+      vi.advanceTimersByTime(10_000);
+      expect(errs).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -143,11 +143,14 @@ One living screen, our own look (dark, cyan accent), works on the phone.
   a stop word, silence, or a tap. Heads-up alerts read aloud on other screens stay English.
 - **Always listening** (2026-12-19, off by default): the mic stays open while the Jarvis page
   is open (the browser's continuous recognition, restarted when it ends, backing off after
-  errors). Only phrases that open with the wake word ("Jarvis, …" / "hey Jarvis …", also as
-  Hindi and Kannada write it) are acted on; "Jarvis" alone opens the mic for the question.
+  errors). Only phrases that open with the wake word, "Monkey" since 2026-12-20 (owner's
+  choice; `WAKE_WORD` in web/src/voice.ts): "Monkey, …" / "hey Monkey …", also as Hindi and
+  Kannada write it, are acted on; "Monkey" alone opens the mic for the question. One mic at a
+  time: `listen()` waits for the last listener to let go before it starts (Chrome otherwise
+  starts a deaf one), and ends a start that is never confirmed.
   Phrases the browser scores below 0.45 confidence are dropped. The mic pauses while Jarvis
   thinks or speaks (it never hears itself) and the screen is kept awake (Wake Lock). This is
-  not speaker recognition: anyone who says "Jarvis" is heard. Telling the owner's voice
+  not speaker recognition: anyone who says "Monkey" is heard. Telling the owner's voice
   apart would need the raw audio and a voice model; the browser's recognizer gives neither.
 - **Quick answers** (2026-12-19, engine/jarvis/quick.py): before a question is queued
   (POST /jarvis/ask, Mattermost /jarvis), plain rules check whether it is a fact the app has:
