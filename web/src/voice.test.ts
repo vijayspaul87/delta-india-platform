@@ -14,6 +14,7 @@ import {
   stopSpeaking,
   tooUnsure,
   wakeCommand,
+  pageActivated,
 } from "./voice";
 
 class FakeRec {
@@ -111,6 +112,28 @@ describe("voice", () => {
     expect(wakeCommand("")).toBeNull();
   });
 
+  it("knows whether the page may speak yet (a click since it opened)", () => {
+    expect(pageActivated({ userActivation: { hasBeenActive: false } })).toBe(false);
+    expect(pageActivated({ userActivation: { hasBeenActive: true } })).toBe(true);
+    expect(pageActivated({})).toBe(true); // older browsers: unknown counts as yes
+  });
+
+  it("says when the browser refuses to speak, and still ends", () => {
+    const { w, spoken } = fakeSpeech();
+    let blocked = 0;
+    let ended = 0;
+    speak("hello", { onBlocked: () => blocked++, onEnd: () => ended++ }, w);
+    spoken[0].onerror({ error: "not-allowed" });
+    spoken[0].onerror({ error: "interrupted" });
+    expect(blocked).toBe(1);
+    expect(ended).toBe(2);
+  });
+
+  it("accepts the ways Chrome writes the wake word", () => {
+    expect(wakeCommand("Javis are you awake")).toBe("are you awake");
+    expect(wakeCommand("jarvish status")).toBe("status");
+  });
+
   it("drops phrases the browser is unsure of (0 means it gave no confidence)", () => {
     expect(tooUnsure(0.2)).toBe(true);
     expect(tooUnsure(0.8)).toBe(false);
@@ -141,7 +164,12 @@ describe("voice", () => {
     const words = vi.fn();
     const end = vi.fn();
     expect(speak("hello there", { onWord: words, onEnd: end }, w)).toBe(true);
-    expect(synth.cancel).toHaveBeenCalled();
+    expect(synth.cancel).not.toHaveBeenCalled(); // nothing was playing: no needless cancel
+    (synth as any).speaking = true;
+    speak("again", {}, w);
+    expect(synth.cancel).toHaveBeenCalledOnce(); // cuts off what is playing
+    (synth as any).speaking = false;
+    spoken.pop();
     const u = spoken[0];
     expect(u.voice.name).toBe("in");
     u.onboundary();

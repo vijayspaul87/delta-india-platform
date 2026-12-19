@@ -7,6 +7,13 @@
   about 2 years of 1-minute bitcoin history (gold since April 2026). Load it once with
   `bash scripts/server.sh history`; running it again fetches only what is missing.
 
+### Fixed (Jarvis speaks when always listening)
+- **Always listening now speaks its answers.** Chrome and Edge only let a page speak after a
+  click or key press since it opened; an answer to "Jarvis, …" on a page nobody had clicked
+  stayed silent. The first click or key anywhere now unlocks the voice (a note says so until
+  then, and a blocked reply says why); Chrome's habit of dropping speech after a needless
+  cancel is avoided; more ways of writing "Jarvis" are recognised ("Javis", "Jarvish").
+
 ### Fixed (phone screens in the new looks)
 - **Neural look: the kill switch is red again** and the Ask button readable (the look's glass
   tint covered coloured buttons); its phone tab labels fit (no wide letter spacing there).

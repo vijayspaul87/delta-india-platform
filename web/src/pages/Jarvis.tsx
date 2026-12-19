@@ -78,6 +78,7 @@ import {
   stopSpeaking,
   tooUnsure,
   wakeCommand,
+  pageActivated,
   type JLang,
 } from "../voice";
 
@@ -903,6 +904,17 @@ export function JarvisPage() {
     return () => clearInterval(id);
   }, [voice]);
 
+  // browsers let a page speak (and sometimes listen) only after a click or key press on it since
+  // it opened: when always listening starts on its own, the first click anywhere unlocks the voice
+  const [activated, setActivated] = useState(() => pageActivated());
+  const blockedSaid = useRef(false);
+  const onBlocked = () => {
+    setActivated(false);
+    if (!blockedSaid.current) {
+      blockedSaid.current = true;
+      toast("error", "The browser blocked Jarvis's voice: click anywhere on the page once, then it speaks.");
+    }
+  };
   const [again, setAgain] = useState(0);
   const startListening = () => {
     setHeard("");
@@ -953,7 +965,7 @@ export function JarvisPage() {
       noVoiceSaid.current = bcp;
       toast("error", `This device has no ${JV_LANGS.find((l) => l.id === lang)?.label} voice to read aloud: the answer is on the screen.`);
     }
-    if (voiceOn && said && (lang === "en" || hasVoice(bcp)) && speak(speakable(said), { lang: bcp, onStart: () => setVoice("speaking"), onEnd: next, onWord: () => setLevel(1) })) {
+    if (voiceOn && said && (lang === "en" || hasVoice(bcp)) && speak(speakable(said), { lang: bcp, onStart: () => setVoice("speaking"), onEnd: next, onWord: () => setLevel(1), onBlocked: () => onBlocked() })) {
       setVoice("speaking");
     } else next();
   }, [s, voiceOn, lang]);
@@ -1093,6 +1105,21 @@ export function JarvisPage() {
       void lock?.release().catch(() => undefined);
     };
   }, [wake]);
+  useEffect(() => {
+    if (activated) return;
+    const go = () => {
+      primeSpeech();
+      setActivated(true);
+      setWakeTick((n) => n + 1);
+    };
+    document.addEventListener("pointerdown", go, { once: true, capture: true });
+    document.addEventListener("keydown", go, { once: true, capture: true });
+    return () => {
+      document.removeEventListener("pointerdown", go, { capture: true });
+      document.removeEventListener("keydown", go, { capture: true });
+    };
+  }, [activated]);
+
   const toggleWake = () => {
     const on = !wake;
     if (on && !s?.on) {
@@ -1418,7 +1445,12 @@ export function JarvisPage() {
               <input type="checkbox" data-testid="jv-wake" checked={wake} onChange={toggleWake} /> Always listening (say “Jarvis, …”)
             </label>
           )}
-          {wake && wakeLive && voice === "idle" && (
+          {wake && voiceOn && !activated && (
+            <span className="jv-convo-on" data-testid="jv-wake-tap">
+              Click anywhere on the page once so Jarvis can speak (the browser needs one click after the page opens)
+            </span>
+          )}
+          {wake && wakeLive && voice === "idle" && activated && (
             <span className="jv-convo-on" data-testid="jv-wake-on">
               Listening for “Jarvis”: e.g. “Jarvis, why no BTC trades today?”
             </span>

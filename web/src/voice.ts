@@ -109,7 +109,7 @@ export function listen(opts: ListenOpts, w?: any): { stop: () => void } | null {
 // The wake word as the browser writes it (English, Hindi, Kannada), with near-misses it
 // often hears. Only phrases that start with it are acted on in always-on mode, so a TV or
 // people talking nearby are ignored.
-const WAKE = ["jarvis", "jarvis's", "jarviss", "jervis", "jarves", "जार्विस", "जारविस", "जार्विज़", "ಜಾರ್ವಿಸ್", "ಜಾರ್ವಿಸ"];
+const WAKE = ["jarvis", "jarvis's", "jarviss", "jervis", "jarves", "javis", "jarvish", "jarwis", "jaarvis", "जार्विस", "जारविस", "जार्विज़", "ಜಾರ್ವಿಸ್", "ಜಾರ್ವಿಸ"];
 const LEAD = ["hey", "hi", "ok", "okay", "hello", "हे", "ओके", "ಹೇ"];
 
 /**
@@ -180,12 +180,15 @@ export interface SpeakOpts {
   onEnd?: () => void;
   /** Called on each spoken word: drives the core's voice wave. */
   onWord?: () => void;
+  /** The browser refused to speak (no click on the page yet since it opened). */
+  onBlocked?: () => void;
 }
 
 /** Read text aloud (stops anything already speaking). False when the browser cannot. */
 export function speak(text: string, opts: SpeakOpts = {}, w: any = typeof window === "undefined" ? {} : window): boolean {
   if (!canSpeak(w) || !text.trim()) return false;
-  w.speechSynthesis.cancel();
+  // cancel only what is playing: Chrome can drop an utterance spoken right after a needless cancel
+  if (w.speechSynthesis.speaking || w.speechSynthesis.pending) w.speechSynthesis.cancel();
   const u = new w.SpeechSynthesisUtterance(text);
   u.lang = opts.lang ?? "en-IN";
   u.rate = opts.rate ?? 1.02;
@@ -193,7 +196,10 @@ export function speak(text: string, opts: SpeakOpts = {}, w: any = typeof window
   if (v) u.voice = v;
   u.onstart = () => opts.onStart?.();
   u.onend = () => opts.onEnd?.();
-  u.onerror = () => opts.onEnd?.();
+  u.onerror = (e: any) => {
+    if (e?.error === "not-allowed") opts.onBlocked?.();
+    opts.onEnd?.();
+  };
   u.onboundary = () => opts.onWord?.();
   w.speechSynthesis.speak(u);
   return true;
@@ -201,6 +207,12 @@ export function speak(text: string, opts: SpeakOpts = {}, w: any = typeof window
 
 export function stopSpeaking(w: any = typeof window === "undefined" ? {} : window): void {
   if (canSpeak(w)) w.speechSynthesis.cancel();
+}
+
+/** Whether this page has had a click or key press since it opened (browsers only let a page
+ * speak after one). Unknown (older browsers) counts as yes. */
+export function pageActivated(nav: any = typeof navigator === "undefined" ? {} : navigator): boolean {
+  return nav.userActivation ? !!nav.userActivation.hasBeenActive : true;
 }
 
 /** iPhone / iPad only speak after a tap: call this inside the tap that starts listening. */
