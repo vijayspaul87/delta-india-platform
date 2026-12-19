@@ -7,6 +7,7 @@ import { useLive } from "../stream";
 import { THEMES, setTheme, useTheme, type Theme } from "../theme";
 import { Clock } from "./Clock";
 import { JarvisHeadsUp } from "./JarvisHeadsUp";
+import { JarvisAnywhere } from "./JarvisAnywhere";
 import { ICONS } from "./icons";
 import { KillSwitch } from "./KillSwitch";
 import { LogoMark, Wordmark } from "./Logo";
@@ -196,6 +197,7 @@ export function Layout({
         </div>
       </div>
       <JarvisHeadsUp />
+      <JarvisAnywhere />
     </div>
   );
 }

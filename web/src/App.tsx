@@ -33,6 +33,7 @@ import { Settings } from "./pages/Settings";
 import { Strategies } from "./pages/Strategies";
 import { Trade } from "./pages/Trade";
 import { BASE, match, usePath } from "./router";
+import { JarvisAnywhere } from "./components/JarvisAnywhere";
 import { Charts } from "./pages/Charts";
 import { live } from "./stream";
 
@@ -131,6 +132,7 @@ export function App() {
           standalone
           initialRes={new URLSearchParams(window.location.search).get("res") ?? undefined}
         />
+        <JarvisAnywhere path="/chart" />
         <StepUpDialog />
         <UrgentPopups />
         <Toasts />

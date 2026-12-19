@@ -5120,6 +5120,15 @@ tr.selected td {
 .jv-headsup p { margin: 6px 0; }
 @media (max-width: 700px) { .jv-headsup { bottom: 72px; right: 8px; width: calc(100vw - 16px); } }
 @keyframes jv-slide { from { transform: translateY(20px); opacity: 0; } }
+/* "Jarvis, …" from any screen: the mic is on (components/JarvisAnywhere.tsx) */
+.jv-anywhere {
+  position: fixed; left: 12px; bottom: 12px; z-index: 59; display: flex; gap: 6px; align-items: center;
+  background: var(--panel, #0b1420); border: 1px solid var(--border); border-radius: 999px; padding: 3px 10px;
+  opacity: 0.85;
+}
+.jv-anywhere-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted, #888); }
+.jv-anywhere-dot.on { background: #4fd1ff; box-shadow: 0 0 8px #4fd1ff; }
+@media (max-width: 700px) { .jv-anywhere { bottom: 72px; left: 8px; } }
 @media (prefers-reduced-motion: reduce) { .jv-headsup { animation: none; } }
 
 /* Jarvis backtest lab (panel 12) */

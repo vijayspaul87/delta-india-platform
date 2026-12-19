@@ -1,3 +1,6 @@
+import { BASE, navigate } from "./router";
+import { canSpeak, speak } from "./voice";
+
 // Jarvis screen commands: "open BTC 7 minute chart full screen with trendlines",
 // "go to positions". Read in the browser (no AI, instant), before a question goes to Jarvis.
 // Only clear commands match: a verb (open / show / bring / go to ...) and a target (a chart,
@@ -6,7 +9,16 @@
 export type Overlays = { trend?: boolean; zones?: boolean; va?: boolean; ob?: boolean };
 
 export type Command =
-  | { kind: "chart"; symbol: string; res: string | null; full: boolean; overlays: Overlays; say: string }
+  | {
+      kind: "chart";
+      symbol: string;
+      res: string | null;
+      full: boolean;
+      overlays: Overlays;
+      /** Jarvis draws its own trend lines (saved drawings) */
+      draw: boolean;
+      say: string;
+    }
   | { kind: "page"; path: string; say: string };
 
 /** The chart page's own switches (Charts.tsx), set before the chart opens. */
@@ -82,23 +94,27 @@ export function parseCommand(raw: string): Command | null {
   const zones = wants(t, /(zones?|supply|demand)/);
   const va = wants(t, /(value area|vah|poc)/);
   const ob = wants(t, /(order ?blocks?|ob signals?)/);
-  if (trend !== undefined) overlays.trend = trend;
+  // "plot / draw trendlines": Jarvis draws its own lines (kept as drawings); "show trendlines"
+  // or "auto trend": the chart's automatic lines
+  const draw = !!trend && /\b(plot|draw|put)\b/.test(t) && !/auto ?trend/.test(t);
+  if (trend !== undefined && !draw) overlays.trend = trend;
   if (zones !== undefined) overlays.zones = zones;
   if (va !== undefined) overlays.va = va;
   if (ob !== undefined) overlays.ob = ob;
   const symbol = SYMBOLS.find(([re]) => re.test(t))?.[1] ?? null;
   const chartWord = /\b(chart|charts|graph|candles?)\b/.test(t) && !/\bmulti ?charts?\b/.test(t);
 
-  if (chartWord || res || full || Object.keys(overlays).length > 0) {
+  if (chartWord || res || full || draw || Object.keys(overlays).length > 0) {
     const sym = symbol ?? "BTCUSD";
     const name = sym === "XAUTUSD" ? "gold" : "BTC";
     const bits = [
       `Opening the ${name}${res ? ` ${res}` : ""} chart${full ? " full screen" : ""}`,
+      ...(draw ? ["drawing trendlines"] : []),
       ...Object.entries(overlays).map(
         ([k, on]) => `${on ? "with" : "without"} ${{ trend: "trendlines", zones: "zones", va: "value area", ob: "order blocks" }[k]}`,
       ),
     ];
-    return { kind: "chart", symbol: sym, res, full, overlays, say: bits.join(", ") };
+    return { kind: "chart", symbol: sym, res, full, overlays, draw, say: bits.join(", ") };
   }
   const page = PAGES.find(([re]) => re.test(t));
   if (page) return { kind: "page", path: page[1], say: `Opening ${page[2]}` };
@@ -121,4 +137,75 @@ export function applyOverlays(o: Overlays, store: Pick<Storage, "setItem"> = loc
       /* storage blocked */
     }
   }
+}
+
+// ---- handing a command to the chart: it may be open already (the event) or about to open
+// (it reads the stored command when it starts). Whichever chart of that symbol takes it first
+// uses it up.
+export const CHART_CMD_KEY = "ta.chart.cmd";
+export const CHART_CMD_EVENT = "ta:chart-cmd";
+const CMD_TTL_MS = 20_000;
+
+export type ChartCmd = { symbol: string; res: string | null; overlays: Overlays; draw: boolean; at: number };
+
+export function sendChartCommand(
+  c: { symbol: string; res: string | null; overlays: Overlays; draw: boolean },
+  now = Date.now(),
+): void {
+  try {
+    const cmd: ChartCmd = { symbol: c.symbol, res: c.res, overlays: c.overlays, draw: c.draw, at: now };
+    localStorage.setItem(CHART_CMD_KEY, JSON.stringify(cmd));
+  } catch {
+    /* storage blocked */
+  }
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(CHART_CMD_EVENT));
+}
+
+/** The waiting command for this chart's symbol (used up), or null. */
+export function takeChartCommand(
+  symbol: string,
+  now = Date.now(),
+  store: Pick<Storage, "getItem" | "removeItem"> = localStorage,
+): ChartCmd | null {
+  try {
+    const raw = store.getItem(CHART_CMD_KEY);
+    if (!raw) return null;
+    const c = JSON.parse(raw) as ChartCmd;
+    if (now - c.at > CMD_TTL_MS) {
+      store.removeItem(CHART_CMD_KEY);
+      return null;
+    }
+    if (c.symbol !== symbol) return null;
+    store.removeItem(CHART_CMD_KEY);
+    return c;
+  } catch {
+    return null;
+  }
+}
+
+/** Do a screen command: hand chart settings to the chart, say "Opening …" (when asked by
+ * voice and reading aloud is on), and open the page. The full-screen chart is its own page (a
+ * reload): it opens once "Opening …" has been said. */
+export function runCommand(
+  c: Command,
+  opts: { speakIt: boolean; lang: string; onBlocked?: () => void },
+): void {
+  if (c.kind === "chart") sendChartCommand(c);
+  const to = c.kind === "chart" ? chartPath(c) : c.path;
+  const full = c.kind === "chart" && c.full;
+  let gone = false;
+  const go = () => {
+    if (gone) return;
+    gone = true;
+    if (full) window.location.assign(BASE + to);
+    else if (window.location.pathname + window.location.search !== BASE + to) navigate(to);
+  };
+  const talk = opts.speakIt && canSpeak();
+  if (talk && full) {
+    speak(c.say, { lang: opts.lang, onEnd: go, onBlocked: opts.onBlocked });
+    setTimeout(go, 3000);
+    return;
+  }
+  if (talk) speak(c.say, { lang: opts.lang, onBlocked: opts.onBlocked });
+  go();
 }

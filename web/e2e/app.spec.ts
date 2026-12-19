@@ -863,6 +863,62 @@ test("jarvis: the core, panels, thoughts with answers and the live behind-the-sc
   errs.check();
 });
 
+test("jarvis: \"Jarvis, …\" works from any screen: opens the chart and draws its own trend lines", async ({ page }) => {
+  const errs = watchErrors(page);
+  // a stand-in microphone: window.__say("…") is heard as one finished phrase
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown>;
+    const recs: { continuous: boolean; onresult?: (e: unknown) => void; onend?: () => void; live: boolean }[] = [];
+    class FakeRec {
+      continuous = false;
+      live = false;
+      onresult?: (e: unknown) => void;
+      onend?: () => void;
+      start() {
+        this.live = true;
+        recs.push(this);
+      }
+      stop() {
+        if (!this.live) return;
+        this.live = false;
+        setTimeout(() => this.onend?.(), 10);
+      }
+    }
+    w.SpeechRecognition = FakeRec;
+    w.webkitSpeechRecognition = FakeRec;
+    w.__say = (text: string) => {
+      const r = [...recs].reverse().find((x) => x.live);
+      r?.onresult?.({ resultIndex: 0, results: [Object.assign([{ transcript: text, confidence: 0.9 }], { isFinal: true })] });
+    };
+  });
+  await login(page);
+  await page.evaluate(() => {
+    localStorage.setItem("jv-wake", "on");
+    localStorage.setItem("jv-voice", "off");
+  });
+  await nav(page, "Positions");
+  await expect(page.getByTestId("jv-anywhere")).toContainText("Say “Jarvis, …”");
+  await page.evaluate(() => (window as unknown as { __say: (t: string) => void }).__say("Jarvis open the BTC 1 minute chart and plot trendlines"));
+  await expect(page).toHaveURL(/\/app\/trade\/BTCUSD\?res=1m$/);
+  await expect(page.getByLabel("Resolution").first()).toHaveValue("1m");
+  await expect(page.getByTestId("jv-anywhere")).toBeVisible(); // still listening on the new page
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem("ta.draw.BTCUSD") ?? ""))
+    .toContain("jv-tl-");
+  // asked again: the new pair replaces the old one
+  await page.evaluate(() => (window as unknown as { __say: (t: string) => void }).__say("Jarvis draw trendlines"));
+  await expect(page.getByText(/Jarvis drew \d trend line/).first()).toBeVisible();
+  const ids = await page.evaluate(() =>
+    (JSON.parse(localStorage.getItem("ta.draw.BTCUSD") ?? "[]") as { id: string }[]).map((d) => d.id).filter((i) => i.startsWith("jv-tl-")),
+  );
+  expect(ids.length).toBeGreaterThan(0);
+  expect(ids.length).toBeLessThanOrEqual(2);
+  // the Jarvis screen has its own listener: no pill there
+  await nav(page, "Jarvis");
+  await expect(page.getByTestId("jv-anywhere")).toHaveCount(0);
+  errs.check();
+});
+
 test("jarvis: tabs, one section at a time, the tab survives a reload and opens from a link", async ({ page }) => {
   const errs = watchErrors(page);
   await login(page);

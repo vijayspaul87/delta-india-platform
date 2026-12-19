@@ -7,6 +7,16 @@
   about 2 years of 1-minute bitcoin history (gold since April 2026). Load it once with
   `bash scripts/server.sh history`; running it again fetches only what is missing.
 
+### Added (Jarvis draws trend lines; "Jarvis, …" from any screen)
+- **"Plot trendlines"**: Jarvis draws its own trend lines on the chart from the latest swing
+  highs and lows (red through lower highs, green through higher lows), saved as your drawings:
+  move, keep or delete them; asking again replaces them. "Show trendlines" still turns on the
+  automatic dashed Auto trend lines.
+- **Voice from any screen**: with Always listening on, "Jarvis, open the gold 1 hour chart",
+  "Jarvis, plot trendlines" or "Jarvis, why no trades today?" work on every screen, the
+  full-screen chart included, not only on the Jarvis screen. Answers show in a card and are
+  read aloud; a small pill shows the mic is on (✕ turns it off).
+
 ### Added (Jarvis opens charts and pages when asked)
 - **Say or type "open BTC 7 minute chart full screen with trendlines"** and Jarvis opens it at
   once: bitcoin or gold, any chart timeframe (spoken "7 mins", "1 hour", "daily" work), full

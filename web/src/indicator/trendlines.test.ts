@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  JV_RES_COLOR,
+  JV_SUP_COLOR,
   MINOR_COLOR,
   TL_COLOR,
   autoTrendLines,
+  jarvisTrendLines,
   buckets,
   findLine,
 } from "./trendlines";
@@ -97,5 +100,24 @@ describe("auto trend lines (30m swings)", () => {
     expect(b0!.high).toBe(15);
     expect(b0!.highT).toBe(1_800_000_000 + 600);
     expect(b1!.close).toBe(3);
+  });
+});
+
+describe("Jarvis's own trend lines (\"plot trendlines\")", () => {
+  it("the swing lines on the chart's candles, as solid drawings to keep, labelled Jarvis", () => {
+    const lines = jarvisTrendLines(bars(waves(60, 20, 15)), 30, "k1");
+    expect(lines.map((l) => l.id)).toEqual(["jv-tl-k1-res", "jv-tl-k1-sup"]);
+    const [res, sup] = lines as [(typeof lines)[0], (typeof lines)[0]];
+    expect(res.color).toBe(JV_RES_COLOR);
+    expect(sup.color).toBe(JV_SUP_COLOR);
+    expect(res.dashed).toBe(false);
+    expect(res.ray).toBe(true);
+    expect(res.label).toBe("Jarvis LH 30m");
+    expect(res.b!.p).toBeLessThan(res.a.p);
+    expect(sup.b!.p).toBeGreaterThan(sup.a.p);
+    expect(lines.some((l) => l.id.startsWith("auto-"))).toBe(false); // editable, not automatic
+  });
+  it("nothing to draw on too few candles", () => {
+    expect(jarvisTrendLines(bars([100, 101]), 7, "k2")).toEqual([]);
   });
 });

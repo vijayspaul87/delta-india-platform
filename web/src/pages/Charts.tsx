@@ -73,7 +73,12 @@ import {
 } from "../indicator/studies";
 import { obLines, obMarkers, type ObSignals } from "../obSignals";
 import { crosshairLabel, tickLabel } from "../axisTime";
-import { autoTrendLines } from "../indicator/trendlines";
+import {
+  autoTrendLines,
+  jarvisTrendLines,
+  JV_PREFIX,
+} from "../indicator/trendlines";
+import { CHART_CMD_EVENT, takeChartCommand } from "../commands";
 import { Card, Dropdown, ErrorText } from "../components/ui";
 import { decimalsOf, num, pct, price } from "../format";
 import { useMark, useQuery } from "../hooks";
@@ -203,7 +208,8 @@ export function recentBars(width: number): number {
 }
 /** "EMA 150", or "150" on a phone (the label sits over the candles by the price scale). */
 const emaTitle = (len: number) =>
-  typeof window !== "undefined" && window.matchMedia("(max-width: 700px)").matches
+  typeof window !== "undefined" &&
+  window.matchMedia("(max-width: 700px)").matches
     ? String(len)
     : `EMA ${len}`;
 function showRecent(c: IChartApi | null, n: number): void {
@@ -1380,6 +1386,69 @@ export function Charts({
     () => (showTL && minutes !== 30 ? autoTrendLines(ohlcv, minutes) : []),
     [showTL, minutes, ohlcv],
   );
+  // Jarvis commands ("open BTC 7 minute chart and plot trendlines", src/commands.ts): the
+  // timeframe, the layers, and Jarvis's own trend lines, saved as drawings to keep or delete
+  const [drawWant, setDrawWant] = useState<string | null>(null); // the timeframe to draw on
+  const onCmd = useRef<() => void>(() => undefined);
+  const onDraw = useRef<() => void>(() => undefined);
+  // the handlers see the newest state (set after each render, run from the effects below)
+  useEffect(() => {
+    onCmd.current = () => {
+      const c = takeChartCommand(sym);
+      if (!c) return;
+      const r = c.res && cfg.resolutions.includes(c.res) ? c.res : res;
+      if (r !== res) setRes(r);
+      const o = c.overlays;
+      if (o.trend !== undefined) flag(TL_KEY, setShowTL, o.trend);
+      if (o.zones !== undefined) flag(ZONES_KEY, setShowZones, o.zones);
+      if (o.va !== undefined) flag(VA_KEY, setShowVA, o.va);
+      if (o.ob !== undefined) flag(OB_KEY, setShowOB, o.ob);
+      if (c.draw) setDrawWant(r);
+    };
+    onDraw.current = () => {
+      if (!drawWant || drawWant !== res) return;
+      if (!candles.data && candles.error) {
+        setDrawWant(null);
+        toast("error", `Jarvis has no ${res} candles to draw trend lines on: ${candles.error}`);
+        return;
+      }
+      if (!candles.data) return;
+      setDrawWant(null);
+      const bars = candles.data.map((b) => ({
+        time: b.time as number,
+        open: Number(b.open),
+        high: Number(b.high),
+        low: Number(b.low),
+        close: Number(b.close),
+        volume: Number(b.volume ?? 0),
+      }));
+      const lines = jarvisTrendLines(bars, minutes, Date.now().toString(36));
+      if (!lines.length) {
+        toast(
+          "error",
+          "Jarvis found no clear swing highs or lows to draw lines through on this timeframe",
+        );
+        return;
+      }
+      setDrawings([
+        ...drawings.filter((d) => !d.id.startsWith(JV_PREFIX)),
+        ...lines,
+      ]);
+      flag(DRAWN_KEY, setShowDrawn, true);
+      toast(
+        "ok",
+        `Jarvis drew ${lines.length} trend line${lines.length > 1 ? "s" : ""} on ${res}: click one to move or delete it`,
+      );
+    };
+  });
+  useEffect(() => {
+    onCmd.current();
+    const on = () => onCmd.current();
+    window.addEventListener(CHART_CMD_EVENT, on);
+    return () => window.removeEventListener(CHART_CMD_EVENT, on);
+  }, [sym]);
+  // draw once the candles of the asked timeframe are in
+  useEffect(() => onDraw.current(), [drawWant, res, candles.data, candles.error]);
   // the automatic FRVP finds its swings on 30m candles whatever the chart's timeframe, so the
   // last big swing and the earlier ones (FRVP 2, 3, ...) are the same on every timeframe
   const hasLiveFrvp = drawings.some(isLive);
@@ -2249,7 +2318,12 @@ export function Charts({
             </div>
           </div>
           {orderCard && (
-            <ChartOrderCard sym={sym} product={product} levels={levels} openKey="ta.co.open.full" />
+            <ChartOrderCard
+              sym={sym}
+              product={product}
+              levels={levels}
+              openKey="ta.co.open.full"
+            />
           )}
         </div>
         <div className={`chart-wrap ${tool !== "cursor" ? "drawing" : ""}`}>

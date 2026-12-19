@@ -145,3 +145,24 @@ export function autoTrendLines(bars: OHLCV[], minutes?: number): Drawing[] {
   }
   return out;
 }
+
+export const JV_SUP_COLOR = "#16a34a";
+export const JV_RES_COLOR = "#dc2626";
+export const JV_PREFIX = "jv-tl-";
+
+/** Trend lines Jarvis draws when asked ("plot trendlines"): the same swing-high / swing-low
+ * rule as the automatic lines, on the chart's own candles (the last 200), but saved as your
+ * own drawings (solid, a ray to the price axis, labelled "Jarvis …"): move them, keep them or
+ * delete them. Ids start "jv-tl-" so asking again replaces the earlier pair. */
+export function jarvisTrendLines(bars: OHLCV[], minutes: number, stamp: string): Drawing[] {
+  return autoTrendLines(bars, minutes).map((d) => {
+    const res = d.id.endsWith("res");
+    return {
+      ...d,
+      id: `${JV_PREFIX}${stamp}-${res ? "res" : "sup"}`,
+      color: res ? JV_RES_COLOR : JV_SUP_COLOR,
+      dashed: false,
+      label: `Jarvis ${d.label ?? ""}`.trim(),
+    };
+  });
+}

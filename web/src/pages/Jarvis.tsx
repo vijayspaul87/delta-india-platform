@@ -61,8 +61,7 @@ import {
   type JTask,
 } from "../jarvis";
 import { ErrorText, toast } from "../components/ui";
-import { applyOverlays, chartPath, parseCommand } from "../commands";
-import { BASE, navigate } from "../router";
+import { parseCommand, runCommand } from "../commands";
 import { JarvisNeural } from "../components/JarvisNeural";
 import {
   bcpOf,
@@ -925,24 +924,7 @@ export function JarvisPage() {
     setText("");
     setConvoOn(false);
     toast("ok", c.say);
-    if (c.kind === "chart") applyOverlays(c.overlays);
-    const to = c.kind === "chart" ? chartPath(c) : c.path;
-    // the full-screen chart is its own page (a reload): let "Opening ..." finish first
-    const full = c.kind === "chart" && c.full;
-    let gone = false;
-    const go = () => {
-      if (gone) return;
-      gone = true;
-      if (full) window.location.assign(BASE + to);
-      else navigate(to);
-    };
-    if (byVoice && voiceOn && canSpeak() && full) {
-      speak(c.say, { lang: bcpOf(lang), onEnd: go, onBlocked: () => onBlocked() });
-      setTimeout(go, 3000);
-    } else {
-      if (byVoice && voiceOn && canSpeak()) speak(c.say, { lang: bcpOf(lang) });
-      go();
-    }
+    runCommand(c, { speakIt: byVoice && voiceOn, lang: bcpOf(lang), onBlocked: () => onBlocked() });
     return true;
   };
   const ask = (asked: string = text, byVoice = false) =>

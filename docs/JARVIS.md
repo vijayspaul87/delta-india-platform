@@ -157,9 +157,21 @@ One living screen, our own look (dark, cyan accent), works on the phone.
   Jarvis. Chart commands set the chart's own switches (Auto trend, zones, value area, order
   blocks: the same localStorage flags the chart buttons use) and open /app/trade/<symbol>?res=
   or, for full screen, the chart's own page /app/chart/<symbol>?res=. Leaving the Jarvis page
-  stops always listening; come back to talk again. Jarvis drawing its own trendlines (from
-  swing highs and lows, as drawings to keep or delete) is the next step; for now "trendlines"
-  turns on Auto trend.
+  "show trendlines" / "auto trend" turns on the chart's automatic lines; "plot / draw
+  trendlines" has Jarvis draw its own (below).
+- **Jarvis's trend lines** (2026-12-19): on "plot trendlines" the chart runs the Auto trend
+  swing rule (indicator/trendlines.ts: from the newest extreme through the newest lower high /
+  higher low that no close has crossed) on its own timeframe's last 200 candles and saves the
+  pair as ordinary drawings (red resistance, green support, solid rays, "Jarvis LH 7m"), ids
+  `jv-tl-…`; asking again replaces the pair. Click one to move or delete it. The command reaches
+  the chart through `ta.chart.cmd` (a chart that opens reads it) and the `ta:chart-cmd` event
+  (a chart already open), used up by the first chart of that symbol, dropped after 20 s.
+- **From any screen** (2026-12-19, components/JarvisAnywhere.tsx): with Always listening on,
+  the mic also listens on every other screen and on the full-screen chart (the Jarvis screen
+  keeps its own listener). Screen commands run at once; a question goes to Jarvis and the
+  answer appears in a card bottom-right and is read aloud (with Read answers aloud on).
+  "Jarvis" alone listens once for what follows. A pill bottom-left shows the mic is on; its ✕
+  turns Always listening off. The mic pauses while Jarvis thinks or speaks.
 
 ## 7. Build plan
 
