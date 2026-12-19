@@ -1484,6 +1484,16 @@ test("full-screen chart: icon rail, trading band, risk-$ sizing, daily limits, p
   await page.getByRole("menu", { name: "Timeframes" }).getByRole("menuitem", { name: "7m" }).click();
   await expect(page).toHaveURL(/res=7m/);
   await expect(rail.getByRole("button", { name: "Timeframe menu" })).toHaveText("7m");
+  // a menu opened by a click stays open while the mouse wanders, until a pick (owner: the
+  // symbol list closed on the way to XAUUSD)
+  const symBtn = rail.getByRole("button", { name: "Symbol menu" });
+  await symBtn.click();
+  const sb = (await symBtn.boundingBox())!;
+  await page.mouse.move(sb.x + 400, sb.y + 300);
+  await page.waitForTimeout(600);
+  await expect(page.getByRole("menu", { name: "Symbols" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu", { name: "Symbols" })).toHaveCount(0);
   // ƒx opens the indicators & settings column (the chart narrows), and closes it
   await rail.getByRole("button", { name: "Indicators and settings" }).click();
   await expect(page.getByTestId("indicators-menu")).toBeVisible();

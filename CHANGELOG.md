@@ -10,6 +10,14 @@
   least 7:1 contrast), with no glow, blur, gloss or shadows. Pick one in the theme menu at
   the top. Jarvis's screen takes the theme's colour. On light themes the chart's pale minor
   trend lines turn deep teal.
+- **Deep-space backdrops** for Nebula, Solar and Pulsar: a nebula with a bright star cluster,
+  stars with diffraction spikes and small galaxies, drawn for the app in each theme's colours
+  (web/scripts/astral-art, ~70 KB each). It sits behind smoked-glass panels and stays still
+  while the page scrolls, phones included. Daylight keeps a plain matte page.
+- **Full-screen chart: the rail's menus stay open** (symbol, timeframe, …): opened with a
+  click, a menu stays until you pick, click elsewhere or press Esc; opened by hovering, it
+  waits a moment before closing, so the mouse can reach it. Menus are solid in the glassy
+  themes.
 - The HUD shapes are now shared (`data-look="hud"`), so all five HUD themes look alike apart
   from colour. Fixed: in a HUD theme the phone's LONG / SHORT buttons had lost their green /
   red.

@@ -64,15 +64,39 @@ export function RailFly({
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
   const btn = useRef<HTMLButtonElement>(null);
   const box = useRef<HTMLDivElement>(null);
+  // opened by a click it stays open until a pick, a click elsewhere or Escape; opened by hover
+  // it closes a moment after the mouse leaves (so crossing to the menu never closes it)
+  const pinned = useRef(false);
+  const leave = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const keep = () => {
+    if (leave.current) clearTimeout(leave.current);
+    leave.current = null;
+  };
+  const close = () => {
+    keep();
+    pinned.current = false;
+    setAt(null);
+  };
   const open = () => {
+    keep();
     const r = btn.current?.getBoundingClientRect();
     if (r) setAt({ x: r.right, y: Math.min(r.top, window.innerHeight - 80) });
   };
+  const onLeave = () => {
+    if (pinned.current) return;
+    keep();
+    leave.current = setTimeout(() => setAt(null), 400);
+  };
+  useEffect(() => keep, []);
   useEffect(() => {
     if (!at) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setAt(null);
+    const shut = () => {
+      pinned.current = false;
+      setAt(null);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && shut();
     const onDown = (e: MouseEvent) => {
-      if (!box.current?.contains(e.target as Node)) setAt(null);
+      if (!box.current?.contains(e.target as Node)) shut();
     };
     window.addEventListener("keydown", onKey);
     window.addEventListener("mousedown", onDown);
@@ -82,7 +106,7 @@ export function RailFly({
     };
   }, [at]);
   return (
-    <div className="rail-fly" ref={box} onMouseEnter={open} onMouseLeave={() => setAt(null)}>
+    <div className="rail-fly" ref={box} onMouseEnter={open} onMouseLeave={onLeave}>
       <button
         ref={btn}
         type="button"
@@ -90,7 +114,10 @@ export function RailFly({
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={!!at}
-        onClick={open}
+        onClick={() => {
+          pinned.current = true;
+          open();
+        }}
       >
         {content}
       </button>
@@ -101,7 +128,7 @@ export function RailFly({
           aria-label={menuLabel}
           style={{ left: at.x, top: at.y }}
           onClick={(e) => {
-            if ((e.target as HTMLElement).closest("button")) setAt(null);
+            if ((e.target as HTMLElement).closest("button")) close();
           }}
         >
           <div className="rail-menu-h">{tip}</div>

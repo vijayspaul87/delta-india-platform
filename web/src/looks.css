@@ -476,3 +476,50 @@
   background: transparent;
   border-color: transparent;
 }
+
+/* ---- Astral space backdrops: a nebula, star clusters and galaxies behind the HUD (drawn for
+   this app, assets/astral-*.webp, ~70 KB each). The HUD grid stays on top, a vignette keeps the
+   edges dark, and panels turn to smoked glass so the sky shows through them. Daylight has no
+   backdrop: in the sun it would only add glare. */
+:root[data-theme="astral-nebula"] { --astral-sky: url("./assets/astral-nebula.webp"); }
+:root[data-theme="astral-solar"] { --astral-sky: url("./assets/astral-solar.webp"); }
+:root[data-theme="astral-pulsar"] { --astral-sky: url("./assets/astral-pulsar.webp"); }
+:root[data-theme="astral-nebula"] body,
+:root[data-theme="astral-solar"] body,
+:root[data-theme="astral-pulsar"] body {
+  background:
+    linear-gradient(rgba(var(--hud-rgb), 0.03) 1px, transparent 1px) 0 0 / 32px 32px,
+    linear-gradient(90deg, rgba(var(--hud-rgb), 0.03) 1px, transparent 1px) 0 0 / 32px 32px,
+    transparent;
+}
+/* the sky is a fixed layer behind everything (works on phones, where a fixed body background
+   is ignored or stretched over the whole page) */
+:root[data-theme="astral-nebula"],
+:root[data-theme="astral-solar"],
+:root[data-theme="astral-pulsar"] {
+  background: var(--bg);
+}
+:root[data-theme="astral-nebula"] body::before,
+:root[data-theme="astral-solar"] body::before,
+:root[data-theme="astral-pulsar"] body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 50% 45%, transparent 40%, rgba(0, 0, 0, 0.55) 100%),
+    var(--astral-sky) center / cover no-repeat,
+    var(--bg);
+}
+:root[data-theme="astral-nebula"] { --panel: rgba(18, 8, 34, 0.7); --panel-end: rgba(14, 6, 28, 0.74); }
+:root[data-theme="astral-solar"] { --panel: rgba(24, 12, 6, 0.7); --panel-end: rgba(20, 10, 5, 0.74); }
+:root[data-theme="astral-pulsar"] { --panel: rgba(5, 20, 15, 0.7); --panel-end: rgba(4, 16, 12, 0.74); }
+:root[data-theme="astral-nebula"] .card,
+:root[data-theme="astral-solar"] .card,
+:root[data-theme="astral-pulsar"] .card,
+:root[data-theme="astral-nebula"] .jv-panel,
+:root[data-theme="astral-solar"] .jv-panel,
+:root[data-theme="astral-pulsar"] .jv-panel {
+  backdrop-filter: blur(10px) saturate(1.2);
+}

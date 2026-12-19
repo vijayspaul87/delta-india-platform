@@ -3202,7 +3202,8 @@ span.inr.inline,
   padding: 6px;
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: var(--panel);
+  /* solid even in the glassy HUD themes: what is behind must not show through the list */
+  background: linear-gradient(var(--panel), var(--panel)), var(--bg);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
 }
 .rail-menu.open {

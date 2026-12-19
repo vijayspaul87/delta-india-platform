@@ -1,0 +1,58 @@
+<!doctype html><html><body style="margin:0;background:#000"><canvas id="c"></canvas><script>
+function make(opt){
+const W=1920,H=1200,c=document.getElementById('c');c.width=W;c.height=H;const g=c.getContext('2d');
+let seed=opt.seed;const rnd=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};
+// value noise
+const P=512,perm=new Uint16Array(P*2),grad=new Float32Array(P);for(let i=0;i<P;i++){perm[i]=i;grad[i]=rnd()}
+for(let i=P-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[perm[i],perm[j]]=[perm[j],perm[i]]}for(let i=0;i<P;i++)perm[i+P]=perm[i];
+const sm=t=>t*t*(3-2*t);
+function n2(x,y){const xi=Math.floor(x),yi=Math.floor(y),xf=x-xi,yf=y-yi;const a=xi&511,b=yi&511;
+const v00=grad[perm[a+perm[b]]],v10=grad[perm[a+1+perm[b]]],v01=grad[perm[a+perm[b+1]]],v11=grad[perm[a+1+perm[b+1]]];
+const u=sm(xf),v=sm(yf);return (v00*(1-u)+v10*u)*(1-v)+(v01*(1-u)+v11*u)*v}
+function fbm(x,y,o){let s=0,a=0.5,f=1;for(let i=0;i<o;i++){s+=a*n2(x*f,y*f);f*=2.03;a*=0.5}return s}
+// nebula at half resolution
+const w=W/3,h=H/3,img=g.createImageData(w,h),d=img.data;const [bg,c1,c2,c3]=opt.cols;
+const cx=w*opt.cx,cy=h*opt.cy;
+for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+ const nx=x/w*3.2,ny=y/h*2;
+ const qx=fbm(nx,ny,5),qy=fbm(nx+5.2,ny+1.3,5);
+ const rx=fbm(nx+4*qx+1.7,ny+4*qy+9.2,5),ry=fbm(nx+4*qx+8.3,ny+4*qy+2.8,5);
+ const r=fbm(nx+4*rx,ny+4*ry,7);           // twice-warped: swirls and wisps
+ const dust=fbm(nx*1.7+9,ny*1.7+3,5);
+ const dx=(x-cx)/w,dy=(y-cy)/h;const rad=Math.sqrt(dx*dx*1.2+dy*dy*2.2);
+ const mask=Math.max(0,1-rad*1.55);
+ let cloud=Math.pow(Math.max(0,r-0.3)*2.0,1.4)*mask*1.35;
+ const fil=Math.pow(Math.max(0,1-Math.abs(r-0.56)*6),4)*mask*0.38; // bright ridges
+ const lane=Math.max(0,dust-0.55)*3*mask;
+ cloud=Math.max(0,cloud-lane*0.8);
+ let R=bg[0],G=bg[1],B=bg[2];
+ const t=Math.min(1,cloud*(opt.gain||1));
+ const mix=(a,b,k)=>a+(b-a)*k;
+ const hue=Math.min(1,Math.max(0,qx*1.6-0.3));
+ const cr=mix(c1[0],c2[0],hue),cg=mix(c1[1],c2[1],hue),cb=mix(c1[2],c2[2],hue);
+ R=mix(R,cr,t);G=mix(G,cg,t);B=mix(B,cb,t);
+ const f=Math.min(1,fil+Math.max(0,t-0.75)*1.5);
+ R=mix(R,c3[0],f*0.7);G=mix(G,c3[1],f*0.7);B=mix(B,c3[2],f*0.7);
+ const i=(y*w+x)*4;d[i]=R;d[i+1]=G;d[i+2]=B;d[i+3]=255}
+const tmp=document.createElement('canvas');tmp.width=w;tmp.height=h;tmp.getContext('2d').putImageData(img,0,0);
+g.imageSmoothingQuality='high';g.drawImage(tmp,0,0,W,H);
+// cluster glow
+let gr=g.createRadialGradient(W*opt.cx,H*opt.cy,0,W*opt.cx,H*opt.cy,W*0.16);
+gr.addColorStop(0,'rgba(225,238,255,0.38)');gr.addColorStop(0.25,'rgba(200,220,255,0.12)');gr.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=gr;g.fillRect(0,0,W,H);
+const starCol=()=>{const k=rnd();return k<0.55?[255,255,255]:k<0.8?[190,215,255]:k<0.93?[255,220,170]:opt.tint};
+function star(x,y,r,a,col){g.fillStyle=`rgba(${col[0]},${col[1]},${col[2]},${a})`;g.beginPath();g.arc(x,y,r,0,7);g.fill()}
+function glow(x,y,r,col){const q=g.createRadialGradient(x,y,0,x,y,r*6);q.addColorStop(0,`rgba(${col},0.9)`);q.addColorStop(0.2,`rgba(${col},0.3)`);q.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=q;g.fillRect(x-r*6,y-r*6,r*12,r*12)}
+for(let i=0;i<2600;i++)star(rnd()*W,rnd()*H,0.35+rnd()*0.7,0.25+rnd()*0.6,starCol());
+for(let i=0;i<220;i++){const x=rnd()*W,y=rnd()*H,c=starCol();star(x,y,0.9+rnd()*0.9,0.85,c);if(rnd()<0.4)glow(x,y,1.2,c.join(','))}
+// cluster
+const gs=()=>{let u=0;for(let i=0;i<6;i++)u+=rnd();return (u-3)/3};
+for(let i=0;i<1100;i++){const x=W*opt.cx+gs()*gs()*W*0.22,y=H*opt.cy+gs()*gs()*H*0.3,c=rnd()<0.7?[200,225,255]:[255,225,180];star(x,y,0.5+rnd()*1.3,0.6+rnd()*0.4,c);if(rnd()<0.08)glow(x,y,1.4,c.join(','))}
+// bright stars with diffraction spikes
+for(let i=0;i<14;i++){const x=rnd()*W,y=rnd()*H,c=starCol().join(','),L=8+rnd()*16;glow(x,y,2.2,c);
+ g.strokeStyle=`rgba(${c},0.55)`;g.lineWidth=1;g.beginPath();g.moveTo(x-L,y);g.lineTo(x+L,y);g.moveTo(x,y-L);g.lineTo(x,y+L);g.stroke();star(x,y,1.8,1,[255,255,255])}
+// small galaxies
+for(let i=0;i<16;i++){const x=rnd()*W,y=rnd()*H,s=5+rnd()*10;g.save();g.translate(x,y);g.rotate(rnd()*3.14);g.scale(1,0.3+rnd()*0.35);
+ const q=g.createRadialGradient(0,0,0,0,0,s);q.addColorStop(0,'rgba(255,240,215,0.9)');q.addColorStop(0.35,'rgba(230,200,170,0.45)');q.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=q;g.beginPath();g.arc(0,0,s,0,7);g.fill();g.restore()}
+return c.toDataURL('image/webp',0.82)}
+window.make=make;
+</script></body></html>
