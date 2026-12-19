@@ -773,6 +773,7 @@ test("jarvis: the core, panels, thoughts with answers and the live behind-the-sc
   await page.getByTestId("jv-tab-lab").click();
   const labPanel = page.getByTestId("jv-lab");
   await expect(labPanel).toContainText("#1 · 2 years of Bybit history · BTCUSD, XAUTUSD");
+  await expect(labPanel.getByTestId("jv-lab-pause")).toContainText("losing in both halves");
   await expect(labPanel.getByTestId("jv-lab-row")).toHaveCount(4);
   await expect(labPanel.getByTestId("jv-lab-row").first()).toContainText("OB zones (3m, trailing)");
   await expect(labPanel.getByTestId("jv-lab-row").first()).toContainText("promising");

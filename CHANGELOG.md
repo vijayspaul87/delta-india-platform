@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Changed (the backtest lab now pauses what it proved losing)
+- A strategy the latest backtest run (last 30 days) judges **losing in both halves** of the
+  period takes no new trades on that symbol: bot strategies, the idea paper trades and the
+  autopilot's setups (its retest, false break, near miss, reversal, confluence, FRVP POC,
+  pullback and counter-trend setups map to their lab rows). From your run #5 on BTC that
+  pauses FRVP POC retest (-0.40R over 467 trades), the missed-idea strategies, Confluence
+  30m and the autopilot's trend pullback; OB bands, MTF trend and OB zones keep trading.
+- A later run that no longer says losing lifts the pause by itself. Skipped signals are
+  still logged and scored (ask Jarvis "what did the guards save?"), so nothing stops being
+  measured. The Lab panel says so.
+
 ### Added (bounce filter: no shorting a bounce in a downtrend; what the guards saved)
 - From Jarvis's change #4: in a 4h downtrend, when BTC or gold has risen more than 1.5x the
   1h ATR from the last day's 15m low and the 15m lows keep rising, no strategy (bot, idea

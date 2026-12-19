@@ -546,7 +546,10 @@ docs/JARVIS.md.
   price is over 0.15 ATR(15m) from the signal's price (no chasing a late fill). Every block
   is logged with its plan (`entry_blocks`, migration 0050) and scored on the candles by the
   setups agent every 10 min (stop first = loss saved, target first = winner missed; 3 days
-  without either = none); Jarvis's `guard_stats` tool reports it.
+  without either = none); Jarvis's `guard_stats` tool reports it. **Lab verdict**: a
+  strategy (or autopilot setup, mapped to its lab row) that the latest backtest run of the
+  last 30 days judged losing in both halves opens nothing new on that symbol, paper or live,
+  until a later run says otherwise (`lab_guard`).
 - **Sizing by risk, capped at 1 % of equity** (2026-12-19): bot, idea paper trades and
   strategies size from the stop with the risk per trade capped at 1 % of the latest wallet
   equity; PAPER_CONTRACTS is only a cap on a paper trade's size now. Every bot close stores

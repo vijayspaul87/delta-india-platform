@@ -43,7 +43,13 @@ from engine.autopilot.profiles import COUNTER_SETUPS, PROFILES, SETUP_NAMES, SET
 from engine.autopilot.review import review, summary_line
 from engine.common import jsonx
 from engine.common.bus import RedisBus
-from engine.common.trading.entryguard import log_block, side_guard
+from engine.common.trading.entryguard import (
+    LAB_AUTOPILOT,
+    LAB_SETUP,
+    lab_guard,
+    log_block,
+    side_guard,
+)
 from engine.common.trading.streams import ALERTS
 from engine.common.trading.trail import candles, current_atr
 from engine.strategies.data import load_1m
@@ -467,6 +473,9 @@ class AutopilotAgent:
         atr_d = await current_atr(self.pool, sym, prof.atr_minutes)
         atr = float(atr_d) if atr_d else None
         guard = await side_guard(self.pool, sym, s["side"], now)
+        if not guard and setup in LAB_SETUP:  # the backtest lab proved this setup loses here
+            key = LAB_SETUP[setup]
+            guard = await lab_guard(self.pool, key, sym, now, autopilot=key in LAB_AUTOPILOT)
         if guard:
             e, st = float(s["entry"]), float(s["stop"])
             mode = "live" if book["mode"] == "live" else "paper"

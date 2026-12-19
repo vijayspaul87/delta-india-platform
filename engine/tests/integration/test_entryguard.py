@@ -8,6 +8,7 @@ from engine.common.trading.entryguard import (
     block_stats,
     breaker_trip,
     entry_block,
+    lab_guard,
     log_block,
     resolve_blocks,
     side_guard,
@@ -190,3 +191,53 @@ async def test_bounce_filter_upside_down_holds_longs_in_an_uptrend(pg_pool):
     why = await side_guard(pg_pool, "XAUTUSD", "buy", now)
     assert why and why.startswith("bounce filter: down") and "no longs" in why, why
     assert await side_guard(pg_pool, "XAUTUSD", "sell", now) is None
+
+
+def lab_row(strategy, label, verdict, avg, h1, h2, trades=100, sym="BTCUSD"):
+    return {"strategy": strategy, "label": label, "symbol": sym, "trades": trades,
+            "avg_r": avg, "h1": h1, "h2": h2, "verdict": verdict}  # fmt: skip
+
+
+async def test_lab_verdict_pauses_what_the_backtest_proved_losing(pg_pool):
+    from engine.common import jsonx
+
+    now = datetime(2026, 12, 19, 6, 0, tzinfo=UTC)
+    rows = [
+        lab_row("frvp_poc", "FRVP POC retest (2R)", "losing", -0.40, -0.36, -0.43, 467),
+        lab_row("confluence", "Confluence (30m, 2R)", "losing", -0.16, -0.04, -0.28, 175),
+        lab_row("ob_bands", "OB bands", "promising", 0.58, 0.73, 0.44, 93),
+        lab_row("pullback", "Autopilot: pullback in the 4h trend", "losing", -0.19, -0.14, -0.25),
+        lab_row("missed_retest", "Missed: retest (2R)", "losing", -0.1, 0.05, -0.3),  # one half up
+    ]
+    await pg_pool.execute(
+        "INSERT INTO jarvis_backtests (created_by, source, days, symbols, status, finished_at,"
+        " rows) VALUES ('owner', 'delta', 365, '{BTCUSD}', 'done', $1, $2::jsonb)",
+        now - timedelta(hours=2),
+        jsonx.dumps(rows).decode(),
+    )
+    plan = (45_000.0, 44_700.0, 45_600.0)
+    why = await entry_block(pg_pool, LIM, "frvp_poc", "paper", now, "BTCUSD", "buy", plan)
+    assert why and why.startswith("lab verdict: FRVP POC retest (2R) lost on BTCUSD")
+    assert "-0.40R over 467 trades" in why
+    blk = await pg_pool.fetchrow("SELECT guard, strategy FROM entry_blocks")
+    assert tuple(blk) == ("lab verdict", "frvp_poc")  # still measured after the pause
+    # live too: the run lost in both halves of a year
+    assert await entry_block(pg_pool, LIM, "confluence", "live", now, "BTCUSD", "sell")
+    # promising, one half positive, another symbol, no row: trade on
+    assert await entry_block(pg_pool, LIM, "ob_bands", "paper", now, "BTCUSD", "buy") is None
+    assert await lab_guard(pg_pool, "missed_retest", "BTCUSD", now) is None
+    assert await lab_guard(pg_pool, "frvp_poc", "XAUTUSD", now) is None
+    assert await lab_guard(pg_pool, "mtf_trend", "BTCUSD", now) is None
+    # the autopilot's own pullback row stops only the autopilot (the bot has a 'pullback')
+    assert await entry_block(pg_pool, LIM, "pullback", "paper", now, "BTCUSD", "buy") is None
+    assert await lab_guard(pg_pool, "pullback", "BTCUSD", now, autopilot=True)
+    # a newer run that no longer says losing lifts it; a run over 30 days old is ignored
+    rows[0] = lab_row("frvp_poc", "FRVP POC retest (2R)", "not proven", 0.05, 0.1, 0.02)
+    await pg_pool.execute(
+        "INSERT INTO jarvis_backtests (created_by, source, days, symbols, status, finished_at,"
+        " rows) VALUES ('owner', 'bybit', 730, '{BTCUSD,XAUTUSD}', 'done', $1, $2::jsonb)",
+        now - timedelta(hours=1),
+        jsonx.dumps(rows).decode(),
+    )
+    assert await lab_guard(pg_pool, "frvp_poc", "BTCUSD", now) is None
+    assert await lab_guard(pg_pool, "confluence", "BTCUSD", now + timedelta(days=31)) is None

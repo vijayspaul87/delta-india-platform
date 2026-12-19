@@ -613,6 +613,10 @@ function Lab() {
         Every strategy (the bot strategies with their saved settings, the autopilot's setups, FRVP retests, Confluence and the missed-idea strategies, as the bot paper-trades them) on bitcoin and gold, R per trade after
         fees, judged by fixed rules. Or just ask Jarvis: "backtest all strategies". Places no orders.
       </p>
+      <p className="small muted" data-testid="jv-lab-pause">
+        A strategy the latest run (last 30 days) judges losing in both halves takes no new trades on
+        that symbol until a later run says otherwise; its skipped signals are still scored.
+      </p>
       <div className="row wrap">
         <select
           aria-label="Lab history"

@@ -135,6 +135,26 @@ async def test_skips_a_chase_and_a_side_in_cooldown(pg_pool, bus, monkeypatch, a
     blk = await pg_pool.fetchrow("SELECT * FROM entry_blocks")  # logged to score it later
     assert blk["strategy"] == "autopilot" and blk["guard"] == "side cooldown"
     assert not await pg_pool.fetchval("SELECT 1 FROM bot_trades WHERE strategy = 'autopilot'")
+    # the backtest lab proved retests lose on BTC (both halves): the autopilot skips them
+    await pg_pool.execute("DELETE FROM bot_trades")
+    row = {
+        "strategy": "missed_retest",
+        "label": "Missed: retest (2R)",
+        "symbol": "BTCUSD",
+        "trades": 335,
+        "avg_r": -0.26,
+        "h1": -0.32,
+        "h2": -0.19,
+        "verdict": "losing",
+    }
+    await pg_pool.execute(
+        "INSERT INTO jarvis_backtests (created_by, source, days, symbols, status, finished_at,"
+        " rows) VALUES ('owner', 'delta', 365, '{BTCUSD}', 'done', $1, $2::jsonb)",
+        NOW - timedelta(hours=1), jsonx.dumps([row]).decode(),
+    )  # fmt: skip
+    monkeypatch.setattr(ap, "ob_signals", fake_signals(status="retest"))
+    what = await agent.consider(book, NOW.timestamp())
+    assert "lab verdict: Missed: retest (2R) lost on BTCUSD" in what, what
 
 
 async def test_follows_the_trend_and_reacts_when_it_turns(pg_pool, bus, monkeypatch, at_now):
