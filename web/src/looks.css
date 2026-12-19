@@ -71,10 +71,18 @@
 :root[data-theme="neural"] button,
 :root[data-theme="neural"] .button {
   border-radius: 0;
-  background: rgba(64, 224, 255, 0.04);
   border-color: rgba(64, 224, 255, 0.3);
   transition: box-shadow 0.15s, border-color 0.15s;
 }
+/* plain controls get the glass tint; coloured buttons (kill, primary, danger, buy/sell) keep
+   their colour: the kill switch is red in every look */
+:root[data-theme="neural"] input,
+:root[data-theme="neural"] select,
+:root[data-theme="neural"] textarea,
+:root[data-theme="neural"] button:not(.kill):not(.primary):not(.danger):not(.released-btn):not(.link):not(.co-buy):not(.co-sell) {
+  background: rgba(64, 224, 255, 0.04);
+}
+:root[data-theme="neural"] button.kill { border-color: #ff5353; }
 :root[data-theme="neural"] button:hover:not(:disabled) {
   border-color: var(--accent);
   box-shadow: 0 0 12px rgba(64, 224, 255, 0.35), inset 0 0 8px rgba(64, 224, 255, 0.12);
@@ -82,6 +90,10 @@
 :root[data-theme="neural"] button.primary {
   text-transform: uppercase;
   letter-spacing: 0.1em;
+}
+/* phone tab bar: five labels must fit, so no wide letter spacing there */
+@media (max-width: 800px) {
+  :root[data-theme="neural"] nav.nav a { letter-spacing: 0.02em; font-size: 0.78em; }
 }
 :root[data-theme="neural"] nav.nav,
 :root[data-theme="neural"] header.top {

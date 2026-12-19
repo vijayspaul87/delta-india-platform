@@ -5002,7 +5002,7 @@ tr.selected td {
   gap: 8px;
   align-items: start;
 }
-.jv-ask textarea { width: 100%; resize: vertical; }
+.jv-ask textarea { width: 100%; resize: vertical; font: inherit; }
 .jv-ask-btns { display: flex; gap: 6px; }
 .jv-mic {
   width: 40px;

@@ -7,6 +7,12 @@
   about 2 years of 1-minute bitcoin history (gold since April 2026). Load it once with
   `bash scripts/server.sh history`; running it again fetches only what is missing.
 
+### Fixed (phone screens in the new looks)
+- **Neural look: the kill switch is red again** and the Ask button readable (the look's glass
+  tint covered coloured buttons); its phone tab labels fit (no wide letter spacing there).
+- **The Jarvis ask box uses the app's font** (it fell back to a typewriter font) and a shorter
+  hint, so it no longer wraps and cuts off on a phone.
+
 ### Changed (Jarvis: latest on top, Enter sends, always listening)
 - **Behind the scenes shows the newest first**, so the latest step is at the top without
   scrolling.

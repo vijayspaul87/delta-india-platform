@@ -1366,7 +1366,7 @@ export function JarvisPage() {
           data-testid="jv-ask"
           rows={2}
           maxLength={2000}
-          placeholder="Ask Jarvis… e.g. Why did the BTC autopilot lose today? (Enter sends, Shift+Enter new line)"
+          placeholder="Ask Jarvis… e.g. Why no BTC trades today? (Enter sends)"
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
