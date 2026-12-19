@@ -169,3 +169,24 @@ async def test_bounce_filter_blocks_shorts_logs_and_scores_them(pg_pool):
                     (45_000.0, 47_000.0, 41_000.0), now + timedelta(hours=2))  # fmt: skip
     assert await resolve_blocks(pg_pool, now + timedelta(hours=3)) == 0
     assert await resolve_blocks(pg_pool, now + timedelta(hours=75)) == 1
+
+
+async def test_bounce_filter_upside_down_holds_longs_in_an_uptrend(pg_pool):
+    now = datetime(2026, 12, 19, 2, 0, tzinfo=UTC)
+    # 40 days of steady rise from 44,000 to 60,000, then an 8 h drop to about 58,200
+    await pg_pool.execute(
+        "INSERT INTO candles (symbol, resolution, ts, open, high, low, close, source)"
+        " SELECT 'XAUTUSD', '1m', t, p, p + 1, p - 1, p, 'test' FROM ("
+        "  SELECT t, CASE WHEN t < $1::timestamptz - interval '8 hours'"
+        "   THEN 44000 + 16000 * extract(epoch FROM t - ($1 - interval '40 days'))"
+        "        / extract(epoch FROM interval '40 days' - interval '8 hours')"
+        "   ELSE 60000 - 1800 * extract(epoch FROM t - ($1 - interval '8 hours'))"
+        "        / extract(epoch FROM interval '8 hours') END AS p"
+        "  FROM generate_series($1::timestamptz - interval '40 days',"
+        "   $1::timestamptz - interval '1 minute',"
+        "   interval '1 minute') t) x",
+        now,
+    )
+    why = await side_guard(pg_pool, "XAUTUSD", "buy", now)
+    assert why and why.startswith("bounce filter: down") and "no longs" in why, why
+    assert await side_guard(pg_pool, "XAUTUSD", "sell", now) is None

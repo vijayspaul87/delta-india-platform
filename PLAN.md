@@ -540,7 +540,9 @@ docs/JARVIS.md.
   lock**: after a 30m trend-reversal alert the other side waits until a 1h candle closes
   back beyond the reversal's stop, or 24 h; **bounce filter** (shorts): in a 4h downtrend
   (EMA 50/200), price over 1.5 ATR(1h) above the last day's 15m swing low with rising 15m
-  lows holds new shorts until a 15m lower high. The autopilot also skips an entry when the
+  lows holds new shorts until a 15m lower high; mirrored in a 4h uptrend (a drop over 1.5
+  ATR(1h) from the 15m swing high with falling 15m highs holds new longs until a 15m higher
+  low). The autopilot also skips an entry when the
   price is over 0.15 ATR(15m) from the signal's price (no chasing a late fill). Every block
   is logged with its plan (`entry_blocks`, migration 0050) and scored on the candles by the
   setups agent every 10 min (stop first = loss saved, target first = winner missed; 3 days

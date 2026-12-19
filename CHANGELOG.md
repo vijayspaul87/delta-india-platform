@@ -7,6 +7,9 @@
   1h ATR from the last day's 15m low and the 15m lows keep rising, no strategy (bot, idea
   paper trades, strategies, autopilot) opens a new short until a 15m lower high forms (the
   bounce has ended). On 18-19 Dec, 16 of 17 BTC shorts were stopped out in such a bounce.
+  The same rule works upside down in a 4h uptrend: after a drop of more than 1.5x the 1h ATR
+  from the last day's 15m high with the 15m highs still falling, no new long until a 15m
+  higher low forms (buy the pullback once it has turned, not while it is still falling).
 - Every entry a guard blocks (bounce filter, side cooldown, reversal lock, news blackout,
   circuit breaker) is now recorded with its entry, stop and target, and checked against the
   candles afterwards: stop first = a loss saved, target first = a winner missed. Ask Jarvis

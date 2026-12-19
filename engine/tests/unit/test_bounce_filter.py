@@ -1,5 +1,5 @@
 """The bounce filter: no new shorts while price bounces in a 4h downtrend, until a 15m lower
-high forms."""
+high forms; no new longs while it pulls back in a 4h uptrend, until a 15m higher low."""
 
 from engine.common.trading.entryguard import BOUNCE_ATR, bounce_check
 from engine.strategies.ta import Bar
@@ -32,3 +32,22 @@ def test_a_15m_lower_high_ends_the_bounce():
     top = [45_800, 45_600, 45_500, 45_650, 45_700, 45_550, 45_450, 45_400]
     path = DOWN + [44_100 + i * 100 for i in range(1, 17)] + top
     assert bounce_check(bars(path), 300.0, -1) is None
+
+
+def mirror(path: list[float]) -> list[float]:
+    return [90_000 - p for p in path]  # the same moves upside down
+
+
+def test_uptrend_pullback_blocks_longs_until_a_higher_low():
+    up_then_drop = mirror(DOWN + UP)  # rallies to a 45,960 high, then drops (lower highs)
+    why = bounce_check(bars(up_then_drop), 300.0, 1, "buy")
+    assert why and why.startswith("bounce filter: down") and "4h uptrend" in why
+    assert "45,960.0 high" in why and "no longs until a 15m higher low" in why
+    assert bounce_check(bars(up_then_drop), 300.0, -1, "buy") is None  # not an uptrend
+    assert bounce_check(bars(up_then_drop), 300.0, 1, "sell") is None  # shorts are fine
+    # a 15m higher low ends the pullback
+    top = [45_800, 45_600, 45_500, 45_650, 45_700, 45_550, 45_450, 45_400]
+    path = mirror(DOWN + [44_100 + i * 100 for i in range(1, 17)] + top)
+    assert bounce_check(bars(path), 300.0, 1, "buy") is None
+    # and the downtrend rule does not hold longs
+    assert bounce_check(bars(DOWN + UP), 300.0, -1, "buy") is None

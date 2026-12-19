@@ -10,9 +10,11 @@ two reasons not to open a new trade, from the Risk page.
     (any strategy) and that side waits SIDE_COOLDOWN_H hours from the last of them;
   - reversal lock: after a 30m trend-reversal alert (signal.reversal), the other side waits
     until a 1h candle closes back beyond the reversal's stop, or REVERSAL_LOCK_H hours pass;
-  - bounce filter (shorts): in a 4h downtrend (EMA 50/200, as the strategies), when price has
-    risen more than BOUNCE_ATR x ATR(1h) from the last day's 15m swing low and the 15m lows
-    are rising, no new short until a 15m lower high forms (the bounce has ended).
+  - bounce filter: in a 4h downtrend (EMA 50/200, as the strategies), when price has risen
+    more than BOUNCE_ATR x ATR(1h) from the last day's 15m swing low and the 15m lows are
+    rising, no new short until a 15m lower high forms (the bounce has ended); the same upside
+    down in a 4h uptrend: after such a drop from the swing high with falling 15m highs, no
+    new long until a 15m higher low.
 - Every block with the signal's plan is logged (entry_blocks, `log_block`) and later scored
   against the candles (`resolve_blocks`): a stop hit first = a loss saved, the target = a
   winner missed (`block_stats`, Jarvis's guard_stats tool).
@@ -161,11 +163,8 @@ def _pivots(vals: list[float], high: bool) -> list[int]:
     return out
 
 
-def bounce_check(b15: list[Bar], atr_1h: float, trend: int) -> str | None:
-    """A bounce in a 4h downtrend (trend -1), from closed 15m bars, or None."""
-    if trend != -1 or atr_1h <= 0 or len(b15) < 2 * PIVOT + 2:
-        return None
-    w = b15[-SWING_BARS:]
+def _bounce(w: list[Bar], atr_1h: float) -> tuple[float, float] | None:
+    """A bounce up from the window's lowest low: (rise, low), or None (see bounce_check)."""
     lows, highs = [b.low for b in w], [b.high for b in w]
     lo = min(range(len(w)), key=lambda i: lows[i])
     rise = w[-1].close - lows[lo]
@@ -177,10 +176,32 @@ def bounce_check(b15: list[Bar], atr_1h: float, trend: int) -> str | None:
     pl = [lows[lo]] + [lows[i] for i in _pivots(lows, False) if i > lo]
     if len(pl) >= 2 and pl[-1] <= pl[-2]:
         return None  # a lower low: not a clean bounce
+    return rise, lows[lo]
+
+
+def bounce_check(b15: list[Bar], atr_1h: float, trend: int, side: str = "sell") -> str | None:
+    """From closed 15m bars, or None: a short against a bounce in a 4h downtrend (trend -1),
+    or a long against a pullback in a 4h uptrend (trend 1; the same rule upside down)."""
+    want = -1 if side == "sell" else 1
+    if trend != want or atr_1h <= 0 or len(b15) < 2 * PIVOT + 2:
+        return None
+    w = b15[-SWING_BARS:]
+    if side == "buy":  # mirror the prices: a drop from a high becomes a rise from a low
+        w = [Bar(b.time, -b.open, -b.low, -b.high, -b.close, b.volume) for b in w]
+    hit = _bounce(w, atr_1h)
+    if hit is None:
+        return None
+    move, ext = hit
+    if side == "sell":
+        return (
+            f"bounce filter: up {move:,.1f} ({move / atr_1h:.1f}x the 1h ATR) from the"
+            f" {ext:,.1f} low in a 4h downtrend, 15m lows rising"
+            f" (no shorts until a 15m lower high)"
+        )
     return (
-        f"bounce filter: up {rise:,.1f} ({rise / atr_1h:.1f}x the 1h ATR) from the"
-        f" {lows[lo]:,.1f} low in a 4h downtrend, 15m lows rising"
-        f" (no shorts until a 15m lower high)"
+        f"bounce filter: down {move:,.1f} ({move / atr_1h:.1f}x the 1h ATR) from the"
+        f" {-ext:,.1f} high in a 4h uptrend, 15m highs falling"
+        f" (no longs until a 15m higher low)"
     )
 
 
@@ -202,8 +223,6 @@ async def _bars_4h(pool: Any, symbol: str, now: datetime, mark: bool) -> list[Ba
 
 
 async def bounce_filter(pool: Any, symbol: str, side: str, now: datetime) -> str | None:
-    if side != "sell":
-        return None
     mark = bool(
         await pool.fetchval(
             "SELECT 1 FROM candles WHERE symbol = $1 AND resolution = '1m' AND is_mark"
@@ -217,7 +236,7 @@ async def bounce_filter(pool: Any, symbol: str, side: str, now: datetime) -> str
     if len(h4) < p.htf_ema_slow:
         return None  # not enough history for the 4h trend
     trend = htf_trend_series(h4, p)[-1]
-    if trend != -1:
+    if trend != (-1 if side == "sell" else 1):
         return None
     rows = await pool.fetch(
         "SELECT extract(epoch FROM ts)::bigint AS t, open::float8 AS o, high::float8 AS h,"
@@ -235,7 +254,7 @@ async def bounce_filter(pool: Any, symbol: str, side: str, now: datetime) -> str
     a = atr(b60, 14)
     if not a or a[-1] != a[-1]:
         return None
-    return bounce_check(b15, float(a[-1]), trend)
+    return bounce_check(b15, float(a[-1]), trend, side)
 
 
 async def side_guard(pool: Any, symbol: str, side: str, now: datetime) -> str | None:
