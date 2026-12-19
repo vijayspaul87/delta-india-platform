@@ -209,7 +209,7 @@ the live alert code on a rolling window every 5 days (no look-ahead past each st
 traded with its stop and a 2R target on 1m candles (stop to the entry at +0.8R, as the
 paper trades do), one open at a time. History is
 Bybit's (`BYBIT:<symbol>`, years, loaded by `server.sh bybit-load` and checked against Delta
-by `bybit-check`; default 2 years, up to 3) or Delta's own stored candles (up to a year).
+by `bybit-check`; default 2 years, up to 3) or Delta's own stored candles (up to 2 years: `server.sh history` loads them).
 
 - Tools: `backtest_all` (tier safe: it only reads candles) queues a run in jarvis_backtests;
   `backtest_results` (read) gives the summary and one line per strategy and symbol.

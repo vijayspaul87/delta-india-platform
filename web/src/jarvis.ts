@@ -525,7 +525,7 @@ export function labTone(v: JLabVerdict): "pos" | "neg" | "muted" | "" {
 
 /** Periods offered for a source (up to its maximum). */
 export function labPeriods(source: string, max: number): number[] {
-  const all = source === "bybit" ? [90, 180, 365, 730, 1095] : [30, 90, 180, 365];
+  const all = source === "bybit" ? [90, 180, 365, 730, 1095] : [30, 90, 180, 365, 730];
   return all.filter((d) => d <= max);
 }
 

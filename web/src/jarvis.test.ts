@@ -237,6 +237,7 @@ describe("backtest lab", () => {
     expect(labTone("not proven")).toBe("");
     expect(labTone("too few trades")).toBe("muted");
     expect(labPeriods("bybit", 1095)).toEqual([90, 180, 365, 730, 1095]);
+    expect(labPeriods("delta", 730)).toEqual([30, 90, 180, 365, 730]);
     expect(labPeriods("delta", 365)).toEqual([30, 90, 180, 365]);
     expect(labPeriods("bybit", 400)).toEqual([90, 180, 365]);
   });

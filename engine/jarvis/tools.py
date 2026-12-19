@@ -1052,7 +1052,7 @@ TOOLS: tuple[Tool, ...] = (
          " saved settings, the autopilot's setups, FRVP POC retests, Confluence, Confluence"
          " STRONG and the missed-idea strategies) on BTCUSD and XAUTUSD, on years of Bybit"
          " history (source bybit, default 2 years, up to 3) or Delta's own"
-         " candles (source delta, up to 1 year). Use when the owner asks to backtest / test the"
+         " candles (source delta, up to 2 years). Use when the owner asks to backtest / test the"
          " strategies. Runs in the background for a few minutes, places no orders; the result"
          " is said aloud and posted when done (then backtest_results).",
          _obj({"source": {"type": "string", "enum": ["bybit", "delta"]},

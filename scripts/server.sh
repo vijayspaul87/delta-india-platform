@@ -8,6 +8,7 @@
 #   bash scripts/server.sh logs [svc]    follow a service's logs (default market_data)
 #   bash scripts/server.sh report [h]    market data check (default 24 h)
 #   bash scripts/server.sh backfill SYMS [d]  all candles 1m..1d for symbols, e.g. BTCUSD 365
+#   bash scripts/server.sh history [d]      Delta 1m BTCUSD + XAUTUSD for backtests (730 d; gold since 2026-04)
 #   bash scripts/server.sh backfill-flow [d]  BTC 1m/5m candles + funding/OI history (365 d)
 #   bash scripts/server.sh research [d]  order-flow filters research on the real data (read-only)
 #   bash scripts/server.sh frvp-backtest [d]  FRVP POC retest backtest, BTC + ETH (read-only)
@@ -104,7 +105,7 @@ case "${1:-}" in
     ;;
   backfill)
     # a symbol's chart history: all resolutions for charting (1m through 1d)
-    # 1m is limited by API depth for high-volume symbols (~43 days for BTCUSD/ETHUSD); use 40d to be safe
+    # (1m here stays at 40 days for the chart; years of 1m for backtests: `server.sh history`)
     # TRADE candles first (limited window), then MARK candles (full 365-day history)
     [[ -n "${2:-}" ]] || { echo "usage: bash scripts/server.sh backfill SYMBOLS [days], e.g. BTCUSD 365"; exit 1; }
     local_days="${3:-365}"
@@ -114,6 +115,12 @@ case "${1:-}" in
     # For mark candles: full range (365 days by default, overrides the 40-day limit above)
     "${COMPOSE[@]}" run --rm market_data python -m engine.scripts.backfill_candles \
       --symbols "$2" --resolutions 1m,5m,15m,30m,1h,4h,1d --days "$local_days" --mark
+    ;;
+  history)
+    # Delta's own 1m candles for the lab and research: Delta serves ~2 years for BTCUSD (XAUTUSD
+    # since 2026-04). Resumable: a second run fetches only what is missing. Public data, no keys.
+    "${COMPOSE[@]}" run --rm market_data python -m engine.scripts.backfill_candles \
+      --symbols BTCUSD,XAUTUSD --resolutions 1m --days "${2:-730}"
     ;;
   backfill-flow)
     # real 1m candles (with volume): trade candles for 40 days (API limit), mark candles full range

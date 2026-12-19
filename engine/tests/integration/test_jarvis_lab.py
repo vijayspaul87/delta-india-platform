@@ -32,7 +32,7 @@ async def test_queue_checks_input_data_and_one_at_a_time(pg_pool):
     with pytest.raises(ValueError, match="bybit-load"):
         await lab.queue(pg_pool, "u", "bybit")
     with pytest.raises(ValueError, match="days"):
-        await lab.queue(pg_pool, "u", "delta", 700)
+        await lab.queue(pg_pool, "u", "delta", 800)
     with pytest.raises(ValueError, match="symbols"):
         await lab.queue(pg_pool, "u", "bybit", 90, ["ETHUSD"])
     await history(pg_pool, "BYBIT:BTCUSD", 2, 50_000)

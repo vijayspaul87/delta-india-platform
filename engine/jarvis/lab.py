@@ -35,7 +35,7 @@ log = logging.getLogger("jarvis.lab")
 
 SOURCES = ("bybit", "delta")
 DEFAULT_DAYS = {"bybit": 730, "delta": 90}
-MAX_DAYS = {"bybit": 1095, "delta": 365}
+MAX_DAYS = {"bybit": 1095, "delta": 730}  # Delta serves ~2 years of 1m (BTC)
 MIN_DAYS = 7
 COSTS_GST = 0.18  # as the simulator: GST on exchange fees
 WARMUP_DAYS = 40  # the 4h EMA 200 and the zone indicators need ~33 days first

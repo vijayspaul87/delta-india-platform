@@ -322,7 +322,7 @@ async def test_backtest_lab_start_list_and_heads_up(api):
     await api.login()
     pool = api.pool
     empty = (await api.c.get("/jarvis/backtests")).json()
-    assert empty["latest"] is None and empty["max_days"] == {"bybit": 1095, "delta": 365}
+    assert empty["latest"] is None and empty["max_days"] == {"bybit": 1095, "delta": 730}
     r = await api.req("POST", "/jarvis/backtests", json={})
     assert r.status_code == 422 and "bybit-load" in r.json()["detail"]["detail"]
     await pool.execute(

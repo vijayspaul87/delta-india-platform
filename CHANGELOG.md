@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Changed (2 years of Delta history for the lab)
+- **The backtest lab tests up to 2 years of Delta's own candles** (was 1 year): Delta serves
+  about 2 years of 1-minute bitcoin history (gold since April 2026). Load it once with
+  `bash scripts/server.sh history`; running it again fetches only what is missing.
+
 ### Changed (Jarvis: latest on top, Enter sends, always listening)
 - **Behind the scenes shows the newest first**, so the latest step is at the top without
   scrolling.

@@ -605,7 +605,7 @@ function Lab() {
   const lab = q.data;
   const run = lab?.latest ?? null;
   const going = run?.status === "queued" || run?.status === "running";
-  const max = lab?.max_days[source] ?? (source === "bybit" ? 1095 : 365);
+  const max = lab?.max_days[source] ?? (source === "bybit" ? 1095 : 730);
   const start = () =>
     act.run(async () => {
       const r = await post<{ message: string }>("/jarvis/backtests", { source, days });
