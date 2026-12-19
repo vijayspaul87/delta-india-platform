@@ -270,7 +270,12 @@ function TradeFull({ cfg, symbol, onQuick }: { cfg: AppConfig; symbol?: string; 
         ))}
       </div>
       <div className="ts-chart">
-        <Charts cfg={cfg} symbol={sym} embedded />
+        <Charts
+          cfg={cfg}
+          symbol={sym}
+          embedded
+          initialRes={new URLSearchParams(window.location.search).get("res") ?? undefined}
+        />
       </div>
       <div className="ts-book">
         <Card title="Order book">

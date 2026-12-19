@@ -7,6 +7,14 @@
   about 2 years of 1-minute bitcoin history (gold since April 2026). Load it once with
   `bash scripts/server.sh history`; running it again fetches only what is missing.
 
+### Added (Jarvis opens charts and pages when asked)
+- **Say or type "open BTC 7 minute chart full screen with trendlines"** and Jarvis opens it at
+  once: bitcoin or gold, any chart timeframe (spoken "7 mins", "1 hour", "daily" work), full
+  screen, and the Auto trend / zones / value area / order-block switches on or off. "Go to
+  positions" (orders, news, history, journal, strategies, bot, risk, settings, dashboard)
+  opens that page. Questions still go to Jarvis; commands need no AI and work while it is off.
+  The Trade screen also opens on the timeframe in its address (`?res=15m`).
+
 ### Fixed (Jarvis speaks when always listening)
 - **Always listening now speaks its answers.** Chrome and Edge only let a page speak after a
   click or key press since it opened; an answer to "Jarvis, …" on a page nobody had clicked

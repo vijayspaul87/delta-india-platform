@@ -61,6 +61,8 @@ import {
   type JTask,
 } from "../jarvis";
 import { ErrorText, toast } from "../components/ui";
+import { applyOverlays, chartPath, parseCommand } from "../commands";
+import { BASE, navigate } from "../router";
 import { JarvisNeural } from "../components/JarvisNeural";
 import {
   bcpOf,
@@ -866,7 +868,7 @@ export function JarvisPage() {
 
   const running = s?.tasks.find((t) => t.status === "running" || t.status === "queued");
   const picked = s?.tasks.find((t) => t.id === sel) ?? null;
-  const ask = (asked: string = text, byVoice = false) =>
+  const askJarvis = (asked: string, byVoice: boolean) =>
     act.run(async () => {
       const r = await post<{ id: number }>("/jarvis/ask", { text: asked, lang });
       setText("");
@@ -915,6 +917,36 @@ export function JarvisPage() {
       toast("error", "The browser blocked Jarvis's voice: click anywhere on the page once, then it speaks.");
     }
   };
+  // screen commands ("open BTC 7 minute chart full screen with trendlines", "go to positions")
+  // run here at once; anything else is a question for Jarvis
+  const doCommand = (asked: string, byVoice: boolean): boolean => {
+    const c = parseCommand(asked);
+    if (!c) return false;
+    setText("");
+    setConvoOn(false);
+    toast("ok", c.say);
+    if (c.kind === "chart") applyOverlays(c.overlays);
+    const to = c.kind === "chart" ? chartPath(c) : c.path;
+    // the full-screen chart is its own page (a reload): let "Opening ..." finish first
+    const full = c.kind === "chart" && c.full;
+    let gone = false;
+    const go = () => {
+      if (gone) return;
+      gone = true;
+      if (full) window.location.assign(BASE + to);
+      else navigate(to);
+    };
+    if (byVoice && voiceOn && canSpeak() && full) {
+      speak(c.say, { lang: bcpOf(lang), onEnd: go, onBlocked: () => onBlocked() });
+      setTimeout(go, 3000);
+    } else {
+      if (byVoice && voiceOn && canSpeak()) speak(c.say, { lang: bcpOf(lang) });
+      go();
+    }
+    return true;
+  };
+  const ask = (asked: string = text, byVoice = false) =>
+    doCommand(asked, byVoice) ? undefined : askJarvis(asked, byVoice);
   const [again, setAgain] = useState(0);
   const startListening = () => {
     setHeard("");
@@ -1399,7 +1431,7 @@ export function JarvisPage() {
           onKeyDown={(e) => {
             if (askKey(e.key, e.shiftKey, e.nativeEvent.isComposing || e.keyCode === 229) !== "send") return;
             e.preventDefault(); // Enter sends; Shift+Enter is a new line
-            if (text.trim().length > 1 && !act.busy && s?.on) void ask();
+            if (text.trim().length > 1 && !act.busy && (s?.on || parseCommand(text))) void ask();
           }}
         />
         <div className="jv-ask-btns">
@@ -1415,7 +1447,7 @@ export function JarvisPage() {
               <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
             </svg>
           </button>
-          <button className="primary" disabled={act.busy || text.trim().length < 2 || !s?.on} onClick={() => void ask()}>
+          <button className="primary" disabled={act.busy || text.trim().length < 2 || (!s?.on && !parseCommand(text))} onClick={() => void ask()}>
             Ask
           </button>
         </div>

@@ -854,6 +854,12 @@ test("jarvis: the core, panels, thoughts with answers and the live behind-the-sc
   await expect(page.getByTestId("jv-ask")).toHaveValue("Why did BTC lose today?");
   await page.getByTestId("jv-ask").press("Shift+Enter"); // Shift+Enter is a new line
   await expect(page.getByTestId("jv-ask")).toHaveValue("Why did BTC lose today?\n");
+  // screen commands need no AI (work while Jarvis is off): open the chart the way it was asked
+  await page.getByTestId("jv-ask").fill("open btc 15 minute chart with trendlines");
+  await page.getByTestId("jv-ask").press("Enter");
+  await expect(page).toHaveURL(/\/app\/trade\/BTCUSD\?res=15m$/);
+  expect(await page.evaluate(() => localStorage.getItem("ta.chart.trendlines"))).toBe("1");
+  await expect(page.getByLabel("Resolution").first()).toHaveValue("15m");
   errs.check();
 });
 

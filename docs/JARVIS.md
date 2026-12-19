@@ -149,6 +149,17 @@ One living screen, our own look (dark, cyan accent), works on the phone.
   apart would need the raw audio and a voice model; the browser's recognizer gives neither.
 - **Feed and ask box** (2026-12-19): the behind-the-scenes feed lists the newest step first;
   Enter sends the question, Shift+Enter is a new line (not while an IME is choosing a word).
+- **Screen commands** (2026-12-19, web/src/commands.ts): a typed or spoken command such as
+  "open BTC 7 minute chart full screen with trendlines", "show the gold 1 hour chart with
+  zones", "plot trendlines" or "go to positions" runs in the browser at once (no AI, works
+  while Jarvis is off). It needs a verb (open / show / bring / go to / plot …) and a target
+  (a chart, a timeframe, an overlay or a page); questions ("why …", "what …") always go to
+  Jarvis. Chart commands set the chart's own switches (Auto trend, zones, value area, order
+  blocks: the same localStorage flags the chart buttons use) and open /app/trade/<symbol>?res=
+  or, for full screen, the chart's own page /app/chart/<symbol>?res=. Leaving the Jarvis page
+  stops always listening; come back to talk again. Jarvis drawing its own trendlines (from
+  swing highs and lows, as drawings to keep or delete) is the next step; for now "trendlines"
+  turns on Auto trend.
 
 ## 7. Build plan
 
