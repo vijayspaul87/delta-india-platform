@@ -24,6 +24,15 @@ Workflow:
 - The owner runs everything on a Mac with `bash scripts/local.sh ...`; give them exact
   commands, one per code block.
 
+Parallel work with the app's Jarvis flow (nothing built twice):
+- Before building something the owner brings from Jarvis (a Code-tab draft or a build-list
+  idea), check open GitHub issues for it (`gh api "repos/vijayspaul87/delta-india-platform/issues?state=open"`,
+  bodies say "Jarvis change #N"). If it was already sent to Claude there, tell the owner instead
+  of building it again.
+- When a commit builds a Jarvis draft or idea, add `Jarvis-Change: #N` / `Jarvis-Idea: #N`
+  lines (ranges like `#1-#7` work) above the attribution lines. The server's watcher reads main
+  and closes those drafts ("already built") and ideas by itself, closing a sent issue too.
+
 Playbooks (`.claude/skills/`): one per recurring job. `ship` (the "done" checklist, commit,
 push, what to tell the owner) before every delivery; `screenshot` to show a screen;
 `autopilot` for any autopilot / trade-journal change. When a playbook turns out wrong or

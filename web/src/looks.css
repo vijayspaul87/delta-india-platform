@@ -1,0 +1,285 @@
+/* Looks: whole look-and-feel themes, not only colours. Each changes the fonts, corner shapes,
+   spacing, cards and borders, shadows and motion. Colours come from the variables; the
+   shapes from the rules under each [data-theme]. */
+
+/* ---- Neural: a futuristic HUD (dark glass, cyan glow, chamfered cards, mono labels) ---- */
+:root[data-theme="neural"] {
+  --bg: #05080d;
+  --panel: rgba(10, 18, 28, 0.82);
+  --panel2: rgba(18, 32, 46, 0.9);
+  --line: rgba(64, 224, 255, 0.22);
+  --text: #d8f6ff;
+  --muted: #6f9aab;
+  --pos: #3dffb0;
+  --neg: #ff4d7d;
+  --warn: #ffd166;
+  --accent: #40e0ff;
+  --brand: linear-gradient(90deg, #40e0ff, #8a7dff);
+  --radius: 2px;
+  --header-bg: rgba(5, 10, 16, 0.9);
+  --panel-end: rgba(8, 14, 22, 0.88);
+  --hover: rgba(64, 224, 255, 0.08);
+  --subtle: rgba(64, 224, 255, 0.04);
+  --shadow: 0 0 0 1px rgba(64, 224, 255, 0.06), 0 0 18px rgba(64, 224, 255, 0.07);
+  --danger-bg: #2a0716;
+  --danger-text: #ffb3c8;
+  --on-accent: #001218;
+  color-scheme: dark;
+}
+:root[data-theme="neural"] body {
+  font-family: "Rajdhani", "Exo 2", "Segoe UI", system-ui, sans-serif;
+  letter-spacing: 0.015em;
+  background:
+    linear-gradient(rgba(64, 224, 255, 0.035) 1px, transparent 1px) 0 0 / 32px 32px,
+    linear-gradient(90deg, rgba(64, 224, 255, 0.035) 1px, transparent 1px) 0 0 / 32px 32px,
+    radial-gradient(900px 500px at 50% -10%, rgba(64, 224, 255, 0.12), transparent 65%),
+    var(--bg);
+  background-attachment: fixed;
+}
+:root[data-theme="neural"] h1,
+:root[data-theme="neural"] h2,
+:root[data-theme="neural"] h3,
+:root[data-theme="neural"] th,
+:root[data-theme="neural"] nav.nav a {
+  font-family: ui-monospace, "JetBrains Mono", SFMono-Regular, Menlo, monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  font-size: 0.86em;
+}
+:root[data-theme="neural"] h2 { font-size: 15px; }
+:root[data-theme="neural"] .card,
+:root[data-theme="neural"] .jv-panel {
+  /* HUD corner brackets drawn in the background (no clipping: menus inside stay visible) */
+  background:
+    linear-gradient(var(--accent), var(--accent)) left top / 16px 2px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) left top / 2px 16px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) right bottom / 16px 2px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) right bottom / 2px 16px no-repeat,
+    var(--panel);
+  backdrop-filter: blur(8px);
+  border: 1px solid var(--line);
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+:root[data-theme="neural"] .card:hover,
+:root[data-theme="neural"] .jv-panel:hover {
+  border-color: rgba(64, 224, 255, 0.5);
+  box-shadow: 0 0 24px rgba(64, 224, 255, 0.14);
+}
+:root[data-theme="neural"] input,
+:root[data-theme="neural"] select,
+:root[data-theme="neural"] textarea,
+:root[data-theme="neural"] button,
+:root[data-theme="neural"] .button {
+  border-radius: 0;
+  background: rgba(64, 224, 255, 0.04);
+  border-color: rgba(64, 224, 255, 0.3);
+  transition: box-shadow 0.15s, border-color 0.15s;
+}
+:root[data-theme="neural"] button:hover:not(:disabled) {
+  border-color: var(--accent);
+  box-shadow: 0 0 12px rgba(64, 224, 255, 0.35), inset 0 0 8px rgba(64, 224, 255, 0.12);
+}
+:root[data-theme="neural"] button.primary {
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+:root[data-theme="neural"] nav.nav,
+:root[data-theme="neural"] header.top {
+  background: rgba(4, 9, 14, 0.88);
+  border-color: rgba(64, 224, 255, 0.18);
+}
+:root[data-theme="neural"] .num,
+:root[data-theme="neural"] td {
+  font-variant-numeric: tabular-nums;
+}
+:root[data-theme="neural"] .badge {
+  border-radius: 0;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+/* ---- Soft: rounded and calm (pill buttons, big radii, soft raised cards, airy) ---- */
+:root[data-theme="soft"] {
+  --bg: #eceff3;
+  --panel: #f6f8fa;
+  --panel2: #e9edf2;
+  --line: transparent;
+  --text: #2a313b;
+  --muted: #6f7885;
+  --pos: #1f9d74;
+  --neg: #e0525a;
+  --warn: #c58a1d;
+  --accent: #6176e8;
+  --brand: linear-gradient(90deg, #6176e8, #9b7be8);
+  --radius: 22px;
+  --header-bg: rgba(236, 239, 243, 0.9);
+  --panel-end: #f3f5f8;
+  --hover: rgba(97, 118, 232, 0.07);
+  --subtle: rgba(42, 49, 59, 0.03);
+  --shadow: 8px 8px 20px rgba(163, 172, 186, 0.45), -8px -8px 20px rgba(255, 255, 255, 0.9);
+  --danger-bg: #fbe9ea;
+  --danger-text: #a2232a;
+  --on-accent: #ffffff;
+  color-scheme: light;
+}
+:root[data-theme="soft"] body {
+  font-family: ui-rounded, "SF Pro Rounded", "Nunito", "Segoe UI", system-ui, sans-serif;
+  background: var(--bg);
+}
+:root[data-theme="soft"] .card,
+:root[data-theme="soft"] .jv-panel {
+  padding: 20px;
+  border: 0;
+  background: var(--panel);
+}
+:root[data-theme="soft"] main > .card + .card { margin-top: 20px; }
+:root[data-theme="soft"] input,
+:root[data-theme="soft"] select,
+:root[data-theme="soft"] textarea {
+  border: 0;
+  border-radius: 14px;
+  background: var(--panel2);
+  box-shadow: inset 3px 3px 7px rgba(163, 172, 186, 0.45), inset -3px -3px 7px #ffffff;
+}
+:root[data-theme="soft"] button,
+:root[data-theme="soft"] .button {
+  border: 0;
+  border-radius: 999px;
+  padding: 8px 18px;
+  box-shadow: 4px 4px 10px rgba(163, 172, 186, 0.5), -4px -4px 10px #ffffff;
+  transition: box-shadow 0.18s, transform 0.18s;
+}
+/* plain buttons get the soft panel; coloured ones (kill, primary, danger, buy/sell) keep theirs */
+:root[data-theme="soft"] button:not(.kill):not(.primary):not(.danger):not(.released-btn):not(.link):not(.co-buy):not(.co-sell) {
+  background: var(--panel);
+}
+:root[data-theme="soft"] button:active:not(:disabled) {
+  transform: scale(0.98);
+  box-shadow: inset 3px 3px 7px rgba(163, 172, 186, 0.5), inset -3px -3px 7px #ffffff;
+}
+:root[data-theme="soft"] th,
+:root[data-theme="soft"] td { border-bottom-color: #dfe3e9; padding: 9px 10px; }
+:root[data-theme="soft"] nav.nav,
+:root[data-theme="soft"] header.top { border-color: transparent; background: var(--bg); }
+:root[data-theme="soft"] .badge { border-radius: 999px; }
+
+/* ---- Compact: flat and dense, like a trading terminal (no shadows, square, small type) ---- */
+:root[data-theme="compact"] {
+  --bg: #121417;
+  --panel: #181b1f;
+  --panel2: #1f2328;
+  --line: #2a2f36;
+  --text: #d9dde2;
+  --muted: #858d98;
+  --pos: #26c281;
+  --neg: #f0525c;
+  --warn: #e0a83b;
+  --accent: #4f8cff;
+  --brand: linear-gradient(90deg, #26c281, #4f8cff);
+  --radius: 3px;
+  --header-h: 46px;
+  --nav-w: 176px;
+  --header-bg: #15181b;
+  --panel-end: #181b1f;
+  --hover: rgba(255, 255, 255, 0.04);
+  --subtle: rgba(255, 255, 255, 0.02);
+  --shadow: none;
+  --danger-bg: #3a1214;
+  --danger-text: #ffb8bd;
+  --on-accent: #ffffff;
+  color-scheme: dark;
+}
+:root[data-theme="compact"] body {
+  font-size: 13px;
+  line-height: 1.35;
+  background: var(--bg);
+}
+:root[data-theme="compact"] .card,
+:root[data-theme="compact"] .jv-panel {
+  padding: 10px;
+  background: var(--panel);
+}
+:root[data-theme="compact"] main > .card + .card { margin-top: 8px; }
+:root[data-theme="compact"] h2 { font-size: 15px; }
+:root[data-theme="compact"] h3 { font-size: 13px; }
+:root[data-theme="compact"] input,
+:root[data-theme="compact"] select,
+:root[data-theme="compact"] textarea,
+:root[data-theme="compact"] button,
+:root[data-theme="compact"] .button {
+  border-radius: 2px;
+  min-height: 30px;
+  padding: 4px 8px;
+}
+:root[data-theme="compact"] th,
+:root[data-theme="compact"] td {
+  padding: 3px 6px;
+  font-variant-numeric: tabular-nums;
+}
+:root[data-theme="compact"] td { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+:root[data-theme="compact"] nav.nav { padding: 8px 6px; gap: 1px; }
+:root[data-theme="compact"] * { transition-duration: 0s !important; }
+
+/* ---- Paper: editorial and quiet (serif headings, hairline rules, no shadows, warm paper) ---- */
+:root[data-theme="paper"] {
+  --bg: #f4f1ea;
+  --panel: #fffdf8;
+  --panel2: #f6f2ea;
+  --line: #e0d9cb;
+  --text: #2b2620;
+  --muted: #7a6f60;
+  --pos: #2b7a52;
+  --neg: #b8433a;
+  --warn: #9c6418;
+  --accent: #3e5f8a;
+  --brand: linear-gradient(90deg, #2b2620, #3e5f8a);
+  --radius: 4px;
+  --header-bg: rgba(255, 253, 248, 0.95);
+  --panel-end: #fffdf8;
+  --hover: rgba(43, 38, 32, 0.045);
+  --subtle: rgba(43, 38, 32, 0.02);
+  --shadow: none;
+  --danger-bg: #f6e4df;
+  --danger-text: #8f2a21;
+  --on-accent: #ffffff;
+  color-scheme: light;
+}
+:root[data-theme="paper"] body {
+  font-family: "Charter", "Iowan Old Style", Georgia, serif;
+  font-size: 15px;
+  background: var(--bg);
+}
+:root[data-theme="paper"] h1,
+:root[data-theme="paper"] h2,
+:root[data-theme="paper"] h3 {
+  font-family: "Iowan Old Style", Georgia, "Times New Roman", serif;
+  font-weight: 700;
+  letter-spacing: -0.005em;
+}
+:root[data-theme="paper"] h2 { font-size: 21px; }
+:root[data-theme="paper"] .card,
+:root[data-theme="paper"] .jv-panel {
+  background: var(--panel);
+  border: 0;
+  border-top: 2px solid var(--text);
+  border-radius: 0;
+  padding: 16px 18px;
+}
+:root[data-theme="paper"] th {
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 11px;
+  font-family: system-ui, sans-serif;
+}
+:root[data-theme="paper"] td { font-variant-numeric: oldstyle-nums tabular-nums; }
+:root[data-theme="paper"] input,
+:root[data-theme="paper"] select,
+:root[data-theme="paper"] textarea,
+:root[data-theme="paper"] button,
+:root[data-theme="paper"] .button {
+  border-radius: 2px;
+  font-family: system-ui, sans-serif;
+  font-size: 14px;
+}
+:root[data-theme="paper"] nav.nav,
+:root[data-theme="paper"] header.top { background: var(--bg); }

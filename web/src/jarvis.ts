@@ -533,7 +533,8 @@ export type JCodeStatus =
   | "deploy_failed"
   | "rejected"
   | "cancelled"
-  | "failed";
+  | "failed"
+  | "built";
 
 export interface JCodeChange {
   id: number;
@@ -575,12 +576,13 @@ export function codeStage(s: JCodeStatus): string {
     rejected: "rejected",
     cancelled: "cancelled",
     failed: "not made",
+    built: "already built (by a Claude session)",
   }[s];
 }
 
 /** CSS tone of a stage. */
 export function codeTone(s: JCodeStatus): "pos" | "neg" | "muted" | "" {
-  if (s === "ready" || s === "deployed") return "pos";
+  if (s === "ready" || s === "deployed" || s === "built") return "pos";
   if (s === "ci_failed" || s === "deploy_failed" || s === "failed") return "neg";
   return s === "rejected" || s === "cancelled" ? "muted" : "";
 }

@@ -38,6 +38,12 @@ NO_BRANCH_AFTER = timedelta(minutes=3)  # Claude's run finished and pushed nothi
 GIVE_UP_AFTER = timedelta(hours=2)  # no branch at all this long after sending
 WORKFLOW = "claude.yml"
 API = "https://api.github.com"
+# A Claude session that builds a Jarvis draft or build-list idea itself writes these lines in
+# its commit message; the watcher then closes them here, so nothing is built twice.
+TRAILER = re.compile(r"^Jarvis-(Change|Idea)s?:\s*(.+)$", re.I | re.M)
+SCAN_EVERY = timedelta(minutes=5)
+SCAN_BACK = timedelta(days=3)
+OPEN_DRAFTS = ("proposed", "sent", "pr", "ready", "ci_failed")
 # Never asked of Claude through this flow (PLAN.md §0): withdrawals, keys and secrets, and
 # switching the default to production. The owner can still do those by hand, outside Jarvis.
 FORBIDDEN = re.compile(
@@ -69,11 +75,33 @@ def refused(*texts: str | None) -> str | None:
     return None
 
 
+def _ids(text: str) -> set[int]:
+    out: set[int] = set()
+    for a, b in re.findall(r"#?(\d+)(?:\s*-\s*#?(\d+))?", text):
+        lo, hi = int(a), int(b or a)
+        if 0 < lo <= hi and hi - lo < 50:
+            out.update(range(lo, hi + 1))
+    return out
+
+
+def trailers(message: str) -> tuple[set[int], set[int]]:
+    """(code change ids, idea ids) named in a commit message: "Jarvis-Change: #4",
+    "Jarvis-Idea: #1-#7", "Jarvis-Ideas: 2, 5"."""
+    changes: set[int] = set()
+    ideas: set[int] = set()
+    for kind, rest in TRAILER.findall(message):
+        (changes if kind.lower() == "change" else ideas).update(_ids(rest))
+    return changes, ideas
+
+
 def issue_body(row: Any) -> str:
     acc = (row["acceptance"] or "").strip()
     who = row["created_by"].removeprefix("user:").removeprefix("agent:")
     return "\n\n".join(x for x in (
         "@claude please make this change to the platform.",
+        f"Before you start: if `git log origin/main --grep 'Jarvis-Change: #{row['id']}'` finds"
+        " a commit, or CHANGELOG.md already lists this, it is built: say so here and stop."
+        f" Put `Jarvis-Change: #{row['id']}` in your commit message.",
         f"## What and why\n\n{row['request'].strip()}",
         f"## Done when\n\n{acc}" if acc else "",
         f"## {RULES}",
@@ -145,6 +173,11 @@ class GitHub:
 
     async def close_issue(self, issue: int) -> None:
         await self._call("PATCH", f"/issues/{issue}", json={"state": "closed"})
+
+    async def commits(self, since: datetime) -> list[dict[str, Any]]:
+        """Commits on the default branch since `since` (newest first, up to 100)."""
+        return list(await self._call("GET", "/commits", params={
+            "since": since.strftime("%Y-%m-%dT%H:%M:%SZ"), "per_page": 100}) or [])  # fmt: skip
 
     async def refs(self, issue: int) -> list[dict[str, Any]]:
         out: list[dict[str, Any]] = []
@@ -485,11 +518,61 @@ async def step(pool: Any, bus: Any, gh: GitHub | None, row: Any, queue: Any,
     return None
 
 
+_scanned: dict[str, datetime] = {}
+
+
+async def built_elsewhere(pool: Any, bus: Any, gh: GitHub, now: datetime) -> int:
+    """Close the drafts and ideas that a commit on main says it built (Jarvis-Change /
+    Jarvis-Idea lines): a draft not yet merged becomes 'built' (its issue, if sent, gets a
+    comment and is closed); an idea becomes done. How many were closed."""
+    closed = 0
+    for c in await gh.commits(now - SCAN_BACK):
+        msg = str((c.get("commit") or {}).get("message") or "")
+        changes, ideas = trailers(msg)
+        sha = str(c.get("sha") or "")[:7]
+        for cid in sorted(changes):
+            row = await pool.fetchrow("SELECT * FROM jarvis_code_changes WHERE id = $1", cid)
+            if row is None or row["status"] not in OPEN_DRAFTS:
+                continue
+            note = f"built in {sha} on main (a Claude session); not sent again"
+            if not await set_status(pool, cid, OPEN_DRAFTS, "built", note):
+                continue
+            await pool.execute(
+                "UPDATE jarvis_ideas SET status = 'done', decided_at = now()"
+                " WHERE code_change_id = $1 AND status = 'sent'",
+                cid,
+            )
+            if row["issue_number"] and row["status"] != "proposed":
+                try:
+                    await gh.comment(row["issue_number"], f"Already built in {sha} on main"
+                                     f" (Jarvis-Change: #{cid}). Closing.")  # fmt: skip
+                    await gh.close_issue(row["issue_number"])
+                except (GitHubError, httpx.HTTPError) as e:
+                    log.warning("change %s: closing issue: %s", cid, e)
+            await alert(bus, row, f"Jarvis change #{cid} was built in {sha}", note)
+            closed += 1
+        for iid in sorted(ideas):
+            n = await pool.execute(
+                "UPDATE jarvis_ideas SET status = 'done', decided_at = now()"
+                " WHERE id = $1 AND status IN ('open', 'sent')",
+                iid,
+            )
+            closed += n.endswith(" 1")
+    return closed
+
+
 async def tick(pool: Any, bus: Any, gh: GitHub | None, queue: Any,
                now: datetime | None = None) -> int:  # fmt: skip
     """Advance every change in flight; how many moved. Errors are kept on the row."""
     now = now or datetime.now(UTC)
     moved = 0
+    last = _scanned.get(gh.repo) if gh else None
+    if gh is not None and (last is None or now - last >= SCAN_EVERY):
+        _scanned[gh.repo] = now
+        try:
+            moved += await built_elsewhere(pool, bus, gh, now)
+        except (GitHubError, httpx.HTTPError) as e:
+            log.warning("scanning main for built changes: %s", e)
     rows = await pool.fetch(
         "SELECT * FROM jarvis_code_changes WHERE status IN"
         " ('sent', 'pr', 'ci_failed', 'merged', 'deploying') ORDER BY id"

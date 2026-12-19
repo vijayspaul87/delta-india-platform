@@ -2,6 +2,33 @@
 
 ## [Unreleased]
 
+### Changed (Jarvis answers properly; nothing built twice; neutral themes)
+- **Jarvis's answer no longer disappears.** The page only looked for your question among
+  Jarvis's last 15 tasks; on a busy day its background thoughts pushed the question out and
+  the answer box vanished ("no response"). Your last 5 questions now always stay on the page.
+- **Better answers.** Jarvis now answers the question in its first sentence, then gives the
+  facts behind it with numbers, instead of the fixed "What happened / What it means"
+  report (kept for its own alerts). It is told to check the facts that decide the question
+  before it concludes and to say what is missing rather than guess.
+- **"Why no trades?"** Jarvis has a new tool for that question: kill switch, bot and
+  strategies on or off, the autopilot book and its own decision log, trades opened, orders
+  Risk refused, entries the guards blocked, strategy skips and idea alerts, in one look.
+- **Nothing built twice.** When a Claude session (like this one) builds something from a
+  Jarvis draft or the build list, its commit says so (`Jarvis-Change: #4`). Within 5 minutes
+  the server marks that draft "already built (by a Claude session)" and ticks off the idea.
+  If the draft had already been sent to Claude on GitHub, that issue is closed too. A built
+  draft can't be sent again. Claude on GitHub also checks for this before it starts.
+- **Four new looks** in the theme menu, each changing the whole look and feel, not only
+  colours (fonts, corners, spacing, cards, shadows, motion):
+  - **Neural**: a futuristic HUD. Dark glass panels on a faint grid, cyan glow on hover,
+    corner brackets, monospace upper-case labels, square buttons.
+  - **Soft**: rounded and calm. Big rounded cards raised with soft shadows, pill buttons
+    that press in, rounded font, more space.
+  - **Compact**: a flat, dense trading terminal. Small type, tight rows, monospace numbers,
+    square corners, no shadows or animations, a slimmer menu.
+  - **Paper**: editorial. Serif text and headings, a rule over each section, hairline
+    tables, no shadows, warm paper.
+
 ### Changed (the backtest lab now pauses what it proved losing)
 - A strategy the latest backtest run (last 30 days) judges **losing in both halves** of the
   period takes no new trades on that symbol: bot strategies, the idea paper trades and the

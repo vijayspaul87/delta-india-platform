@@ -121,7 +121,13 @@ async def jarvis(c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
     hb = await c.st.bus.health("jarvis")
     now = datetime.now(UTC)
     day = now.replace(hour=0, minute=0, second=0, microsecond=0)
-    tasks = await pool.fetch("SELECT * FROM jarvis_tasks ORDER BY id DESC LIMIT 15")
+    # the newest 15, plus the owner's last 5 questions (event thoughts must not push a
+    # question's answer off the page while it is still being read or worked on)
+    tasks = await pool.fetch(
+        "SELECT * FROM jarvis_tasks WHERE id IN ((SELECT id FROM jarvis_tasks ORDER BY id DESC"
+        " LIMIT 15) UNION (SELECT id FROM jarvis_tasks WHERE origin = 'owner' ORDER BY id DESC"
+        " LIMIT 5)) ORDER BY id DESC"
+    )
     today = await pool.fetchrow(
         "SELECT count(*) AS n, coalesce(sum(cost_usd), 0) AS usd,"
         " count(*) FILTER (WHERE origin = 'owner') AS asked FROM jarvis_tasks"

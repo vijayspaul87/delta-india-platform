@@ -91,6 +91,20 @@ async def test_ask_in_hindi_or_kannada(api):
     assert r.status_code == 422
 
 
+async def test_a_question_stays_on_the_page_under_many_event_thoughts(api):
+    await api.create_user()
+    await api.login()
+    pool = api.pool
+    q = (await api.req("POST", "/jarvis/ask", json={"text": "why no BTC trades today?"})).json()
+    for i in range(20):  # a busy day: 20 newer thoughts on alerts
+        await E.create_task(pool, origin="event", trigger_kind="alert", title=f"alert {i}",
+                            prompt="p", model="claude-sonnet-5-5")  # fmt: skip
+    d = (await api.c.get("/jarvis")).json()
+    ids = [t["id"] for t in d["tasks"]]
+    assert q["id"] in ids and len(ids) == 16  # the newest 15 + the question
+    assert ids == sorted(ids, reverse=True)
+
+
 async def test_ask_refused_when_jarvis_is_off(api):
     await api.create_user()
     await api.login()

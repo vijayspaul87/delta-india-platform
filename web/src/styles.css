@@ -62,10 +62,10 @@
     var(--bg);
   background-attachment: fixed;
 }
-:root[data-theme="light"] input,
-:root[data-theme="light"] select,
-:root[data-theme="light"] textarea {
-  background: #ffffff;
+:root[data-tone="light"] input,
+:root[data-tone="light"] select,
+:root[data-tone="light"] textarea {
+  background: var(--panel);
 }
 
 * {
@@ -1698,13 +1698,13 @@ fieldset.sltp input[name="default_stop_pct"] {
   width: 70px;
   margin: 0 6px;
 }
-:root[data-theme="light"] button.primary.buy,
-:root[data-theme="light"] .seg button.on.buy,
-:root[data-theme="light"] button.primary.sell,
-:root[data-theme="light"] .seg button.on.sell {
+:root[data-tone="light"] button.primary.buy,
+:root[data-tone="light"] .seg button.on.buy,
+:root[data-tone="light"] button.primary.sell,
+:root[data-tone="light"] .seg button.on.sell {
   color: #ffffff;
 }
-:root[data-theme="light"] .badge.testnet {
+:root[data-tone="light"] .badge.testnet {
   background: #fff7e6;
 }
 .theme-toggle {
@@ -5154,3 +5154,4 @@ tr.selected td {
 .jv-pane[hidden] { display: none !important; }
 .jv-pane { display: flex; flex-direction: column; gap: 14px; }
 .jv-pane > .jv-row2 { margin-top: 0; }
+

@@ -253,6 +253,9 @@ describe("code changes", () => {
     expect(codeOpen("merged")).toBe(true);
     expect(codeOpen("deployed")).toBe(false);
     expect(codeOpen("rejected")).toBe(false);
+    expect(codeOpen("built")).toBe(false);
+    expect(codeStage("built")).toBe("already built (by a Claude session)");
+    expect(codeTone("built")).toBe("pos");
   });
 });
 

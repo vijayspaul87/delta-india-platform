@@ -26,6 +26,10 @@ class FakeGitHub:
         self.prs: dict[int, dict] = {}
         self.ci_state = "pending"
         self.merged: list[tuple[int, str]] = []
+        self.on_main: list[dict] = []  # commits on main (newest first)
+
+    async def commits(self, since):
+        return self.on_main
 
     async def create_issue(self, title, body):
         n = 40 + len(self.issues)
@@ -246,3 +250,41 @@ async def test_jarvis_tool_drafts_and_alerts(pg_pool, bus):
         {"title": "Withdrawals", "what": "Let Jarvis withdraw profits every Friday."},
     )
     assert out.startswith("Refused")
+
+
+def test_trailers_name_changes_and_ideas():
+    msg = "Bounce filter\n\nJarvis-Change: #4\nJarvis-Ideas: #1-#3, 7\nCo-Authored-By: x"
+    assert CF.trailers(msg) == ({4}, {1, 2, 3, 7})
+    assert CF.trailers("Fix #12 in the chart") == (set(), set())  # only the trailer lines
+
+
+async def test_a_change_built_by_a_claude_session_is_closed_not_sent_twice(pg_pool, bus):
+    gh = FakeGitHub()
+    CF._scanned.clear()
+    a, _ = await CF.create(pg_pool, "agent:jarvis", "Bounce filter for shorts",
+                           "Block new shorts while price bounces in a 4h downtrend.")  # fmt: skip
+    b, _ = await CF.create(pg_pool, "agent:jarvis", "Build it button on ideas",
+                           "One click turns an idea into a code change draft.")  # fmt: skip
+    c, _ = await CF.create(pg_pool, "agent:jarvis", "Gold session hours on the chart",
+                           "Show the gold session hours on the chart header.")  # fmt: skip
+    await CF.send(pg_pool, bus, gh, b, "user:o")  # b already went to Claude on GitHub
+    idea = await pg_pool.fetchval(
+        "INSERT INTO jarvis_ideas (title, why) VALUES ('Side cooldown', 'x') RETURNING id"
+    )
+    gh.on_main = [{"sha": "abc1234" + "0" * 33, "commit": {"message":
+                   f"Guards\n\nJarvis-Change: #{a}, #{b}\nJarvis-Idea: #{idea}\n"}}]  # fmt: skip
+    now = datetime.now(UTC)
+    assert await CF.tick(pg_pool, bus, gh, queue_deploy, now) >= 3
+    assert (await row(pg_pool, a))["status"] == "built"
+    assert (await row(pg_pool, a))["message"].startswith("built in abc1234 on main")
+    rb = await row(pg_pool, b)
+    assert rb["status"] == "built" and gh.issues[rb["issue_number"]]["state"] == "closed"
+    assert any("Already built in abc1234" in t for _, t in gh.comments)
+    assert (await row(pg_pool, c))["status"] == "proposed"  # not named: untouched
+    assert await pg_pool.fetchval("SELECT status FROM jarvis_ideas WHERE id = $1", idea) == "done"
+    # a built change cannot be sent any more
+    with pytest.raises(ValueError):
+        await CF.send(pg_pool, bus, gh, a, "user:o")
+    # the next scan waits SCAN_EVERY (GitHub is not asked every poll)
+    gh.on_main = []
+    assert await CF.tick(pg_pool, bus, gh, queue_deploy, now + timedelta(minutes=1)) == 0

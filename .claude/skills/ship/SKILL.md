@@ -32,6 +32,8 @@ git add -A
 git -c user.name="Claude" -c user.email="noreply@anthropic.com" commit -F <message file>
 ```
 End the message with the attribution lines the session gives. No model names anywhere.
+If the change builds a Jarvis Code-tab draft or build-list idea, add `Jarvis-Change: #N` /
+`Jarvis-Idea: #N` lines above them (see CLAUDE.md): the server then closes those by itself.
 Push (the owner agreed: main, plus the session branch if one is named):
 ```
 git push -q origin HEAD:<session branch>

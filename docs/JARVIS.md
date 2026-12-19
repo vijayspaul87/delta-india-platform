@@ -227,6 +227,10 @@ charge of every step that changes something (engine/jarvis/codeflow.py):
    list (status `sent`, with the change's id) and come back if the change is rejected,
    cancelled or not made. "I built it" / "Dismiss" only take an idea off the list;
    "Show ideas taken off the list" brings one back.
+   **Nothing built twice:** a commit on main with `Jarvis-Change: #N` / `Jarvis-Idea: #N`
+   lines (a Claude session building it directly) makes the watcher mark that draft `built`
+   (comment + close its issue if it was sent) and the idea done; it scans main every 5 min.
+   The issue body also tells Claude on GitHub to check for such a commit first.
 2. **Send** (owner, step-up): the API opens a GitHub issue that mentions `@claude`, with the
    request and the CLAUDE.md / PLAN §0 rules. `.github/workflows/claude.yml` (only for the
    repository owner) runs Claude Code on GitHub's runners with Postgres and Redis, so it can

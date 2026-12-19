@@ -285,6 +285,105 @@ async def health(c: Ctx, a: dict[str, Any]) -> str:
     return "\n".join(out)
 
 
+async def why_no_trades(c: Ctx, a: dict[str, Any]) -> str:
+    """Everything that decides whether trades are taken on a symbol, over the last hours:
+    switches, what opened, the autopilot's own decision log, guard blocks, strategy skips."""
+    from engine.common.trading.killswitch import get_kill_state
+
+    sym = _sym(a)
+    hours = max(1, min(int(a.get("hours") or 24), 168))
+    since = datetime.now(UTC) - timedelta(hours=hours)
+    out = [f"Why trades were / were not taken on {sym}, last {hours} h:"]
+    k = await get_kill_state(c.pool)
+    out.append(f"Kill switch: {'ON (' + str(k.reason) + ')' if k.active else 'off'}")
+    bot = await c.pool.fetchrow("SELECT mode FROM bot_config WHERE id = 1")
+    out.append(f"Bot (READY setups): {bot['mode'] if bot else 'unknown'}")
+    strat = await c.pool.fetch(
+        "SELECT name, state, paused, params->>'symbol' AS symbol FROM strategies ORDER BY name"
+    )
+    on = [
+        f"{r['name']} ({r['state']}{', paused' if r['paused'] else ''})"
+        for r in strat
+        if (r["symbol"] in (None, sym)) and r["state"] in ("paper", "live")
+    ]
+    out.append("Strategies switched on for it: " + (", ".join(on) or "none"))
+    book = await c.pool.fetchrow("SELECT * FROM autopilot_books WHERE symbol = $1", sym)
+    if book:
+        paused = book["paused_until"] and book["paused_until"] > datetime.now(UTC)
+        out.append(
+            f"Autopilot book: {book['mode']}"
+            + (
+                f", PAUSED until {book['paused_until']:%H:%M} UTC ({book['pause_reason']})"
+                if paused
+                else ""
+            )
+        )
+    opened = await c.pool.fetch(
+        "SELECT strategy, mode, count(*) AS n, count(*) FILTER (WHERE closed_at IS NULL) AS open"
+        " FROM bot_trades WHERE symbol = $1 AND opened_at >= $2 AND result IS DISTINCT FROM"
+        " 'refused' GROUP BY strategy, mode ORDER BY n DESC",
+        sym,
+        since,
+    )
+    out.append("Trades opened: " + (", ".join(
+        f"{r['strategy']} {r['mode']} {r['n']}" + (f" ({r['open']} open)" if r["open"] else "")
+        for r in opened) or "none"))  # fmt: skip
+    refused = await c.pool.fetch(
+        "SELECT reject_reason, count(*) AS n FROM order_intents WHERE status = 'rejected'"
+        " AND created_at >= $1 AND symbol = $2 GROUP BY reject_reason",
+        since,
+        sym,
+    )
+    if refused:
+        out.append("Orders refused by Risk: " + ", ".join(
+            f"{r['reject_reason']} x{r['n']}" for r in refused))  # fmt: skip
+    blocks = await c.pool.fetch(
+        "SELECT guard, count(*) AS n, (array_agg(reason ORDER BY ts DESC))[1] AS last"
+        " FROM entry_blocks WHERE symbol = $1 AND ts >= $2 GROUP BY guard ORDER BY n DESC",
+        sym,
+        since,
+    )
+    out.append("Entries blocked by the guards:" if blocks else "Entries blocked: none")
+    out += [f"- {r['guard']} x{r['n']}; latest: {r['last']}" for r in blocks]
+    names = [r["name"] for r in strat if r["symbol"] in (None, sym)]
+    skips = await c.pool.fetch(
+        "SELECT name, detail->>'why' AS why, count(*) AS n FROM strategy_events"
+        " WHERE kind = 'skip' AND ts >= $1 AND name = ANY($2::text[])"
+        " GROUP BY name, why ORDER BY n DESC LIMIT 8",
+        since,
+        names,
+    )
+    sig = await c.pool.fetchval(
+        "SELECT count(*) FROM strategy_events WHERE kind = 'signal' AND ts >= $1"
+        " AND name = ANY($2::text[])",
+        since,
+        names,
+    )
+    out.append(f"Strategy signals: {sig}" + ("; skipped:" if skips else ""))
+    out += [f"- {r['name']}: {r['why']} x{r['n']}" for r in skips]
+    ideas = await c.pool.fetch(
+        "SELECT kind, count(*) AS n FROM alert_log WHERE kind LIKE 'signal.%'"
+        " AND payload->>'symbol' = $1 AND ts >= $2 GROUP BY kind ORDER BY n DESC",
+        sym,
+        since,
+    )
+    out.append("Idea alerts: " + (", ".join(f"{r['kind']} x{r['n']}" for r in ideas) or "none"))
+    if c.bus is not None:
+        raw = await c.bus.redis.lrange(f"{c.bus.prefix}autopilot:log:{sym}", 0, 7)
+        notes = []
+        for x in raw:
+            try:
+                d = json.loads(x)
+            except ValueError:
+                continue
+            if d.get("ts", 0) >= since.timestamp():
+                t = datetime.fromtimestamp(d["ts"], UTC)
+                notes.append(f"- {t:%H:%M} {d.get('text')}")
+        out.append("Autopilot decisions (newest first):" if notes else "Autopilot decisions: none")
+        out += notes
+    return "\n".join(out)
+
+
 async def recall(c: Ctx, a: dict[str, Any]) -> str:
     q = str(a.get("query") or "").strip()
     rows = await c.pool.fetch(
@@ -903,6 +1002,12 @@ TOOLS: tuple[Tool, ...] = (
          " COOLDOWN / HALTED with until when. scope autopilot (per book) or all strategies.",
          _obj({"symbol": SYM, "scope": {"type": "string", "enum": ["autopilot", "all"]}}),
          circuit_breaker),
+    Tool("why_no_trades", "read", "Why trades were or were not taken on a symbol in the last"
+         " hours: kill switch, bot and strategies on / off, autopilot book and its decision log,"
+         " trades opened, orders Risk refused, guard blocks, strategy skips, idea alerts. Call it"
+         " FIRST for 'why no trades / orders' questions.",
+         _obj({"symbol": SYM, "hours": {"type": "integer", "minimum": 1, "maximum": 168}}),
+         why_no_trades),
     Tool("guard_stats", "read", "What the entry guards (side cooldown, reversal lock, bounce"
          " filter, news blackout, circuit breaker) blocked, per guard and symbol, and how each"
          " blocked signal would have ended: losses saved vs winners missed.",

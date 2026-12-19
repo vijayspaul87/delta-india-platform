@@ -94,3 +94,29 @@ async def test_circuit_gate_coach_and_playbook(pg_pool, bus):
     assert "BTCUSD paper:" in out and "7 days 3 trades -0.50R, 1 won" in out
     _, out, ok = await T.run_tool(c, "circuit_breaker", {})
     assert ok and "autopilot BTCUSD" in out and "autopilot XAUTUSD" in out
+
+
+async def test_why_no_trades_gathers_what_decides_entries(pg_pool, bus):
+    from engine.common import jsonx
+
+    await books(pg_pool)
+    now = datetime.now(UTC)
+    await pg_pool.execute(
+        "INSERT INTO entry_blocks (ts, strategy, mode, symbol, side, guard, reason, entry,"
+        " stop_loss, take_profit) VALUES ($1, 'ob_zones_7m', 'paper', 'BTCUSD', 'sell',"
+        " 'bounce filter', 'bounce filter: up 1,900 from the 44,500 low', 45000, 45300, 44400)",
+        now - timedelta(hours=1),
+    )
+    await pg_pool.execute(
+        "INSERT INTO strategy_events (name, kind, detail) VALUES"
+        " ('mtf_trend', 'signal', '{}'), ('mtf_trend', 'skip', '{\"why\": \"kill switch is on\"}')"
+    )
+    note = {"ts": now.timestamp() - 60, "text": "skipped Retest SELL: lab verdict"}
+    await bus.redis.lpush(f"{bus.prefix}autopilot:log:BTCUSD", jsonx.dumps(note).decode())
+    c = T.Ctx(pg_pool, bus, None)
+    _, out, ok = await T.run_tool(c, "why_no_trades", {"symbol": "BTCUSD", "hours": 24})
+    assert ok, out
+    assert "Kill switch: off" in out and "Trades opened: none" in out
+    assert "- bounce filter x1; latest: bounce filter: up 1,900" in out
+    assert "skipped Retest SELL: lab verdict" in out
+    assert "Autopilot book: paper" in out or "Autopilot book: off" in out

@@ -2,7 +2,17 @@
 // their colours from chartColors(). Black is the default; the choice is kept in this browser.
 import { useSyncExternalStore } from "react";
 
-export type Theme = "black" | "dark" | "aurora" | "ocean" | "sunset" | "light";
+export type Theme =
+  | "black"
+  | "dark"
+  | "aurora"
+  | "ocean"
+  | "sunset"
+  | "light"
+  | "neural"
+  | "soft"
+  | "compact"
+  | "paper";
 export const THEMES: [Theme, string][] = [
   ["black", "Black"],
   ["dark", "Dark"],
@@ -10,7 +20,14 @@ export const THEMES: [Theme, string][] = [
   ["ocean", "Ocean"],
   ["sunset", "Sunset"],
   ["light", "Light"],
+  ["neural", "Neural (HUD look)"],
+  ["soft", "Soft (rounded look)"],
+  ["compact", "Compact (terminal look)"],
+  ["paper", "Paper (editorial look)"],
 ];
+/** Themes with a light background (light inputs, dark text). */
+export const LIGHT_THEMES: Theme[] = ["light", "soft", "paper"];
+export const isLight = (t: Theme): boolean => LIGHT_THEMES.includes(t);
 const DEFAULT: Theme = "black";
 const BAR: Record<Theme, string> = {
   black: "#000000",
@@ -19,6 +36,10 @@ const BAR: Record<Theme, string> = {
   ocean: "#04141d",
   sunset: "#1a0e1d",
   light: "#f3f5f9",
+  neural: "#05080d",
+  soft: "#eceff3",
+  compact: "#15181b",
+  paper: "#fffdf8",
 };
 const KEY = "ta.theme";
 const listeners = new Set<() => void>();
@@ -69,6 +90,42 @@ export const CHART_COLORS = {
     up: "#34d399",
     down: "#fb7185",
   },
+  neural: {
+    bg: "#070c13",
+    text: "#bfeaf7",
+    grid: "#0e1a26",
+    border: "#16384a",
+    mid: "#3f6b7c",
+    up: "#3dffb0",
+    down: "#ff4d7d",
+  },
+  soft: {
+    bg: "#f6f8fa",
+    text: "#4a525e",
+    grid: "#e6eaf0",
+    border: "#d9dee6",
+    mid: "#a2aab6",
+    up: "#1f9d74",
+    down: "#e0525a",
+  },
+  compact: {
+    bg: "#181b1f",
+    text: "#c3c8cf",
+    grid: "#22262b",
+    border: "#2a2f36",
+    mid: "#5f6670",
+    up: "#26c281",
+    down: "#f0525c",
+  },
+  paper: {
+    bg: "#fffdf8",
+    text: "#4a4237",
+    grid: "#f1ece1",
+    border: "#e0d9cb",
+    mid: "#aca291",
+    up: "#2b7a52",
+    down: "#b8433a",
+  },
   sunset: {
     bg: "#1c1020",
     text: "#f1d9d2",
@@ -94,13 +151,14 @@ let current: Theme = read();
 
 export function applyTheme(t: Theme = current): void {
   document.documentElement.dataset.theme = t;
+  document.documentElement.dataset.tone = isLight(t) ? "light" : "dark";
   const bar = BAR[t];
   document
     .querySelector('meta[name="theme-color"]')
     ?.setAttribute("content", bar);
   document
     .querySelector('meta[name="color-scheme"]')
-    ?.setAttribute("content", t === "light" ? "light" : "dark");
+    ?.setAttribute("content", isLight(t) ? "light" : "dark");
 }
 
 export function setTheme(t: Theme): void {
