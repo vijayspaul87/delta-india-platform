@@ -850,6 +850,10 @@ test("jarvis: the core, panels, thoughts with answers and the live behind-the-sc
   await expect(page.getByTestId("jv-idea")).toHaveCount(0);
   await page.getByTestId("jv-ask").fill("Why did BTC lose today?");
   await expect(page.getByRole("button", { name: "Ask", exact: true })).toBeDisabled(); // off without a key
+  await page.getByTestId("jv-ask").press("Enter"); // Enter sends (no new line); off here, so nothing goes
+  await expect(page.getByTestId("jv-ask")).toHaveValue("Why did BTC lose today?");
+  await page.getByTestId("jv-ask").press("Shift+Enter"); // Shift+Enter is a new line
+  await expect(page.getByTestId("jv-ask")).toHaveValue("Why did BTC lose today?\n");
   errs.check();
 });
 
@@ -875,6 +879,12 @@ test("jarvis: tabs, one section at a time, the tab survives a reload and opens f
   if (await handsFree.count()) {
     await expect(handsFree).toBeChecked();
     await handsFree.uncheck();
+  }
+  const wake = page.getByTestId("jv-wake"); // always listening: needs Jarvis on (no key here)
+  if (await wake.count()) {
+    await expect(wake).not.toBeChecked();
+    await wake.click();
+    await expect(wake).not.toBeChecked();
   }
   await page.reload();
   await expect(page.getByTestId("jv-lang")).toHaveValue("kn");

@@ -55,6 +55,9 @@ export interface ListenOpts {
   onFinal: (text: string) => void;
   onEnd?: () => void;
   onError?: (message: string) => void;
+  /** Keep listening across pauses (the always-on wake word); each finished phrase goes to onSegment. */
+  continuous?: boolean;
+  onSegment?: (text: string, confidence: number) => void;
 }
 
 const ERRORS: Record<string, string> = {
@@ -72,15 +75,17 @@ export function listen(opts: ListenOpts, w?: any): { stop: () => void } | null {
   const rec = new C();
   rec.lang = opts.lang ?? "en-IN";
   rec.interimResults = true;
-  rec.continuous = false;
+  rec.continuous = !!opts.continuous;
   rec.maxAlternatives = 1;
   let final = "";
   rec.onresult = (e: any) => {
     let interim = "";
     for (let i = e.resultIndex; i < e.results.length; i++) {
       const r = e.results[i];
-      if (r.isFinal) final += r[0].transcript;
-      else interim += r[0].transcript;
+      if (r.isFinal) {
+        if (opts.onSegment) opts.onSegment(String(r[0].transcript).trim(), Number(r[0].confidence) || 0);
+        else final += r[0].transcript;
+      } else interim += r[0].transcript;
     }
     if (interim) opts.onInterim?.((final + interim).trim());
   };
@@ -99,6 +104,38 @@ export function listen(opts: ListenOpts, w?: any): { stop: () => void } | null {
     return null;
   }
   return { stop: () => rec.stop() };
+}
+
+// The wake word as the browser writes it (English, Hindi, Kannada), with near-misses it
+// often hears. Only phrases that start with it are acted on in always-on mode, so a TV or
+// people talking nearby are ignored.
+const WAKE = ["jarvis", "jarvis's", "jarviss", "jervis", "jarves", "जार्विस", "जारविस", "जार्विज़", "ಜಾರ್ವಿಸ್", "ಜಾರ್ವಿಸ"];
+const LEAD = ["hey", "hi", "ok", "okay", "hello", "हे", "ओके", "ಹೇ"];
+
+/**
+ * Always-on mode: the command after the wake word ("Jarvis, why no BTC trades?" ->
+ * "why no BTC trades?"), "" when only "Jarvis" was said, null when the phrase is not for
+ * Jarvis. The wake word must open the phrase (after an optional "hey" / "ok").
+ */
+export function wakeCommand(heard: string): string | null {
+  const words = heard.trim().split(/\s+/).filter(Boolean);
+  let i = 0;
+  while (i < words.length && i < 2 && LEAD.includes(clean(words[i] ?? ""))) i++;
+  if (i >= words.length || !WAKE.includes(clean(words[i] ?? ""))) return null;
+  return words
+    .slice(i + 1)
+    .join(" ")
+    .replace(/^[\s,.!?।-]+/, "")
+    .trim();
+}
+
+function clean(w: string): string {
+  return w.toLowerCase().replace(/[.,!?।:;"'’]+$/g, "").replace(/^["'‘]+/, "");
+}
+
+/** Too unsure to act on: the browser gave a confidence and it is low (0 means "not given"). */
+export function tooUnsure(confidence: number, min = 0.45): boolean {
+  return confidence > 0 && confidence < min;
 }
 
 /** Markdown answer -> what to read aloud: no markers, short sentences, units said plainly. */

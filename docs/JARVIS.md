@@ -139,6 +139,16 @@ One living screen, our own look (dark, cyan accent), works on the phone.
   recognition `en-IN` / `hi-IN` / `kn-IN`; `POST /jarvis/ask` takes `lang` and the prompt asks
   for the answer in that language). Hands-free reopens the mic after each spoken answer until
   a stop word, silence, or a tap. Heads-up alerts read aloud on other screens stay English.
+- **Always listening** (2026-12-19, off by default): the mic stays open while the Jarvis page
+  is open (the browser's continuous recognition, restarted when it ends, backing off after
+  errors). Only phrases that open with the wake word ("Jarvis, …" / "hey Jarvis …", also as
+  Hindi and Kannada write it) are acted on; "Jarvis" alone opens the mic for the question.
+  Phrases the browser scores below 0.45 confidence are dropped. The mic pauses while Jarvis
+  thinks or speaks (it never hears itself) and the screen is kept awake (Wake Lock). This is
+  not speaker recognition: anyone who says "Jarvis" is heard. Telling the owner's voice
+  apart would need the raw audio and a voice model; the browser's recognizer gives neither.
+- **Feed and ask box** (2026-12-19): the behind-the-scenes feed lists the newest step first;
+  Enter sends the question, Shift+Enter is a new line (not while an IME is choosing a word).
 
 ## 7. Build plan
 

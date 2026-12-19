@@ -20,6 +20,8 @@ import {
   undoable,
   istTime,
   mergeSteps,
+  newestFirst,
+  askKey,
   modelName,
   coreLabel,
   bookLine,
@@ -268,5 +270,16 @@ describe("page tabs", () => {
   });
   it("counts code changes waiting for the owner", () => {
     expect(codeWaiting([{ status: "proposed" }, { status: "ready" }, { status: "sent" }, { status: "deployed" }])).toBe(2);
+  });
+
+  it("feed: the latest step at the top", () => {
+    expect(newestFirst([{ id: 1 }, { id: 3 }, { id: 2 }]).map((x) => x.id)).toEqual([3, 2, 1]);
+  });
+
+  it("ask box: Enter sends, Shift+Enter and typing with an IME do not", () => {
+    expect(askKey("Enter", false, false)).toBe("send");
+    expect(askKey("Enter", true, false)).toBe("type");
+    expect(askKey("Enter", false, true)).toBe("type"); // Hindi / Kannada keyboard choosing a word
+    expect(askKey("a", false, false)).toBe("type");
   });
 });

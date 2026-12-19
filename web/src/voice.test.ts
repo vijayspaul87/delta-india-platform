@@ -12,6 +12,8 @@ import {
   speak,
   speakable,
   stopSpeaking,
+  tooUnsure,
+  wakeCommand,
 } from "./voice";
 
 class FakeRec {
@@ -84,6 +86,35 @@ describe("voice", () => {
     h!.stop();
     expect(final).toEqual(["how is gold today"]);
     expect(ended).toBe(true);
+  });
+
+  it("always-on: each finished phrase goes out with its confidence, the mic stays open", () => {
+    const got: [string, number][] = [];
+    listen({ continuous: true, onFinal: () => {}, onSegment: (t, c) => got.push([t, c]) }, { SpeechRecognition: FakeRec });
+    const r = FakeRec.last! as any;
+    expect(r.continuous).toBe(true);
+    const fin = (t: string, c?: number) => Object.assign([{ transcript: t, confidence: c }], { isFinal: true });
+    r.onresult({ resultIndex: 0, results: [fin(" jarvis how is gold ", 0.91)] });
+    r.onresult({ resultIndex: 1, results: [fin("x", 0.9), fin("tv noise")] });
+    expect(got).toEqual([["jarvis how is gold", 0.91], ["tv noise", 0]]);
+  });
+
+  it("acts only on phrases that start with the wake word", () => {
+    expect(wakeCommand("Jarvis, why no BTC trades today?")).toBe("why no BTC trades today?");
+    expect(wakeCommand("hey Jarvis how is gold")).toBe("how is gold");
+    expect(wakeCommand("ok jervis. status")).toBe("status");
+    expect(wakeCommand("Jarvis")).toBe("");
+    expect(wakeCommand("जार्विस आज बीटीसी क्यों नहीं")).toBe("आज बीटीसी क्यों नहीं");
+    expect(wakeCommand("ಜಾರ್ವಿಸ್ ಚಿನ್ನ ಹೇಗಿದೆ")).toBe("ಚಿನ್ನ ಹೇಗಿದೆ");
+    expect(wakeCommand("I told jarvis about it")).toBeNull(); // not addressed to Jarvis
+    expect(wakeCommand("the market is up")).toBeNull();
+    expect(wakeCommand("")).toBeNull();
+  });
+
+  it("drops phrases the browser is unsure of (0 means it gave no confidence)", () => {
+    expect(tooUnsure(0.2)).toBe(true);
+    expect(tooUnsure(0.8)).toBe(false);
+    expect(tooUnsure(0)).toBe(false);
   });
 
   it("says why listening failed, quietly ignores an abort, null without support", () => {

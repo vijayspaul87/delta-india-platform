@@ -34,6 +34,8 @@ import {
   type Voice,
   bookLine,
   liveLine,
+  newestFirst,
+  askKey,
   readyLine,
   watchStop,
   type JWatch,
@@ -74,6 +76,8 @@ import {
   speak,
   speakable,
   stopSpeaking,
+  tooUnsure,
+  wakeCommand,
   type JLang,
 } from "../voice";
 
@@ -233,10 +237,11 @@ function Feed({
   const [open, setOpen] = useState<number | null>(null);
   const [only, setOnly] = useState<string>("all");
   const box = useRef<HTMLDivElement>(null);
-  const shown = only === "all" ? steps : steps.filter((s) => (only === "act" ? s.kind === "act" : s.kind !== "skip"));
+  // newest first: the latest is always at the top, no scrolling to see it
+  const shown = newestFirst(only === "all" ? steps : steps.filter((s) => (only === "act" ? s.kind === "act" : s.kind !== "skip")));
   useEffect(() => {
     const el = box.current;
-    if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 80) el.scrollTop = el.scrollHeight;
+    if (el && el.scrollTop < 80) el.scrollTop = 0;
   }, [shown.length]);
   return (
     <Panel n="06" title="Behind the scenes (live)" testid="jv-feed">
@@ -986,6 +991,7 @@ export function JarvisPage() {
       return;
     }
     primeSpeech();
+    wakeRec.current?.stop(); // one mic at a time: the wake listener gives way to the tap
     setConvoOn(handsFree);
     startListening();
   };
@@ -1004,6 +1010,100 @@ export function JarvisPage() {
     localStorage.setItem("jv-convo", on ? "on" : "off");
     if (!on) setConvoOn(false);
   };
+  // ---- always listening: the mic stays open while the page is open; only phrases that start
+  // with "Jarvis" are acted on (a TV or other people are ignored), low-confidence phrases are
+  // dropped, and the mic pauses while Jarvis thinks or speaks so it never hears itself.
+  const [wake, setWake] = useState(() => localStorage.getItem("jv-wake") === "on");
+  const [wakeTick, setWakeTick] = useState(0);
+  const [wakeLive, setWakeLive] = useState(false);
+  const wakeRec = useRef<{ stop: () => void } | null>(null);
+  const wakeNext = useRef<string | null>(null);
+  const wakeFails = useRef(0);
+  useEffect(() => {
+    const canRun = wake && talk && !!s?.on && voice === "idle" && !convoRef.current && document.visibilityState === "visible";
+    if (!canRun) return;
+    let alive = true;
+    let errored = false;
+    wakeNext.current = null;
+    wakeRec.current = listen({
+      lang: bcpOf(lang),
+      continuous: true,
+      onFinal: () => undefined, // phrases arrive one by one in onSegment
+      onSegment: (t, conf) => {
+        if (tooUnsure(conf)) return;
+        const cmd = wakeCommand(t);
+        if (cmd === null || isStopWord(cmd)) return;
+        wakeFails.current = 0;
+        setHeard(t);
+        wakeNext.current = cmd;
+        wakeRec.current?.stop();
+      },
+      onEnd: () => {
+        wakeRec.current = null;
+        setWakeLive(false);
+        const cmd = wakeNext.current;
+        wakeNext.current = null;
+        if (cmd !== null) {
+          setConvoOn(handsFree);
+          if (cmd.length > 1) void ask(cmd, true);
+          else startListening(); // just "Jarvis": listen for the question
+          return;
+        }
+        if (!alive) return;
+        // the browser ends listening after a while: open it again (slower after errors)
+        const wait = errored ? Math.min(30_000, 2_000 * 2 ** Math.min(wakeFails.current, 4)) : 250;
+        setTimeout(() => setWakeTick((n) => n + 1), wait);
+      },
+      onError: (msg) => {
+        if (msg.startsWith("I did not hear")) return; // silence: just listen again
+        errored = true;
+        wakeFails.current += 1;
+        if (msg.startsWith("Microphone blocked") || msg.startsWith("Speech recognition is not allowed") || msg.startsWith("No microphone")) {
+          alive = false;
+          setWake(false);
+          localStorage.setItem("jv-wake", "off");
+          toast("error", `${msg} Always listening is off.`);
+        }
+      },
+    });
+    setWakeLive(!!wakeRec.current);
+    return () => {
+      alive = false;
+      if (wakeNext.current === null) wakeRec.current?.stop();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wake, talk, s?.on, voice, convo, lang, wakeTick]);
+  useEffect(() => {
+    const again = () => setWakeTick((n) => n + 1);
+    document.addEventListener("visibilitychange", again);
+    return () => document.removeEventListener("visibilitychange", again);
+  }, []);
+  // keep the screen on while always listening (phones stop the mic when the screen locks)
+  useEffect(() => {
+    if (!wake) return;
+    let lock: { release: () => Promise<void> } | null = null;
+    const nav = navigator as Navigator & { wakeLock?: { request: (t: "screen") => Promise<{ release: () => Promise<void> }> } };
+    const get = () => {
+      if (document.visibilityState === "visible" && nav.wakeLock) nav.wakeLock.request("screen").then((l) => (lock = l), () => undefined);
+    };
+    get();
+    document.addEventListener("visibilitychange", get);
+    return () => {
+      document.removeEventListener("visibilitychange", get);
+      void lock?.release().catch(() => undefined);
+    };
+  }, [wake]);
+  const toggleWake = () => {
+    const on = !wake;
+    if (on && !s?.on) {
+      toast("error", "Jarvis is off: it needs ANTHROPIC_API_KEY on the server.");
+      return;
+    }
+    if (on) primeSpeech(); // this tap lets iPhone read answers aloud later
+    setWake(on);
+    localStorage.setItem("jv-wake", on ? "on" : "off");
+  };
+
   const setLang = (l: JLang) => {
     setLangState(l);
     localStorage.setItem(JV_LANG_KEY, l);
@@ -1266,11 +1366,13 @@ export function JarvisPage() {
           data-testid="jv-ask"
           rows={2}
           maxLength={2000}
-          placeholder="Ask Jarvis… e.g. Why did the BTC autopilot lose today? Should gold stay paused?"
+          placeholder="Ask Jarvis… e.g. Why did the BTC autopilot lose today? (Enter sends, Shift+Enter new line)"
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && text.trim().length > 1) void ask();
+            if (askKey(e.key, e.shiftKey, e.nativeEvent.isComposing || e.keyCode === 229) !== "send") return;
+            e.preventDefault(); // Enter sends; Shift+Enter is a new line
+            if (text.trim().length > 1 && !act.busy && s?.on) void ask();
           }}
         />
         <div className="jv-ask-btns">
@@ -1310,6 +1412,16 @@ export function JarvisPage() {
             <label className="inline" title="After each answer the mic opens again by itself">
               <input type="checkbox" data-testid="jv-convo" checked={handsFree} onChange={toggleHandsFree} /> Hands-free conversation
             </label>
+          )}
+          {talk && (
+            <label className="inline" title="The mic stays open while this page is open; only what starts with “Jarvis” is acted on">
+              <input type="checkbox" data-testid="jv-wake" checked={wake} onChange={toggleWake} /> Always listening (say “Jarvis, …”)
+            </label>
+          )}
+          {wake && wakeLive && voice === "idle" && (
+            <span className="jv-convo-on" data-testid="jv-wake-on">
+              Listening for “Jarvis”: e.g. “Jarvis, why no BTC trades today?”
+            </span>
           )}
           {convo && (
             <span className="jv-convo-on" data-testid="jv-convo-on">

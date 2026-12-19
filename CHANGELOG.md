@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Changed (Jarvis: latest on top, Enter sends, always listening)
+- **Behind the scenes shows the newest first**, so the latest step is at the top without
+  scrolling.
+- **Enter sends your question**; Shift+Enter adds a new line. Typing Hindi or Kannada with
+  an on-screen keyboard that suggests words does not send by mistake.
+- **Always listening (say "Jarvis, …")**: a new switch under the ask box. While the Jarvis
+  page is open the mic stays on, and only what starts with "Jarvis" is acted on, so a TV or
+  people nearby are ignored. "Jarvis" alone opens the mic for your question. Unclear phrases
+  are dropped, the mic pauses while Jarvis answers, and the screen stays on. It cannot tell
+  your voice from someone else's who says "Jarvis" (the browser does not allow that).
+
 ### Changed (Jarvis answers properly; nothing built twice; neutral themes)
 - **Jarvis's answer no longer disappears.** The page only looked for your question among
   Jarvis's last 15 tasks; on a busy day its background thoughts pushed the question out and

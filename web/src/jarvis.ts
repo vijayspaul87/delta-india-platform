@@ -216,6 +216,16 @@ export function modelName(m: string): string {
 }
 
 /** Add newer steps to the feed (no duplicates), keep the last `max`. */
+/** The feed shows the latest at the top. */
+export function newestFirst<T extends { id: number }>(steps: T[]): T[] {
+  return [...steps].sort((a, b) => b.id - a.id);
+}
+
+/** What a key does in the ask box: Enter sends, Shift+Enter (or typing with an IME) does not. */
+export function askKey(key: string, shift: boolean, composing: boolean): "send" | "type" {
+  return key === "Enter" && !shift && !composing ? "send" : "type";
+}
+
 export function mergeSteps(old: JStep[], add: JStep[], max = 300): JStep[] {
   const seen = new Set(old.map((s) => s.id));
   const out = [...old, ...add.filter((s) => !seen.has(s.id))].sort((a, b) => a.id - b.id);
