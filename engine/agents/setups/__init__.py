@@ -20,13 +20,14 @@ from engine.agents.setups.bot import IDEA_BE_R, Bot, bot_size, capped_risk, open
 from engine.agents.setups.monitor import TradeMonitor
 from engine.analysis.entry import VALID_S, Setup, load_params, load_setup
 from engine.analysis.obsignals import ob_signals
+from engine.analysis.smc import smc as smc_read
 from engine.common.bus import RedisBus
 from engine.common.mmactions import action_key, button, sign
 from engine.common.trading.edge import check_edges
 from engine.common.trading.entryguard import entry_block, resolve_blocks
 from engine.common.trading.limits import LimitStore, live_environment
 from engine.common.trading.streams import ALERTS
-from engine.strategies.registry import IDEA_STRATEGIES
+from engine.strategies.registry import IDEA_STRATEGIES, SMC_STRATEGIES
 
 NOT_PAPER = {"filtered"}  # near misses: a filter rejected them, so they are not traded
 RESOLVE_EVERY_S = 600  # how often blocked signals are scored (entry_blocks)
@@ -83,6 +84,7 @@ class SetupsAgent:
     ob_symbols: list[str] = field(default_factory=list)  # OB signal alerts (manual ideas)
     ob_minutes: int = 0  # their candle size; 0 = off
     _ob_bucket: int = 0
+    _smc_bucket: dict[int, int] = field(default_factory=dict)
     _resolved: float = 0.0
     _edged: float = 0.0
     _posted: list[float] = field(default_factory=list)
@@ -279,7 +281,37 @@ class SetupsAgent:
                 sent += 1
         return sent
 
-    async def _paper_idea(self, strategy: str, sym: str, s: dict[str, Any]) -> None:
+    async def smc_paper(self, now: float | None = None) -> int:
+        """Once per closed candle of each smart money timeframe (15m, 1h): a fresh SMC signal
+        becomes a paper trade of its strategy (smc_15m / smc_60m), like the idea types. No alert
+        is sent: the 2-year backtest found these losing after fees, so they are only measured.
+        Each signal once (its setup_id), also across restarts."""
+        if not self.ob_symbols:
+            return 0
+        now = now or time.time()
+        opened = 0
+        for minutes, strategy in SMC_STRATEGIES.items():
+            bucket = int(now) // (minutes * 60)
+            if self._smc_bucket.get(minutes) == bucket:
+                continue
+            self._smc_bucket[minutes] = bucket
+            for sym in self.ob_symbols:
+                res = await smc_read(self.pool, sym, minutes, days=1, now=now)
+                for s in res.get("signals") or []:
+                    if now - s["close_time"] > 2 * minutes * 60:
+                        continue  # only fresh signals (the 1m candles can lag a bar's close)
+                    ref = f"{strategy}:{sym}:{s['time']}"
+                    if await self.pool.fetchval(
+                        "SELECT 1 FROM bot_trades WHERE setup_id = $1", ref
+                    ):
+                        continue
+                    if await self._paper_idea(strategy, sym, s):
+                        opened += 1
+        return opened
+
+    async def _paper_idea(
+        self, strategy: str, sym: str, s: dict[str, Any]
+    ) -> dict[str, Any] | None:
         """An idea alert as a paper trade of its idea-type strategy (paper only): entry the
         alert's close, its stop, a 2R target; the bot closes it on 1m candles with fees. One
         open per strategy and symbol (later ideas wait)."""
@@ -287,15 +319,15 @@ class SetupsAgent:
             "SELECT state, paused FROM strategies WHERE name = $1", strategy
         )
         if row is None or row["paused"] or row["state"] != "paper":
-            return
+            return None
         lim = await LimitStore(self.pool).load(sym)
         if not s.get("stop") or not s.get("target_2r"):
-            return
+            return None
         plan = (float(s["entry"]), float(s["stop"]), float(s["target_2r"]))
         if await entry_block(
             self.pool, lim, strategy, "paper", datetime.now(UTC), sym, s["side"], plan
         ):
-            return  # news blackout or side guard
+            return None  # news blackout or side guard
         # sized by the bot's risk per trade (1 % of equity at most), like a bot paper trade
         cfg = await self.bot.config() if self.bot else {}
         risk = await capped_risk(self.pool, Decimal(str(cfg.get("risk_usd") or 0)))
@@ -304,9 +336,9 @@ class SetupsAgent:
         size = bot_size(risk, abs(Decimal(str(s["entry"])) - Decimal(str(s["stop"]))),
                         Decimal(cv) if cv else Decimal(1), cap) if risk > 0 else 1  # fmt: skip
         if size < 1:
-            return  # one contract risks more than the risk per trade
+            return None  # one contract risks more than the risk per trade
         risk_pts = abs(Decimal(str(s["entry"])) - Decimal(str(s["stop"])))
-        await open_paper_trade(
+        return await open_paper_trade(
             self.pool, self.bus, strategy, sym, s["side"], size,
             Decimal(str(s["entry"])), Decimal(str(s["stop"])), Decimal(str(s["target_2r"])),
             f"{strategy}:{sym}:{s['time']}", {"be_r": IDEA_BE_R, "risk_pts": float(risk_pts)},
@@ -338,6 +370,11 @@ class SetupsAgent:
             except Exception:
                 self.stats["errors"] += 1
                 log.exception("ob signal check failed")
+            try:
+                await self.smc_paper()
+            except Exception:
+                self.stats["errors"] += 1
+                log.exception("smc paper check failed")
             if time.time() - self._resolved >= RESOLVE_EVERY_S:
                 self._resolved = time.time()
                 try:  # score blocked signals: what the entry guards saved or missed

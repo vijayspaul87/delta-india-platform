@@ -45,17 +45,37 @@ export const IDEA_TYPES = [
     "Confluence STRONG",
     "8/8, or 7/8 with an OB idea or a retest (a subset of Confluence)",
   ],
-  ["missed_near", "Near miss", "An OB zone rejection the strategy skipped (one rule failed)"],
-  ["missed_reversal", "Reversal", "A possible 30m trend reversal (change of character)"],
+  [
+    "missed_near",
+    "Near miss",
+    "An OB zone rejection the strategy skipped (one rule failed)",
+  ],
+  [
+    "missed_reversal",
+    "Reversal",
+    "A possible 30m trend reversal (change of character)",
+  ],
   ["missed_retest", "Retest", "A missed idea's level came back and held"],
-  ["missed_failed", "False break", "A reversal's level gave way: the old trend goes on"],
+  [
+    "missed_failed",
+    "False break",
+    "A reversal's level gave way: the old trend goes on",
+  ],
   [
     "frvp_poc",
     "FRVP POC",
     "With the 4h trend, a pullback to the FRVP 1 POC rejected by a 7m candle",
   ],
+  [
+    "smc_15m",
+    "Smart money 15m",
+    "Price dips into a fair value gap with the structure and closes back out (15m)",
+  ],
+  ["smc_60m", "Smart money 1h", "The same smart money rule on 1h candles"],
 ] as const;
-const LABEL: Record<string, string> = Object.fromEntries(IDEA_TYPES.map(([n, l]) => [n, l]));
+const LABEL: Record<string, string> = Object.fromEntries(
+  IDEA_TYPES.map(([n, l]) => [n, l]),
+);
 
 const usd = signedUsd;
 const RESULT: Record<string, [string, string]> = {
@@ -84,15 +104,22 @@ export function ideaTotals(ideas: Idea[]) {
 /** The ideas shown for a filter: one type, "strong" (STRONG confluence only) or all. */
 export function filterIdeas(ideas: Idea[], f: string): Idea[] {
   if (f === "all") return ideas;
-  if (f === "confluence_strong") return ideas.filter((i) => i.type === "confluence" && i.strong);
+  if (f === "confluence_strong")
+    return ideas.filter((i) => i.type === "confluence" && i.strong);
   return ideas.filter((i) => i.type === f);
 }
 
 /** Bot -> Ideas, below the scoreboard by idea type: each type's paper strategy (OFF / PAPER)
  * and the recent ideas with how each did as a paper trade. Ideas for manual orders; the
  * paper strategies only measure them, the bot never trades them for real. */
-export function IdeasPanel({ stats }: { stats?: Record<string, Stats | undefined> }) {
-  const q = useQuery<IdeasResp>("/bot/ideas?days=14&limit=300", { pollMs: 60_000 });
+export function IdeasPanel({
+  stats,
+}: {
+  stats?: Record<string, Stats | undefined>;
+}) {
+  const q = useQuery<IdeasResp>("/bot/ideas?days=14&limit=300", {
+    pollMs: 60_000,
+  });
   const a = useAction();
   const [filter, setFilter] = useState("all");
   const setMode = (name: string, on: boolean) =>
@@ -113,10 +140,11 @@ export function IdeasPanel({ stats }: { stats?: Record<string, Stats | undefined
     <>
       <Card title="Idea types">
         <p className="small">
-          Idea alerts (Mattermost and the chart&apos;s markers) are <b>ideas for your own
-          orders</b>: the bot never trades them for real. Each type is also traded in{" "}
-          <b>paper</b> (entry at the alert, its stop, a 2R target, fees in) so its record shows
-          whether it is worth acting on. Judge a type after 20 closed trades.
+          Idea alerts (Mattermost and the chart&apos;s markers) are{" "}
+          <b>ideas for your own orders</b>: the bot never trades them for real.
+          Each type is also traded in <b>paper</b> (entry at the alert, its
+          stop, a 2R target, fees in) so its record shows whether it is worth
+          acting on. Judge a type after 20 closed trades.
         </p>
         <ErrorText error={q.error} />
         <div className="idea-types">
@@ -125,7 +153,11 @@ export function IdeasPanel({ stats }: { stats?: Record<string, Stats | undefined
             const on = !!st && !st.paused && st.state === "paper";
             const s = stats?.[name];
             return (
-              <div key={name} className="idea-type" data-testid={`idea-${name}`}>
+              <div
+                key={name}
+                className="idea-type"
+                data-testid={`idea-${name}`}
+              >
                 <div className="idea-type-text">
                   <b>{label}</b>{" "}
                   <Badge kind={on ? "info" : ""}>{on ? "PAPER" : "OFF"}</Badge>
@@ -133,15 +165,19 @@ export function IdeasPanel({ stats }: { stats?: Record<string, Stats | undefined
                   <div className="small">
                     {s && s.closed ? (
                       <>
-                        {s.closed} closed · win {Math.round((s.wins / s.closed) * 100)}% ·{" "}
-                        <span className={Number(s.total_pnl) >= 0 ? "pos" : "neg"}>
+                        {s.closed} closed · win{" "}
+                        {Math.round((s.wins / s.closed) * 100)}% ·{" "}
+                        <span
+                          className={Number(s.total_pnl) >= 0 ? "pos" : "neg"}
+                        >
                           {usd(s.total_pnl)}
                         </span>
                         {s.open ? ` · ${s.open} open` : ""}
                       </>
                     ) : (
                       <span className="muted">
-                        no closed paper trades yet{s?.open ? ` · ${s.open} open` : ""}
+                        no closed paper trades yet
+                        {s?.open ? ` · ${s.open} open` : ""}
                       </span>
                     )}
                   </div>
@@ -175,24 +211,28 @@ export function IdeasPanel({ stats }: { stats?: Record<string, Stats | undefined
       </Card>
       <Card title={`Recent ideas (${days} days)`}>
         <div className="idea-filter" role="group" aria-label="Idea type">
-          {[["all", "All"] as const, ...IDEA_TYPES.map(([n, l]) => [n, l] as const)].map(
-            ([f, l]) => (
-              <button
-                key={f}
-                type="button"
-                className={filter === f ? "primary" : ""}
-                aria-pressed={filter === f}
-                onClick={() => setFilter(f)}
-              >
-                {l} <span className="muted">{count(f)}</span>
-              </button>
+          {[
+            ["all", "All"] as const,
+            ...IDEA_TYPES.filter(([n]) => !n.startsWith("smc_")).map(
+              ([n, l]) => [n, l] as const,
             ),
-          )}
+          ].map(([f, l]) => (
+            <button
+              key={f}
+              type="button"
+              className={filter === f ? "primary" : ""}
+              aria-pressed={filter === f}
+              onClick={() => setFilter(f)}
+            >
+              {l} <span className="muted">{count(f)}</span>
+            </button>
+          ))}
         </div>
         {ideas.length ? (
           <>
             <p className="small" data-testid="idea-totals">
-              {tot.ideas} ideas · {tot.closed} closed in paper · {tot.wins} won ·{" "}
+              {tot.ideas} ideas · {tot.closed} closed in paper · {tot.wins} won
+              ·{" "}
               <b className={tot.r >= 0 ? "pos" : "neg"}>
                 {tot.r >= 0 ? "+" : ""}
                 {fmt(tot.r, 2)}R
@@ -239,7 +279,11 @@ export function IdeasPanel({ stats }: { stats?: Record<string, Stats | undefined
                         <b className={i.side === "buy" ? "pos" : "neg"}>
                           {i.side === "buy" ? "BUY" : "SELL"}
                         </b>{" "}
-                        <a href={`${BASE}/chart/${encodeURIComponent(i.symbol)}`}>{i.symbol}</a>
+                        <a
+                          href={`${BASE}/chart/${encodeURIComponent(i.symbol)}`}
+                        >
+                          {i.symbol}
+                        </a>
                         {i.trend && i.trend !== "none" && (
                           <span className="muted small"> · 4h {i.trend}</span>
                         )}
@@ -247,7 +291,9 @@ export function IdeasPanel({ stats }: { stats?: Record<string, Stats | undefined
                       <td className="small">
                         {price(String(i.entry))} ·{" "}
                         <span className="neg">{price(String(i.stop))}</span> ·{" "}
-                        <span className="pos">{price(String(i.target_2r))}</span>
+                        <span className="pos">
+                          {price(String(i.target_2r))}
+                        </span>
                       </td>
                       <td className="small">
                         {res ? (
@@ -256,7 +302,11 @@ export function IdeasPanel({ stats }: { stats?: Record<string, Stats | undefined
                             {i.paper && i.paper.result !== "open" && (
                               <>
                                 {" "}
-                                <span className={Number(i.paper.pnl_usd) >= 0 ? "pos" : "neg"}>
+                                <span
+                                  className={
+                                    Number(i.paper.pnl_usd) >= 0 ? "pos" : "neg"
+                                  }
+                                >
                                   {i.paper.r !== null
                                     ? `${i.paper.r >= 0 ? "+" : ""}${fmt(i.paper.r, 2)}R`
                                     : usd(i.paper.pnl_usd)}

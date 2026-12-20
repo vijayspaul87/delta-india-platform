@@ -1828,6 +1828,10 @@ test("smart money layer: a chart checkbox, its buy signal in the order card (Use
   const row = card.getByTestId("co-smc");
   await expect(row).toContainText("▲ SMC Buy 2/3");
   await expect(row).toContainText("1m ·");
+  // its track record beside it: the newest backtest and the paper trades (losing reads red)
+  const rec = card.getByTestId("co-smc-record");
+  await expect(rec).toHaveText("Backtest 1m: losing −0.40R · 2482 trades · paper 4 closed +0.25R");
+  await expect(rec).toHaveClass(/neg/);
   expect(seen.smc[0]).toContain("minutes=1");
   expect(seen.smc[0]).toContain("symbol=BTCUSD");
   // Debate: Jarvis argues both sides of this exact trade; it places nothing

@@ -27,7 +27,7 @@ import {
   type Level,
 } from "../levels";
 import type { ObSignals } from "../obSignals";
-import { smcWhy, type SmcData } from "../smc";
+import { smcRecordLine, smcWhy, type SmcData } from "../smc";
 
 export interface PriceAlert {
   id: number;
@@ -375,6 +375,7 @@ export function ChartOrderCard({
     setTpSet(tp);
     setSheet(side);
   };
+  const smcRec = smcRecordLine(smc?.record);
   const trendTag =
     trend !== "none" ? (
       <span className={`co-trend ${trend === "up" ? "pos" : "neg"}`}>
@@ -461,6 +462,15 @@ export function ChartOrderCard({
             ) : (
               <span className="muted small">price moved past it</span>
             )}
+          </div>
+        )}
+        {smcSig && smcRec && (
+          <div
+            className={`co-smc-rec small ${smcRec.tone}`}
+            data-testid="co-smc-record"
+            title="How these signals did: the newest backtest-lab run (2R, fees in) and their paper trades. Judge before you use them."
+          >
+            {smcRec.text}
           </div>
         )}
       </>

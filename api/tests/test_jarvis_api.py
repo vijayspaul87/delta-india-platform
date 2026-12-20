@@ -8,6 +8,7 @@ import pytest
 from api.routes import jarvis as jarvis_routes
 from engine.jarvis import engine as E
 from engine.jarvis import screen
+from engine.jarvis import tools as T
 
 
 class _Usage:
@@ -232,11 +233,83 @@ async def test_debate_one_trade_from_the_chart(api):
         assert (await api.req("POST", "/jarvis/debate", json=bad)).status_code == 422, bad
     sell = {**body, "side": "sell", "stop": 50300, "target": 49400}
     assert (await api.req("POST", "/jarvis/debate", json=sell)).status_code == 200
+    # kept to be graded: with no target the plan is graded at 2R
+    no_tgt = {k: v for k, v in sell.items() if k != "target"}
+    assert (await api.req("POST", "/jarvis/debate", json=no_tgt)).status_code == 200
+    rows = await pool.fetch("SELECT * FROM jarvis_debates ORDER BY id")
+    assert [(x["side"], float(x["target"])) for x in rows] == [
+        ("buy", 50600), ("sell", 49400), ("sell", 49400)]  # fmt: skip
+    assert rows[0]["source"] == "SMC signal 15m" and rows[0]["verdict"] is None
     api.app.state.core.settings = api.app.state.core.settings.model_copy(
         update={"anthropic_api_key": ""}
     )
     r = await api.req("POST", "/jarvis/debate", json=body)
     assert r.status_code == 503 and r.json()["detail"]["error"] == "jarvis_off"
+
+
+async def test_debate_verdicts_graded_by_the_price(api):
+    """A debate's verdict is stored when the thought ends, then the plan is replayed on the 1m
+    candles after it: AGREE is right when the target came first, DISAGREE when the stop did."""
+    from datetime import timedelta
+
+    from engine.jarvis import book
+
+    await api.create_user()
+    await api.login()
+    pool = api.pool
+    ids = []
+    for side, stop, target in (
+        ("buy", 49700, 50600),
+        ("buy", 49700, 50600),
+        ("sell", 50300, 49400),
+    ):
+        body = {"symbol": "BTCUSD", "side": side, "entry": 50000, "stop": stop, "target": target}
+        ids.append((await api.req("POST", "/jarvis/debate", json=body)).json()["id"])
+    for tid, v in zip(ids, ("AGREE", "DISAGREE", "CAUTION"), strict=True):
+        await pool.execute(
+            "UPDATE jarvis_tasks SET status = 'done', answer = $2 WHERE id = $1",
+            tid, f"**Bull:** a\n**Bear:** b\n**Verdict:** {v} - because",
+        )  # fmt: skip
+        assert await book.save_debate(pool, tid) == v
+    assert await book.save_debate(pool, ids[0]) is None  # once
+    ts = await pool.fetchval("SELECT min(ts) FROM jarvis_debates")
+    # the price rallies to 50700: the buys reach their target, the sell its stop
+    for k, px in enumerate([50100, 50400, 50700]):
+        await pool.execute(
+            "INSERT INTO candles (symbol, resolution, ts, open, high, low, close, volume, is_mark,"
+            " source) VALUES ('BTCUSD', '1m', $1, $2, $2, $2, $2, 0, false, 't')",
+            ts + timedelta(minutes=k + 1), px,
+        )  # fmt: skip
+    assert await book.grade_debates(pool, ts + timedelta(minutes=2)) == 0  # too soon
+    assert await book.grade_debates(pool, ts + timedelta(hours=1)) == 3
+    got = [(x["verdict"], x["outcome"], float(x["r"]))
+           for x in await pool.fetch("SELECT * FROM jarvis_debates ORDER BY id")]  # fmt: skip
+    assert got == [("AGREE", "target", 2.0), ("DISAGREE", "target", 2.0), ("CAUTION", "stop", -1.0)]
+    s = await book.debate_score(pool)
+    assert (s["agree_right"], s["agree"], s["disagree_right"], s["disagree"]) == (1, 1, 0, 1)
+    assert s["caution"] == 1 and s["accuracy"] == 0.5
+    assert s["text"] == "AGREE right 1 of 1, DISAGREE right 0 of 1 (50% right), CAUTION 1"
+    # a plan neither side reached expires after 3 days at the last close
+    body = {"symbol": "BTCUSD", "side": "buy", "entry": 50700, "stop": 50000, "target": 52000}
+    tid = (await api.req("POST", "/jarvis/debate", json=body)).json()["id"]
+    await pool.execute("UPDATE jarvis_tasks SET answer = 'Verdict: AGREE' WHERE id = $1", tid)
+    await book.save_debate(pool, tid)
+    t2 = await pool.fetchval("SELECT ts FROM jarvis_debates WHERE task_id = $1", tid)
+    await pool.execute(
+        "INSERT INTO candles (symbol, resolution, ts, open, high, low, close, volume, is_mark,"
+        " source) VALUES ('BTCUSD', '1m', $1, 51050, 51050, 51050, 51050, 0, false, 't')",
+        t2 + timedelta(minutes=5),
+    )
+    assert await book.grade_debates(pool, t2 + timedelta(hours=2)) == 0  # still open
+    assert await book.grade_debates(pool, t2 + timedelta(hours=73)) == 1
+    r = await pool.fetchrow("SELECT outcome, r FROM jarvis_debates WHERE task_id = $1", tid)
+    assert r["outcome"] == "expired" and float(r["r"]) == 0.5
+    # Jarvis reads them (and its record carries the score)
+    c = T.Ctx(pool, None, None)
+    tier, text, ok = await T.run_tool(c, "debates", {})
+    assert ok and tier == "read"
+    assert "AGREE right 2 of 2" in text and "BUY @ 50,000.00" in text and "target +2.00R" in text
+    assert "Chart debates: AGREE right 2 of 2" in book.record_text(await book.record(pool))
 
 
 async def test_memory_evidence_schedule_and_mattermost_jarvis(api):

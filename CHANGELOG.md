@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Added (smart money and the debates, measured)
+- Backtested the SMC signals on 2 years of BTC and 8 months of gold (signal's stop, 2R, fees):
+  losing on every timeframe, about break-even before fees; with the 4h trend or an OB idea no
+  better. Treat them as chart context, not entries.
+- The backtest lab tests SMC 15m, 1h, 4h and 1h with the 4h trend ("backtest everything").
+- The band's SMC row shows the newest backtest verdict and the paper record under the signal
+  (losing in red); Jarvis's `smc` tool says the same.
+- Fresh 15m / 1h SMC signals are paper-traded as `smc_15m` / `smc_60m` (Ideas screen: on / off;
+  no alerts), so they build a live record.
+- Chart debates are graded: the verdict is kept, then the plan is replayed on the candles after
+  it; Jarvis's new `debates` tool and its record show how often AGREE / DISAGREE were right.
+
 ### Changed (a lighter trading band on the full-screen chart)
 - Each band section (Position, New order, Daily loss limit, Nearest levels, Ideas) folds sideways
   to a one-line live summary with a click on its heading, and the band remembers it per section:

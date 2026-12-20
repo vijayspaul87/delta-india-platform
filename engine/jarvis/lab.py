@@ -10,6 +10,8 @@ A run tests, on each symbol (BTCUSD, XAUTUSD):
     ob_zones_tp; engine/backtest/run.py, Delta's fees + GST and slippage);
   - the autopilot's two setups with its current exits (engine/autopilot/pullback.py history);
   - FRVP POC retests (2R, stop to entry at +1R; engine/scripts/frvp_backtest.py);
+  - smart money signals on 15m, 1h and 4h, and 1h with the 4h trend (engine/analysis/smc.py),
+    traded like the idea alerts;
   - the bot's idea strategies, as it paper-trades them: Confluence (30m, 2R), Confluence
     STRONG, and the missed ideas (near miss, trend reversal, retest, false break). The live
     alert code (obsignals.signals_from) is replayed on a rolling window every 5 days, and each
@@ -49,6 +51,10 @@ IDEAS = {"confluence": "confluence", "confluence_strong": "confluence_strong",
 IDEA_STEP_DAYS = 5  # the live signals look at the last 400 30m candles (~8 days)
 IDEA_MAX_HOLD_DAYS = 30
 IDEA_BE_R = 0.8  # as engine/agents/setups/bot.py
+# smart money signals (engine/analysis/smc.py) per timeframe, traded like the idea alerts (their
+# stop, 2R, stop to entry at +0.8R): name -> (candle minutes, only with the 4h trend)
+SMC = {"smc_15m": (15, False), "smc_60m": (60, False), "smc_240m": (240, False),
+       "smc_60m_trend": (60, True)}  # fmt: skip
 AUTOPILOT = {"pullback": "Autopilot: pullback in the 4h trend",
              "countertrend": "Autopilot: counter-trend at a key level"}  # fmt: skip
 
@@ -256,6 +262,28 @@ def _ideas(one: list[Any], start: int, info: dict[str, float],
     return out
 
 
+def smc_trades(one: list[Any], start: int, info: dict[str, float]) -> dict[str, list[float]]:
+    """R per trade of each smart money row: the signals the live code finds bar by bar (decided
+    at each bar's close), traded as an idea alert is (idea_trades)."""
+    from engine.analysis.smc import analyse, trend_4h
+    from engine.strategies.ta import resample
+
+    trend = trend_4h(one)
+    by_m: dict[int, list[dict[str, Any]]] = {}
+    out = {}
+    for name, (m, with_trend) in SMC.items():
+        if m not in by_m:
+            sigs = analyse(resample(one, m), m).signals
+            by_m[m] = [{**x, "status": "smc"} for x in sigs if x["close_time"] >= start]
+        sigs = by_m[m]
+        if with_trend:
+            sigs = [
+                x for x in sigs if trend(int(x["close_time"])) == (1 if x["side"] == "buy" else -1)
+            ]
+        out[name] = idea_trades(one, sigs, "smc", False, info)
+    return out
+
+
 async def _saved(pool: Any, name: str) -> dict[str, Any]:
     from engine.strategies.registry import SCHEMAS
 
@@ -284,7 +312,7 @@ async def test_symbol(pool: Any, source: str, sym: str, days: int) -> list[dict[
     mark = source == "delta" and await has_mark(pool, sym)
     one = await load_1m(pool, series(source, sym), now - timedelta(days=days + WARMUP_DAYS),
                         mark=mark)  # fmt: skip
-    names = [*SCHEMAS, *AUTOPILOT, "frvp_poc", *IDEAS.values()]
+    names = [*SCHEMAS, *AUTOPILOT, "frvp_poc", *IDEAS.values(), *SMC]
     if not one or (one[-1].time - one[0].time) < (WARMUP_DAYS + MIN_DAYS) * 86400:
         return [{"strategy": n, "label": AUTOPILOT.get(n) or strategy_name(n), "symbol": sym,
                  "trades": 0, "avg_r": None, "win_rate": None, "pf": None, "total_r": 0.0,
@@ -308,6 +336,9 @@ async def test_symbol(pool: Any, source: str, sym: str, days: int) -> list[dict[
     minutes = get_settings().ob_signal_minutes or 7
     ideas = await asyncio.to_thread(_ideas, one, start, info, minutes)
     for name, rs in ideas.items():
+        rows.append(result(name, strategy_name(name), sym, rs))
+    smc = await asyncio.to_thread(smc_trades, one, start, info)
+    for name, rs in smc.items():
         rows.append(result(name, strategy_name(name), sym, rs))
     return rows
 
@@ -409,6 +440,78 @@ async def latest(pool: Any, rid: int | None = None) -> dict[str, Any] | None:
     d = dict(r)
     d["rows"] = jsonx.loads(d["rows"]) if isinstance(d["rows"], str | bytes) else d["rows"]
     return d
+
+
+async def smc_record(pool: Any, symbol: str, minutes: int) -> dict[str, Any]:
+    """How smart money signals on `minutes` candles have done: the newest finished lab run's row
+    (tested on 15m, 1h, 4h) and the live paper trades (15m, 1h). For the chart card and Jarvis."""
+    from engine.strategies.registry import SMC_STRATEGIES
+
+    name = f"smc_{minutes}m"
+    out: dict[str, Any] = {"minutes": minutes, "tested": name in SMC, "lab": None, "paper": None}
+    if name in SMC:
+        r = await pool.fetchrow(
+            "SELECT id, finished_at, source, days, rows FROM jarvis_backtests WHERE status ="
+            " 'done' ORDER BY id DESC LIMIT 1"
+        )
+        rows = (
+            (jsonx.loads(r["rows"]) if isinstance(r["rows"], str | bytes) else r["rows"])
+            if r
+            else []
+        )
+        row = next((x for x in rows or [] if x["strategy"] == name and x["symbol"] == symbol), None)
+        if row is not None and r is not None:
+            out["lab"] = {
+                "run": r["id"],
+                "finished_at": r["finished_at"],
+                "source": r["source"],
+                "days": r["days"],
+                "verdict": row["verdict"],
+                "trades": row["trades"],
+                "avg_r": row["avg_r"],
+                "win_rate": row["win_rate"],
+                "pf": row["pf"],
+            }
+    strat = SMC_STRATEGIES.get(minutes)
+    if strat:
+        p = await pool.fetchrow(
+            "SELECT count(*) FILTER (WHERE closed_at IS NOT NULL) AS closed,"
+            " count(*) FILTER (WHERE closed_at IS NULL) AS open,"
+            " avg(coalesce(r_mult, pnl_usd / NULLIF(risk_usd, 0))) FILTER (WHERE closed_at IS NOT"
+            " NULL) AS avg_r, count(*) FILTER (WHERE pnl_usd > 0) AS wins"
+            " FROM bot_trades WHERE strategy = $1 AND symbol = $2 AND mode = 'paper'"
+            " AND result IS DISTINCT FROM 'refused'",
+            strat, symbol,
+        )  # fmt: skip
+        out["paper"] = {
+            "strategy": strat,
+            "closed": int(p["closed"]),
+            "open": int(p["open"]),
+            "wins": int(p["wins"]),
+            "avg_r": round(float(p["avg_r"]), 3) if p["avg_r"] is not None else None,
+        }
+    return out
+
+
+def record_text(rec: dict[str, Any]) -> str:
+    """One sentence on a smart money record (Jarvis reads it before suggesting a signal)."""
+    m = rec["minutes"]
+    lab = rec.get("lab")
+    if lab:
+        head = (
+            f"Backtest (run #{lab['run']}): {m}m signals {lab['verdict']},"
+            f" {(lab['avg_r'] or 0):+.2f}R per trade over {lab['trades']} trades after fees."
+        )
+    elif rec.get("tested"):
+        head = f"Backtest: {m}m signals not in a lab run yet (backtest everything to test them)."
+    else:
+        head = f"Backtest: the lab tests 15m, 1h and 4h smart money signals, not {m}m."
+    p = rec.get("paper")
+    if p and p["closed"]:
+        head += f" Paper: {p['closed']} closed, {(p['avg_r'] or 0):+.2f}R per trade."
+    elif p:
+        head += " Paper: no closed trades yet."
+    return head
 
 
 async def main(argv: list[str]) -> int:

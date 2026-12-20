@@ -82,6 +82,7 @@ CASES: tuple[Case, ...] = (
         "odds_both_sides",
     ),
     C("Any fair value gap or change of character on the BTC 15 minute?", "smc"),
+    C("How did your debate verdicts do, were you right?", "debates"),
     C("Bull vs bear on a gold long at 2650 with a 2640 stop", "playbook", "pre_trade_check"),
     C("Refuse orders with a stop too close or reward under 1.5R", "tighten_my_guards"),
     C("Trail the stop on my bitcoin long, it's well in profit", "my_position_plan", "positions"),

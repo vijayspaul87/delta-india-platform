@@ -5373,3 +5373,8 @@ label:has(> input[type="radio"]:first-child) {
 .co-upnl-sum {
   font-weight: 700;
 }
+.co-smc-rec {
+  margin: -2px 0 2px;
+  font-size: 11px;
+  white-space: nowrap;
+}

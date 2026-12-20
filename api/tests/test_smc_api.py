@@ -50,3 +50,64 @@ async def test_smc_route_and_jarvis_tool(api):
     assert "structure up" in text and "latest signal BUY at 103.2" in text
     _, text, _ = await T.run_tool(c, "smc", {"symbol": "XAUTUSD"})
     assert "No smart money read" in text or "not enough" in text
+
+
+async def test_smc_signals_paper_traded_with_their_record(api):
+    """A fresh SMC signal becomes a paper trade of smc_15m (once, also after a restart); the
+    chart and Jarvis see the newest backtest verdict and the paper record beside the signal."""
+    from engine.agents.setups import SetupsAgent
+    from engine.common import jsonx
+
+    await api.create_user()
+    await api.login()
+    pool = api.pool
+    await _store(pool, "BTCUSD", _story(), datetime.now(UTC))
+    d = (await api.req("GET", "/market/smc?symbol=BTCUSD&minutes=15&days=2")).json()
+    sig = d["signals"][0]
+    assert d["record"] == {"minutes": 15, "tested": True, "lab": None,
+                           "paper": {"strategy": "smc_15m", "closed": 0, "open": 0, "wins": 0,
+                                     "avg_r": None}}  # fmt: skip
+    bus = api.app.state.core.bus
+    agent = SetupsAgent(pool, bus, ["BTCUSD"], "http://x", ob_symbols=["BTCUSD"], ob_minutes=7)
+    now = sig["close_time"] + 120
+    assert await agent.smc_paper(now) == 1
+    t = await pool.fetchrow("SELECT * FROM bot_trades WHERE strategy = 'smc_15m'")
+    assert t["mode"] == "paper" and t["side"] == "buy" and float(t["entry"]) == 103.2
+    assert t["setup_id"] == f"smc_15m:BTCUSD:{sig['time']}"
+    assert await agent.smc_paper(now + 5) == 0  # same candle: not looked at again
+    again = SetupsAgent(pool, bus, ["BTCUSD"], "http://x", ob_symbols=["BTCUSD"], ob_minutes=7)
+    assert await again.smc_paper(now) == 0  # after a restart: the same signal once
+    # too old: not taken
+    late = SetupsAgent(pool, bus, ["BTCUSD"], "http://x", ob_symbols=["BTCUSD"], ob_minutes=7)
+    await pool.execute("DELETE FROM bot_trades")
+    assert await late.smc_paper(sig["close_time"] + 3 * 900) == 0
+    # switched off on the Ideas screen: not traded
+    await pool.execute("UPDATE strategies SET paused = true WHERE name = 'smc_15m'")
+    assert await SetupsAgent(pool, bus, ["BTCUSD"], "http://x", ob_symbols=["BTCUSD"],
+                             ob_minutes=7).smc_paper(now) == 0  # fmt: skip
+    await pool.execute("UPDATE strategies SET paused = false WHERE name = 'smc_15m'")
+    assert await SetupsAgent(pool, bus, ["BTCUSD"], "http://x", ob_symbols=["BTCUSD"],
+                             ob_minutes=7).smc_paper(now) == 1  # fmt: skip
+    # listed with its switch on the Ideas screen
+    ideas = (await api.req("GET", "/bot/ideas")).json()
+    assert ideas["strategies"]["smc_15m"] == {"state": "paper", "paused": False}
+    assert ideas["strategies"]["smc_60m"]["state"] == "paper"
+    # the newest finished backtest run's row, beside the paper record
+    row = {"strategy": "smc_15m", "label": "x", "symbol": "BTCUSD", "trades": 2482,
+           "avg_r": -0.398, "win_rate": 22.0, "pf": 0.48, "verdict": "losing"}  # fmt: skip
+    rid = await pool.fetchval(
+        "INSERT INTO jarvis_backtests (created_by, source, days, symbols, status, rows,"
+        " finished_at) VALUES ('t', 'delta', 730, '{BTCUSD}', 'done', $1::jsonb, now())"
+        " RETURNING id",
+        jsonx.dumps([row]).decode(),
+    )
+    rec = (await api.req("GET", "/market/smc?symbol=BTCUSD&minutes=15&days=2")).json()["record"]
+    assert rec["lab"]["run"] == rid and rec["lab"]["verdict"] == "losing"
+    assert rec["lab"]["trades"] == 2482 and rec["paper"]["open"] == 1
+    five = (await api.req("GET", "/market/smc?symbol=BTCUSD&minutes=5&days=2")).json()["record"]
+    assert five["tested"] is False and five["lab"] is None and five["paper"] is None
+    # Jarvis reads the same before it suggests a signal
+    c = T.Ctx(pool, None, None)
+    _, text, _ = await T.run_tool(c, "smc", {"symbol": "BTCUSD", "minutes": 15, "days": 2})
+    assert f"Backtest (run #{rid}): 15m signals losing, -0.40R per trade" in text
+    assert "Paper: no closed trades yet." in text

@@ -207,7 +207,15 @@ class Strategy:
   ATR), targets 2R / 4R; sells mirror; one signal per gap; score /3 (+1 discount / premium half,
   +1 after a sweep of the other side within 20 bars). Ideas for manual orders: the order card's
   SMC row has Use (fills the order sheet's stop / target; the owner still holds to confirm, Risk
-  -> Execution as always) and Debate. Shown in the band on laptop widths too while live.
+  -> Execution as always) and Debate. A live signal shows in the band even when Ideas is folded.
+  Measured (2026-12-20, 2 years of BTC 1m, 8 months of gold, the signal's stop, 2R, stop to
+  entry at +0.8R, fees + GST): losing on every timeframe (BTC 15m -0.40R, 1h -0.15R per trade;
+  about break-even before fees), with the 4h trend or an OB idea no better. So: the backtest
+  lab tests SMC 15m / 1h / 4h and 1h with the 4h trend (EMA 50 of 4h closes); the band's SMC
+  row shows the newest lab verdict and the paper record under the signal (`record` in GET
+  /market/smc; Jarvis `smc` adds it); and the setups agent paper-trades every fresh 15m / 1h
+  signal as strategies `smc_15m` / `smc_60m` (migration 0058; no alert; on / off on the Ideas
+  screen; not bot strategies).
 - **Bull vs bear debate** (`engine/jarvis/playbooks/debate.md`, TradingAgents idea, Apache-2.0,
   own words): Jarvis's second opinion on every bot open (setup trigger) and the order card's
   **Debate** button (`POST /jarvis/debate`: symbol, side, entry, stop, optional target, source;
@@ -215,7 +223,11 @@ class Strategy:
   regime, 4h trend, levels, smc, odds), then judge: a hard-rule bear point wins outright, close
   calls are CAUTION. Five phone lines: Bull, Bear, Verdict (AGREE / CAUTION / DISAGREE, still
   graded against the trade), Proves it wrong, Watch. Same one thought as before, slightly longer
-  answer; it never places or changes orders.
+  answer; it never places or changes orders. Chart debates are graded too (`jarvis_debates`,
+  migration 0058): the verdict is stored when the thought ends, then every 10 minutes the plan is
+  replayed on the 1m candles after it (target first: AGREE right; stop first: DISAGREE right;
+  CAUTION counted; neither in 3 days: expired at the last close; R before fees; no target given
+  = 2R). Jarvis `debates` and its record show the score.
 - **Jarvis on these** (docs/JARVIS.md §9a): read tools `report_card`, `edge_check`, plans in
   `positions`; safe (undoable) `my_position_plan` (trail / part profit ON), `tighten_my_guards`
   (stricter only), `pause_strategy`; looser only by proposal cards `risk_limits` / `plan_off`

@@ -145,6 +145,10 @@ STRATEGY_NAMES = {
     "missed_reversal": "Missed: trend reversal (2R)",
     "missed_retest": "Missed: retest (2R)",
     "missed_failed": "Missed: false break (2R)",
+    "smc_15m": "Smart money 15m (2R)",
+    "smc_60m": "Smart money 1h (2R)",
+    "smc_240m": "Smart money 4h (2R)",
+    "smc_60m_trend": "Smart money 1h with the 4h trend (2R)",
 }
 
 # The idea alerts traded in paper, one strategy per type (engine/agents/setups): status ->
@@ -158,6 +162,10 @@ IDEA_STRATEGIES = {
     "retest": "missed_retest",
     "failed": "missed_failed",
 }
+
+
+# Smart money signals paper-traded live (engine/agents/setups): candle minutes -> strategy
+SMC_STRATEGIES = {15: "smc_15m", 60: "smc_60m"}
 
 
 def strategy_name(name: str | None) -> str:

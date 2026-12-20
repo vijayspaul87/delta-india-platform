@@ -1010,11 +1010,30 @@ async def smc(c: Ctx, a: dict[str, Any]) -> str:
     """The chart's SMC layer as words: structure, breaks, open fair value gaps, sweeps, the
     premium / discount half and the latest buy / sell signal on that timeframe."""
     from engine.analysis import smc as smc_mod
+    from engine.jarvis import lab
 
     sym = _sym(a)
     minutes = max(1, min(int(a.get("minutes") or 15), smc_mod.MAX_MINUTES))
     days = max(1.0, min(float(a.get("days") or 3), 30.0))
-    return smc_mod.describe(await smc_mod.smc(c.pool, sym, minutes, days), sym)
+    text = smc_mod.describe(await smc_mod.smc(c.pool, sym, minutes, days), sym)
+    return text + " " + lab.record_text(await lab.smc_record(c.pool, sym, minutes))
+
+
+async def debates(c: Ctx, a: dict[str, Any]) -> str:
+    """The chart debates (bull vs bear) and how their verdicts held up against the price."""
+    from engine.jarvis import book
+
+    score = await book.debate_score(c.pool)
+    rows = await book.recent_debates(c.pool, max(1, min(int(a.get("limit") or 8), 30)))
+    lines = [f"Chart debates: {score['text']}."]
+    for d in rows:
+        got = f"{d['outcome']} {d['r']:+.2f}R" if d["outcome"] else "waiting"
+        lines.append(
+            f"#{d['id']} {d['ts']:%d %b %H:%M} {d['symbol']} {d['side'].upper()} @"
+            f" {d['entry']:,.2f} SL {d['stop']:,.2f} TP {d['target']:,.2f}"
+            f" ({d['source'] or 'chart'}): {d['verdict'] or 'no verdict yet'}, {got}"
+        )
+    return "\n".join(lines)
 
 
 async def coach(c: Ctx, a: dict[str, Any]) -> str:
@@ -1414,9 +1433,15 @@ TOOLS: tuple[Tool, ...] = (
          " layer shows it: structure up / down, the last BOS (break of structure) or CHoCH"
          " (change of character), open fair value gaps near price, liquidity sweeps, the premium"
          " / discount half of the swing range, and the latest SMC buy / sell signal with its"
-         " stop and 2R target. Ideas only: it places nothing.",
+         " stop and 2R target, then how these signals did in the newest backtest and in paper."
+         " Ideas only: it places nothing.",
          _obj({"symbol": SYM, "minutes": {"type": "integer", "minimum": 1, "maximum": 240},
                "days": {"type": "number", "minimum": 1, "maximum": 30}}, ["symbol"]), smc),
+    Tool("debates", "read", "The bull vs bear debates the owner asked for from the chart: each"
+         " plan, your verdict (AGREE / CAUTION / DISAGREE) and what the price did next (target,"
+         " stop or expired after 3 days, in R), with how often AGREE and DISAGREE were right."
+         " Use it before leaning on your own debate verdicts.",
+         _obj({"limit": {"type": "integer", "minimum": 1, "maximum": 30}}, []), debates),
     Tool("coach", "read", "Habits and discipline review (not book results: that is autopilot)"
          " of closed trades (default 30 days): results by setup,"
          " session, side, weekday; behaviour flags with evidence (revenge entries, winners"

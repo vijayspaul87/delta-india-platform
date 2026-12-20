@@ -23,14 +23,78 @@ export interface SmcData {
   symbol?: string;
   minutes: number;
   trend: "up" | "down" | "none";
-  events: { time: number; kind: "BOS" | "CHoCH"; side: "up" | "down"; level: number; from: number }[];
+  events: {
+    time: number;
+    kind: "BOS" | "CHoCH";
+    side: "up" | "down";
+    level: number;
+    from: number;
+  }[];
   gaps: { side: "up" | "down"; top: number; btm: number; since: number }[];
   sweeps: { time: number; side: "up" | "down"; level: number }[];
   signals: SmcSignal[];
-  range: { high: number; low: number; eq: number; zone: "premium" | "discount" } | null;
+  range: {
+    high: number;
+    low: number;
+    eq: number;
+    zone: "premium" | "discount";
+  } | null;
   last_bar: number | null;
   price?: number;
   note?: string;
+  record?: SmcRecord;
+}
+
+/** How these signals have done: the newest backtest-lab run and the live paper trades. */
+export interface SmcRecord {
+  minutes: number;
+  tested: boolean;
+  lab: {
+    run: number;
+    verdict: string;
+    trades: number;
+    avg_r: number | null;
+    win_rate: number | null;
+  } | null;
+  paper: {
+    strategy: string;
+    closed: number;
+    open: number;
+    wins: number;
+    avg_r: number | null;
+  } | null;
+}
+
+const tf = (m: number) => (m % 60 === 0 ? `${m / 60}h` : `${m}m`);
+const sr = (v: number | null) =>
+  `${(v ?? 0) >= 0 ? "+" : "−"}${Math.abs(v ?? 0).toFixed(2)}R`;
+
+/** One line on the record, shown under the SMC signal (and its tone: losing reads red). */
+export function smcRecordLine(
+  r: SmcRecord | undefined,
+): { text: string; tone: "neg" | "pos" | "muted" } | null {
+  if (!r) return null;
+  const parts: string[] = [];
+  let tone: "neg" | "pos" | "muted" = "muted";
+  if (r.lab) {
+    parts.push(
+      `Backtest ${tf(r.minutes)}: ${r.lab.verdict} ${sr(r.lab.avg_r)} · ${r.lab.trades} trades`,
+    );
+    tone =
+      r.lab.verdict === "promising"
+        ? "pos"
+        : r.lab.verdict === "losing"
+          ? "neg"
+          : "muted";
+  } else if (r.tested) {
+    parts.push(`Backtest ${tf(r.minutes)}: not run yet`);
+  } else {
+    parts.push("Backtested on 15m, 1h, 4h only");
+  }
+  if (r.paper?.closed)
+    parts.push(`paper ${r.paper.closed} closed ${sr(r.paper.avg_r)}`);
+  else if (r.paper) parts.push("paper: none closed yet");
+  return { text: parts.join(" · "), tone };
 }
 
 /** The timeframes the layer works on (the server reads up to 4h). */
@@ -38,7 +102,10 @@ export const smcMinutes = (m: number) => (m >= 1 && m <= 240 ? m : null);
 
 /** Markers on the chart's bars: BOS / CHoCH where structure broke, $ where liquidity was swept,
  * and the SMC BUY / SELL signals (score out of 3). */
-export function smcMarkers(d: SmcData | undefined, chartMinutes: number): SeriesMarker<Time>[] {
+export function smcMarkers(
+  d: SmcData | undefined,
+  chartMinutes: number,
+): SeriesMarker<Time>[] {
   if (!d) return [];
   const span = chartMinutes * 60;
   const at = (t: number) => (Math.floor(t / span) * span) as UTCTimestamp;
@@ -81,7 +148,11 @@ export function smcMarkers(d: SmcData | undefined, chartMinutes: number): Series
 
 /** Price lines: the open fair value gaps nearest the price (two each side), the middle of the
  * swing range, and the newest signal's entry, stop and 2R while it is fresh. */
-export function smcLines(d: SmcData | undefined, nowS: number, freshS = 6 * 3600): PxLine[] {
+export function smcLines(
+  d: SmcData | undefined,
+  nowS: number,
+  freshS = 6 * 3600,
+): PxLine[] {
   const out: PxLine[] = [];
   if (!d) return out;
   const px = d.price ?? 0;
@@ -97,14 +168,25 @@ export function smcLines(d: SmcData | undefined, nowS: number, freshS = 6 * 3600
       { price: g.btm, title: `${name} bottom`, color, dotted: true },
     );
   }
-  if (d.range) out.push({ price: d.range.eq, title: "SMC range middle (premium / discount)", color: "#94a3b8", dotted: true });
+  if (d.range)
+    out.push({
+      price: d.range.eq,
+      title: "SMC range middle (premium / discount)",
+      color: "#94a3b8",
+      dotted: true,
+    });
   const last = d.signals[d.signals.length - 1];
   if (last && nowS - last.close_time <= freshS) {
     const tag = last.side === "buy" ? "SMC BUY" : "SMC SELL";
     out.push(
       { price: last.entry, title: `${tag} entry`, color: "#0d9488" },
       { price: last.stop, title: "SMC stop (1R)", color: "#dc2626" },
-      { price: last.target_2r, title: "SMC target 2R", color: "#16a34a", dotted: true },
+      {
+        price: last.target_2r,
+        title: "SMC target 2R",
+        color: "#16a34a",
+        dotted: true,
+      },
     );
   }
   return out;

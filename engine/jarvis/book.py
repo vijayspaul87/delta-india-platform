@@ -401,6 +401,7 @@ async def record(pool: Any) -> dict[str, Any]:
         + [_trade(r) for r in live_rows if r["closed_at"] is None],
         "recent": [_trade(r) for r in closed[-8:]][::-1],
         "verdicts": await verdict_score(pool),
+        "debates": await debate_score(pool),
         "mode": st["mode"],
         "live": {
             "risk_usd": st["live_risk_usd"],
@@ -459,6 +460,7 @@ def record_text(rec: dict[str, Any]) -> str:
         "By setup: " + (setups or "none yet"),
         "Open: " + (opened or "none"),
         f"Second opinions: {v['text']}",
+        f"Chart debates: {rec['debates']['text']}" if rec.get("debates") else "Chart debates: none",
     ]
     lv = rec["live"]
     if lv["trades"] or rec["mode"] == "live":
@@ -523,3 +525,110 @@ async def verdict_score(pool: Any) -> dict[str, Any]:
     )
     return {"agree": len(agree), "agree_right": a_ok, "disagree": len(dis),
             "disagree_right": d_ok, "accuracy": acc, "text": text}  # fmt: skip
+
+
+# ------------------------------------------------------------------ chart debates, graded
+
+DEBATE_HOLD_H = 72  # a debated plan that hits neither stop nor target in 3 days: expired
+DEBATE_MIN_AGE_S = 300  # the candles after the debate need to be stored first
+
+
+def grade_plan(side: str, entry: float, stop: float, target: float,
+               bars: list[tuple[float, float, float]]) -> tuple[str, float] | None:  # fmt: skip
+    """The plan taken at `entry` when it was debated, on 1m (high, low, close) bars after it:
+    ('stop' | 'target', R), the stop winning a bar that touches both; None if neither yet.
+    R before fees (the debate grades the call, not the costs)."""
+    risk = abs(entry - stop)
+    if risk <= 0:
+        return None
+    buy = side == "buy"
+    for h, lo, _c in bars:
+        if (lo <= stop) if buy else (h >= stop):
+            return "stop", -1.0
+        if (h >= target) if buy else (lo <= target):
+            return "target", round(abs(target - entry) / risk, 3)
+    return None
+
+
+async def save_debate(pool: Any, task_id: int) -> str | None:
+    """After a debate thought: store its verdict on the debate row (graded later)."""
+    row = await pool.fetchrow(
+        "SELECT d.id, t.answer FROM jarvis_debates d JOIN jarvis_tasks t ON t.id = d.task_id"
+        " WHERE d.task_id = $1 AND d.verdict IS NULL",
+        task_id,
+    )
+    if row is None:
+        return None
+    v = parse_verdict(row["answer"])
+    if v is not None:
+        await pool.execute("UPDATE jarvis_debates SET verdict = $2 WHERE id = $1", row["id"], v)
+    return v
+
+
+async def grade_debates(pool: Any, now: datetime | None = None) -> int:
+    """Replay every debated plan with a verdict on the 1m candles after it: target, stop, or
+    expired after DEBATE_HOLD_H hours (R at the last close). Returns how many were graded."""
+    now = now or datetime.now(UTC)
+    rows = await pool.fetch(
+        "SELECT * FROM jarvis_debates WHERE verdict IS NOT NULL AND graded_at IS NULL"
+        " AND ts < $1::timestamptz - make_interval(secs => $2::int) ORDER BY ts LIMIT 50",
+        now, DEBATE_MIN_AGE_S,
+    )  # fmt: skip
+    done = 0
+    for d in rows:
+        bars = await pool.fetch(
+            "SELECT high::float8 AS h, low::float8 AS l, close::float8 AS c FROM candles"
+            " WHERE symbol = $1 AND resolution = '1m' AND NOT is_mark AND ts >= $2"
+            " AND ts < $2 + make_interval(hours => $3) ORDER BY ts",
+            d["symbol"], d["ts"], DEBATE_HOLD_H,
+        )  # fmt: skip
+        hlc = [(r["h"], r["l"], r["c"]) for r in bars]
+        entry, stop, target = float(d["entry"]), float(d["stop"]), float(d["target"])
+        got = grade_plan(d["side"], entry, stop, target, hlc)
+        if got is None:
+            if (now - d["ts"]).total_seconds() < DEBATE_HOLD_H * 3600 or not hlc:
+                continue
+            sign = 1 if d["side"] == "buy" else -1
+            got = ("expired", round(sign * (hlc[-1][2] - entry) / abs(entry - stop), 3))
+        await pool.execute(
+            "UPDATE jarvis_debates SET outcome = $2, r = $3, graded_at = $4 WHERE id = $1",
+            d["id"], got[0], got[1], now,
+        )  # fmt: skip
+        done += 1
+    return done
+
+
+async def debate_score(pool: Any) -> dict[str, Any]:
+    """How the chart debates' verdicts held up: AGREE is right when the plan made money,
+    DISAGREE when it did not; CAUTION is counted, not scored."""
+    rows = await pool.fetch(
+        "SELECT verdict, r::float8 AS r FROM jarvis_debates WHERE graded_at IS NOT NULL"
+    )
+    agree = [r["r"] for r in rows if r["verdict"] == "AGREE"]
+    dis = [r["r"] for r in rows if r["verdict"] == "DISAGREE"]
+    caution = [r["r"] for r in rows if r["verdict"] == "CAUTION"]
+    a_ok = sum(1 for x in agree if x > 0)
+    d_ok = sum(1 for x in dis if x <= 0)
+    n = len(agree) + len(dis)
+    acc = round((a_ok + d_ok) / n, 3) if n else None
+    waiting = await pool.fetchval("SELECT count(*) FROM jarvis_debates WHERE graded_at IS NULL")
+    text = (
+        f"AGREE right {a_ok} of {len(agree)}, DISAGREE right {d_ok} of {len(dis)}"
+        + (f" ({round(acc * 100)}% right)" if acc is not None else "")
+        + (f", CAUTION {len(caution)}" if caution else "")
+        if n or caution
+        else "none graded yet"
+    ) + (f"; {waiting} waiting for the price to decide" if waiting else "")
+    return {"agree": len(agree), "agree_right": a_ok, "disagree": len(dis),
+            "disagree_right": d_ok, "caution": len(caution), "accuracy": acc,
+            "waiting": int(waiting), "text": text}  # fmt: skip
+
+
+async def recent_debates(pool: Any, limit: int = 10) -> list[dict[str, Any]]:
+    rows = await pool.fetch(
+        "SELECT id, ts, symbol, side, entry::float8 AS entry, stop::float8 AS stop,"
+        " target::float8 AS target, source, verdict, outcome, r::float8 AS r FROM jarvis_debates"
+        " ORDER BY id DESC LIMIT $1",
+        limit,
+    )
+    return [dict(r) for r in rows]

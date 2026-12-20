@@ -25,14 +25,16 @@ opposite side within `SWEEP_BARS` bars.
 
 from __future__ import annotations
 
+import bisect
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from engine.analysis.obsignals import has_mark
 from engine.strategies.data import load_1m
-from engine.strategies.ta import Bar, atr, isna, resample
+from engine.strategies.ta import Bar, atr, ema, isna, resample
 
 SWING = 3
 MIN_GAP_ATR = 0.15
@@ -208,6 +210,21 @@ def summary(bars: list[Bar], minutes: int, days: float) -> dict[str, Any]:
         "last_bar": bars[-1].time,
         "price": _r(last),
     }
+
+
+def trend_4h(one: list[Bar], n: int = 50) -> Callable[[int], int]:
+    """The 4h trend at a time, for the lab's "with the 4h trend" row: +1 when the last closed 4h
+    candle closed above its EMA `n`, -1 below, 0 before there is one (known at the 4h close)."""
+    h4 = resample(one, 240)
+    e = ema([b.close for b in h4], n)
+    known = [b.time + 240 * 60 for b in h4]
+    side = [0 if isna(x) else (1 if b.close > x else -1) for b, x in zip(h4, e, strict=True)]
+
+    def at(t: int) -> int:
+        i = bisect.bisect_right(known, t) - 1
+        return side[i] if i >= 0 else 0
+
+    return at
 
 
 async def smc(

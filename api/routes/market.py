@@ -452,8 +452,12 @@ async def smc_route(
     gaps, liquidity sweeps, premium / discount and buy / sell signals with stop and 2R / 4R
     targets: ideas for manual orders (engine/analysis/smc.py)."""
     from engine.analysis.smc import smc
+    from engine.jarvis import lab
 
-    return await smc(c.st.pool, symbol.upper(), minutes, days)
+    sym = symbol.upper()
+    res = await smc(c.st.pool, sym, minutes, days)
+    # how these signals have done: the newest backtest and the live paper trades
+    return {**res, "record": await lab.smc_record(c.st.pool, sym, minutes)}
 
 
 @router.get("/market/ob-signals")

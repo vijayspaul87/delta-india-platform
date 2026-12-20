@@ -211,7 +211,8 @@ class JarvisAgent:
 
     async def keep_book(self, now: float | None = None) -> None:
         """Every 15 s: follow its live trades (fills, closes, losses -> paper); every 10 min
-        (in the same pass): say "I'm ready" when the paper record passes (rules, no AI)."""
+        (in the same pass): grade the chart debates and say "I'm ready" when the paper record
+        passes (rules, no AI)."""
         now = time.time() if now is None else now
         if now - self._booked < 15:
             return
@@ -219,6 +220,7 @@ class JarvisAgent:
         self._booked = now
         await book.sync_live(self.pool, self.bus)
         if first or int(now) // 600 != int(now - 15) // 600:
+            await book.grade_debates(self.pool)  # chart debates: what the price did next
             pid = await book.propose_ready(self.pool, self.bus)
             if pid is not None:
                 await E.step(
@@ -369,6 +371,7 @@ class JarvisAgent:
         self.stats["tasks"] += 1
         await self.thinker.work(tid)
         await book.save_verdict(self.pool, tid)
+        await book.save_debate(self.pool, tid)
         await self.post(tid)
 
     async def run(self) -> None:

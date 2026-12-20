@@ -12,12 +12,14 @@ export const STRATEGY_NAMES: Record<string, string> = {
   missed_retest: "Missed: retest (2R)",
   missed_failed: "Missed: false break (2R)",
   frvp_poc: "FRVP POC retest (2R)",
+  smc_15m: "Smart money 15m (2R)",
+  smc_60m: "Smart money 1h (2R)",
   autopilot: "Autopilot (paper: BTC, gold)",
   jarvis: "Jarvis (its own paper book)",
 };
 
 /** The idea types paper-traded to measure them (migration 0032): their own leaderboard. */
 export const isIdeaStrategy = (name: string) =>
-  name.startsWith("missed_") || name.startsWith("confluence") || name === "frvp_poc";
+  name.startsWith("missed_") || name.startsWith("confluence") || name === "frvp_poc" || name.startsWith("smc_");
 
 export const strategyLabel = (name: string) => STRATEGY_NAMES[name] ?? name;

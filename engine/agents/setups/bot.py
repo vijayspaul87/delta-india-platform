@@ -39,13 +39,19 @@ from engine.common.trading.killswitch import get_kill_state
 from engine.common.trading.limits import LimitStore
 from engine.common.trading.models import Action, OrderIntent, OrderKind
 from engine.common.trading.streams import ALERTS, submit_intent
-from engine.strategies.registry import IDEA_STRATEGIES, strategy_name
+from engine.strategies.registry import IDEA_STRATEGIES, SMC_STRATEGIES, strategy_name
 
 log = logging.getLogger("bot")
 D = Decimal
 # paper trades in bot_trades that are not the bot's: the idea types' and the autopilot's (their
 # own records and caps; never the bot's trades today or its daily cap)
-NOT_BOT = [*IDEA_STRATEGIES.values(), "confluence_strong", "autopilot", "jarvis"]
+NOT_BOT = [
+    *IDEA_STRATEGIES.values(),
+    *SMC_STRATEGIES.values(),
+    "confluence_strong",
+    "autopilot",
+    "jarvis",
+]
 
 
 def bot_size(risk_usd: D, stop_points: D, usd_per_point_per_lot: D, max_size: int) -> int:

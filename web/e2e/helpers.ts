@@ -111,7 +111,10 @@ export async function fakeSmc(page: Page) {
       signals: [{ time: bar, close_time: bar + real.minutes * 60, side: "buy", entry: px,
         stop: px - risk, risk_points: risk, target_2r: px + 2 * risk, target_4r: px + 4 * risk,
         trend: "up", status: "idea", score: 2, max: 3, why: "structure up, back into a fair value gap",
-        zone: { top: px - risk / 2, btm: px - risk, since: bar - 600 } }] } });
+        zone: { top: px - risk / 2, btm: px - risk, since: bar - 600 } }],
+      record: { minutes: real.minutes, tested: true,
+        lab: { run: 3, verdict: "losing", trades: 2482, avg_r: -0.4, win_rate: 22 },
+        paper: { strategy: "smc_15m", closed: 4, open: 0, wins: 2, avg_r: 0.25 } } } });
   });
   await page.route(/\/jarvis\/debate$/, async (route) => {
     seen.debate.push(route.request().postDataJSON());

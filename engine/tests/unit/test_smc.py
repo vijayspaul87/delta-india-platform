@@ -94,3 +94,72 @@ def test_summary_and_words_for_jarvis():
     assert empty["trend"] == "none" and empty["signals"] == []
     assert analyse(_bars(_story()[:5]), 15).signals == []
     assert "no signal" in describe(summary(_bars(_story()[:30]), 15, 30), "XAUTUSD")
+
+
+def _one_minute(seq, tail: list[float]) -> list[Bar]:
+    """Each 15m bar of `seq` as 15 one-minute bars (open, high, low, then the close), then one
+    1m bar per price in `tail`."""
+    out = []
+    for i, (o, h, low, c) in enumerate(seq):
+        for k in range(15):
+            px = [o, h, low][k] if k < 3 else c
+            out.append(Bar(i * 900 + k * 60, px, max(px, h if k == 1 else px),
+                           min(px, low if k == 2 else px), px, 0))  # fmt: skip
+    t = len(seq) * 900
+    for j, px in enumerate(tail):
+        out.append(Bar(t + j * 60, px, px + 0.05, px - 0.05, px, 0))
+    return out
+
+
+def test_trend_4h_known_at_the_close():
+    from engine.analysis.smc import trend_4h
+
+    up = [Bar(i * 60, 100 + i * 0.01, 100 + i * 0.01, 100 + i * 0.01, 100 + i * 0.01, 0)
+          for i in range(240 * 60)]  # fmt: skip
+    at = trend_4h(up, n=5)
+    assert at(0) == 0  # no 4h candle has closed yet
+    assert at(240 * 60 * 59) == 1  # rising: closes above the EMA
+    down = [Bar(b.time, 300 - b.open, 300 - b.open, 300 - b.open, 300 - b.close, 0) for b in up]
+    assert trend_4h(down, n=5)(240 * 60 * 59) == -1
+
+
+def test_lab_trades_smc_signals_like_the_idea_alerts():
+    from engine.jarvis import lab
+
+    one = _one_minute(_story(), [104 + j * 0.1 for j in range(200)])  # a rally to 124
+    out = lab.smc_trades(one, 0, {"taker": 0.0, "maker": 0.0})
+    assert set(out) == set(lab.SMC)
+    assert out["smc_15m"] and out["smc_15m"][0] > 1.9  # the buy at 103.2 reached its 2R target
+    # costs count: the same trade with fees earns less
+    paid = lab.smc_trades(one, 0, {"taker": 0.0005, "maker": 0.0002})["smc_15m"][0]
+    assert paid < out["smc_15m"][0]
+
+
+def test_smc_record_text():
+    from engine.jarvis.lab import record_text
+
+    lab = {"run": 7, "verdict": "losing", "trades": 2482, "avg_r": -0.398, "win_rate": 22,
+           "pf": 0.48}  # fmt: skip
+    rec = {
+        "minutes": 15,
+        "tested": True,
+        "lab": lab,
+        "paper": {"strategy": "smc_15m", "closed": 3, "open": 0, "wins": 1, "avg_r": 0.2},
+    }
+    t = record_text(rec)
+    assert "run #7" in t and "losing, -0.40R per trade over 2482 trades" in t
+    assert "Paper: 3 closed, +0.20R" in t
+    assert "not in a lab run yet" in record_text({**rec, "lab": None})
+    t = record_text({"minutes": 5, "tested": False, "lab": None, "paper": None})
+    assert "15m, 1h and 4h" in t
+
+
+def test_grade_a_debated_plan():
+    from engine.jarvis.book import grade_plan
+
+    assert grade_plan("buy", 100, 98, 104, [(101, 99, 100), (104.5, 100, 104)]) == ("target", 2.0)
+    assert grade_plan("buy", 100, 98, 104, [(101, 97.5, 98)]) == ("stop", -1.0)
+    assert grade_plan("buy", 100, 98, 104, [(105, 97, 100)]) == ("stop", -1.0)  # both: the stop
+    assert grade_plan("sell", 100, 102, 96, [(100.5, 95.5, 96)]) == ("target", 2.0)
+    assert grade_plan("buy", 100, 98, 104, [(101, 99, 100)]) is None
+    assert grade_plan("buy", 100, 100, 104, []) is None
