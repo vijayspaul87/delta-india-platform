@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { CHART_COLORS, THEMES, applyTheme, isLight } from "./theme";
 

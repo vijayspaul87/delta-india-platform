@@ -34,16 +34,14 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from engine.common.agents import AGENTS as ALL_AGENTS
 from engine.common.bus import RedisBus
 from engine.common.trading.streams import ALERTS, CONTROL
 
 log = logging.getLogger("jarvis.tools")
 MAX_CHARS = 4000
 SYMBOLS = ("BTCUSD", "XAUTUSD")
-AGENTS = (
-    "market_data", "risk", "execution", "reconciliation", "strategy_runner", "alerts",
-    "setups", "news", "autopilot", "reviewer",
-)  # fmt: skip
+AGENTS = tuple(a for a in ALL_AGENTS if a != "jarvis")  # Jarvis watches the others
 
 
 @dataclass

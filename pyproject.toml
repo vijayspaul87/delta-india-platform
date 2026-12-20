@@ -7,7 +7,6 @@ dependencies = [
   "httpx>=0.27",
   "pydantic>=2.7",
   "pydantic-settings>=2.3",
-  "delta-rest-client==1.0.14",
   "uvloop>=0.19; sys_platform != 'win32'",
   "websockets>=13",
   "redis>=5.0",
@@ -26,6 +25,7 @@ aws = ["boto3>=1.34"]
 
 [dependency-groups]
 dev = [
+  "delta-rest-client==1.0.14",  # only to prove our signer matches the official one (tests)
   "pytest>=8",
   "pytest-asyncio>=0.23",
   "respx>=0.21",

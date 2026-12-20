@@ -245,7 +245,7 @@ case "${1:-}" in
     "${COMPOSE[@]}" --profile control run --rm --no-deps api python -m api.admin add-user "$2"
     ;;
   *)
-    sed -n '2,22p' "$0"
+    sed -n '2,32p' "$0"
     exit 1
     ;;
 esac

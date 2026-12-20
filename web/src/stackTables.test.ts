@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { requester } from "./pages/Deployments";
 import { labelCells, stackTables } from "./stackTables";

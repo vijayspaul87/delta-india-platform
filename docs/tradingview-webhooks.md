@@ -37,7 +37,7 @@ has its own size cap. Keep it small. Turning a webhook off never needs a code.
 
 - A TradingView plan that offers webhook alerts (check yours), and **two-factor authentication turned on
   in TradingView** (TradingView requires 2FA for webhook alerts).
-- The Cloudflare Tunnel from docs/phase4-acceptance.md step 6. TradingView can't reach
+- The Cloudflare Tunnel from docs/archive/phase4-acceptance.md step 6. TradingView can't reach
   `http://localhost`: webhooks only work through `https://trade.<your-domain>`. TradingView
   only calls ports 80/443 and IPv4, which the tunnel gives you.
 - In `.env`: `API_TRUST_CF_IP_HEADER=true` (so the API sees TradingView's real IP).

@@ -84,7 +84,7 @@ passkey).
 
 ## 2. Phones (Android and iPhone) through the tunnel
 
-Use the Cloudflare Tunnel + Access setup from docs/phase4-acceptance.md step 6 (the `.env`
+Use the Cloudflare Tunnel + Access setup from docs/archive/phase4-acceptance.md step 6 (the `.env`
 values `API_ORIGIN`, `API_RP_ID`, `API_TRUST_CF_IP_HEADER` and `TUNNEL_TOKEN`). Then:
 
 ```bash

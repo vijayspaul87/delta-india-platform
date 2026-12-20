@@ -27,7 +27,7 @@ export default defineConfig({
     },
   },
   test: {
-    environment: "jsdom",
+    environment: "node", // files that need a DOM say so: // @vitest-environment jsdom
     include: ["src/**/*.test.{ts,tsx}"],
   },
 });

@@ -816,7 +816,6 @@ dependencies = [
     { name = "anthropic" },
     { name = "asyncpg" },
     { name = "defusedxml" },
-    { name = "delta-rest-client" },
     { name = "fastapi" },
     { name = "httpx" },
     { name = "pydantic" },
@@ -837,6 +836,7 @@ aws = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "delta-rest-client" },
     { name = "httpx" },
     { name = "mypy" },
     { name = "pip-audit" },
@@ -852,7 +852,6 @@ requires-dist = [
     { name = "asyncpg", specifier = ">=0.29" },
     { name = "boto3", marker = "extra == 'aws'", specifier = ">=1.34" },
     { name = "defusedxml", specifier = ">=0.7.1" },
-    { name = "delta-rest-client", specifier = "==1.0.14" },
     { name = "fastapi", specifier = ">=0.115" },
     { name = "httpx", specifier = ">=0.27" },
     { name = "pydantic", specifier = ">=2.7" },
@@ -869,6 +868,7 @@ provides-extras = ["aws"]
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "delta-rest-client", specifier = "==1.0.14" },
     { name = "httpx", specifier = ">=0.27" },
     { name = "mypy", specifier = ">=1.10" },
     { name = "pip-audit", specifier = ">=2.7" },

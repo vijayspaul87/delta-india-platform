@@ -100,7 +100,8 @@ def issue_body(row: Any) -> str:
     return "\n\n".join(x for x in (
         "@claude please make this change to the platform.",
         f"Before you start: if `git log origin/main --grep 'Jarvis-Change: #{row['id']}'` finds"
-        " a commit, or CHANGELOG.md already lists this, it is built: say so here and stop."
+        " a commit, or CHANGELOG.md (or docs/archive/CHANGELOG-*.md) already lists this, it is"
+        " built: say so here and stop."
         f" Put `Jarvis-Change: #{row['id']}` in your commit message.",
         f"## What and why\n\n{row['request'].strip()}",
         f"## Done when\n\n{acc}" if acc else "",

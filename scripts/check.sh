@@ -45,7 +45,7 @@ web_checks() {
   step "tsc";    (cd web && npx tsc --noEmit)
   step "eslint"; (cd web && npx eslint .)
   step "vitest"; (cd web && npx vitest run)
-  step "build";  (cd web && npm run build)
+  step "build";  (cd web && npx vite build)  # tsc ran first
 }
 
 e2e() {

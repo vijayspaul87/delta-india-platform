@@ -23,20 +23,20 @@
 # Phase 4 (control API and web app on http://localhost:8000/app/, and the Alert agent):
 #   bash scripts/local.sh add-user NAME  create a login; prints the TOTP secret ONCE
 #   bash scripts/local.sh admin ARGS     user admin, e.g.: admin list-users | admin vapid
-#   bash scripts/local.sh control-up     start the API and the Alert agent
+#   bash scripts/local.sh control-up     start the API, Alerts, Jarvis, Autopilot, setups, reviewer, news
 #   bash scripts/local.sh control-down   stop them
 #   bash scripts/local.sh tunnel-up      start the Cloudflare Tunnel (needs TUNNEL_TOKEN)
 #   bash scripts/local.sh tunnel-down    stop the tunnel
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-[[ -f .env ]] || { echo "No .env. Run: bash scripts/setup_local_mac.sh"; exit 1; }
+[[ -f .env ]] || { echo "No .env. Run: bash scripts/bootstrap.sh"; exit 1; }
 # Exit code 1 from the trade CLI means "rejected", not a Docker problem: hide Docker
 # Desktop's "What's next" hint that it prints after any non-zero exit.
 export DOCKER_CLI_HINTS=false
 COMPOSE=(docker compose -f infra/docker-compose.yml --env-file .env)
 TRADING=(risk execution reconciliation strategy_runner)
-CONTROL=(api alerts)
+CONTROL=(api alerts setups autopilot reviewer jarvis news)
 ALL_PROFILES=(--profile trading --profile control --profile tunnel)
 no_prod() { grep -qE '^DELTA_ENV=production' .env && { echo "Refusing: .env points at production."; exit 1; } || true; }
 envval() { grep -E "^$1=" .env | head -1 | cut -d= -f2-; }
@@ -50,7 +50,7 @@ case "${1:-}" in
   status)
     "${COMPOSE[@]}" "${ALL_PROFILES[@]}" ps
     echo
-    for agent in market_data "${TRADING[@]}" alerts; do
+    for agent in market_data "${TRADING[@]}" "${CONTROL[@]:1}"; do
       echo "== ${agent}"
       # \$REDIS_PASSWORD is expanded inside the redis container, not here
       "${COMPOSE[@]}" exec -T redis sh -c \
@@ -77,6 +77,7 @@ case "${1:-}" in
     "${COMPOSE[@]}" --profile control build "${CONTROL[@]}"
     "${COMPOSE[@]}" --profile control up -d --no-deps "${CONTROL[@]}"
     echo "Web app: http://localhost:8000/app/   (create a login first: bash scripts/local.sh add-user NAME)"
+    echo "(Everything at once, from scratch: bash scripts/bootstrap.sh)"
     ;;
   control-down)
     "${COMPOSE[@]}" --profile control stop "${CONTROL[@]}"

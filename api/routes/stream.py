@@ -18,6 +18,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from api.deps import SESSION_COOKIE, AppState
 from engine.common import jsonx
+from engine.common.agents import AGENTS
 
 log = logging.getLogger(__name__)
 router = APIRouter(tags=["stream"])
@@ -26,10 +27,6 @@ STREAMS = ["acct.orders", "acct.positions", "acct.fills", "trade.outcomes", "ale
 MARK_STREAM = "md.mark_price"
 CANDLE_STREAM = "md.candles"
 MARK_INTERVAL_S = 1.0
-AGENTS = (
-    "market_data", "risk", "execution", "reconciliation", "strategy_runner", "alerts",
-    "setups", "news", "autopilot", "reviewer", "jarvis",
-)  # fmt: skip
 
 
 async def _snapshot(st: AppState) -> dict[str, Any]:

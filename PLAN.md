@@ -68,28 +68,30 @@ Webhook path: `TradingView alert → Control API /inbound → Risk → Execution
 
 ```
 /engine
-  /common          config, logging (secret masking), redis bus, db models, delta client wrapper, rate limiter, clock
-  /agents
-    market_data/
-    strategy_runner/
-    allocator/
-    risk/
-    execution/
-    reconciliation/
-    alerts/
+  /common          config, logging (secret masking), redis bus, db, delta client, rate limiter,
+                   clock, agents.py (the one list of agents), trading/ (trail, report card,
+                   time machine, guards)
+  /agents          one process each: market_data, risk, execution, reconciliation,
+                   strategy_runner, alerts, news, setups, autopilot, reviewer, jarvis;
+                   metrics (shared health); allocator (placeholder, §4.3)
+  /autopilot       autopilot policy, symbol profiles, nightly review (§4.9)
+  /analysis        AI trade reviews and the market journal (§4.10-4.11)
+  /jarvis          Jarvis: tools, quick answers, free brain, lab, codeflow (§4.13, docs/JARVIS.md)
   /strategies      strategy classes (shared by backtest, paper, live)
   /backtest        event-driven simulator, fee/slippage/funding models, reports
-  /research        notebooks (vectorbt), not deployed
-  /scripts         backfill_candles.py, rotate_keys.md, etc.
-  /tests
-/api               FastAPI control API (auth, orders, positions, history, strategies, ws feed, audit)
+  /db/migrations   numbered SQL migrations
+  /scripts         backfill, deployer, data checks (Bybit, Tardis), admin helpers
+  /tests           unit + integration
+/api               FastAPI control API (auth, orders, positions, history, strategies, Jarvis,
+                   push, server, ws feed, audit)
 /web               Vite + React PWA (TypeScript); built to static files served by /api under /app
 /infra
-  docker-compose.yml
-  cloudflared/     tunnel config
-  terraform/       (optional) VPC, EC2, IAM role, Secrets Manager, S3, KMS
-/docs              runbooks (incident, key rotation, deploy)
-.github/workflows  ci.yml (lint, test, security scans), deploy.yml
+  docker-compose.yml, docker/ (engine image), postgres/, monitoring/
+  vps/             server setup and recover.sh (docs/SERVER_RUNBOOK.md)
+  cloudflared/, terraform/   placeholders (the tunnel is set up by token; no AWS)
+/scripts           bootstrap.sh (new machine), local.sh, server.sh, check.sh
+/docs              HANDOFF (start here), JARVIS, SERVER_RUNBOOK, GO_LIVE_PLAN, archive/
+.github/workflows  ci.yml (lint, types, tests, e2e, image, audits), claude.yml
 PLAN.md  CHANGELOG.md
 ```
 
@@ -688,7 +690,10 @@ judged by those numbers and its paper record before anything else.
 
 ## 11. CI/CD
 
-- `ci.yml`: ruff + mypy, pytest (unit + testnet integration behind a flag), eslint + tsc + vitest, gitleaks, pip-audit, npm audit, Trivy, Semgrep.
+- `ci.yml`: ruff + mypy, shellcheck, pytest (unit + integration against real Postgres and
+  Redis; testnet tests behind a flag), pip-audit; eslint + tsc + vitest, npm audit, Playwright
+  e2e (desktop, Android, iPhone viewports) against the real API and agents with a fake
+  exchange; the engine image build; gitleaks. Not yet: Trivy, Semgrep.
 - Deploys are pull-based, no inbound ports: the app's **Settings → Deployments** (step-up +
   typing DEPLOY; optional "deploy when flat"; roll back) inserts a row into `deploy_requests`;
   a systemd timer on the VPS (`engine/scripts/deployer.py`, as `tradearena`, read-only deploy

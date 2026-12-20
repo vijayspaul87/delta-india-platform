@@ -1,7 +1,8 @@
 """Phase 3 acceptance, end to end against the fake exchange: CLI -> Risk -> Execution -> Delta.
 
 Runs the real Risk, Execution and Reconciliation agents and drives them with the real CLI.
-The same checks are then repeated by hand on demo.delta.exchange (docs/phase3-acceptance.md).
+The same checks are then repeated by hand on demo.delta.exchange
+(docs/archive/phase3-acceptance.md).
 """
 
 import asyncio

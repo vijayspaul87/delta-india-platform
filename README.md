@@ -2,26 +2,25 @@
 
 Spec and phase plan: [PLAN.md](PLAN.md). Progress: [CHANGELOG.md](CHANGELOG.md).
 
-**Status:** Phase 3 (risk, execution, reconciliation) accepted on demo.delta.exchange;
-Phase 4 (control API, alerts) and Phase 5 (web + phone UI) built and tested, acceptance on
-demo pending; Phase 2 24 h report pending. Testnet only. Acceptance steps:
-[Phase 2](docs/phase2-acceptance.md), [Phase 3](docs/phase3-acceptance.md),
-[Phase 4](docs/phase4-acceptance.md), [Phase 5](docs/phase5-acceptance.md).
-What is left, in order: [docs/ROADMAP.md](docs/ROADMAP.md). Status: [docs/HANDOFF.md](docs/HANDOFF.md).
+**Status:** running on the server (tradearena.co.in). Current state,
+what the owner still has to do and how to work on it are in [docs/HANDOFF.md](docs/HANDOFF.md);
+the spec is [PLAN.md](PLAN.md). Old acceptance runbooks and the first roadmap: docs/archive/.
 
-## Quick start (your Mac, Delta demo exchange)
+## Quick start (a new Mac or Linux machine, Delta demo exchange)
 
 Everything runs locally against Delta's **demo** exchange (demo.delta.exchange, which the API
-docs call "testnet"). Nothing needs a server until Phase 7.
+docs call "testnet"). One script sets up the tools, a `.env` with random local passwords
+(never your API keys) and starts the whole app:
 
 ```bash
-bash scripts/setup_local_mac.sh     # installs Homebrew, git, uv, Docker Desktop; creates .env
-# paste your demo READ key into .env (DELTA_READ_API_KEY / DELTA_READ_API_SECRET)
-bash scripts/local.sh smoke         # Phase 1 check against demo
-bash scripts/local.sh up            # postgres + redis + market data agent
-bash scripts/local.sh status        # containers and agent health
-bash scripts/local.sh test          # all checks incl. integration tests on the local DB
+bash scripts/bootstrap.sh --user NAME   # tools, .env, build + start everything, your login
+# put your demo keys into .env (DELTA_READ_API_* and, to trade, DELTA_TRADE_API_*), then again:
+bash scripts/bootstrap.sh
+bash scripts/local.sh status            # containers and agent health
 ```
+
+Then open http://localhost:8000/app/. A new **server** restores from the off-site backup
+instead: `infra/vps/recover.sh` (docs/SERVER_RUNBOOK.md).
 
 Create demo API keys at demo.delta.exchange → API Keys: **read** permission for
 `DELTA_READ_*`, whitelisted to your public IP; a separate key with **trade** permission for
@@ -49,7 +48,7 @@ bash scripts/local.sh kill                                    # cancel all + fla
 Every order, manual or bot, is an *intent*: the Risk agent approves or rejects it with a
 reason, and only the Execution agent (the only holder of the trade key) talks to Delta's
 order endpoints. `--key K` makes a submit idempotent. Delta's heartbeat dead-man cancels
-resting orders if Execution stops acknowledging. Full runbook: `docs/phase3-acceptance.md`.
+resting orders if Execution stops acknowledging. Full runbook: `docs/archive/phase3-acceptance.md`.
 
 ## Control API and alerts (Phase 4)
 
@@ -62,14 +61,14 @@ bash scripts/local.sh tunnel-up           # optional: Cloudflare Tunnel (TUNNEL_
 Login with TOTP or a passkey; sensitive actions need a fresh code (step-up), the kill switch
 never does. Alerts: info → Mattermost, important → + Web Push + ntfy, critical → ntfy urgent.
 Healthchecks.io notices if the whole machine dies. Full runbook:
-`docs/phase4-acceptance.md`.
+`docs/archive/phase4-acceptance.md`.
 
 ## Web + phone app (Phase 5)
 
 React PWA in `web/`, built into the `api` image and served at `/app/` (same origin, strict
 CSP, no Node in production). Open http://localhost:8000/app/ in Chrome after `control-up`;
 on phones, open it through the tunnel and install it (Android: *Install app*; iPhone:
-*Share → Add to Home Screen*, needed for Web Push). Runbook: `docs/phase5-acceptance.md`.
+*Share → Add to Home Screen*, needed for Web Push). Runbook: `docs/archive/phase5-acceptance.md`.
 
 TradingView alerts can trade through webhooks (Settings → TradingView webhooks; every order
 still goes Risk → Execution): `docs/tradingview-webhooks.md`.

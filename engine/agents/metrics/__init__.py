@@ -17,23 +17,11 @@ import time
 from collections.abc import Awaitable, Callable, Iterable
 from typing import Any
 
+from engine.common.agents import AGENTS
 from engine.common.bus import RedisBus
 from engine.common.trading.streams import ALERTS
 
 log = logging.getLogger("metrics")
-AGENTS = [
-    "market_data",
-    "risk",
-    "execution",
-    "reconciliation",
-    "strategy_runner",
-    "alerts",
-    "news",
-    "setups",
-    "autopilot",
-    "reviewer",
-    "jarvis",
-]
 
 
 def _esc(v: str) -> str:

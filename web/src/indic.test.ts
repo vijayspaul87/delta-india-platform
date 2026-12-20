@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { askIn, guessCommand, parseCommand, sayIn, yesNo } from "./commands";
 import { toEnglish } from "./indic";

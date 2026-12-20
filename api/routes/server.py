@@ -13,22 +13,10 @@ from pydantic import BaseModel, Field
 
 from api.deps import Ctx, ctx
 from engine.common import hoststats
+from engine.common.agents import AGENTS
 
 log = logging.getLogger("api.server")
 router = APIRouter(tags=["server"])
-AGENTS = (
-    "market_data",
-    "risk",
-    "execution",
-    "reconciliation",
-    "strategy_runner",
-    "alerts",
-    "news",
-    "setups",
-    "autopilot",
-    "reviewer",
-    "jarvis",
-)
 
 
 class ServerInfoBody(BaseModel):

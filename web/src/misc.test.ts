@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { pct, ratioText, usdFor } from "./components/BracketPresets";
 import { countdown, eventNewsLink, eventWords, ffDayLink, matchNews, newsPath, safeLink } from "./components/MarketNews";
