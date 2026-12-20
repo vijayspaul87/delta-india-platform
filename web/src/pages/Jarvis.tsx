@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { get, post, put } from "../api";
 import { fmt, time } from "../format";
 import { useAction, useQuery } from "../hooks";
+import { brainLine, type BrainStats } from "../brain";
 import {
   answerParts,
   clock,
@@ -240,6 +241,54 @@ function ScreenMisses() {
             ({m.how === "model" ? "small model, ~$0.0001" : "you said yes"} · {time(m.at)})
           </span>
         </p>
+      ))}
+    </Panel>
+  );
+}
+
+interface Learned {
+  id: number;
+  key: string;
+  tools: string[];
+  examples: string[];
+  seen: number;
+  voice: number;
+  uses: number;
+  enabled: boolean;
+}
+/** The free brain: answers learned every night from the AI's answers to your questions. */
+function FreeBrain() {
+  const q = useQuery<{ items: Learned[]; stats: BrainStats; trained_at: string | null }>("/jarvis/learned", { pollMs: 60000 });
+  const act = useAction();
+  if (!q.data) return null;
+  const { items, stats, trained_at } = q.data;
+  return (
+    <Panel n="15" title="Questions Jarvis answers free" testid="jv-free-brain">
+      <p className="small">{brainLine(stats)}</p>
+      <p className="small muted">
+        Jarvis answers price, positions, P&amp;L, report card, edge check, odds and more from the app&apos;s data with no AI.
+        Every night it also learns from your questions (spoken or typed, any language): a question you asked twice that the AI
+        answered from the same data is answered free from then on. Questions with &ldquo;why&rdquo;, &ldquo;should&rdquo; or a plan still go to the AI.
+        {trained_at ? ` Last trained ${time(trained_at)}.` : ""}
+      </p>
+      <button className="small" disabled={act.busy} onClick={() => void act.run(async () => { await post("/jarvis/learned/train"); q.reload(); })}>
+        Train now
+      </button>
+      {items.length === 0 && <p className="small muted">Nothing learned yet: ask your usual questions and it will pick them up.</p>}
+      {items.map((l) => (
+        <div key={l.id} className="small jv-learned">
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={l.enabled}
+              onChange={(e) => void act.run(async () => { await put(`/jarvis/learned/${l.id}`, { enabled: e.target.checked }); q.reload(); })}
+            />{" "}
+            &ldquo;{l.examples[l.examples.length - 1] ?? l.key}&rdquo;
+          </label>{" "}
+          <span className="muted">
+            → {l.tools.join(", ")} · asked {l.seen}× · answered free {l.uses}×
+          </span>
+        </div>
       ))}
     </Panel>
   );
@@ -900,7 +949,7 @@ export function JarvisPage() {
   const picked = s?.tasks.find((t) => t.id === sel) ?? null;
   const askJarvis = (asked: string, byVoice: boolean) =>
     act.run(async () => {
-      const r = await post<{ id: number; screen?: ScreenFields }>("/jarvis/ask", { text: asked, lang });
+      const r = await post<{ id: number; screen?: ScreenFields }>("/jarvis/ask", { text: asked, lang, via: byVoice ? "voice" : "text" });
       setText("");
       // Jarvis's small reader turned odd wording into a screen command: run it here
       const sc = r.screen ? commandFrom(r.screen) : null;
@@ -1396,6 +1445,7 @@ export function JarvisPage() {
             </div>
           </Panel>
           <ScreenMisses />
+          <FreeBrain />
           <Panel n="05" title="Memory" testid="jv-memory">
             <div className="small muted">
               {["rule", "pattern", "mistake", "note", "fact"].map((k) => `${s?.memory.counts[k] ?? 0} ${k}s`).join(" · ")}

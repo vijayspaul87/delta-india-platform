@@ -1107,6 +1107,13 @@ async def edge_check(c: Ctx, a: dict[str, Any]) -> str:
     return "\n".join(out)
 
 
+async def learned_answers(c: Ctx, a: dict[str, Any]) -> str:
+    """The free brain: what it learned from your answers and how many questions went free."""
+    from engine.jarvis import brain
+
+    return brain.summary(await brain.stats(c.pool), await brain.learned_list(c.pool))
+
+
 async def _open_side(c: Ctx, sym: str) -> int | None:
     size = await c.pool.fetchval("SELECT size FROM positions WHERE symbol = $1", sym)
     return None if not size else (1 if size > 0 else -1)
@@ -1457,6 +1464,10 @@ TOOLS: tuple[Tool, ...] = (
          " side, hold time and with / against the 4h trend; the losing hours; insights. Use it"
          " for 'how am I trading', coaching and before suggesting a guard.",
          _obj({"days": {"type": "integer", "minimum": 1, "maximum": 730}}), report_card),
+    Tool("learned_answers", "read", "The free brain: questions the app now answers without"
+         " the AI (learned every night from your answers to the owner's questions, spoken or"
+         " typed), and how many of the owner's questions went free vs to you this week.",
+         _obj(), learned_answers),
     Tool("edge_check", "read", "Each bot / strategy: its last 20 trades against its own record"
          " (is its edge fading?), the guard mode and what it flagged.", _obj(), edge_check),
     Tool("my_position_plan", "safe", "Switch trail stop or part profit ON for one of the"

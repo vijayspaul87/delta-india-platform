@@ -99,7 +99,7 @@ export function JarvisAnywhere({ path: forced }: { path?: string } = {}) {
     setCard({ q: heard, a: null });
     void (async () => {
       try {
-        const r = await post<{ id: number; screen?: ScreenFields }>("/jarvis/ask", { text: heard, lang });
+        const r = await post<{ id: number; screen?: ScreenFields }>("/jarvis/ask", { text: heard, lang, via: "voice" });
         const sc = r.screen ? commandFrom(r.screen) : null;
         if (sc) return runIt(sc);
         const until = Date.now() + ANSWER_WAIT_MS;

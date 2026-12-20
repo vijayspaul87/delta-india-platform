@@ -905,6 +905,12 @@ test("jarvis: the core, panels, thoughts with answers and the live behind-the-sc
   await expect(page).toHaveURL(/\/app\/trade\/XAUTUSD\?res=5m$/);
   await page.goto("/app/jarvis");
   await expect(page.getByTestId("jv-screen-misses")).toContainText("is the gold 5 chart there");
+  // the free brain: what went free this week; training is code only, so it runs with the AI off
+  await page.getByTestId("jv-tab-live").click();
+  const brainPanel = page.getByTestId("jv-free-brain");
+  await expect(brainPanel).toContainText(/questions|No questions/);
+  await brainPanel.getByRole("button", { name: "Train now" }).click();
+  await expect(brainPanel).toContainText("Last trained");
   // screen commands need no AI (work while Jarvis is off): open the chart the way it was asked
   await page.getByTestId("jv-ask").fill("open btc 15 minute chart with trendlines");
   await page.getByTestId("jv-ask").press("Enter");

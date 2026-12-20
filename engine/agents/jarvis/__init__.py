@@ -28,13 +28,13 @@ import asyncio
 import logging
 import sys
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from engine.common.bus import RedisBus
 from engine.common.config import Settings
 from engine.common.trading.streams import ALERTS
-from engine.jarvis import book, lab, learn, triggers, watch
+from engine.jarvis import book, brain, lab, learn, triggers, watch
 from engine.jarvis import engine as E
 
 log = logging.getLogger("jarvis")
@@ -274,6 +274,20 @@ class JarvisAgent:
             "backtest": rid,
         })  # fmt: skip
 
+    async def train_brain(self, now: datetime | None = None) -> brain.Trained | None:
+        """Once a day, at the first cycle after midnight IST: the free brain learns from the
+        questions so far (brain.train: code only, no AI, so it runs even with Jarvis off)."""
+        now = now or datetime.now(UTC)
+        day = (now + timedelta(hours=5, minutes=30)).date()
+        flag = f"{self.bus.prefix}jarvis:train:{day:%Y-%m-%d}"
+        if not await self.bus.redis.set(flag, "1", nx=True, ex=2 * 86400):
+            return None
+        t = await brain.train(self.pool, now)
+        await self.bus.redis.set(f"{self.bus.prefix}jarvis:trained", now.isoformat())
+        if t.learned or t.refreshed:  # a quiet night writes nothing to the feed
+            await E.step(self.pool, None, "learn", t.line(), {"learned": t.learned})
+        return t
+
     async def learn(self) -> list[learn.Change]:
         changes = await learn.update_all(self.pool)
         for c in changes:
@@ -327,6 +341,10 @@ class JarvisAgent:
                 log.exception("jarvis event failed")
             await self.bus.ack(stream, GROUP, entry_id)
         await self.schedules()
+        try:
+            await self.train_brain()
+        except Exception:
+            log.exception("jarvis training failed")
         await self.watch_charts()
         try:
             await self.keep_book()

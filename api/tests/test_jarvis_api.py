@@ -678,3 +678,75 @@ async def test_hindi_and_kannada_quick_answers(api, fake_screen):
     r = await api.req("POST", "/jarvis/ask", json={"text": "बिटकॉइन की कीमत", "lang": "hi"})
     t = await pool.fetchval("SELECT answer FROM jarvis_tasks WHERE id = $1", r.json()["id"])
     assert r.json()["quick"] == "price" and t.startswith("Bitcoin is at 61,000.0")
+
+
+async def _ai_answered(pool, question, steps, via="text"):
+    """An owner question the AI answered, with the tool steps it took."""
+    tid = await pool.fetchval(
+        "INSERT INTO jarvis_tasks (origin, trigger_kind, title, prompt, model, status, answer,"
+        " created_by, via) VALUES ('owner', 'ask', $1, $2, 'm', 'done', 'ok', 'u', $3)"
+        " RETURNING id",
+        f"You asked: {question}", f"The owner asks:\n<question>\n{question}\n</question>", via,
+    )  # fmt: skip
+    for kind, tool, args in steps:
+        await E.step(pool, tid, kind, tool, {"tool": tool, "input": args, "result": "x"})
+
+
+async def test_free_brain_learns_from_questions_and_answers_them_without_ai(api, fake_screen):
+    """Asked twice (spoken or typed) and answered by the AI from the same read tool, a question
+    is learned in training and answered free from then on; the owner can switch it off; open
+    questions, actions and built-in rules behave as they should."""
+    await api.create_user()
+    await api.login()
+    pool = api.pool
+    await _ai_answered(
+        pool, "show me the market journal", [("tool", "journal", {"symbol": "BTCUSD"})]
+    )
+    journal = [("tool", "journal", {"symbol": "BTCUSD"})]
+    await _ai_answered(pool, "show me the market journal", journal, via="voice")
+    # acted (an action step): never learned; one-off wordings: not yet
+    await _ai_answered(pool, "pause the autopilot please", [("act", "pause_autopilot", {})])
+    await _ai_answered(pool, "pause the autopilot please", [("act", "pause_autopilot", {})])
+    await _ai_answered(pool, "show the trade reviews", [("tool", "reviews", {})])
+
+    r = await api.req("POST", "/jarvis/learned/train")
+    assert r.status_code == 200 and r.json()["learned"] == ["journal market"]
+
+    r = await api.req(
+        "POST", "/jarvis/ask", json={"text": "market journal for gold", "via": "voice"}
+    )
+    assert r.json() == {"id": r.json()["id"], "status": "done", "free": "learned"}
+    t = await pool.fetchrow("SELECT trigger_kind, via, cost_usd, answer FROM jarvis_tasks"
+                            " WHERE id = $1", r.json()["id"])  # fmt: skip
+    assert t["trigger_kind"] == "learned" and t["via"] == "voice" and float(t["cost_usd"]) == 0
+    assert t["answer"] and not fake_screen.calls
+
+    r = await api.req("GET", "/jarvis/learned")
+    [item] = r.json()["items"]
+    assert item["tools"] == ["journal"] and item["seen"] == 2 and item["voice"] == 1
+    assert item["uses"] == 1 and item["enabled"]
+    st = r.json()["stats"]
+    assert st["learned"] == 1 and st["voice"] >= 2
+
+    # built-in rule and the Time Machine: free without any training
+    r = await api.req("POST", "/jarvis/ask", json={"text": "show my report card"})
+    assert r.json()["free"] == "rule"
+    r = await api.req(
+        "POST",
+        "/jarvis/ask",
+        json={"text": "odds if I buy btc at 50,000 stop 49,500 target 51,000"},
+    )
+    assert r.json()["free"] == "odds"
+
+    # open question: the AI
+    r = await api.req("POST", "/jarvis/ask", json={"text": "why is the market journal so wrong"})
+    assert r.json()["status"] == "queued"
+
+    # switched off: that wording goes to the AI again, and training keeps it off
+    assert (
+        await api.req("PUT", f"/jarvis/learned/{item['id']}", json={"enabled": False})
+    ).status_code == 200
+    r = await api.req("POST", "/jarvis/ask", json={"text": "show me the market journal"})
+    assert r.json()["status"] == "queued"
+    await api.req("POST", "/jarvis/learned/train")
+    assert not (await api.req("GET", "/jarvis/learned")).json()["items"][0]["enabled"]

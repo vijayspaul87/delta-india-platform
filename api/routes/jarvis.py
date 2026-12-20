@@ -29,7 +29,7 @@ from api.deps import Ctx, ctx
 from engine.autopilot.review import readiness
 from engine.common.trading.killswitch import get_kill_state
 from engine.common.trading.state import latest_mark
-from engine.jarvis import book, codeflow, desk, indic, lab, learn, quick, screen, watch
+from engine.jarvis import book, brain, codeflow, desk, indic, lab, learn, quick, screen, watch
 from engine.jarvis import changes as CH
 from engine.jarvis import engine as E
 from engine.jarvis import ideas as IDEAS
@@ -43,6 +43,8 @@ class AskBody(BaseModel):
     text: str = Field(min_length=2, max_length=2000)
     # The language the owner spoke or picked; Jarvis answers in it.
     lang: Literal["en", "hi", "kn"] = "en"
+    # spoken or typed: the free brain learns from both (engine/jarvis/brain.py)
+    via: Literal["text", "voice"] = "text"
 
 
 class ScreenLogBody(BaseModel):
@@ -475,6 +477,21 @@ async def task(tid: int, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
     return {**_task(r, full=True), "steps": [_step(x) for x in rows]}
 
 
+async def _in_lang(s: Any, text: str, lang: str) -> tuple[str, str, float]:
+    """A data answer in the owner's language: one tiny call (English if that fails or there is
+    no key). Returns (text, model, cost)."""
+    if lang not in quick.LANG_NAME or not s.anthropic_api_key:
+        return text, "none", 0.0
+    try:
+        out, usage = await quick.translate(
+            _screen_client(s.anthropic_api_key), s.jarvis_screen_model, text, lang
+        )
+    except Exception:
+        log.warning("answer translation failed", exc_info=True)
+        return text, "none", 0.0
+    return out, s.jarvis_screen_model, E.cost(s.jarvis_screen_model, usage)
+
+
 @router.post("/jarvis/ask")
 async def ask(body: AskBody, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
     """Queue a question for Jarvis (deep model, goes before event thoughts). A plain fact the
@@ -483,6 +500,23 @@ async def ask(body: AskBody, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: 
     s = c.st.settings
     asked = body.text.strip()
     q = quick.match(asked)
+    if q is None or q.kind == "unclear":
+        # the free brain: Time Machine, built-in rules, answers learned from the AI's
+        hit = await brain.match(c.st.pool, asked)
+        if hit is not None:
+            try:
+                text = await brain.answer(
+                    T.Ctx(pool=c.st.pool, bus=c.st.bus, actor=c.actor, settings=s), hit
+                )
+            except Exception:  # a free answer that fails goes on as before
+                log.warning("free answer %s failed", hit.how, exc_info=True)
+            else:
+                text, model, spent = await _in_lang(s, text, body.lang)
+                tid = await brain.record(c.st.pool, text=asked, hit=hit, answer_text=text,
+                                         by=c.actor, via=body.via, model=model,
+                                         cost_usd=spent)  # fmt: skip
+                await c.audit("jarvis.ask", str(tid), free=hit.how)
+                return {"id": tid, "status": "done", "free": hit.how}
     if q is not None:
         try:
             text = await quick.answer(
@@ -493,17 +527,11 @@ async def ask(body: AskBody, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: 
             log.warning("quick answer %s failed", q.kind, exc_info=True)
         else:
             model, spent = "none", 0.0
-            if body.lang in quick.LANG_NAME and q.kind not in quick.FIXED and s.anthropic_api_key:
-                # the data in the owner's language: one tiny call (English if it fails)
-                try:
-                    text, usage = await quick.translate(
-                        _screen_client(s.anthropic_api_key), s.jarvis_screen_model, text, body.lang
-                    )
-                    model, spent = s.jarvis_screen_model, E.cost(s.jarvis_screen_model, usage)
-                except Exception:
-                    log.warning("quick answer translation failed", exc_info=True)
+            if q.kind not in quick.FIXED:
+                text, model, spent = await _in_lang(s, text, body.lang)
             tid = await quick.record(c.st.pool, text=asked, q=q, answer_text=text, by=c.actor,
                                      model=model, cost_usd=spent)  # fmt: skip
+            await c.st.pool.execute("UPDATE jarvis_tasks SET via = $2 WHERE id = $1", tid, body.via)
             await c.audit("jarvis.ask", str(tid), quick=q.kind)
             return {"id": tid, "status": "done", "quick": q.kind}
     if not (s.anthropic_api_key and s.jarvis_enabled):
@@ -545,6 +573,7 @@ async def ask(body: AskBody, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: 
         model=s.jarvis_ask_model or s.jarvis_deep_model,
         by=c.actor,
     )
+    await c.st.pool.execute("UPDATE jarvis_tasks SET via = $2 WHERE id = $1", tid, body.via)
     if spent:  # the screen reader's cents count in the day's budget
         await c.st.pool.execute(
             "UPDATE jarvis_tasks SET cost_usd = cost_usd + $2 WHERE id = $1", tid, spent
@@ -569,6 +598,43 @@ async def screen_log_list(
 ) -> dict[str, Any]:
     """Wordings the free reader missed (guessed and confirmed, or read by the small model)."""
     return {"items": await screen.recent(c.st.pool, limit)}
+
+
+class LearnedBody(BaseModel):
+    enabled: bool
+
+
+@router.get("/jarvis/learned")
+async def learned(c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
+    """The free brain: answers learned from the AI's, and how many questions went free."""
+    last = await c.st.bus.redis.get(f"{c.st.bus.prefix}jarvis:trained")
+    return {
+        "items": await brain.learned_list(c.st.pool),
+        "stats": await brain.stats(c.st.pool),
+        "trained_at": last.decode() if isinstance(last, bytes) else last,
+    }
+
+
+@router.put("/jarvis/learned/{lid}")
+async def learned_switch(lid: int, body: LearnedBody, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
+    """Switch a learned answer off (that wording goes to the AI again) or back on."""
+    r = await c.st.pool.fetchval(
+        "UPDATE jarvis_learned SET enabled = $2 WHERE id = $1 RETURNING id", lid, body.enabled
+    )
+    if r is None:
+        raise HTTPException(404, {"error": "not_found", "detail": f"No learned answer {lid}"})
+    await c.audit("jarvis.learned", str(lid), enabled=body.enabled)
+    return {"id": lid, "enabled": body.enabled}
+
+
+@router.post("/jarvis/learned/train")
+async def learned_train(c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
+    """Train now (it also runs every night): code only, no AI, $0."""
+    t = await brain.train(c.st.pool)
+    await c.st.bus.redis.set(f"{c.st.bus.prefix}jarvis:trained", datetime.now(UTC).isoformat())
+    await E.step(c.st.pool, None, "learn", t.line(), {"learned": t.learned})
+    return {"asked": t.asked, "usable": t.usable, "learned": t.learned, "refreshed": t.refreshed,
+            "text": t.line()}  # fmt: skip
 
 
 async def _open(c: Ctx, tid: int) -> None:

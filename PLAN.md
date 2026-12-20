@@ -165,6 +165,11 @@ class Strategy:
   recent average is < 0 and more than 1.5 standard errors below the record. `edge_guard`:
   off / alert / pause (strategies.paused; autopilot and Jarvis alert only); once a week per
   strategy (`edge_checks`, migration 0054); `edge_guard_skip`.
+- **Jarvis's free brain** (`engine/jarvis/brain.py`, docs/JARVIS.md §8b, migration 0056): after
+  the quick answers, the Time Machine, built-in rules for read tools and answers learned every
+  night (code only) from the owner's AI-answered questions (typed or spoken): a wording asked
+  2+ times and answered with the same read tools becomes free. Open questions and anything
+  needing a non-read tool always go to the AI.
 - **Stop and target checks** (Risk page "Stop and target checks"; Risk checks in
   `engine/common/trading/risk.py`): `min_stop_pct` (default 0.05%): a stop-loss closer than
   that to the entry is refused (`min_stop_distance`); `min_rr` (default 0 = off): with both a

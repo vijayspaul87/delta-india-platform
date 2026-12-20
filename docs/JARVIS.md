@@ -278,6 +278,29 @@ fixed quick answers (written), data quick answers (one small-model translation),
 (the language rule in the prompt). A new screen word or quick answer gets its Hindi and Kannada
 words in the list in the same change.
 
+## 8b. The free brain: answers without the AI, learned every day (2026-12-20)
+
+Trading questions repeat, so most need no AI. `/jarvis/ask` tries, in order, all at $0:
+1. quick answers (`quick.py`): price, positions, P&L, orders, time, news, trend, levels, kill
+   switch, autopilot, budget, why no trades;
+2. `brain.py`: the Time Machine ("odds if I short gold at 2650, stop 2660, target 2630" -> `odds`),
+   built-in rules for read tools (report card, edge check, circuit breaker, entry-guard stats,
+   coach, my day, health, backtest results, Jarvis's book), then **learned answers**;
+3. only then the AI.
+
+Learning (`brain.train`, code only): once a day after midnight IST the Jarvis agent (even with
+the AI off) groups the owner's questions the AI answered in the last 60 days, typed or spoken
+(`jarvis_tasks.via`), any language (compared as English words without filler and symbol
+names). A wording asked 2+ times and answered with the same read tools (no action, at most 3
+tools, arguments only symbol / scope) 80%+ of those times becomes a row in `jarvis_learned`
+(migration 0056): next time those tools run and their text is the answer. A close wording
+(75% word overlap) counts. Never learned or answered free: questions with "why", "should",
+"what if", advice, plans, comparisons, numbers (except the Time Machine), and anything that
+would need a non-read tool. Jarvis page, Live tab: "Questions Jarvis answers free" (this week's
+free share, spoken vs typed, each learned answer with an on/off box: off stays off; "Train
+now"). API: `GET /jarvis/learned`, `PUT /jarvis/learned/{id}`, `POST /jarvis/learned/train`.
+Jarvis reads it with `learned_answers`.
+
 ## 9a. Your guards: trail stop, part profit, losing hours, edge check (2026-12-20)
 
 Everything the platform does is wired to Jarvis (CLAUDE.md: every new feature gets a read

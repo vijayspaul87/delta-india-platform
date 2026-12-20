@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Added (Jarvis's free brain: answers without the AI, learned every day)
+- More questions are answered from the app's data with no AI ($0), even with the AI off:
+  "show my report card", "is any strategy losing its edge", "circuit breaker on gold?", "what
+  did the backtest find", "how are the services", "my day so far", and the Time Machine:
+  "odds if I short gold at 2650, stop 2660, target 2630" (Hindi and Kannada too).
+- **Jarvis learns every night** from your questions, spoken or typed: a question you asked twice
+  that the AI answered from the same data is answered free from then on (close wordings too).
+  "Why", "should I", plans and advice always go to the AI; nothing free ever acts.
+- Jarvis page, Live tab: "Questions Jarvis answers free": this week's questions, how many went
+  free, spoken vs typed, what it learned (each with an on/off box) and "Train now". Jarvis can
+  read it (`learned_answers`).
+
 ### Added (Time Machine odds and stop / target checks)
 - **Time Machine** under the Trade ticket preview and the phone order sheet: once entry, stop
   and target are set, "Time Machine: Leans toward the stop · target first 31% · stop first

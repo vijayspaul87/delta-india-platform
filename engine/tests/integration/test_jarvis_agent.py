@@ -177,3 +177,23 @@ async def test_every_read_tool_runs_on_a_real_database(pg_pool, bus):
         assert ok, (t.name, out)
     _, out, _ = await T.run_tool(c, "recall", {"query": "gold"})
     assert "gold quiet on Mondays" in out
+
+
+async def test_the_free_brain_trains_once_a_day_even_with_the_ai_off(pg_pool, bus):
+    """Twice asked and answered from the same read tool: learned in the nightly training, which
+    runs once per IST day without any AI key."""
+    from datetime import UTC, datetime
+
+    for via in ("text", "voice"):
+        tid = await pg_pool.fetchval(
+            "INSERT INTO jarvis_tasks (origin, trigger_kind, title, prompt, model, status, via)"
+            " VALUES ('owner', 'ask', 'q', $1, 'm', 'done', $2) RETURNING id",
+            "The owner asks:\n<question>\nshow the trade reviews\n</question>", via,
+        )  # fmt: skip
+        await E.step(pg_pool, tid, "tool", "reviews", {"tool": "reviews", "input": {}})
+    off = JarvisAgent(Settings(anthropic_api_key=""), pg_pool, bus, block_ms=10)
+    t = await off.train_brain(datetime(2026, 12, 20, 19, 0, tzinfo=UTC))  # 00:30 IST on the 21st
+    assert t is not None and t.learned == ["reviews trade"]
+    assert await off.train_brain(datetime(2026, 12, 21, 10, 0, tzinfo=UTC)) is None  # same IST day
+    row = await pg_pool.fetchrow("SELECT seen, voice, enabled FROM jarvis_learned")
+    assert (row["seen"], row["voice"], row["enabled"]) == (2, 1, True)
