@@ -441,6 +441,21 @@ async def recent_trades(
     ]
 
 
+@router.get("/market/smc")
+async def smc_route(
+    symbol: str = Query("BTCUSD", max_length=20),
+    minutes: int = Query(15, ge=1, le=240),
+    days: float = Query(3, gt=0, le=30),
+    c: Ctx = Depends(ctx),  # noqa: B008
+) -> dict[str, Any]:
+    """Smart money concepts on `minutes` candles: structure breaks (BOS / CHoCH), open fair value
+    gaps, liquidity sweeps, premium / discount and buy / sell signals with stop and 2R / 4R
+    targets: ideas for manual orders (engine/analysis/smc.py)."""
+    from engine.analysis.smc import smc
+
+    return await smc(c.st.pool, symbol.upper(), minutes, days)
+
+
 @router.get("/market/ob-signals")
 async def ob_signals_route(
     symbol: str = Query("BTCUSD", max_length=20),

@@ -73,3 +73,12 @@ REPLY_CASES = [
 def test_answer_in_the_language_of_the_question():
     for text, want in REPLY_CASES:
         assert reply_lang(text) == want, text
+
+
+def test_screen_reader_knows_the_smc_layer():
+    fields = {"kind": "chart", "symbol": "XAUTUSD", "res": "15m", "full": False, "draw": False,
+              "trend": "unchanged", "zones": "unchanged", "va": "unchanged", "ob": "unchanged",
+              "smc": "on", "page": "none"}  # fmt: skip
+    assert screen.command(fields)["overlays"] == {"smc": True}  # type: ignore[index]
+    assert "smc" in screen.SCHEMA["required"]
+    assert screen.looks_like_screen("put the fair value gaps on gold")

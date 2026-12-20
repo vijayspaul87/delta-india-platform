@@ -1,0 +1,51 @@
+import { describe, expect, it } from "vitest";
+import { smcLines, smcMarkers, smcMinutes, smcWhy, type SmcData } from "./smc";
+
+const sig = {
+  time: 9000, close_time: 9900, side: "buy" as const, entry: 103.2, stop: 99.6, risk_points: 3.6,
+  target_2r: 110.4, target_4r: 117.6, trend: "up", status: "idea" as const, score: 2, max: 3,
+  why: "structure up, back into a fair value gap, after a sweep of the lows",
+  zone: { top: 101.5, btm: 100, since: 8100 },
+};
+const d: SmcData = {
+  symbol: "BTCUSD",
+  minutes: 15,
+  trend: "up",
+  events: [{ time: 7200, kind: "CHoCH", side: "up", level: 104.5, from: 5400 }],
+  gaps: [
+    { side: "down", top: 106.8, btm: 105.4, since: 8000 },
+    { side: "up", top: 101.5, btm: 100, since: 8100 },
+  ],
+  sweeps: [{ time: 3600, side: "up", level: 98.4 }],
+  signals: [sig],
+  range: { high: 108.5, low: 97, eq: 102.75, zone: "premium" },
+  last_bar: 9900,
+  price: 104.9,
+};
+
+describe("SMC layer on the chart", () => {
+  it("marks breaks, sweeps and signals on the chart's own bars", () => {
+    const m = smcMarkers(d, 15);
+    expect(m.map((x) => x.text)).toEqual(["CHoCH ↑", "$ lows swept", "SMC BUY 103.2 (2/3)"]);
+    expect(m[2]).toMatchObject({ position: "belowBar", shape: "arrowUp", time: 9000 });
+    // on a 1h chart a 15m time floors to the hour
+    expect(smcMarkers(d, 60)[2]!.time).toBe(7200);
+    expect(smcMarkers(undefined, 15)).toEqual([]);
+  });
+
+  it("draws the gaps near price, the range middle and a fresh signal's levels", () => {
+    const l = smcLines(d, 9900 + 600);
+    expect(l.map((x) => x.title)).toEqual([
+      "bearish FVG top", "bearish FVG bottom", "bullish FVG top", "bullish FVG bottom",
+      "SMC range middle (premium / discount)", "SMC BUY entry", "SMC stop (1R)", "SMC target 2R",
+    ]);
+    expect(l.find((x) => x.title === "SMC stop (1R)")!.price).toBe(99.6);
+    // an old signal draws no levels
+    expect(smcLines(d, 9900 + 7 * 3600).some((x) => x.title.startsWith("SMC BUY"))).toBe(false);
+  });
+
+  it("works up to 4h and explains a signal", () => {
+    expect([smcMinutes(7), smcMinutes(240), smcMinutes(1440)]).toEqual([7, 240, null]);
+    expect(smcWhy(sig)).toBe("2/3: structure up, back into a fair value gap, after a sweep of the lows");
+  });
+});

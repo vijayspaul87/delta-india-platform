@@ -320,6 +320,8 @@ tool, and safe / propose actions by tier). For the features of 2026-12-20:
 | Stop and target checks: min stop distance, min reward : risk, daily loss counting the stops (Risk page) | `positions` (open risk at the stops), `pre_trade_check` | `tighten_my_guards`: min_stop_pct / min_rr higher, daily_loss_at_stops ON | `propose(risk_limits)`: lower / off |
 | Time Machine odds for a plan (ticket line) | `odds`; `pre_trade_check` adds it when a stop is given (target default 2R) | - | - |
 | Time Machine, both sides (chart band) | `odds_both_sides` (stop / target points from the price now) | - | - |
+| SMC layer on charts (structure, fair value gaps, sweeps, buy / sell signals) | `smc` (symbol, minutes 1-240); screen command "show smart money / fvg / smc" (also Hindi / Kannada) turns the layer on or off | - (ideas only; nothing to undo) | - |
+| Bull vs bear debate (setup second opinions, the order card's Debate button) | `playbook(debate)`; the setup trigger asks for it; `POST /jarvis/debate` | - | - (advice only; never an order) |
 | Lock-screen P&L per phone (Settings > Alerts) | `lock_screen_pnl` | - | - (only the owner switches it) |
 | Free brain (Jarvis page) | `learned_answers` | - | - |
 

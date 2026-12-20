@@ -19,6 +19,17 @@ class Trigger:
     prompt: str
 
 
+# bull vs bear before the verdict (engine/jarvis/playbooks/debate.md): the setup trigger and
+# the chart's Debate button (POST /jarvis/debate) ask the same way
+DEBATE_ASK = (
+    "Debate this trade before it plays out: follow the debate playbook (bull case, bear case,"
+    " then judge) with the facts from pre_trade_check, regime, the 4h trend, key levels, smc"
+    " and odds. Answer in five short lines for a phone: **Bull:** ...; **Bear:** ...;"
+    " **Verdict:** AGREE / CAUTION / DISAGREE and the deciding reason; **Proves it wrong:** the"
+    " price or event; **Watch:** what to look at next."
+)
+
+
 def _num(v: Any) -> float | None:
     try:
         return float(v)
@@ -106,11 +117,9 @@ def match(kind: str, data: dict[str, Any]) -> Trigger | None:
             f"setup_{sym}",
             live,
             f"Setup: {title}",
-            f"{facts}\n\nA bot trade just opened. Give a second opinion before it plays out:"
-            " run pre_trade_check with its symbol, side, entry, stop and risk; look at the regime,"
-            " the circuit breaker, the key levels and its context (trades). Answer in three short"
-            " lines for a phone: **Verdict:** AGREE / CAUTION / DISAGREE and why; **Proves it"
-            " wrong:** the price or event; **Watch:** what to look at next. You cannot close it."
+            f"{facts}\n\n{DEBATE_ASK}"
+            " A bot trade just opened: its symbol, side, entry, stop and risk are above; also"
+            " look at the circuit breaker and its context (trades). You cannot close it."
             + (
                 " This is LIVE money: if the check is NO_GO or the circuit is halted, take risk"
                 " away (pause the book or hold this setup) and say so."

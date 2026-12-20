@@ -901,7 +901,7 @@ async def backtest_results(c: Ctx, a: dict[str, Any]) -> str:
 
 # ------------------------------------------------------------------ the desk (trading skills)
 
-PLAYBOOKS = ("scenario", "second_opinion", "postmortem", "daily_check")
+PLAYBOOKS = ("scenario", "second_opinion", "postmortem", "daily_check", "debate")
 
 
 async def regime(c: Ctx, a: dict[str, Any]) -> str:
@@ -1004,6 +1004,17 @@ async def odds_both_sides(c: Ctx, a: dict[str, Any]) -> str:
         return str(o["error"])
     return (f"{sym} from {float(entry):,.2f}, stop {sd:g} / target {td:g} points, next {hours:g} h."
             f" LONG: {o['long']['text']} SHORT: {o['short']['text']}")  # fmt: skip
+
+
+async def smc(c: Ctx, a: dict[str, Any]) -> str:
+    """The chart's SMC layer as words: structure, breaks, open fair value gaps, sweeps, the
+    premium / discount half and the latest buy / sell signal on that timeframe."""
+    from engine.analysis import smc as smc_mod
+
+    sym = _sym(a)
+    minutes = max(1, min(int(a.get("minutes") or 15), smc_mod.MAX_MINUTES))
+    days = max(1.0, min(float(a.get("days") or 3), 30.0))
+    return smc_mod.describe(await smc_mod.smc(c.pool, sym, minutes, days), sym)
 
 
 async def coach(c: Ctx, a: dict[str, Any]) -> str:
@@ -1399,6 +1410,13 @@ TOOLS: tuple[Tool, ...] = (
                "target_points": {"type": "number"}, "entry": {"type": "number"},
                "hours": {"type": "number", "minimum": 1, "maximum": 24}},
               ["symbol", "stop_points", "target_points"]), odds_both_sides),
+    Tool("smc", "read", "Smart money concepts on one timeframe (default 15m), as the chart's SMC"
+         " layer shows it: structure up / down, the last BOS (break of structure) or CHoCH"
+         " (change of character), open fair value gaps near price, liquidity sweeps, the premium"
+         " / discount half of the swing range, and the latest SMC buy / sell signal with its"
+         " stop and 2R target. Ideas only: it places nothing.",
+         _obj({"symbol": SYM, "minutes": {"type": "integer", "minimum": 1, "maximum": 240},
+               "days": {"type": "number", "minimum": 1, "maximum": 30}}, ["symbol"]), smc),
     Tool("coach", "read", "Habits and discipline review (not book results: that is autopilot)"
          " of closed trades (default 30 days): results by setup,"
          " session, side, weekday; behaviour flags with evidence (revenge entries, winners"
@@ -1408,7 +1426,8 @@ TOOLS: tuple[Tool, ...] = (
     Tool("playbook", "read", "Load a desk method and follow it: scenario (after big news or a"
          " move: base / bull / bear with probabilities and levels), second_opinion (check your"
          " own analysis for bias and blind spots), postmortem (classify a closed trade),"
-         " daily_check (regime + circuit breaker -> posture; the morning plan's first step).",
+         " daily_check (regime + circuit breaker -> posture; the morning plan's first step),"
+         " debate (bull vs bear on one trade, then a verdict: setups, chart signals, ideas).",
          _obj({"name": {"type": "string", "enum": list(PLAYBOOKS)}}, ["name"]), playbook),
     Tool("my_book", "read", "YOUR OWN book (strategy jarvis, not the autopilot): paper or live,"
          " the paper record and the live-readiness checks, live results, results by setup, open"

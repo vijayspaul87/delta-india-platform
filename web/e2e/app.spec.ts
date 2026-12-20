@@ -3,6 +3,7 @@ import {
   answerStepUp,
   expireStepUp,
   fakeOdds,
+  fakeSmc,
   login,
   markPrice,
   nav,
@@ -1777,5 +1778,61 @@ test("time machine odds: no history means no line, and nothing breaks", async ({
   expect((await answered).status()).toBe(422);
   await expect(page.getByTestId("chart-order").getByTestId("co-odds")).toHaveCount(0);
   await expect(page.getByTestId("chart-order").getByRole("button", { name: "LONG", exact: true })).toBeEnabled();
+  errs.check();
+});
+
+test("smart money layer: a chart checkbox, its buy signal in the order card (Use, Debate)", async ({ page }) => {
+  const errs = watchErrors(page);
+  const seen = await fakeSmc(page);
+  await login(page);
+  await page.setViewportSize({ width: 1400, height: 860 });
+  await page.goto("/app/chart/BTCUSD?res=1m");
+  const card = page.getByTestId("chart-order");
+  await expect(card).toBeVisible();
+  // off by default: nothing asked, no row
+  await page.waitForTimeout(800);
+  expect(seen.smc).toEqual([]);
+  await expect(card.getByTestId("co-smc")).toHaveCount(0);
+  // the rail's SM switch turns it on (and says what the marks mean)
+  const sw = page.getByTestId("chart-rail").getByRole("button", { name: "Show SMC" });
+  await expect(sw).toHaveText("SM");
+  await sw.click();
+  await expect(sw).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText(/SMC: Smart money on this timeframe/)).toBeVisible();
+  const row = card.getByTestId("co-smc");
+  await expect(row).toContainText("▲ SMC Buy 2/3");
+  await expect(row).toContainText("1m ·");
+  expect(seen.smc[0]).toContain("minutes=1");
+  expect(seen.smc[0]).toContain("symbol=BTCUSD");
+  // Debate: Jarvis argues both sides of this exact trade; it places nothing
+  await row.getByRole("button", { name: "Debate the SMC signal 1m" }).click();
+  await expect(page.getByText(/Jarvis is debating it, bull vs bear/)).toBeVisible();
+  const d = seen.debate[0]!;
+  expect(d).toMatchObject({ symbol: "BTCUSD", side: "buy", source: "SMC signal 1m" });
+  expect(Number(d.stop)).toBeLessThan(Number(d.entry));
+  expect(Number(d.target)).toBeGreaterThan(Number(d.entry));
+  // Use: the order sheet opens on the buy side with the signal's stop (you still confirm)
+  await row.getByRole("button", { name: "Use the SMC signal" }).click();
+  await expect(page.getByTestId("odds-line")).toBeVisible();
+  // the switch is remembered, and turning it off removes the row
+  await page.reload();
+  await expect(page.getByTestId("chart-order").getByTestId("co-smc")).toBeVisible();
+  await page.getByTestId("chart-rail").getByRole("button", { name: "Show SMC" }).click();
+  await expect(page.getByTestId("chart-order").getByTestId("co-smc")).toHaveCount(0);
+  errs.check();
+});
+
+test("smart money: the real read on seeded candles answers without errors", async ({ page }) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await page.setViewportSize({ width: 1400, height: 860 });
+  await page.goto("/app/chart/BTCUSD?res=1m");
+  const answered = page.waitForResponse(/\/market\/smc\?/);
+  await page.getByTestId("chart-rail").getByRole("button", { name: "Show SMC" }).click();
+  const r = await answered;
+  expect(r.status()).toBe(200);
+  const j = await r.json();
+  expect(j.minutes).toBe(1);
+  expect(Array.isArray(j.events) && Array.isArray(j.gaps) && Array.isArray(j.signals)).toBe(true);
   errs.check();
 });

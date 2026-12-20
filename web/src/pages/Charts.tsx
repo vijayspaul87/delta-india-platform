@@ -73,6 +73,7 @@ import {
   type StudyPrefs,
 } from "../indicator/studies";
 import { obLines, obMarkers, type ObSignals } from "../obSignals";
+import { smcLines, smcMarkers, smcMinutes, type SmcData } from "../smc";
 import { crosshairLabel, tickLabel } from "../axisTime";
 import {
   autoTrendLines,
@@ -140,6 +141,7 @@ const TOOL_GLYPH: Record<Tool, string> = {
 
 const VA_KEY = "ta.chart.va";
 const OB_KEY = "ta.chart.ob";
+const SMC_KEY = "ta.chart.smc"; // smart money concepts on the chart's own timeframe
 const LIVE_FRVP_KEY = "ta.chart.livefrvp";
 const TL_KEY = "ta.chart.trendlines";
 const ZONES_KEY = "ta.chart.zones"; // supply / demand order-block zones
@@ -237,6 +239,7 @@ export const LAYER_NOTE: Record<string, string> = {
   FRVP: "Volume profile over the last big swing, found automatically (30m swings; a move retracing under 61.8 % is a pullback, so the profile stays on the bigger leg). Orange POC = most traded price (support / resistance); yellow = thin-volume gaps price tends to move through fast.",
   "Auto trend":
     "Blue dashed: the 30m trend lines (from the 5-day high through the latest lower high = LH, from the 5-day low through the latest higher low = HL). Every timeframe draws its own: below 30m cyan minor lines too (e.g. LH 5m), above 30m its own blue lines (e.g. LH 4h). Down trend: sell near LH; up trend: buy near HL. A close through a line: the trend may be turning.",
+  SMC: "Smart money on this timeframe: CHoCH ↑/↓ (purple) = structure changed side, BOS = it broke on; $ = a wick took the highs / lows and closed back; dotted teal / pink lines = open bullish / bearish fair value gaps; grey dotted = the range middle (buy in the discount half, sell in premium). Teal ▲ SMC BUY / pink ▼ SMC SELL (score /3) = price came back into a gap on the side of the structure: entry, stop and 2R lines, and Use in the order card. Ideas only: you confirm every order.",
   Drawings: "Your own lines, levels and boxes (Draw menu).",
   Table: "The Bayesian indicator's moving-average table.",
   Labels:
@@ -653,6 +656,7 @@ export function Charts({
   const [showVA, setShowVA] = useState(() => loadFlag(VA_KEY));
   const [showOB, setShowOB] = useState(() => loadFlag(OB_KEY));
   const [showSig, setShowSig] = useState(() => loadFlag(SIG_KEY, false));
+  const [showSmc, setShowSmc] = useState(() => loadFlag(SMC_KEY, false));
   const [showZones, setShowZones] = useState(() => loadFlag(ZONES_KEY));
   const [showDrawn, setShowDrawn] = useState(() => loadFlag(DRAWN_KEY));
   const [showTable, setShowTable] = useState(() => loadFlag(TABLE_KEY, false));
@@ -666,6 +670,14 @@ export function Charts({
       : null,
     { pollMs: 60_000 },
   );
+  const smcM = smcMinutes(RES_MIN[res] ?? 1);
+  const smcq = useQuery<SmcData>(
+    showSmc && smcM
+      ? `/market/smc${qs({ symbol: sym, minutes: smcM, days: smcM <= 15 ? 3 : smcM <= 60 ? 7 : 20 })}`
+      : null,
+    { pollMs: 60_000 },
+  );
+  const smcData = showSmc && smcq.data?.minutes === smcM ? smcq.data : undefined;
   const [own, setOwnState] = useState<OwnMode>(loadOwnMode);
   const setOwn = (m: OwnMode) => {
     setOwnState(m);
@@ -1046,7 +1058,7 @@ export function Charts({
       showSig && result && view ? indicatorMarkers(view, result, settings) : [];
     const obMarks =
       showOB && obq.data ? obMarkers(obq.data.signals, minutes) : [];
-    const all = [...mine, ...indMarks, ...obMarks]
+    const all = [...mine, ...indMarks, ...obMarks, ...smcMarkers(smcData, minutes)]
       .sort((a, b) => (a.time as number) - (b.time as number))
       .map((m) => (wide ? { ...m, text: "" } : m));
     markers.current?.setMarkers(all);
@@ -1061,6 +1073,7 @@ export function Charts({
     showOB,
     showSig,
     obq.data,
+    smcData,
     wide,
   ]);
 
@@ -1081,6 +1094,24 @@ export function Charts({
         }),
     );
   }, [obq.data, showVA, showOB, sym, showLabels]);
+
+  // SMC: the open fair value gaps near price, the range middle, the newest signal's levels
+  const smcPx = useRef<IPriceLine[]>([]);
+  useEffect(() => {
+    const s = series.current;
+    if (!s) return;
+    smcPx.current.forEach((l) => s.removePriceLine(l));
+    smcPx.current = smcLines(smcData, Date.now() / 1000).map((l) =>
+      s.createPriceLine({
+        price: l.price,
+        color: l.color,
+        title: showLabels ? l.title : "",
+        lineWidth: 1,
+        lineStyle: l.dotted ? LineStyle.Dotted : LineStyle.Solid,
+        axisLabelVisible: showLabels,
+      }),
+    );
+  }, [smcData, sym, showLabels]);
 
   // the "Labels" chip: EMA names and the drawings' text (lines stay)
   useEffect(() => {
@@ -1406,6 +1437,7 @@ export function Charts({
       if (o.zones !== undefined) flag(ZONES_KEY, setShowZones, o.zones);
       if (o.va !== undefined) flag(VA_KEY, setShowVA, o.va);
       if (o.ob !== undefined) flag(OB_KEY, setShowOB, o.ob);
+      if (o.smc !== undefined) flag(SMC_KEY, setShowSmc, o.smc);
       if (c.draw) setDrawWant(r);
     };
     onDraw.current = () => {
@@ -1613,6 +1645,7 @@ export function Charts({
     ],
     ["Signals", "Sg", showSig, (on: boolean) => flag(SIG_KEY, setShowSig, on)],
     ["Ideas", "I", showOB, (on: boolean) => flag(OB_KEY, setShowOB, on)],
+    ["SMC", "SM", showSmc, (on: boolean) => flag(SMC_KEY, setShowSmc, on)],
     [
       "Zones",
       "Z",
@@ -2323,6 +2356,7 @@ export function Charts({
               product={product}
               levels={levels}
               openKey="ta.co.open.full"
+              smc={smcData}
             />
           )}
         </div>

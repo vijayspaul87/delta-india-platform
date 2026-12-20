@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   guessCommand,
   yesNo,
-  commandFrom, applyOverlays, CHART_CMD_KEY, chartPath, parseCommand, takeChartCommand, timeframeOf } from "./commands";
+  commandFrom, applyOverlays, CHART_CMD_KEY, chartPath, parseCommand, sayIn, takeChartCommand, timeframeOf } from "./commands";
 
 describe("timeframeOf", () => {
   it("reads spoken and short timeframes", () => {
@@ -53,6 +53,12 @@ describe("parseCommand", () => {
     expect(parseCommand("go to positions")).toEqual({ kind: "page", path: "/positions", say: "Opening positions" });
     expect(parseCommand("open news")).toMatchObject({ path: "/news" });
     expect(parseCommand("show order blocks")).toMatchObject({ kind: "chart", overlays: { ob: true } });
+    // smart money layer
+    expect(parseCommand("show smart money on the gold 15 minute chart")).toMatchObject({ kind: "chart", symbol: "XAUTUSD", res: "15m", overlays: { smc: true } });
+    expect(parseCommand("show fvg on btc chart")).toMatchObject({ overlays: { smc: true } });
+    expect(parseCommand("open btc chart without smc")).toMatchObject({ overlays: { smc: false } });
+    expect(sayIn(parseCommand("show smart money on btc chart")!)).toContain("with smart money");
+    expect(parseCommand("show my boss the btc chart")).not.toMatchObject({ overlays: { smc: true } });
     expect(parseCommand("open multi chart")).toMatchObject({ kind: "page", path: "/multichart" });
   });
   it("leaves questions to Jarvis", () => {

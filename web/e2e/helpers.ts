@@ -94,3 +94,28 @@ export async function fakeOdds(page: Page) {
   });
   return sent;
 }
+
+/** The SMC layer with a fresh BUY at the price now (the real read, plus one signal), and the
+ * Debate button's asks. Returns the requests seen. */
+export async function fakeSmc(page: Page) {
+  const seen = { smc: [] as string[], debate: [] as Record<string, number | string>[] };
+  await page.route(/\/market\/smc\?/, async (route) => {
+    seen.smc.push(route.request().url());
+    const real = await (await route.fetch()).json();
+    const px = Number(real.price) || 50000;
+    const bar = Number(real.last_bar) || Math.floor(Date.now() / 60000) * 60 - 60;
+    const risk = Math.round(px * 0.004);
+    await route.fulfill({ json: { ...real, symbol: "BTCUSD", price: px, last_bar: bar, trend: "up",
+      gaps: [{ side: "up", top: px - risk / 2, btm: px - risk, since: bar - 600 }],
+      range: { high: px + 3 * risk, low: px - 3 * risk, eq: px, zone: "discount" },
+      signals: [{ time: bar, close_time: bar + real.minutes * 60, side: "buy", entry: px,
+        stop: px - risk, risk_points: risk, target_2r: px + 2 * risk, target_4r: px + 4 * risk,
+        trend: "up", status: "idea", score: 2, max: 3, why: "structure up, back into a fair value gap",
+        zone: { top: px - risk / 2, btm: px - risk, since: bar - 600 } }] } });
+  });
+  await page.route(/\/jarvis\/debate$/, async (route) => {
+    seen.debate.push(route.request().postDataJSON());
+    await route.fulfill({ json: { id: 77, status: "queued" } });
+  });
+  return seen;
+}

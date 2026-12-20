@@ -4324,6 +4324,9 @@ tr.selected td {
 .co-idea.stale {
   opacity: 0.6;
 }
+.co-idea button + button {
+  margin-left: 0;
+}
 .co-idea button {
   min-height: 0;
   height: 20px;
@@ -4351,6 +4354,26 @@ tr.selected td {
 @media (min-width: 701px) and (max-width: 1499px) {
   .chart-order > .co-ideas {
     display: none; /* the band has room for the ideas on wide screens */
+  }
+  /* a live buy / sell signal (OB, SMC) still shows, right after the new-order buttons; the
+     level ideas stay for wide screens */
+  .chart-order > .co-ideas.has-sig {
+    display: block;
+    order: 1;
+    min-width: 0;
+    max-width: 300px;
+  }
+  .chart-order:has(> .co-ideas.has-sig) > :not(.co-pos):not(.co-none):not(.co-new):not(.co-ideas):not(.co-tools) {
+    order: 2;
+  }
+  .chart-order > .co-ideas.has-sig .co-idea.sig {
+    flex-wrap: wrap;
+    row-gap: 2px;
+    max-width: 300px;
+  }
+  .chart-order > .co-ideas.has-sig .co-idea:not(.sig),
+  .chart-order > .co-ideas.has-sig > p {
+    display: none;
   }
 }
 @media (max-width: 700px) {

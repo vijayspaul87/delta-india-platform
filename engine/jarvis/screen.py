@@ -44,9 +44,22 @@ SCHEMA: dict[str, Any] = {
         "zones": {"type": "string", "enum": SWITCH},
         "va": {"type": "string", "enum": SWITCH},
         "ob": {"type": "string", "enum": SWITCH},
+        "smc": {"type": "string", "enum": SWITCH},
         "page": {"type": "string", "enum": [*PAGES, "none"]},
     },
-    "required": ["kind", "symbol", "res", "full", "draw", "trend", "zones", "va", "ob", "page"],
+    "required": [
+        "kind",
+        "symbol",
+        "res",
+        "full",
+        "draw",
+        "trend",
+        "zones",
+        "va",
+        "ob",
+        "smc",
+        "page",
+    ],
     "additionalProperties": False,
 }
 
@@ -57,8 +70,9 @@ Answer only with the JSON the schema allows.
 kind "chart": open a price chart. symbol BTCUSD (bitcoin, btc) or XAUTUSD (gold, xau, yellow
 metal); res the timeframe (a "quarter hour" is 15m, "hourly" 1h, "daily" 1d; "none" if not said);
 full true for full screen / maximised; draw true when the owner asks to draw or plot trendlines
-(Jarvis draws them); trend/zones/va/ob "on" or "off" when asked to show or hide trendlines,
-supply-demand zones, value area / volume profile, order blocks, else "unchanged".
+(Jarvis draws them); trend/zones/va/ob/smc "on" or "off" when asked to show or hide trendlines,
+supply-demand zones, value area / volume profile, order blocks, smart money (SMC, fair value
+gaps, BOS / CHoCH, liquidity sweeps), else "unchanged".
 kind "page": go to a page: / dashboard or home, /positions, /history (closed trades, P&L),
 /orders, /news (and calendar), /journal, /strategies, /multichart, /risk, /settings,
 /bot (bots, autopilot), /jarvis, /audit, /server, /trade.
@@ -70,6 +84,7 @@ Hinglish."""
 _HINT = re.compile(
     r"\b(page|screen|tab|chart|charts|graph|candles?|view|open|show|see|look|bring|display|go|"
     r"take|pull|load|switch|navigate|launch|put|plot|draw|trend ?lines?|zones?|full ?screen|"
+    r"smc|smart money|fvgs?|fair value gaps?|"
     r"kholo|dikhao|dikha|lagao|chalo|le chalo)\b"
 )
 _ADVICE = re.compile(
@@ -96,7 +111,7 @@ def command(fields: dict[str, Any]) -> dict[str, Any] | None:
         return None
     overlays = {
         k: fields.get(k) == "on"
-        for k in ("trend", "zones", "va", "ob")
+        for k in ("trend", "zones", "va", "ob", "smc")
         if fields.get(k) in ("on", "off")
     }
     sym = fields.get("symbol")

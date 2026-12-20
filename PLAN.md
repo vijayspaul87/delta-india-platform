@@ -194,6 +194,27 @@ class Strategy:
   asked when the distances or symbol change and otherwise every 30 s while the page is
   visible; the better side is marked only when its average R is 0.05R+ ahead; Jarvis
   `odds_both_sides`).
+- **Smart money concepts** (`engine/analysis/smc.py`, `GET /market/smc`, the chart's **SMC**
+  layer, Jarvis `smc`; concepts as in the open-source smart-money-concepts library, MIT idea,
+  own code): on the chart's own timeframe (1m to 4h), closed bars only. Swing highs / lows (3
+  bars each side, known 3 bars later); a close through the last unbroken swing = BOS (same side
+  as the structure) or CHoCH (structure changes side); fair value gaps (3-bar gaps of at least
+  0.15 ATR, filled by a close beyond the far edge); liquidity sweeps (a wick through a swing
+  that closes back); premium / discount = above / below the middle of the latest swing range.
+  Signal: with structure up, the first dip into an open bullish gap formed after the last swing
+  low that closes bullish back above the gap's bottom; stop under the gap and the bar (+0.2
+  ATR), targets 2R / 4R; sells mirror; one signal per gap; score /3 (+1 discount / premium half,
+  +1 after a sweep of the other side within 20 bars). Ideas for manual orders: the order card's
+  SMC row has Use (fills the order sheet's stop / target; the owner still holds to confirm, Risk
+  -> Execution as always) and Debate. Shown in the band on laptop widths too while live.
+- **Bull vs bear debate** (`engine/jarvis/playbooks/debate.md`, TradingAgents idea, Apache-2.0,
+  own words): Jarvis's second opinion on every bot open (setup trigger) and the order card's
+  **Debate** button (`POST /jarvis/debate`: symbol, side, entry, stop, optional target, source;
+  queues one thought) argue the bull case and the bear case from tool facts (pre_trade_check,
+  regime, 4h trend, levels, smc, odds), then judge: a hard-rule bear point wins outright, close
+  calls are CAUTION. Five phone lines: Bull, Bear, Verdict (AGREE / CAUTION / DISAGREE, still
+  graded against the trade), Proves it wrong, Watch. Same one thought as before, slightly longer
+  answer; it never places or changes orders.
 - **Jarvis on these** (docs/JARVIS.md §9a): read tools `report_card`, `edge_check`, plans in
   `positions`; safe (undoable) `my_position_plan` (trail / part profit ON), `tighten_my_guards`
   (stricter only), `pause_strategy`; looser only by proposal cards `risk_limits` / `plan_off`

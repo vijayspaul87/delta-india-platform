@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+### Added (smart money concepts and the bull vs bear debate)
+- Charts: a new **SMC** layer (Show chips / the rail's **SM**), on the chart's own timeframe up to
+  4h: CHoCH / BOS where structure broke, $ where liquidity was swept, dotted lines for the open
+  fair value gaps near price and the range middle, and teal ▲ SMC BUY / pink ▼ SMC SELL signals
+  (price back into a gap on the side of the structure; stop under / over the gap, 2R / 4R; score
+  /3 for the discount / premium half and a sweep before it). Remembered per browser.
+- The order card shows the newest live SMC signal with **Use** (opens the order sheet with its
+  stop and 2R target; you still hold to confirm, every order goes Risk -> Execution) and
+  **Debate**. A live signal (SMC or OB) now also shows on laptop widths, where the band hid
+  the ideas before.
+- **Debate** (on the SMC, OB and level ideas): Jarvis argues the bull case and the bear case
+  for that exact trade, then gives a verdict (Jarvis screen). Its second opinion on every bot
+  trade now argues both sides the same way before AGREE / CAUTION / DISAGREE.
+- Jarvis: `smc` read tool (structure, last break, gaps, sweeps, latest signal), the `debate`
+  playbook, and "show smart money / fvg / smc on the gold chart" (also Hindi / Kannada) as a
+  screen command.
+
 ### Fixed (Jarvis answers in your language)
 - Jarvis answered in the language picked for the mic (Kannada) even when you typed or spoke
   English. It now answers in the language most of your words are in: English, Hindi or

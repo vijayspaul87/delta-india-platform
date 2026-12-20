@@ -10,7 +10,7 @@ import { isIndic, toEnglish } from "./indic";
 // Hindi and Kannada (in their scripts) are read through indic.ts into the same English words;
 // what Jarvis says back ("Opening …", "Did you mean …?") is in the owner's language (sayIn).
 
-export type Overlays = { trend?: boolean; zones?: boolean; va?: boolean; ob?: boolean };
+export type Overlays = { trend?: boolean; zones?: boolean; va?: boolean; ob?: boolean; smc?: boolean };
 
 export type Command =
   | {
@@ -31,6 +31,7 @@ export const OVERLAY_KEYS: Record<keyof Overlays, string> = {
   zones: "ta.chart.zones",
   va: "ta.chart.va",
   ob: "ta.chart.ob",
+  smc: "ta.chart.smc",
 };
 
 const RESOLUTIONS = ["1m", "3m", "5m", "7m", "10m", "15m", "30m", "1h", "2h", "4h", "1d"];
@@ -166,6 +167,7 @@ function readCommand(raw: string, strict: boolean): Command | null {
   const zones = wants(t, /(zones?|supply|demand|support and resistance|sup ?res|s ?r zones?)/);
   const va = wants(t, /(value area|vah|poc|volume profile)/);
   const ob = wants(t, /(order ?blocks?|ob signals?)/);
+  const smc = wants(t, /\b(smc|smart money|fair value gaps?|fvgs?|change of character|choch|break of structure|bos|liquidity sweeps?)\b/);
   // "plot / draw trendlines": Jarvis draws its own lines (kept as drawings); "show trendlines"
   // or "auto trend": the chart's automatic lines
   const draw = !!trend && /\b(plot|draw|put|add|lagao|laga do|bana do|banao|mark)\b/.test(t) && !/auto ?trend/.test(t);
@@ -173,6 +175,7 @@ function readCommand(raw: string, strict: boolean): Command | null {
   if (zones !== undefined) overlays.zones = zones;
   if (va !== undefined) overlays.va = va;
   if (ob !== undefined) overlays.ob = ob;
+  if (smc !== undefined) overlays.smc = smc;
   const symbol = SYMBOLS.find(([re]) => re.test(t))?.[1] ?? null;
   const page = PAGES.find(([re]) => re.test(t));
 
@@ -195,7 +198,7 @@ export function chartCommand(c: { symbol: string; res: string | null; full: bool
     `Opening the ${name}${c.res ? ` ${c.res}` : ""} chart${c.full ? " full screen" : ""}`,
     ...(c.draw ? ["drawing trendlines"] : []),
     ...Object.entries(c.overlays).map(
-      ([k, on]) => `${on ? "with" : "without"} ${{ trend: "trendlines", zones: "zones", va: "value area", ob: "order blocks" }[k]}`,
+      ([k, on]) => `${on ? "with" : "without"} ${{ trend: "trendlines", zones: "zones", va: "value area", ob: "order blocks", smc: "smart money" }[k]}`,
     ),
   ];
   return { kind: "chart", ...c, say: bits.join(", ") };
@@ -223,6 +226,7 @@ const LAYER_SAY: Record<keyof Overlays, { hi: string; kn: string }> = {
   zones: { hi: "ज़ोन", kn: "ಜೋನ್" },
   va: { hi: "वैल्यू एरिया", kn: "ವ್ಯಾಲ್ಯೂ ಏರಿಯಾ" },
   ob: { hi: "ऑर्डर ब्लॉक", kn: "ಆರ್ಡರ್ ಬ್ಲಾಕ್" },
+  smc: { hi: "स्मार्ट मनी", kn: "ಸ್ಮಾರ್ಟ್ ಮನಿ" },
 };
 
 /** "hi" / "kn" for a speech language ("hi-IN"), else "en". */

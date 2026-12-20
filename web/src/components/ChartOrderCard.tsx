@@ -27,6 +27,7 @@ import {
   type Level,
 } from "../levels";
 import type { ObSignals } from "../obSignals";
+import { smcWhy, type SmcData } from "../smc";
 
 export interface PriceAlert {
   id: number;
@@ -120,6 +121,7 @@ export function ChartOrderCard({
   startOpen = true,
   symbols,
   onSymbol,
+  smc,
 }: {
   sym: string;
   product?: Product;
@@ -130,6 +132,8 @@ export function ChartOrderCard({
   /** the multi-chart's symbols: a picker in the band when there are several */
   symbols?: string[];
   onSymbol?: (s: string) => void;
+  /** the chart's SMC layer (when it is on): its newest signal shows here with Use */
+  smc?: SmcData;
 }) {
   const [open, setOpenState] = useState(() => {
     if (!openKey) return true;
@@ -247,6 +251,36 @@ export function ChartOrderCard({
   // age counted to the newest candle (ages refresh with each poll)
   const lastBar = ob.data?.last_bar;
   const sig = mark && ob.data && lastBar ? freshSignal(ob.data.signals, mark, lastBar) : null;
+  // the SMC layer's newest signal: fresh for 2 h or four of its bars, whichever is longer
+  const smcSig =
+    mark && smc?.last_bar && smc.symbol === sym
+      ? freshSignal(smc.signals, mark, smc.last_bar, Math.max(2 * 3600, 4 * smc.minutes * 60))
+      : null;
+  // bull vs bear on one idea: Jarvis argues both sides and gives a verdict (it places nothing)
+  const debate = (side: "buy" | "sell", entry: number, stop: number, target: number, source: string) =>
+    a.run(async () => {
+      await post("/jarvis/debate", {
+        symbol: sym,
+        side,
+        entry: roundToTick(entry, tick),
+        stop: roundToTick(stop, tick),
+        target: roundToTick(target, tick),
+        source,
+      });
+      toast("ok", "Jarvis is debating it, bull vs bear: the verdict appears on the Jarvis screen in a minute.", 8000);
+    });
+  const debateBtn = (side: "buy" | "sell", entry: number, stop: number, target: number, source: string) => (
+    <button
+      type="button"
+      className="small-btn"
+      aria-label={`Debate the ${source}`}
+      title="Ask Jarvis to argue the bull case and the bear case, then give a verdict (advice only; it places nothing)"
+      disabled={a.busy}
+      onClick={() => void debate(side, entry, stop, target, source)}
+    >
+      Debate
+    </button>
+  );
   const applyIdea = (side: "buy" | "sell", sl: number, tp: number) => {
     setSlSet(sl);
     setTpSet(tp);
@@ -704,7 +738,10 @@ export function ChartOrderCard({
         </div>
       </div>
 
-      <div className="co-ideas" data-testid="co-ideas">
+      <div
+        className={`co-ideas ${(sig?.live ?? false) || (smcSig?.live ?? false) ? "has-sig" : ""}`}
+        data-testid="co-ideas"
+      >
         <div className="co-h" title="Built from the levels and the OB-zone signals: ideas, not advice. Use opens the order sheet with that stop-loss and take-profit; nothing is sent until you hold to confirm.">
           Ideas{" "}
           {trend !== "none" && (
@@ -734,9 +771,37 @@ export function ChartOrderCard({
             ) : (
               <span className="muted small">price moved past it</span>
             )}
+            {sig.live && mark && debateBtn(sig.sig.side, mark, sig.sig.stop, sig.sig.target_2r, "OB signal")}
           </div>
         )}
-        {ideas.length === 0 && !sig ? (
+        {smcSig && smc && (
+          <div className={`co-idea sig ${smcSig.live ? "" : "stale"}`} data-testid="co-smc">
+            <span className={smcSig.sig.side === "buy" ? "pos" : "neg"} title={smcWhy(smcSig.sig)}>
+              {smcSig.sig.side === "buy" ? "▲ SMC Buy" : "▼ SMC Sell"} {smcSig.sig.score}/{smcSig.sig.max}
+            </span>
+            <span className="muted small" title={smcWhy(smcSig.sig)}>
+              {smc.minutes}m · {smcSig.ageS < 60 ? "now" : `${Math.round(smcSig.ageS / 60)}m ago`} @{" "}
+              {price(String(smcSig.sig.entry), tick)}
+            </span>
+            {smcSig.live && mark ? (
+              <>
+                <button
+                  type="button"
+                  className="small-btn"
+                  aria-label="Use the SMC signal"
+                  title={`Open the order sheet with SL ${price(String(smcSig.sig.stop), tick)} · TP (2R) ${price(String(smcSig.sig.target_2r), tick)} (you still confirm)`}
+                  onClick={() => applyIdea(smcSig.sig.side, smcSig.slPts, smcSig.tpPts)}
+                >
+                  Use
+                </button>
+                {debateBtn(smcSig.sig.side, mark, smcSig.sig.stop, smcSig.sig.target_2r, `SMC signal ${smc.minutes}m`)}
+              </>
+            ) : (
+              <span className="muted small">price moved past it</span>
+            )}
+          </div>
+        )}
+        {ideas.length === 0 && !sig && !smcSig ? (
           <p className="muted small">Ideas show once there are levels on both sides of the price.</p>
         ) : (
           ideas.map((x) => {
@@ -770,6 +835,14 @@ export function ChartOrderCard({
                 >
                   Use
                 </button>
+                {mark &&
+                  debateBtn(
+                    x.side === "long" ? "buy" : "sell",
+                    mark,
+                    x.side === "long" ? mark - x.slPts : mark + x.slPts,
+                    x.side === "long" ? mark + x.tpPts : mark - x.tpPts,
+                    `${x.side} idea from the levels`,
+                  )}
               </div>
             );
           })

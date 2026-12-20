@@ -210,6 +210,35 @@ async def test_ask_refused_when_jarvis_is_off(api):
     assert r.status_code == 503 and r.json()["detail"]["error"] == "jarvis_off"
 
 
+async def test_debate_one_trade_from_the_chart(api):
+    """The chart's Debate button: bull vs bear on a trade the owner has not placed. It queues a
+    thought with the debate ask; it never places anything; bad sides are refused."""
+    await api.create_user()
+    await api.login()
+    pool = api.pool
+    body = {"symbol": "btcusd", "side": "buy", "entry": 50000, "stop": 49700, "target": 50600,
+            "source": "SMC signal 15m"}  # fmt: skip
+    r = await api.req("POST", "/jarvis/debate", json=body)
+    assert r.status_code == 200, r.text
+    t = await pool.fetchrow(
+        "SELECT title, prompt, status FROM jarvis_tasks WHERE id = $1", r.json()["id"]
+    )
+    assert t["status"] == "queued" and t["title"].startswith("Debate: BUY BTCUSD at 50000")
+    assert "SMC signal 15m" in t["prompt"] and "**Bull:**" in t["prompt"]
+    assert "NOT placed" in t["prompt"] and "cannot place" in t["prompt"]
+    assert await pool.fetchval("SELECT count(*) FROM order_intents") == 0
+    for bad in ({**body, "stop": 50100}, {**body, "side": "sell"}, {**body, "target": 49000},
+                {**body, "extra": 1}, {**body, "entry": 0}):  # fmt: skip
+        assert (await api.req("POST", "/jarvis/debate", json=bad)).status_code == 422, bad
+    sell = {**body, "side": "sell", "stop": 50300, "target": 49400}
+    assert (await api.req("POST", "/jarvis/debate", json=sell)).status_code == 200
+    api.app.state.core.settings = api.app.state.core.settings.model_copy(
+        update={"anthropic_api_key": ""}
+    )
+    r = await api.req("POST", "/jarvis/debate", json=body)
+    assert r.status_code == 503 and r.json()["detail"]["error"] == "jarvis_off"
+
+
 async def test_memory_evidence_schedule_and_mattermost_jarvis(api):
     await api.create_user()
     await api.login()

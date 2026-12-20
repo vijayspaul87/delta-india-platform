@@ -23,13 +23,25 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from api.deps import Ctx, ctx
 from engine.autopilot.review import readiness
 from engine.common.trading.killswitch import get_kill_state
 from engine.common.trading.state import latest_mark
-from engine.jarvis import book, brain, codeflow, desk, indic, lab, learn, quick, screen, watch
+from engine.jarvis import (
+    book,
+    brain,
+    codeflow,
+    desk,
+    indic,
+    lab,
+    learn,
+    quick,
+    screen,
+    triggers,
+    watch,
+)
 from engine.jarvis import changes as CH
 from engine.jarvis import engine as E
 from engine.jarvis import ideas as IDEAS
@@ -46,6 +58,18 @@ class AskBody(BaseModel):
     lang: Literal["en", "hi", "kn"] = "en"
     # spoken or typed: the free brain learns from both (engine/jarvis/brain.py)
     via: Literal["text", "voice"] = "text"
+
+
+class DebateBody(BaseModel):
+    """One trade for the bull vs bear debate (the chart's Debate button)."""
+
+    model_config = ConfigDict(extra="forbid")
+    symbol: str = Field(min_length=3, max_length=20)
+    side: Literal["buy", "sell"]
+    entry: float = Field(gt=0)
+    stop: float = Field(gt=0)
+    target: float | None = Field(default=None, gt=0)
+    source: str = Field(default="chart idea", max_length=60)
 
 
 class ScreenLogBody(BaseModel):
@@ -581,6 +605,50 @@ async def ask(body: AskBody, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: 
             "UPDATE jarvis_tasks SET cost_usd = cost_usd + $2 WHERE id = $1", tid, spent
         )
     await c.audit("jarvis.ask", str(tid))
+    return {"id": tid, "status": "queued"}
+
+
+@router.post("/jarvis/debate")
+async def debate(body: DebateBody, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
+    """Bull vs bear on one trade the owner is looking at, then a verdict (the debate playbook).
+    Advice only: Jarvis places nothing; the owner still uses the order sheet."""
+    s = c.st.settings
+    buy = body.side == "buy"
+    if (body.stop >= body.entry) if buy else (body.stop <= body.entry):
+        raise HTTPException(
+            422, {"error": "debate", "detail": "the stop must be on the losing side of the entry"}
+        )
+    if body.target is not None and (
+        (body.target <= body.entry) if buy else (body.target >= body.entry)
+    ):
+        raise HTTPException(
+            422,
+            {"error": "debate", "detail": "the target must be on the winning side of the entry"},
+        )
+    if not (s.anthropic_api_key and s.jarvis_enabled):
+        raise HTTPException(
+            503, {"error": "jarvis_off", "detail": "Jarvis is off: ANTHROPIC_API_KEY is not set."}
+        )
+    if await E.spent_today(c.st.pool) >= s.jarvis_daily_usd:
+        raise HTTPException(
+            429,
+            {"error": "budget", "detail": f"Jarvis has used today's ${s.jarvis_daily_usd:g}."},
+        )
+    sym = body.symbol.upper()
+    side = "BUY" if buy else "SELL"
+    tgt = f", target {body.target:g}" if body.target is not None else ""
+    what = f"{side} {sym} at {body.entry:g}, stop {body.stop:g}{tgt} ({body.source.strip()})"
+    tid = await E.create_task(
+        c.st.pool,
+        origin="owner",
+        trigger_kind="ask",
+        title=f"Debate: {what}"[:240],
+        prompt=f"The owner is looking at this trade and has NOT placed it:\n<trade>\n{what}\n"
+        f"</trade>\n{triggers.DEBATE_ASK} You cannot place or change orders; the owner decides.",
+        model=s.jarvis_ask_model or s.jarvis_deep_model,
+        by=c.actor,
+    )
+    await c.audit("jarvis.debate", str(tid), symbol=sym, side=body.side)
     return {"id": tid, "status": "queued"}
 
 

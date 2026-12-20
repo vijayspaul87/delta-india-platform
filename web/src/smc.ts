@@ -1,0 +1,116 @@
+import type { SeriesMarker, Time, UTCTimestamp } from "lightweight-charts";
+import { fmtPx, type PxLine } from "./obSignals";
+
+/** GET /market/smc (engine/analysis/smc.py): smart money concepts on the chart's timeframe. */
+export interface SmcSignal {
+  time: number;
+  close_time: number;
+  side: "buy" | "sell";
+  entry: number;
+  stop: number;
+  risk_points: number;
+  target_2r: number;
+  target_4r: number;
+  trend: string;
+  status: "idea";
+  score: number;
+  max: number;
+  why: string;
+  zone: { top: number; btm: number; since: number };
+}
+
+export interface SmcData {
+  symbol?: string;
+  minutes: number;
+  trend: "up" | "down" | "none";
+  events: { time: number; kind: "BOS" | "CHoCH"; side: "up" | "down"; level: number; from: number }[];
+  gaps: { side: "up" | "down"; top: number; btm: number; since: number }[];
+  sweeps: { time: number; side: "up" | "down"; level: number }[];
+  signals: SmcSignal[];
+  range: { high: number; low: number; eq: number; zone: "premium" | "discount" } | null;
+  last_bar: number | null;
+  price?: number;
+  note?: string;
+}
+
+/** The timeframes the layer works on (the server reads up to 4h). */
+export const smcMinutes = (m: number) => (m >= 1 && m <= 240 ? m : null);
+
+/** Markers on the chart's bars: BOS / CHoCH where structure broke, $ where liquidity was swept,
+ * and the SMC BUY / SELL signals (score out of 3). */
+export function smcMarkers(d: SmcData | undefined, chartMinutes: number): SeriesMarker<Time>[] {
+  if (!d) return [];
+  const span = chartMinutes * 60;
+  const at = (t: number) => (Math.floor(t / span) * span) as UTCTimestamp;
+  const out: SeriesMarker<Time>[] = [];
+  for (const e of d.events) {
+    const up = e.side === "up";
+    out.push({
+      time: at(e.time),
+      position: up ? "aboveBar" : "belowBar",
+      shape: "square",
+      color: e.kind === "CHoCH" ? "#a855f7" : "#64748b",
+      size: 0.6,
+      text: `${e.kind} ${up ? "↑" : "↓"}`,
+    });
+  }
+  for (const s of d.sweeps) {
+    const up = s.side === "up"; // the lows were swept: bullish
+    out.push({
+      time: at(s.time),
+      position: up ? "belowBar" : "aboveBar",
+      shape: "circle",
+      color: "#f59e0b",
+      size: 0.6,
+      text: `$ ${up ? "lows" : "highs"} swept`,
+    });
+  }
+  for (const s of d.signals) {
+    const buy = s.side === "buy";
+    out.push({
+      time: at(s.time),
+      position: buy ? "belowBar" : "aboveBar",
+      shape: buy ? "arrowUp" : "arrowDown",
+      color: buy ? "#0d9488" : "#db2777",
+      size: 2,
+      text: `SMC ${buy ? "BUY" : "SELL"} ${fmtPx(s.entry)} (${s.score}/${s.max})`,
+    });
+  }
+  return out;
+}
+
+/** Price lines: the open fair value gaps nearest the price (two each side), the middle of the
+ * swing range, and the newest signal's entry, stop and 2R while it is fresh. */
+export function smcLines(d: SmcData | undefined, nowS: number, freshS = 6 * 3600): PxLine[] {
+  const out: PxLine[] = [];
+  if (!d) return out;
+  const px = d.price ?? 0;
+  const above = d.gaps.filter((g) => g.btm > px).slice(0, 2);
+  const below = d.gaps.filter((g) => g.top < px).slice(0, 2);
+  const inside = d.gaps.filter((g) => g.btm <= px && px <= g.top);
+  for (const g of [...inside, ...above, ...below]) {
+    const up = g.side === "up";
+    const color = up ? "#14b8a6" : "#f472b6";
+    const name = up ? "bullish FVG" : "bearish FVG";
+    out.push(
+      { price: g.top, title: `${name} top`, color, dotted: true },
+      { price: g.btm, title: `${name} bottom`, color, dotted: true },
+    );
+  }
+  if (d.range) out.push({ price: d.range.eq, title: "SMC range middle (premium / discount)", color: "#94a3b8", dotted: true });
+  const last = d.signals[d.signals.length - 1];
+  if (last && nowS - last.close_time <= freshS) {
+    const tag = last.side === "buy" ? "SMC BUY" : "SMC SELL";
+    out.push(
+      { price: last.entry, title: `${tag} entry`, color: "#0d9488" },
+      { price: last.stop, title: "SMC stop (1R)", color: "#dc2626" },
+      { price: last.target_2r, title: "SMC target 2R", color: "#16a34a", dotted: true },
+    );
+  }
+  return out;
+}
+
+/** One line for the order card and Jarvis: why the SMC signal fired. */
+export function smcWhy(s: SmcSignal): string {
+  return `${s.score}/${s.max}: ${s.why}`;
+}

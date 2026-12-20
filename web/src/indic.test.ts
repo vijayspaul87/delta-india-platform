@@ -16,6 +16,8 @@ describe("Hindi and Kannada screen commands", () => {
     expect(parseCommand("ಚಿನ್ನದ ಚಾರ್ಟನ್ನು ಫುಲ್ ಸ್ಕ್ರೀನ್ ತೋರಿಸು")).toMatchObject({ kind: "chart", symbol: "XAUTUSD", full: true });
     expect(parseCommand("ಬಿಟ್‌ಕಾಯಿನ್ ಐದು ನಿಮಿಷದ ಚಾರ್ಟ್ ಟ್ರೆಂಡ್‌ಲೈನ್ ಜೊತೆ ತೆರೆಯಿರಿ")).toMatchObject({ res: "5m", overlays: { trend: true } });
     expect(parseCommand("ಚಾರ್ಟ್ ತೆರೆ")).toMatchObject({ kind: "chart", symbol: "BTCUSD" });
+    expect(parseCommand("ಚಿನ್ನದ ಚಾರ್ಟ್ ಸ್ಮಾರ್ಟ್ ಮನಿ ತೋರಿಸು")).toMatchObject({ symbol: "XAUTUSD", overlays: { smc: true } });
+    expect(parseCommand("गोल्ड चार्ट पर स्मार्ट मनी दिखाओ")).toMatchObject({ symbol: "XAUTUSD", overlays: { smc: true } });
     expect(parseCommand("ಪೊಸಿಷನ್ ಪೇಜ್ ತೆರೆ")).toMatchObject({ kind: "page", path: "/positions" });
     expect(parseCommand("ನ್ಯೂಸ್ ತೋರಿಸು")).toMatchObject({ kind: "page", path: "/news" });
   });

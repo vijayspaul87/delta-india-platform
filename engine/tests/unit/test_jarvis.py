@@ -129,6 +129,15 @@ def test_setup_and_chart_triggers():
     )
     assert paper and paper.name == "setup_BTCUSD" and not paper.deep
     assert "pre_trade_check" in paper.prompt and "Verdict" in paper.prompt
+    # bull vs bear before the verdict (the debate playbook), the verdict still parses
+    assert "**Bull:**" in paper.prompt and "**Bear:**" in paper.prompt
+    assert "debate playbook" in paper.prompt and "smc" in paper.prompt
+    from engine.jarvis import book, tools
+
+    assert "debate" in tools.PLAYBOOKS
+    assert (
+        book.parse_verdict("**Bull:** a\n**Bear:** b\n**Verdict:** CAUTION close call") == "CAUTION"
+    )
     assert "LIVE money" not in paper.prompt and "49500" in paper.prompt
     live = triggers.match("bot.open", {"title": "LIVE SHORT 2 XAUTUSD", "symbol": "XAUTUSD",
                                        "mode": "live"})  # fmt: skip
