@@ -369,9 +369,17 @@ class JarvisAgent:
             await self.post(tid)  # passes a held alert back
             return
         self.stats["tasks"] += 1
-        await self.thinker.work(tid)
-        await book.save_verdict(self.pool, tid)
-        await book.save_debate(self.pool, tid)
+        try:
+            await self.thinker.work(tid)
+            await book.save_verdict(self.pool, tid)
+            await book.save_debate(self.pool, tid)
+        except Exception as e:  # never leave a task "running" or an alert held for ever
+            log.exception("jarvis task failed", extra={"task": tid})
+            await self.pool.execute(
+                "UPDATE jarvis_tasks SET status = 'failed', error = $2, finished_at = now()"
+                " WHERE id = $1 AND status IN ('queued', 'running')",
+                tid, f"{type(e).__name__}: {e}"[:500],
+            )  # fmt: skip
         await self.post(tid)
 
     async def run(self) -> None:

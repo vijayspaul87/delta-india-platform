@@ -308,8 +308,8 @@ class Bot:
                 bracket_stop_loss_price=sl,
                 bracket_take_profit_price=tp,
             )
-            await submit_intent(self.pool, self.bus, intent, actor="agent:bot")
-            intent_id = intent.id
+            rec, _ = await submit_intent(self.pool, self.bus, intent, actor="agent:bot")
+            intent_id = rec.intent.id  # the stored one (a retry reuses the first intent)
         risk = (abs(entry - sl) * size * cv).quantize(D("0.01"))
         row = await self.pool.fetchrow(
             "INSERT INTO bot_trades (mode, symbol, side, size, entry, stop_loss, take_profit,"

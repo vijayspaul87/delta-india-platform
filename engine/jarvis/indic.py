@@ -64,10 +64,6 @@ def to_english(text: str) -> str:
     return "".join(word(p) if p and not p.isspace() else p for p in parts)
 
 
-def is_indic(text: str) -> bool:
-    return bool(INDIC.search(text))
-
-
 KANNADA = re.compile(r"[\u0C80-\u0CFF]")
 DEVANAGARI = re.compile(r"[\u0900-\u097F]")
 TOKEN = re.compile(r"[^\s?!.,।:;\"“”()]+")

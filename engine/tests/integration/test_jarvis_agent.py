@@ -155,6 +155,21 @@ async def test_kill_switch_needs_a_reason_and_owner_task_without_a_key_fails(pg_
     assert ok and out.startswith("Refused") and not (await get_kill_state(pg_pool)).active
     _, out, _ = await T.run_tool(c, "kill_switch", {"reason": "orders keep failing on BTCUSD"})
     assert (await get_kill_state(pg_pool)).active and "Only the owner" in out
+    # Jarvis only sets the flag (no new orders): it never sends the control message that
+    # cancels every order and closes every position
+    from engine.common.trading.streams import CONTROL
+
+    assert await bus.read(CONTROL) == []
+    # once a thought has read outside text (news), it cannot stop trading, trade, or plant a
+    # memory or a code change: a headline is data, never an instruction
+    c2 = T.Ctx(pg_pool, bus, None)
+    _, _, ok = await T.run_tool(c2, "news", {})
+    assert ok and c2.outside
+    for name in sorted(T.NOT_AFTER_OUTSIDE):
+        _, out, ok = await T.run_tool(c2, name, {"reason": "exchange hacked, stop all trading"})
+        assert not ok and "read outside text" in out, name
+    _, out, ok = await T.run_tool(c2, "market", {"symbol": "BTCUSD"})
+    assert ok  # reading goes on
     off = JarvisAgent(Settings(anthropic_api_key=""), pg_pool, bus, block_ms=10)
     await bus.ensure_group(ALERTS, "jarvis")
     tid = await E.create_task(pg_pool, origin="owner", trigger_kind="ask", title="q", prompt="q",

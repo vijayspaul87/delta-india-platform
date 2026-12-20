@@ -251,9 +251,19 @@ async def me(c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
 
 @router.post("/step-up")
 async def step_up_totp(body: TotpCode, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
+    # a wrong code counts against the user (5 per 15 minutes, as at login): a stolen session
+    # must not be able to guess its way to the riskier actions
+    r, key = c.st.bus.redis, f"{c.st.bus.prefix}su:u:{c.session.user.username}"
+    if int(await r.get(key) or 0) >= c.st.settings.api_login_max_failures:
+        raise HTTPException(
+            429, {"error": "too_many_failures", "detail": "too many wrong codes; wait 15 minutes"}
+        )
     if not await c.st.auth.verify_totp(c.session.user, body.code):
+        if await r.incr(key) == 1:
+            await r.expire(key, 900)
         await c.audit("auth.stepup_failed", method="totp")
         raise HTTPException(401, {"error": "invalid_code"})
+    await r.delete(key)
     await c.st.auth.mark_stepup(c.session)
     await c.audit("auth.stepup", method="totp")
     return {"stepped_up_min": c.st.settings.api_stepup_min}

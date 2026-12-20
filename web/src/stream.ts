@@ -79,10 +79,24 @@ export function reduce(s: LiveState, msg: Record<string, unknown>): LiveState {
       }
       const topics = [...(TOPICS[e.stream] ?? [])];
       let kill = s.kill;
-      if (e.stream === "alerts" && e.kind.startsWith("kill")) {
+      // Jarvis's kill switch comes as its own alert (it only sets the flag)
+      const jarvisKill =
+        e.kind === "jarvis.act" &&
+        String(e.data.agent ?? "").startsWith("jarvis:kill");
+      if (e.stream === "alerts" && (e.kind.startsWith("kill") || jarvisKill)) {
         topics.push("kill");
         if (e.kind === "kill.released") kill = { active: false, reason: null };
-        else kill = { active: true, reason: String(e.data.reason ?? e.kind) };
+        else if (
+          e.kind === "kill.manual" ||
+          e.kind === "kill.auto" ||
+          jarvisKill
+        )
+          kill = {
+            active: true,
+            reason: String(e.data.reason ?? e.data.title ?? e.kind),
+          };
+        // kill.executed is the report of a kill already shown: it must not switch the header
+        // back on after a quick release
       }
       return topics.length || kill !== s.kill
         ? { ...s, kill, versions: bump(s.versions, topics) }
@@ -102,10 +116,10 @@ class Live {
   private listeners = new Set<() => void>();
   private candleListeners = new Set<CandleListener>();
   private eventListeners = new Set<EventListener>();
-  private candleSub: { symbol: string; resolution: string } | null = null;
+  /** the charts on screen: "symbol|resolution" -> how many listeners */
+  private candleSubs = new Map<string, number>();
   private retry = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
-  private pinger: ReturnType<typeof setInterval> | null = null;
   private wanted = false;
   onUnauthorized: (() => void) | null = null;
 
@@ -145,12 +159,12 @@ class Live {
     const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
     const ws = new WebSocket(`${proto}//${window.location.host}/stream`);
     this.ws = ws;
+    let pinger: ReturnType<typeof setInterval> | null = null;
     ws.onopen = () => {
       this.retry = 0;
       this.set({ ...this.state, connected: true });
-      if (this.candleSub)
-        ws.send(JSON.stringify({ type: "candles", ...this.candleSub }));
-      this.pinger = setInterval(
+      this.sendCandleSubs();
+      pinger = setInterval(
         () => ws.readyState === WebSocket.OPEN && ws.send("ping"),
         25_000,
       );
@@ -182,9 +196,13 @@ class Live {
       this.set(reduce(this.state, msg));
     };
     ws.onclose = (ev) => {
-      if (this.pinger) clearInterval(this.pinger);
-      if (this.ws === ws) this.ws = null;
-      this.set({ ...this.state, connected: false });
+      if (pinger) clearInterval(pinger);
+      // stop() then start() before this close arrived: a newer socket is live, leave it alone
+      if (this.ws !== null && this.ws !== ws) return;
+      this.ws = null;
+      // the marks go with the connection: a price from before the drop must not be used for
+      // an order's stop and target (the screens fall back to the fresh quote)
+      this.set({ ...this.state, connected: false, marks: {} });
       if (ev.code === 4401) {
         this.onUnauthorized?.();
         return;
@@ -197,23 +215,35 @@ class Live {
     };
   }
 
-  /** Receive candle updates for one chart (one subscription per connection). */
+  private sendCandleSubs() {
+    if (this.ws?.readyState !== WebSocket.OPEN) return;
+    const subs = [...this.candleSubs.keys()].map((k) => {
+      const [symbol, resolution] = k.split("|");
+      return { symbol, resolution };
+    });
+    this.ws.send(JSON.stringify({ type: "candles", subs }));
+  }
+
+  /** Receive candle updates for a chart. Several charts can watch at once (multi-chart): each
+   * listener only gets the candles of its own symbol and resolution. */
   watchCandles(
     symbol: string,
     resolution: string,
     cb: CandleListener,
   ): () => void {
-    this.candleSub = { symbol, resolution };
-    this.candleListeners.add(cb);
-    if (this.ws?.readyState === WebSocket.OPEN)
-      this.ws.send(JSON.stringify({ type: "candles", symbol, resolution }));
+    const key = `${symbol}|${resolution}`;
+    const own: CandleListener = (d) => {
+      if (d.symbol === symbol && d.resolution === resolution) cb(d);
+    };
+    this.candleSubs.set(key, (this.candleSubs.get(key) ?? 0) + 1);
+    this.candleListeners.add(own);
+    this.sendCandleSubs();
     return () => {
-      this.candleListeners.delete(cb);
-      if (this.candleListeners.size === 0) {
-        this.candleSub = null;
-        if (this.ws?.readyState === WebSocket.OPEN)
-          this.ws.send(JSON.stringify({ type: "candles", symbol: null }));
-      }
+      this.candleListeners.delete(own);
+      const n = (this.candleSubs.get(key) ?? 1) - 1;
+      if (n > 0) this.candleSubs.set(key, n);
+      else this.candleSubs.delete(key);
+      this.sendCandleSubs();
     };
   }
 

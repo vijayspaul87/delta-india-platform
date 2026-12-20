@@ -30,4 +30,19 @@ describe("live reducer", () => {
     s = reduce(s, { type: "event", stream: "alerts", kind: "kill.released", data: {} });
     expect(s.kill?.active).toBe(false);
   });
+  it("a kill report does not switch the header back on; Jarvis's kill does", () => {
+    let s = reduce(initialState(), { type: "event", stream: "alerts", kind: "kill.released", data: {} });
+    s = reduce(s, { type: "event", stream: "alerts", kind: "kill.executed", data: {} });
+    expect(s.kill?.active).toBe(false);
+    s = reduce(s, {
+      type: "event",
+      stream: "alerts",
+      kind: "jarvis.act",
+      data: { agent: "jarvis:kill:7", title: "JARVIS turned the KILL SWITCH ON: orders failing" },
+    });
+    expect(s.kill).toEqual({ active: true, reason: "JARVIS turned the KILL SWITCH ON: orders failing" });
+    // another Jarvis action is not a kill
+    const t = reduce(initialState(), { type: "event", stream: "alerts", kind: "jarvis.act", data: { agent: "jarvis:pause:1" } });
+    expect(t.kill).toBe(initialState().kill);
+  });
 });

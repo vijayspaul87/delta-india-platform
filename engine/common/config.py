@@ -136,6 +136,9 @@ class Settings(BaseSettings):
     mattermost_command_token: str = ""  # slash command token(s), comma-separated (API only)
     # TradeArena user whose authenticator code confirms orders placed from Mattermost
     mattermost_trader: str = ""
+    # Mattermost user names or user ids (comma-separated) whose slash commands and alert buttons
+    # are accepted; empty = anyone on the team who can post in the channel (the old behaviour)
+    mattermost_allowed_users: str = ""
     mattermost_internal_url: str = "http://mattermost:8065"
     api_internal_url: str = "http://api:8000"
     setups_per_hour: int = Field(default=4, ge=0)  # auto-posted entry setups; 0 = off

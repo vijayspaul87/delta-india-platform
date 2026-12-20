@@ -455,7 +455,9 @@ docs/JARVIS.md.
   round cap 12, minutes cap 3, then a final round with tool_choice none ("write it up").
   The owner's questions use the deep model and go first; steer / write it up now / cancel.
 - tools.py tiers: read (market, positions, trades, autopilot, key_levels, journal, reviews,
-  health, recall) and safe (remember, pause_autopilot 1-24 h, kill_switch with a reason).
+  health, recall) and safe (remember, pause_autopilot 1-24 h, kill_switch with a reason: it
+  sets the switch only, never flattens). After outside text (news) in a task, the acting
+  tools (kill_switch, take_trade, remember, request_code_change) are refused for that task.
   No tool can order, go live, raise risk, release the kill switch or read a secret.
 - Tables (migration 0041): jarvis_tasks, jarvis_steps (the feed), jarvis_memory. API: GET
   /jarvis, /jarvis/steps?after=, /jarvis/tasks/{id}; POST /jarvis/ask (audited, budget),

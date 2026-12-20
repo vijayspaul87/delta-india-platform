@@ -26,6 +26,7 @@ router = APIRouter(tags=["stream"])
 STREAMS = ["acct.orders", "acct.positions", "acct.fills", "trade.outcomes", "alerts"]
 MARK_STREAM = "md.mark_price"
 CANDLE_STREAM = "md.candles"
+MAX_CANDLE_SUBS = 8  # charts on one screen
 MARK_INTERVAL_S = 1.0
 
 
@@ -69,7 +70,8 @@ async def stream(ws: WebSocket) -> None:
         return
     token = ws.cookies.get(SESSION_COOKIE)
     closed = asyncio.Event()
-    candle_sub: dict[str, str | None] = {"symbol": None, "resolution": None}
+    # the charts on screen: (symbol, resolution) pairs (a multi-chart has several)
+    candle_subs: set[tuple[str, str]] = set()
 
     async def receiver() -> None:
         try:
@@ -86,22 +88,21 @@ async def stream(ws: WebSocket) -> None:
                 except jsonx.JSONDecodeError:
                     continue
                 if isinstance(req, dict) and req.get("type") == "candles":
-                    sym, res = req.get("symbol"), req.get("resolution")
-                    if isinstance(sym, str) and isinstance(res, str):
-                        candle_sub["symbol"], candle_sub["resolution"] = sym[:40], res[:8]
-                    else:
-                        candle_sub["symbol"] = candle_sub["resolution"] = None
+                    subs = req.get("subs")
+                    if not isinstance(subs, list):  # one chart: {symbol, resolution}
+                        subs = [req]
+                    candle_subs.clear()
+                    for x in subs[:MAX_CANDLE_SUBS]:
+                        sym = x.get("symbol") if isinstance(x, dict) else None
+                        res = x.get("resolution") if isinstance(x, dict) else None
+                        if isinstance(sym, str) and isinstance(res, str):
+                            candle_subs.add((sym[:40], res[:8]))
         except (WebSocketDisconnect, RuntimeError):
             pass
         closed.set()
 
     def wanted_candle(d: dict[str, Any]) -> bool:
-        return (
-            candle_sub["symbol"] is not None
-            and d.get("symbol") == candle_sub["symbol"]
-            and d.get("resolution") == candle_sub["resolution"]
-            and not d.get("is_mark")
-        )
+        return (d.get("symbol"), d.get("resolution")) in candle_subs and not d.get("is_mark")
 
     recv = asyncio.create_task(receiver())
     try:

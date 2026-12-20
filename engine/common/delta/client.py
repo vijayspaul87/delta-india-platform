@@ -243,10 +243,6 @@ class DeltaClient:
         result: dict[str, Any] = await self.request("GET", f"/v2/tickers/{symbol}")
         return result
 
-    async def get_l2_orderbook(self, symbol: str) -> dict[str, Any]:
-        result: dict[str, Any] = await self.request("GET", f"/v2/l2orderbook/{symbol}")
-        return result
-
     async def get_wallet_balances(self) -> list[dict[str, Any]]:
         return list(await self.request("GET", "/v2/wallet/balances", auth=True))
 

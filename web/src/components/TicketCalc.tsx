@@ -382,17 +382,8 @@ export function RewardRiskRow({
           onChange={(e) => onPrefs({ rr, autoTp: e.target.checked })}
         />{" "}
         Take-profit at 1:
-        <input
-          className="rr-input"
-          aria-label="Reward to risk"
-          inputMode="decimal"
-          value={String(rr)}
-          onChange={(e) => {
-            const x = Number(e.target.value);
-            if (x > 0) onPrefs({ rr: x, autoTp });
-          }}
-        />{" "}
-        from the stop
+        <RrInput rr={rr} onRr={(x) => onPrefs({ rr: x, autoTp })} /> from the
+        stop
       </label>
       <span className={`small ${weak ? "warn" : "muted"}`} data-testid="rr">
         {v
@@ -400,5 +391,31 @@ export function RewardRiskRow({
           : "Set a stop-loss to see the reward:risk."}
       </span>
     </div>
+  );
+}
+
+/** The reward : risk box. It keeps what was typed ("1." on the way to "1.5", or empty) and
+ * passes on every valid number; on leaving the box it shows the value in use. */
+function RrInput({ rr, onRr }: { rr: number; onRr: (x: number) => void }) {
+  const [text, setText] = useState(String(rr));
+  const [editing, setEditing] = useState(false);
+  return (
+    <input
+      className="rr-input"
+      aria-label="Reward to risk"
+      inputMode="decimal"
+      value={editing ? text : String(rr)}
+      onFocus={() => {
+        setText(String(rr));
+        setEditing(true);
+      }}
+      onBlur={() => setEditing(false)}
+      onChange={(e) => {
+        const raw = e.target.value.replace(",", ".");
+        setText(raw);
+        const x = Number(raw);
+        if (/^\d*\.?\d*$/.test(raw) && x > 0 && x <= 100) onRr(x);
+      }}
+    />
   );
 }

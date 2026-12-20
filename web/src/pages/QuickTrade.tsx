@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { BotStatus } from "./Bot";
-import { del, patch, post, type AppConfig, type Candle, type Dec, type Order, type Position, type Preview, type IntentResult, type Product, type Quote } from "../api";
+import { del, newKey, patch, post, type AppConfig, type Candle, type Dec, type Order, type Position, type Preview, type IntentResult, type Product, type Quote } from "../api";
 import type { Preset } from "../components/BracketPresets";
 import { leverageChoices, RiskFixes } from "../components/RiskFixes";
 import { OddsLine } from "../components/OddsLine";
 import { BadHourNotice, hourCleared, PlanBoxes } from "../components/PlanBoxes";
 import { Badge, ErrorText, toast } from "../components/ui";
-import { canBreakeven, roundToTick, unrealizedPnl } from "../calc";
+import { canBreakeven, roundToTick, unrealizedPnl, wholeLots } from "../calc";
 import { fmt, num, outcome, price, signed } from "../format";
 import { useAction, useDebounced, useMark, useQuery } from "../hooks";
 import { navigate } from "../router";
@@ -88,6 +88,13 @@ function Sparkline({ candles }: { candles: Candle[] | undefined }) {
 /** Press and hold ~0.9 s to confirm (no accidental taps). */
 function HoldButton({ label, side, disabled, onConfirm }: { label: string; side: "buy" | "sell"; disabled: boolean; onConfirm: () => void }) {
   const [p, setP] = useState(0);
+  // the latest order and gate, read by the running hold
+  const confirm = useRef(onConfirm);
+  const off = useRef(disabled);
+  useEffect(() => {
+    confirm.current = onConfirm;
+    off.current = disabled;
+  });
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   const stop = () => {
     if (timer.current) clearInterval(timer.current);
@@ -98,12 +105,13 @@ function HoldButton({ label, side, disabled, onConfirm }: { label: string; side:
     if (disabled || timer.current) return;
     const t0 = Date.now();
     timer.current = setInterval(() => {
+      if (off.current) return stop(); // a refusal or warning arrived during the hold
       const v = Math.min(1, (Date.now() - t0) / 900);
       setP(v);
       if (v >= 1) {
         stop();
         if (navigator.vibrate) navigator.vibrate(30);
-        onConfirm();
+        confirm.current(); // the order as it is now, not as it was at the first touch
       }
     }, 30);
   };
@@ -230,7 +238,7 @@ export function OrderSheet({
   const a = useAction();
   const cv = num(product?.contract_value) ?? 1;
   const entry = kind === "market" ? mark : num(limit);
-  const sizeN = Math.max(0, Math.floor(Number(size) || 0));
+  const sizeN = wholeLots(size);
   const c =
     entry && sizeN > 0 && Number(slPts) > 0 && Number(tpPts) > 0
       ? sheetCalc(side, entry, sizeN, Number(slPts), Number(tpPts), cv, num(product?.maker_commission_rate) ?? 0.0002, num(product?.taker_commission_rate) ?? 0.0005, kind === "market")
@@ -262,11 +270,25 @@ export function OrderSheet({
     };
   }, [key, recheck]);
   const preview = pv && pv.key === key ? pv.p : null;
+  // One Idempotency-Key per order (symbol, side, size, type, limit) until it has a final
+  // answer: a second hold after a lost reply or a slow exchange asks about the SAME order
+  // instead of placing another one.
+  const idem = useRef<{ sig: string; key: string } | null>(null);
   const place = () =>
     a.run(async () => {
       if (!body) return;
+      const sig = [sym, side, sizeN, kind, kind === "limit" ? body.limit_price : ""].join("|");
+      if (idem.current?.sig !== sig) idem.current = { sig, key: newKey() };
       setResult("Sending…");
-      const r = await post<{ status: string; reject_reason?: string | null; error?: string | null }>("/orders?wait_s=6", body);
+      let r: { status: string; reject_reason?: string | null; error?: string | null };
+      try {
+        r = await post("/orders?wait_s=6", body, { idempotencyKey: idem.current.key });
+      } catch (e) {
+        setResult("No answer: it may have been sent. Hold again to check (it will not be placed twice).");
+        throw e;
+      }
+      const final = ["done", "rejected", "failed"].includes(r.status);
+      if (final) idem.current = null;
       const msg =
         r.status === "done"
           ? "Placed ✓"
@@ -274,9 +296,9 @@ export function OrderSheet({
             ? `Refused by Risk: ${r.reject_reason ?? ""}`
             : r.status === "failed"
               ? `Exchange refused: ${r.error ?? ""}`
-              : `Status: ${r.status}`;
+              : `Sent, still ${r.status}: not placed twice if you hold again`;
       setResult(msg);
-      toast(r.status === "done" ? "ok" : "error", `${side === "buy" ? "LONG" : "SHORT"} ${sizeN} ${sym}: ${msg}`);
+      toast(r.status === "done" ? "ok" : final ? "error" : "info", `${side === "buy" ? "LONG" : "SHORT"} ${sizeN} ${sym}: ${msg}`);
       if (r.status === "done") setTimeout(onClose, 900);
     });
   const long = side === "buy";

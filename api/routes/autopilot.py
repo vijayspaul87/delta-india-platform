@@ -239,6 +239,8 @@ async def set_book(symbol: str, body: BookBody, c: Ctx = Depends(ctx)) -> dict[s
                         ("daily_loss_r", "daily loss cap")):  # fmt: skip
             if k in changes and changes[k] > cur[k]:
                 riskier.append(f"raising the live {what}")
+    if body.resume and cur["paused_until"] is not None and live_after:
+        riskier.append(f"resuming the paused LIVE {symbol} autopilot")
     if riskier:
         c.require_stepup(" and ".join(riskier))
     if body.resume and cur["paused_until"] is not None:

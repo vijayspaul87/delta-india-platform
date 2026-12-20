@@ -84,9 +84,13 @@ async def test_smc_signals_paper_traded_with_their_record(api):
     wait = SetupsAgent(pool, bus, ["BTCUSD"], "http://x", ob_symbols=["BTCUSD"], ob_minutes=7)
     ahead = (d["last_bar"] // 900 + 3) * 900
     assert await wait.smc_paper(ahead + 5) == 0 and 15 not in wait._smc_bucket
-    assert await wait.smc_paper(ahead + 400) == 0 and wait._smc_bucket[15] == ahead // 900
-    assert bar_seen({"last_bar": 900}, 2, 15, 1805) and bar_seen({"last_bar": None}, 2, 15, 1805)
-    assert not bar_seen({"last_bar": 0}, 2, 15, 1805) and bar_seen({"last_bar": 0}, 2, 15, 2101)
+    assert await wait.smc_paper(ahead + 400) == 0 and wait._smc_bucket[15] == ahead
+    assert bar_seen({"last_bar": 900}, 1800, 15, 1805) and bar_seen(
+        {"last_bar": None}, 1800, 15, 1805
+    )
+    assert not bar_seen({"last_bar": 0}, 1800, 15, 1805) and bar_seen(
+        {"last_bar": 0}, 1800, 15, 2101
+    )
     # too old: not taken
     late = SetupsAgent(pool, bus, ["BTCUSD"], "http://x", ob_symbols=["BTCUSD"], ob_minutes=7)
     await pool.execute("DELETE FROM bot_trades")

@@ -343,13 +343,10 @@ class AlertAgent:
             if kind == "jarvis.pass":
                 return  # nothing held (sent already): nothing to say
         if stream == ALERTS:
-            who = (
-                data.get("symbol")
-                or data.get("agent")
-                or data.get("webhook")
-                or data.get("by")
-                or ""
-            )
+            # the publisher's own id AND the symbol: two bot trades on one symbol are two alerts
+            who = "/".join(
+                str(data[k]) for k in ("agent", "symbol", "strategy") if data.get(k)
+            ) or (data.get("webhook") or data.get("by") or "")
             subject = f"{who}|{data.get('severity', '')}"
             args = (kind, self._title(kind, data), _fmt(data), data, subject,
                     KIND_DEDUPE_S.get(kind))  # fmt: skip

@@ -1080,11 +1080,6 @@ legend {
 .ts-chart .chart {
   height: clamp(460px, 68vh, 760px);
 }
-.ticket-preview-title {
-  margin: 14px 0 6px;
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
-}
 .order-book tr.pick {
   cursor: pointer;
 }
@@ -1642,23 +1637,6 @@ dl.calc dd.full {
 }
 
 /* Chart drawing tools */
-.draw-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  margin: 6px 0;
-}
-.draw-bar > button {
-  min-width: 34px;
-  padding: 4px 8px;
-  font-size: 14px;
-}
-.draw-bar > button.on {
-  border-color: var(--accent);
-  background: rgba(91, 140, 255, 0.18);
-  color: var(--text);
-}
 .draw-colors {
   display: inline-flex;
   gap: 4px;
@@ -1706,13 +1684,6 @@ fieldset.sltp input[name="default_stop_pct"] {
 }
 :root[data-tone="light"] .badge.testnet {
   background: #fff7e6;
-}
-.theme-toggle {
-  min-height: 0;
-  padding: 5px 9px;
-  border-radius: 999px;
-  font-size: 15px;
-  line-height: 1;
 }
 
 /* Aurora: deep indigo with neon teal / violet / pink */
@@ -3493,12 +3464,6 @@ span.inr.inline,
   font-size: 15px;
   font-weight: 700;
 }
-.co-legs {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  white-space: nowrap;
-}
 .co-actions {
   display: flex;
   gap: 5px;
@@ -3517,11 +3482,6 @@ span.inr.inline,
   display: flex;
   flex-direction: column;
   gap: 5px;
-}
-.co-order {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
 }
 .co-size {
   display: flex;

@@ -95,6 +95,15 @@ async def test_going_live_needs_readiness_and_stepup(api, bus):
     r = await api.req("PUT", "/autopilot/BTCUSD", json={"risk_usd": 50})
     assert r.status_code == 403
     assert (await api.req("PUT", "/autopilot/BTCUSD", json={"risk_usd": 2})).status_code == 200
+    # resuming a paused LIVE book puts real orders back on: the code again
+    await api.pool.execute(
+        "UPDATE autopilot_books SET paused_until = now() + interval '1 h' WHERE symbol = 'BTCUSD'"
+    )
+    r = await api.req("PUT", "/autopilot/BTCUSD", json={"resume": True})
+    assert r.status_code == 403 and r.json()["detail"]["error"] == "step_up_required"
+    await api.step_up()
+    assert (await api.req("PUT", "/autopilot/BTCUSD", json={"resume": True})).status_code == 200
+    await api.expire_stepup()
     assert (await api.req("PUT", "/autopilot/BTCUSD", json={"mode": "off"})).status_code == 200
 
 

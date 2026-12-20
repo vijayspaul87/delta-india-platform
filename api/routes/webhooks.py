@@ -231,7 +231,7 @@ async def _record(
 def _redact(data: Any) -> Any:
     if isinstance(data, dict):
         return {k: ("***" if k == "secret" else v) for k, v in data.items()}
-    return {"text": str(data)[:500]}
+    return {"text": "(body not kept: not a JSON object)"}
 
 
 async def _refuse(
@@ -427,9 +427,8 @@ async def tradingview(
     except jsonx.JSONDecodeError:
         data = None
     if not isinstance(data, dict):
-        return await _refuse(
-            st, status=400, error="not_json", ip=ip, payload=raw.decode(errors="replace")
-        )
+        # not stored: a broken alert body usually still carries the hook's secret in clear
+        return await _refuse(st, status=400, error="not_json", ip=ip, payload=None)
 
     row = await st.pool.fetchrow("SELECT * FROM webhooks WHERE id = $1", hook_id[:64])
     sent = data.get("secret")

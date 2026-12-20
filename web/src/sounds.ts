@@ -186,7 +186,11 @@ export function loadPrefs(): SoundPrefs {
 }
 
 export function savePrefs(p: SoundPrefs): void {
-  localStorage.setItem(KEY, JSON.stringify(p));
+  try {
+    localStorage.setItem(KEY, JSON.stringify(p));
+  } catch {
+    /* storage blocked: the choice lasts for this visit */
+  }
 }
 
 const num = (v: unknown): number => {

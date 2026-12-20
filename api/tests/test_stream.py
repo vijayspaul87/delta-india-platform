@@ -97,6 +97,19 @@ async def test_stream_marks_coalesced_and_candles_by_subscription(api, server, b
         await asyncio.sleep(1.2)
         # only the subscribed candle; marks are coalesced (at most one flush per second)
         assert candles == [candle]
+        # a multi-chart subscribes to several charts at once: each one's candles come
+        subs = [{"symbol": "BTCUSD", "resolution": "5m"}, {"symbol": "ETHUSD", "resolution": "1m"}]
+        await ws.send(jsonx.dumps({"type": "candles", "subs": subs}))
+        await asyncio.sleep(0.2)
+        await bus.publish_json("md.candles", "candle", candle)  # no longer watched
+        await bus.publish_json("md.candles", "candle", {**candle, "resolution": "5m"})
+        await bus.publish_json("md.candles", "candle", {**candle, "symbol": "ETHUSD"})
+        got = []
+        while len(got) < 2:
+            ev = await recv(ws)
+            if ev["type"] == "event" and ev["stream"] == "md.candles":
+                got.append((ev["data"]["symbol"], ev["data"]["resolution"]))
+        assert got == [("BTCUSD", "5m"), ("ETHUSD", "1m")]
         assert len(marks) <= 2
         # unsubscribe: candles stop, marks continue
         await ws.send(jsonx.dumps({"type": "candles", "symbol": None}).decode())

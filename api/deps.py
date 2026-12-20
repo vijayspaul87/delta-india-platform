@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import uuid
 from dataclasses import dataclass
 from typing import Any
 
@@ -140,7 +139,3 @@ async def rate_limit_orders(c: Ctx) -> None:
                 "detail": f"max {c.st.settings.api_order_rate_per_min} order actions per minute",
             },
         )
-
-
-def new_idempotency() -> str:
-    return str(uuid.uuid4())

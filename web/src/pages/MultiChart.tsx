@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { AppConfig, Product } from "../api";
 import { ChartOrderCard } from "../components/ChartOrderCard";
 import { WindowBrand } from "../components/Logo";
+import { KillSwitch } from "../components/KillSwitch";
 import { useQuery } from "../hooks";
 import { useIsPhone } from "./QuickTrade";
 import { Card, Tabs } from "../components/ui";
@@ -99,6 +100,8 @@ export function MultiChart({
           <WindowBrand />
           <b>Multi-chart</b>
           {!phone && tabs}
+          <span className="spacer" />
+          <KillSwitch />
         </div>
       ) : (
         <Card
@@ -127,6 +130,7 @@ export function MultiChart({
       {standalone && (
         <div className="multi-band">
           <ChartOrderCard
+            key={bandSym /* a new symbol starts a clean ticket: no sizes or stops carried over */}
             sym={bandSym}
             product={products.data?.find((p) => p.symbol === bandSym)}
             openKey="ta.co.open.multi"

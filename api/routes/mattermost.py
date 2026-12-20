@@ -113,6 +113,22 @@ def _token_ok(st: AppState, request: Request, form: dict[str, str]) -> bool:
     return ok
 
 
+def _user_ok(st: AppState, who: dict[str, Any]) -> bool:
+    """With MATTERMOST_ALLOWED_USERS set, only those users' commands and buttons count."""
+    allowed = {
+        u.strip().lstrip("@").lower()
+        for u in st.settings.mattermost_allowed_users.split(",")
+        if u.strip()
+    }
+    if not allowed:
+        return True
+    sent = {str(who.get(k) or "").lstrip("@").lower() for k in ("user_name", "user_id")} - {""}
+    ok = bool(sent & allowed)
+    if not ok:
+        log.warning("mattermost user refused", extra={"user": sorted(sent)})
+    return ok
+
+
 async def _rate_ok(st: AppState, name: str, per_min: int = PER_MIN) -> bool:
     key = f"{st.bus.prefix}mm:rate:{name}"
     n = await st.bus.redis.incr(key)
@@ -260,6 +276,8 @@ async def command(request: Request, st: AppState = Depends(state)) -> JSONRespon
     form = _params(request, body)
     if not _token_ok(st, request, form):
         return JSONResponse(_private("Not allowed."), status_code=401)
+    if not _user_ok(st, form):
+        return JSONResponse(_private("Not allowed: this account may not use the trading bot."))
     if not await _rate_ok(st, "command"):
         return JSONResponse(_private("Too many requests, try again in a minute."))
     raw_text = form.get("text", "").strip()
@@ -496,6 +514,8 @@ async def action(request: Request, st: AppState = Depends(state)) -> JSONRespons
     data = verify(await action_key(st.bus), str(ctx.get("t", "")))
     if data is None:
         return JSONResponse({"ephemeral_text": "This button has expired or is not valid."})
+    if not _user_ok(st, p):
+        return JSONResponse({"ephemeral_text": "Not allowed: this account may not use it."})
     if not await _rate_ok(st, "action"):
         return JSONResponse({"ephemeral_text": "Too many requests, try again in a minute."})
     who = str(p.get("user_name") or p.get("user_id") or "unknown")

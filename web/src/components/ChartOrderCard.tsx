@@ -11,7 +11,7 @@ import {
   type Quote,
 } from "../api";
 import type { Preset } from "./BracketPresets";
-import { canBreakeven, roundToTick, unrealizedPnl } from "../calc";
+import { canBreakeven, roundToTick, unrealizedPnl, wholeLots } from "../calc";
 import { fmt, num, outcome, price, signedUsd } from "../format";
 import { useAction, useMark, useQuery } from "../hooks";
 import { BASE } from "../router";
@@ -255,7 +255,14 @@ export function ChartOrderCard({
       pollMs: 15_000,
     },
   );
-  const a = useAction();
+  const a = useAction(); // orders: close, breakeven
+  // debate and price alerts on their own: a slow one must never grey out Close
+  const aux = useAction();
+  // shown as a toast too: the error line sits in a section that can be folded
+  const failed = a.error ?? aux.error;
+  useEffect(() => {
+    if (failed) toast("error", failed);
+  }, [failed]);
   const tick = product?.tick_size;
   const cv = num(product?.contract_value) ?? 1;
 
@@ -294,7 +301,7 @@ export function ChartOrderCard({
   const sizeN =
     mode === "risk"
       ? lotsForRisk(riskN, slPts, cv)
-      : Math.max(1, Math.floor(Number(size ?? defaultSize) || 0) || 1);
+      : Math.max(1, wholeLots(size ?? defaultSize) || 1);
   const loss = dailyLoss(
     num(day.data?.equity_start),
     num(day.data?.equity_now),
@@ -337,7 +344,7 @@ export function ChartOrderCard({
     target: number,
     source: string,
   ) =>
-    a.run(async () => {
+    aux.run(async () => {
       await post("/jarvis/debate", {
         symbol: sym,
         side,
@@ -364,7 +371,7 @@ export function ChartOrderCard({
       className="small-btn"
       aria-label={`Debate the ${source}`}
       title="Ask Jarvis to argue the bull case and the bear case, then give a verdict (advice only; it places nothing)"
-      disabled={a.busy}
+      disabled={aux.busy}
       onClick={() => void debate(side, entry, stop, target, source)}
     >
       Debate
@@ -476,7 +483,7 @@ export function ChartOrderCard({
       </>
     ) : null;
   const addAlert = (px: number, note = "") =>
-    a.run(async () => {
+    aux.run(async () => {
       const v = roundToTick(px, tick);
       await post("/price-alerts", { symbol: sym, price: v, note });
       toast("ok", `Alert set: ${sym} at ${price(v, tick)}`);
@@ -484,7 +491,7 @@ export function ChartOrderCard({
       alerts.reload();
     });
   const dropAlert = (id: number) =>
-    a.run(async () => {
+    aux.run(async () => {
       await del(`/price-alerts/${id}`);
       alerts.reload();
     });
@@ -1096,7 +1103,7 @@ export function ChartOrderCard({
               className="small-btn"
               aria-label="Add alert"
               title="Add a price alert"
-              disabled={a.busy || !(Number(alertPx) > 0)}
+              disabled={aux.busy || !(Number(alertPx) > 0)}
             >
               +
             </button>

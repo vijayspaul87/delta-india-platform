@@ -101,3 +101,11 @@ describe("trail stop and part profit", () => {
     expect(buildOrder({ ...t, reduceOnly: true }).body?.trail).toBeUndefined();
   });
 });
+
+describe("wholeLots", () => {
+  it("takes digits only", async () => {
+    const { wholeLots } = await import("./calc");
+    expect([wholeLots("12"), wholeLots(" 3 "), wholeLots(5)]).toEqual([12, 3, 5]);
+    expect([wholeLots("1e3"), wholeLots("0x10"), wholeLots("1.5"), wholeLots(""), wholeLots("-2")]).toEqual([0, 0, 0, 0, 0]);
+  });
+});

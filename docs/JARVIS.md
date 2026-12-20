@@ -59,6 +59,11 @@ Risk -> Execution, never withdrawals, testnet until Phase 6).
 An autopilot trade it wants is not an order: it can only *suggest* a setup to the autopilot,
 which still goes through its own gates and Risk.
 
+Two guards on the safe tier: its kill switch only *sets* the switch (new risk blocked; open
+positions and stops untouched; flatten is the owner's button), and once a task has read
+outside text (the `news` tool or a news trigger) the acting tools (`kill_switch`,
+`take_trade`, `remember`, `request_code_change`) are refused for the rest of that task.
+
 ## 4. How it runs efficiently
 
 - **One container** `jarvis` (`engine/agents/jarvis`), no Delta keys, only ANTHROPIC_API_KEY.

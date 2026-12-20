@@ -87,6 +87,14 @@ async def test_dedupe(pg_pool, bus):
     assert agent.stats["suppressed"] == 2
 
 
+async def test_dedupe_keeps_two_trades_on_one_symbol(pg_pool, bus):
+    agent, ch = make(pg_pool, bus, dedupe_s=60)
+    for who in ("bot:1", "bot:2", "bot:1"):
+        await agent.handle("alerts", "bot.open", {"agent": who, "symbol": "BTCUSD"})
+    assert len(ch["ntfy"].got) + len(ch["mattermost"].got) >= 2
+    assert agent.stats["suppressed"] == 1
+
+
 async def test_deadman_failure_alerts_once_per_window(pg_pool, bus):
     agent, ch = make(pg_pool, bus, dedupe_s=0)  # even with dedupe off, this kind is throttled
     for _ in range(5):

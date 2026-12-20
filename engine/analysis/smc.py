@@ -87,6 +87,7 @@ def analyse(bars: list[Bar], minutes: int) -> Smc:
     last_lo_i = last_hi_i = -1
     last_sweep: dict[str, int] = {}  # "up" (a low swept: bullish) / "down" -> bar index
     sec = minutes * 60
+    live: list[Gap] = []  # the gaps still open (out.gaps keeps them all, for the chart)
     for j in range(n):
         b = bars[j]
         # a swing becomes known SWING bars after its bar
@@ -123,11 +124,12 @@ def analyse(bars: list[Bar], minutes: int) -> Smc:
                                "level": _r(lo_sw[1]), "from": bars[lo_sw[0]].time})  # fmt: skip
             out.trend, lo_sw = "down", None
         # gaps filled by a close beyond their far edge (before new gaps and signals on this bar)
-        for g in out.gaps:
-            if g.filled_at is None and g.i < j and (b.close < g.btm if g.up else b.close > g.top):
+        for g in live:
+            if g.i < j and (b.close < g.btm if g.up else b.close > g.top):
                 g.filled_at = b.time
+        live = [g for g in live if g.filled_at is None]  # only open gaps are looked at again
         # signals: the first dip into an open gap on the side of the structure
-        for g in out.gaps:
+        for g in live:
             if g.used or g.filled_at is not None or g.i >= j:
                 continue
             buy = g.up
@@ -173,9 +175,11 @@ def analyse(bars: list[Bar], minutes: int) -> Smc:
         if j >= 2:
             p, m = bars[j - 2], bars[j - 1]
             if b.low > p.high and b.low - p.high >= MIN_GAP_ATR * aj:
-                out.gaps.append(Gap(True, b.low, p.high, m.time, j))
+                live.append(Gap(True, b.low, p.high, m.time, j))
+                out.gaps.append(live[-1])
             elif b.high < p.low and p.low - b.high >= MIN_GAP_ATR * aj:
-                out.gaps.append(Gap(False, p.low, b.high, m.time, j))
+                live.append(Gap(False, p.low, b.high, m.time, j))
+                out.gaps.append(live[-1])
     out.swing_high, out.swing_low = last_hi, last_lo
     return out
 

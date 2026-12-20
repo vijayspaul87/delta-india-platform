@@ -251,6 +251,11 @@ async def test_run_loop_consumes_approved_and_kill(pg_pool, bus, exch):
         assert (await agent.intents.get(iid)).status is Status.DONE
         assert fake.heartbeat is not None  # dead-man registered at startup
 
+        # a kill message while the switch is off (read late, after a release): nothing happens
+        await bus.publish_json(CONTROL, "kill", {"reason": "old"})
+        await asyncio.sleep(0.4)
+        assert fake.open_orders()
+        await set_kill_state(pg_pool, True, actor="t", reason="test")
         await bus.publish_json(CONTROL, "kill", {"reason": "test"})
         for _ in range(50):
             if not fake.open_orders():

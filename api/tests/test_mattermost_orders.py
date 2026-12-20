@@ -81,6 +81,14 @@ async def test_entry_to_order_and_close(world):
     # the announcement carries a signed Close button
     ann = [d for _, k, d in await api.app.state.core.bus.read(ALERTS) if k == "setup.order"]
     close = ann[-1]["mm_actions"][0]["integration"]["context"]
+    # with an allowlist, another team member's click or command does nothing
+    api.settings.mattermost_allowed_users = "@Vijay, u123"
+    r = await api.c.post(f"{URL}/action", json={"context": close, "user_name": "guest"})
+    assert "Not allowed" in r.json()["ephemeral_text"]
+    guest = slash("status")
+    guest["content"] = guest["content"].replace("user_name=vijay", "user_name=guest")
+    r = await api.c.post(f"{URL}/command", **guest)
+    assert "Not allowed" in r.json()["text"]
     r = await api.c.post(f"{URL}/action", json={"context": close, "user_name": "vijay"})
     assert "Close BTCUSD" in r.json()["ephemeral_text"]
     assert (

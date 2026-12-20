@@ -16,6 +16,7 @@ VAH and the POC (the most visited price).
 
 from __future__ import annotations
 
+import asyncio
 import bisect
 import time
 from collections.abc import Callable
@@ -578,6 +579,7 @@ async def ob_signals(
                                "signals": [], "last_bar": None, "days": days,
                                "note": "needs about 36 days of 1m candles (backfill)"}  # fmt: skip
     else:
-        res = {**signals_from(one[:-1], minutes, days), "days": days}  # last 1m is forming
+        # last 1m is forming; off the event loop: this is a second or so of pure CPU
+        res = {**(await asyncio.to_thread(signals_from, one[:-1], minutes, days)), "days": days}
     _CACHE[key] = (time.monotonic(), stamp, res)
     return res

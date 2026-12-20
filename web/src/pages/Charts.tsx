@@ -91,6 +91,7 @@ import {
 import { CHART_CMD_EVENT, takeChartCommand } from "../commands";
 import { Card, Dropdown, ErrorText } from "../components/ui";
 import { decimalsOf, num, pct, price } from "../format";
+import { KillSwitch } from "../components/KillSwitch";
 import { useMark, useQuery } from "../hooks";
 import { Clock } from "../components/Clock";
 import { ChartOrderCard, TodayPnl } from "../components/ChartOrderCard";
@@ -416,6 +417,8 @@ function FullStrip({
         H {price(q?.high_24h, tick)} · L {price(q?.low_24h, tick)}
       </span>
       <Clock />
+      {/* always in reach: this tab has no app header */}
+      <KillSwitch />
     </div>
   );
 }

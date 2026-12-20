@@ -415,3 +415,9 @@ export function canBreakeven(size: Dec, entry: Dec, mark: Dec): boolean {
   if (!s || !Number.isFinite(e) || !Number.isFinite(m)) return false;
   return s > 0 ? m > e : m < e;
 }
+
+/** A typed lot count as a whole number: digits only ("1e3", "0x10", "1.5" and "" are 0). */
+export function wholeLots(v: string | number): number {
+  const t = String(v).trim();
+  return /^\d{1,9}$/.test(t) ? Number(t) : 0;
+}

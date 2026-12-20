@@ -2,6 +2,45 @@
 
 ## [Unreleased]
 
+### Fixed (whole-code review: bugs, security, unused code, speed)
+Security
+- **Jarvis and outside text.** After Jarvis reads outside text in a task (the `news` tool, or
+  a news-triggered task), the tools that change something (`kill_switch`, `take_trade`,
+  `remember`, `request_code_change`) are refused for the rest of that task, so a headline
+  cannot talk it into acting. Reads and propose cards still work.
+- **Jarvis's kill switch only sets the switch** (new risk is blocked; open positions and
+  stops stay as they are). It no longer tells Execution to flatten: closing everything stays
+  the owner's button.
+- Step-up codes are throttled (wrong authenticator codes: `API_LOGIN_MAX_FAILURES` per 15
+  minutes, then 429). Resuming a paused LIVE autopilot book needs step-up. Webhook bodies
+  that are not JSON are no longer stored. New optional `MATTERMOST_ALLOWED_USERS` (.env):
+  only these Mattermost users may use the slash commands and buttons.
+Orders
+- A kill message read late (after the switch was released) no longer flattens. One symbol
+  missing from the product list no longer stops the flatten of the others. One failing lookup
+  no longer stops reconciliation's guard and trailing for the cycle. Bot and autopilot live
+  trades record the stored intent id (a retry reused the first intent but recorded a new id).
+  "Is this production" falls back to `.env` when `DELTA_ENV` is not exported.
+- Quick trade and the chart card: one order per press even when the first answer is lost
+  (the same idempotency key until a final status), hold-to-confirm uses the newest values
+  and stops when the button turns off, sizes are whole lots.
+Engine
+- Alerts: two different trades on one symbol inside a minute are two alerts (the de-dup
+  subject now includes the publisher). Nightly exit review no longer counts the current exits
+  twice (the 30-trade gate passed at 15). A failed Jarvis task is marked failed and a held
+  alert released instead of staying "running". Idea and SMC paper checks count bars from
+  midnight UTC like the signals (7m bars).
+- Speed: OB signals are computed off the event loop; the SMC pass only walks open gaps;
+  indexes for "was this alerted / traded already" (migration 0060).
+Web
+- The live feed serves every chart of the multi-chart at once (it kept only the last
+  subscription), one ping timer per socket, marks are cleared on disconnect. The header only
+  shows "kill switch on" when it is (an executed-kill event no longer flips it). Kill switch
+  button on the full-screen chart and multi-chart. The ticket resets when the symbol changes;
+  the Mark button rounds to the tick; the R:R box keeps what is typed.
+Removed: unused helpers (`new_idempotency`, `get_l2_orderbook`, `is_indic`), unused CSS and
+`SIGNAL_ACTIONS`.
+
 ### Added (the clubbed strategy)
 - Tested every signal the platform makes together (OB ideas, confluence, reversals, retests,
   false breaks, FRVP, smart money 15m / 1h / 4h; 2 years of BTC 1m, 8 months of gold, after

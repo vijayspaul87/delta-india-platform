@@ -177,3 +177,15 @@ async def test_absolute_session_lifetime(api):
     )
     assert (await api.req("GET", "/auth/me")).status_code == 401
     assert pyotp  # imported for clarity of test intent
+
+
+async def test_step_up_wrong_codes_are_throttled(api):
+    """A stolen session cannot guess the code: 5 wrong step-up codes lock it for 15 minutes."""
+    await api.create_user()
+    await api.login()
+    await api.expire_stepup()
+    for _ in range(5):
+        r = await api.req("POST", "/auth/step-up", json={"code": "000000"})
+        assert r.status_code == 401
+    r = await api.req("POST", "/auth/step-up", json={"code": "000000"})
+    assert r.status_code == 429 and r.json()["detail"]["error"] == "too_many_failures"

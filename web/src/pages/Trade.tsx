@@ -207,7 +207,7 @@ function TradeFull({ cfg, symbol, onQuick }: { cfg: AppConfig; symbol?: string; 
     setT((x) => ({ ...x, [k]: v }));
   const tick = product?.tick_size;
   const fillPrice = (k: "limitPrice" | "stopPrice") =>
-    mark && set(k, String(mark));
+    mark && set(k, roundToTick(mark, tick));
   const setStopLoss = (v: string) => {
     set("stopLoss", v);
     setSlManual(true);

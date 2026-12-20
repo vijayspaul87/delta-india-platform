@@ -29,6 +29,7 @@ from engine.common.trading.entryguard import entry_block, resolve_blocks
 from engine.common.trading.limits import LimitStore, live_environment
 from engine.common.trading.streams import ALERTS
 from engine.strategies.registry import CLUB_STRATEGY, IDEA_STRATEGIES, SMC_STRATEGIES
+from engine.strategies.ta import bucket_start
 
 NOT_PAPER = {"filtered"}  # near misses: a filter rejected them, so they are not traded
 RESOLVE_EVERY_S = 600  # how often blocked signals are scored (entry_blocks)
@@ -67,13 +68,13 @@ BAR_WAIT_S = 300  # how long a pass waits for the 1m candles that close a bar
 
 
 def bar_seen(res: dict[str, Any], bucket: int, minutes: int, now: float) -> bool:
-    """True once a read holds the candle that closed just before `bucket` began. The readers
+    """True once a read holds the candle that closed just before the bar starting at epoch
+    second `bucket` began (bars count from midnight UTC, as the signals do). The readers
     drop the forming 1m candle, so on the first pass after a bar's close that bar is often not
     there yet: the pass is repeated (each signal still goes out once) instead of finding the
     signal a whole bar late. No candles at all, or `BAR_WAIT_S` gone by: nothing to wait for."""
     last = res.get("last_bar")
-    step = minutes * 60
-    return last is None or last >= (bucket - 1) * step or now - bucket * step > BAR_WAIT_S
+    return last is None or last >= bucket_start(bucket - 1, minutes) or now - bucket > BAR_WAIT_S
 
 
 @dataclass
@@ -154,7 +155,7 @@ class SetupsAgent:
         if not self.ob_minutes or not self.ob_symbols:
             return 0
         now = now or time.time()
-        bucket = int(now) // (self.ob_minutes * 60)
+        bucket = bucket_start(int(now), self.ob_minutes)
         if bucket == self._ob_bucket:
             return 0
         sent = 0
@@ -319,7 +320,7 @@ class SetupsAgent:
         now = now or time.time()
         opened = 0
         for minutes, strategy in SMC_STRATEGIES.items():
-            bucket = int(now) // (minutes * 60)
+            bucket = bucket_start(int(now), minutes)
             if self._smc_bucket.get(minutes) == bucket:
                 continue
             ready = True

@@ -296,6 +296,15 @@ class Thinker:
         rounds = int(t["rounds"])
         started = time.monotonic()
         ctx = T.Ctx(self.pool, self.bus, tid, settings=self.s)
+        # woken by a headline, or news already read in an earlier round (also after a restart)
+        ctx.outside = "news" in str(t["trigger_kind"]) or bool(
+            await self.pool.fetchval(
+                "SELECT 1 FROM jarvis_steps WHERE task_id = $1 AND detail->>'tool' = ANY($2)"
+                " LIMIT 1",
+                tid,
+                list(T.OUTSIDE_TEXT),
+            )
+        )
         wrapped = False
         while True:
             cur = await self.pool.fetchrow(

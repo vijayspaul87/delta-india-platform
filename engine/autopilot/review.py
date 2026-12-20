@@ -199,7 +199,8 @@ async def review(pool: Any, symbol: str, *, days: int = 90) -> dict[str, Any]:
         start = (r["filled_at"] or r["opened_at"]).replace(second=0, microsecond=0)
         bars = await _bars(pool, symbol, start + timedelta(minutes=1), hold)
         f = fees_r(entry, abs(entry - stop0), taker)
-        for v in [ex_now, *VARIANTS]:
+        # the current exits once: a variant with the same key must not count each trade twice
+        for v in [ex_now, *(x for x in VARIANTS if _key(x) != _key(ex_now))]:
             v = Exits.from_dict({"max_hold_min": ex_now.max_hold_min}, v)
             res = simulate(r["side"], entry, stop0, float(plan.get("atr") or 0), v, bars,
                            int(start.timestamp()))  # fmt: skip

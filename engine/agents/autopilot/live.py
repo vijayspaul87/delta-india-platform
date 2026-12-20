@@ -85,13 +85,14 @@ class LiveDesk:
             bracket_stop_loss_price=stop,
             bracket_take_profit_price=tp,
         )
-        await submit_intent(self.pool, self.bus, intent, actor=self.actor)
+        # the stored intent: after a retry it is the first one, not the one just built
+        rec, _ = await submit_intent(self.pool, self.bus, intent, actor=self.actor)
         return await self.pool.fetchrow(
             "INSERT INTO bot_trades (mode, strategy, symbol, side, size, entry, stop_loss,"
             " take_profit, risk_usd, setup_id, intent_id, entry_kind, trail, runner_managed)"
             " VALUES ('live', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'market', $11::jsonb, TRUE)"
             " ON CONFLICT DO NOTHING RETURNING *",
-            self.origin, sym, side, size, price, stop, tp, risk_usd, ref, intent.id, trail,
+            self.origin, sym, side, size, price, stop, tp, risk_usd, ref, rec.intent.id, trail,
         )  # fmt: skip
 
     async def status(self, t: Any) -> Status:

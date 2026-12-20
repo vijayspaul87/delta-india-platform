@@ -162,7 +162,8 @@ function Routes({
   let m: Record<string, string> | null;
   if (path === "/") return <Dashboard />;
   if ((m = match("/trade/:symbol?", path)))
-    return <Trade cfg={cfg} symbol={m.symbol} />;
+    // keyed: a new symbol starts a clean ticket (no limit price, stop or size carried over)
+    return <Trade key={m.symbol ?? ""} cfg={cfg} symbol={m.symbol} />;
   if (path === "/positions") return <Positions />;
   if (path === "/orders") return <Orders />;
   if ((m = match("/history/:tab?", path))) return <History tab={m.tab} />;

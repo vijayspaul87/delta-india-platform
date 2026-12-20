@@ -183,7 +183,9 @@ class ExecutionAgent:
                 for stream, entry_id, kind, data in entries:
                     try:
                         if stream == CONTROL:
-                            if kind == "kill":
+                            # only while the switch is on: a kill message read late (after
+                            # a release) must not flatten positions opened since
+                            if kind == "kill" and (await get_kill_state(self.pool)).active:
                                 await self.kill(str(data.get("reason") or "kill command"))
                         else:
                             await self.execute(uuid.UUID(str(data["intent_id"])))
@@ -398,9 +400,9 @@ class ExecutionAgent:
             symbol = p.get("product_symbol") or p.get("symbol")
             if size == 0 or not symbol:
                 continue
-            product = self.products.by_symbol(symbol)
             coid = _derived_coid(seed, symbol)
             try:
+                product = self.products.by_symbol(symbol)
                 o = await self.rest.place_order(close_body(size, product, Decimal(100), coid))
                 await self._record(o, origin=origin)
                 out.append({"symbol": symbol, "size": size, "order": _order_summary(o)})

@@ -22,6 +22,12 @@ the autopilot and Jarvis books stay paper until the owner turns each one live.
 
 ## What is built (pointers, newest first)
 
+- Whole-code review (CHANGELOG "whole-code review"): fixed the small, safe findings. Left for
+  the owner's decision (live order handling, not rushed): the local dead-man can fire while
+  the bus is healthy; approved intents never expire; the kill flatten depends on one Redis
+  message; Risk does not check the age of equity / positions; failed closes are not retried;
+  bar decisions run one minute late (readers drop the newest 1m candle as "forming", but
+  stored candles are closed); widening a stop needs no step-up; one 916 KB web bundle.
 - Clubbed strategy `club_pullback` (PLAN, "Clubbed strategy"): confluence with the 4h trend
   after the 4h structure broke against it; lab row + paper strategy; the only combination that
   held on 2 years of BTC (53 trades: still thin). Smart money (SMC) layer, its lab rows and

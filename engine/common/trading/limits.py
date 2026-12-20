@@ -178,7 +178,14 @@ LIVE_DEFAULTS: dict[str, Any] = {
 
 def live_environment() -> bool:
     """True when this process trades the live exchange (DELTA_ENV=production)."""
-    return os.environ.get("DELTA_ENV", "testnet").strip().lower() == "production"
+    env = os.environ.get("DELTA_ENV")
+    if env is not None:
+        return env.strip().lower() == "production"
+    # not exported: read it where the Execution agent does (.env), so no process can see
+    # "testnet" while orders go to the live exchange
+    from engine.common.config import DeltaEnv, get_settings
+
+    return get_settings().delta_env is DeltaEnv.PRODUCTION
 
 
 class LimitStore:

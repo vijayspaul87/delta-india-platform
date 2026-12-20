@@ -311,32 +311,38 @@ class ReconciliationAgent:
             )
         return {"in_sync": False, "diff": diff, "streak": self.mismatch_streak}
 
+    async def _settle_one(self, rec: Any, now: datetime) -> int:
+        coid = rec.intent.client_order_id
+        if not coid:
+            return 0
+        o = await self.rest.get_order_by_client_oid(coid)
+        if o is not None:
+            await upsert_order(self.pool, o, origin=rec.intent.origin, intent_id=rec.intent.id)
+            ok = await self.intents.transition(
+                rec.intent.id, Status.UNKNOWN, Status.DONE,
+                result={"order": {k: o.get(k) for k in ("id", "state", "size")},
+                        "settled_by": AGENT},
+            )  # fmt: skip
+        elif (now - rec.updated_at).total_seconds() >= self.unknown_grace_s:
+            ok = await self.intents.transition(
+                rec.intent.id, Status.UNKNOWN, Status.FAILED,
+                error=f"not on exchange {self.unknown_grace_s:.0f}s later: never placed",
+            )  # fmt: skip
+        else:
+            return 0
+        if ok:
+            await audit(self.pool, AGENT, "intent.settled", str(rec.intent.id),
+                        details={"found": o is not None})  # fmt: skip
+        return 1 if ok else 0
+
     async def _settle_unknown_intents(self) -> int:
         settled = 0
         now = datetime.now(UTC)
         for rec in await self.intents.in_status(Status.UNKNOWN):
-            coid = rec.intent.client_order_id
-            if not coid:
-                continue
-            o = await self.rest.get_order_by_client_oid(coid)
-            if o is not None:
-                await upsert_order(self.pool, o, origin=rec.intent.origin, intent_id=rec.intent.id)
-                ok = await self.intents.transition(
-                    rec.intent.id, Status.UNKNOWN, Status.DONE,
-                    result={"order": {k: o.get(k) for k in ("id", "state", "size")},
-                            "settled_by": AGENT},
-                )  # fmt: skip
-            elif (now - rec.updated_at).total_seconds() >= self.unknown_grace_s:
-                ok = await self.intents.transition(
-                    rec.intent.id, Status.UNKNOWN, Status.FAILED,
-                    error=f"not on exchange {self.unknown_grace_s:.0f}s later: never placed",
-                )  # fmt: skip
-            else:
-                continue
-            if ok:
-                settled += 1
-                await audit(self.pool, AGENT, "intent.settled", str(rec.intent.id),
-                            details={"found": o is not None})  # fmt: skip
+            try:
+                settled += await self._settle_one(rec, now)
+            except Exception:  # one bad lookup must not stop the guard and trailing
+                log.exception("settle failed", extra={"intent": str(rec.intent.id)})
         self.stats["unknown_settled"] += settled
         return settled
 

@@ -901,6 +901,15 @@ const STATUS: Record<JTask["status"], string> = {
   cancelled: "cancelled",
 };
 
+/** localStorage.getItem that survives blocked storage (private mode): null then. */
+function stored(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
 export function JarvisPage() {
   const q = useQuery<JState>("/jarvis", { pollMs: 3000 });
   const s = q.data;
@@ -910,12 +919,12 @@ export function JarvisPage() {
   const [steer, setSteer] = useState("");
   const [sel, setSel] = useState<number | null>(null);
   const act = useAction();
-  const [tab, setTabState] = useState<JTab>(() => jvTab(window.location.hash, localStorage.getItem(JV_TAB_KEY)));
+  const [tab, setTabState] = useState<JTab>(() => jvTab(window.location.hash, stored(JV_TAB_KEY)));
   const [codeCount, setCodeCount] = useState(0);
   const pendingCount = (s?.proposals ?? []).filter((p) => p.status === "pending").length;
   useEffect(() => {
     // a link to another tab (#lab, #code...) while the page is open
-    const onHash = () => setTabState(jvTab(window.location.hash, localStorage.getItem(JV_TAB_KEY)));
+    const onHash = () => setTabState(jvTab(window.location.hash, stored(JV_TAB_KEY)));
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
@@ -973,9 +982,9 @@ export function JarvisPage() {
   const [voice, setVoice] = useState<Voice>("idle");
   const [heard, setHeard] = useState("");
   const [level, setLevel] = useState(0);
-  const [voiceOn, setVoiceOn] = useState(() => localStorage.getItem("jv-voice") !== "off");
-  const [lang, setLangState] = useState<JLang>(() => jvLang(localStorage.getItem(JV_LANG_KEY)));
-  const [handsFree, setHandsFree] = useState(() => localStorage.getItem("jv-convo") !== "off");
+  const [voiceOn, setVoiceOn] = useState(() => stored("jv-voice") !== "off");
+  const [lang, setLangState] = useState<JLang>(() => jvLang(stored(JV_LANG_KEY)));
+  const [handsFree, setHandsFree] = useState(() => stored("jv-convo") !== "off");
   const [convo, setConvo] = useState(false);
   const convoRef = useRef(false);
   const voiceTask = useRef<number | null>(null);
@@ -1161,7 +1170,7 @@ export function JarvisPage() {
   // ---- always listening: the mic stays open while the page is open; only phrases that start
   // with the wake word ("Monkey") are acted on (a TV or other people are ignored), low-confidence phrases are
   // dropped, and the mic pauses while Jarvis thinks or speaks so it never hears itself.
-  const [wake, setWake] = useState(() => localStorage.getItem("jv-wake") === "on");
+  const [wake, setWake] = useState(() => stored("jv-wake") === "on");
   const [wakeTick, setWakeTick] = useState(0);
   const [wakeLive, setWakeLive] = useState(false);
   const wakeRec = useRef<{ stop: () => void; abort: () => void } | null>(null);

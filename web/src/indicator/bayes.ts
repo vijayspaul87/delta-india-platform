@@ -734,11 +734,3 @@ export function computeBayes(
     table,
   };
 }
-
-/** Webhook messages the Pine script sends for these signals (for reference in the UI). */
-export const SIGNAL_ACTIONS = {
-  longEntry: "buy",
-  shortEntry: "sell",
-  tpLong: "close",
-  tpShort: "close",
-} as const;
