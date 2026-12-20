@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Added (trailing stop on your live orders, by a tick box)
+- **"Trail stop" box** on the Trade page bracket, the phone order sheet and the chart order
+  card (needs a stop-loss). Ticked, the position that order opens trails its stop-loss on
+  Delta: to break-even plus fees at +1R, then 2 ATR (15m candles) behind the best price from
+  +1.5R, never closer than half the risk and never past the price. Unticked, the stop stays
+  where you put it. Positions also get a **Trail** box (Positions page) to turn it on or off
+  for a position already open. The stop moves through Risk -> Execution like any order.
+- Risk page, Trailing stop: four "Your orders" settings for that rule. The global switch now
+  covers bot and strategy trades only (live bot and Jarvis trades, bot paper trades); your own
+  positions no longer trail unless you tick the box. Migration 0053 (`trail_wanted`).
+
 ### Fixed / changed (Jarvis screen deaf until a click; wake word "Monkey")
 - **The Jarvis screen only listened after a click** (every other screen was fine): the other
   screens' listener stays open as you move between them, but opening the Jarvis screen hands

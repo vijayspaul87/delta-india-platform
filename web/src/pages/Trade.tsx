@@ -479,6 +479,18 @@ function TradeFull({ cfg, symbol, onQuick }: { cfg: AppConfig; symbol?: string; 
                     value={t.stopLoss}
                     onPrice={setStopLoss}
                   />
+                  <label
+                    className="check trail-box"
+                    title="Moves your stop to break-even (plus fees) at +1R, then follows the price from +1.5R (Risk page: 'Your orders'). Off: the stop stays where you put it."
+                  >
+                    <input
+                      type="checkbox"
+                      checked={Boolean(t.trail)}
+                      disabled={!(Number(t.stopLoss) > 0)}
+                      onChange={(e) => set("trail", e.target.checked)}
+                    />{" "}
+                    Trail stop
+                  </label>
                   <RewardRiskRow
                     c={calc}
                     takeProfit={num(t.takeProfit)}
@@ -1007,6 +1019,7 @@ function ReviewDialog({
             {body.bracket_stop_loss_price
               ? ` · SL ${String(body.bracket_stop_loss_price)}`
               : ""}
+            {body.trail ? " · trailing" : ""}
             {body.bracket_take_profit_price
               ? ` · TP ${String(body.bracket_take_profit_price)}`
               : ""}

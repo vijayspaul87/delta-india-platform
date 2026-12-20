@@ -207,6 +207,13 @@ test("positions update live and close 100%; history shows fills, round trip and 
   const row = page.getByTestId("pos-BTCUSD");
   await expect(row).toContainText("+60", { timeout: 15_000 });
   await expect(page.getByTestId("side-BTCUSD")).toHaveText("LONG · buy");
+  // the Trail box turns trailing on for an open position, and it stays on
+  const trail = page.getByTestId("trail-BTCUSD");
+  await expect(trail).not.toBeChecked();
+  await trail.check();
+  await expect(page.getByText("BTCUSD: stop-loss will trail")).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId("trail-BTCUSD")).toBeChecked({ timeout: 15_000 });
   await row.getByRole("button", { name: "100%" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
   await expect(page.getByText("No open positions.")).toBeVisible({
@@ -1224,8 +1231,13 @@ test("manual orders get the default stop-loss and take-profit unless changed", a
     String(Math.round(mark + 200)),
   );
   expect(await tp()).toBeLessThan(mark - 300);
+  // "Trail stop" is off unless ticked; ticked, the review says so
+  const trail = page.getByLabel("Trail stop");
+  await expect(trail).not.toBeChecked();
+  await trail.check();
   // the review shows the bracket
   await page.getByRole("button", { name: "Review sell order" }).click();
+  await expect(page.getByRole("dialog")).toContainText("trailing");
   await expect(page.getByRole("dialog")).toContainText("SL");
   await expect(page.getByRole("dialog")).toContainText("TP");
   await page.getByRole("button", { name: "Cancel" }).click();

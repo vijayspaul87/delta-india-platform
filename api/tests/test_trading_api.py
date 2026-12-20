@@ -233,3 +233,62 @@ def test_equity_limits_switching_on_or_off_needs_stepup():
     assert _is_loosening("equity_notional_multiple", "50", 0) is True  # off: fixed caps again
     assert _is_loosening("daily_loss_pct", "5", 3) is False
     assert _is_loosening("daily_loss_pct", "5", 0) is True
+
+
+async def test_trail_stop_box_on_an_order_and_the_switch_on_a_position(ready):
+    api = ready
+    # the box needs a stop-loss, on an order that opens / adds
+    r = await api.req("POST", "/orders?wait_s=0", json=order(trail=True), key="t0")
+    assert r.status_code == 422 and r.json()["detail"]["error"] == "trail_needs_stop"
+    r = await api.req("POST", "/orders?wait_s=0",
+                      json=order(trail=True, reduce_only=True, bracket_stop_loss_price="48000"),
+                      key="t1")  # fmt: skip
+    assert r.status_code == 422
+    # with a stop: placed (the flag is not sent to Delta) and the wish remembered
+    sl = order(trail=True, bracket_stop_loss_price="48500")
+    r = await api.req("POST", "/orders?wait_s=0", json=sl, key="t2")
+    assert r.status_code == 201 and r.json()["trail"] is True
+    params = jsonx.loads(await api.pool.fetchval("SELECT params FROM order_intents"))
+    assert "trail" not in params and params["bracket_stop_loss_price"] == "48500"
+    w = await api.pool.fetchrow("SELECT * FROM trail_wanted")
+    assert (w["symbol"], w["side"], w["seen_open"], w["set_by"]) == (
+        "BTCUSD",
+        1,
+        False,
+        "user:vijay",
+    )
+    # an order without the box changes nothing
+    r = await api.req("POST", "/orders?wait_s=0", json=order(), key="t3")
+    assert r.status_code == 201 and "trail" not in r.json()
+    assert await api.pool.fetchval("SELECT count(*) FROM trail_wanted") == 1
+    # the switch on an open position: shown in /positions, off and on again
+    await api.pool.execute(
+        "INSERT INTO positions (symbol, product_id, size, entry_price, raw)"
+        " VALUES ('BTCUSD', 84, -500, 50000, '{}')"
+    )
+    (p,) = (await api.c.get("/positions")).json()
+    assert p["trail"] is False  # the wish was for a long; this is a short
+    r = await api.req("PUT", "/positions/btcusd/trail", json={"on": True})
+    assert r.status_code == 200 and r.json() == {"symbol": "BTCUSD", "trail": True}
+    (p,) = (await api.c.get("/positions")).json()
+    assert p["trail"] is True
+    assert await api.pool.fetchval("SELECT side FROM trail_wanted") == -1
+    r = await api.req("PUT", "/positions/BTCUSD/trail", json={"on": False})
+    assert (
+        r.json()["trail"] is False
+        and await api.pool.fetchval("SELECT count(*) FROM trail_wanted") == 0
+    )
+    r = await api.req("PUT", "/positions/ETHUSD/trail", json={"on": True})
+    assert r.status_code == 409
+    acts = [x["action"] for x in await api.pool.fetch("SELECT action FROM audit_log ORDER BY id")]
+    assert acts.count("trail.on") == 2 and acts.count("trail.off") == 1
+
+
+def test_your_trail_settings_loosen_only_when_later_or_wider():
+    from api.routes.trading import _is_loosening
+
+    assert _is_loosening("order_trail_be_r", "1", "0.5") is False  # break-even sooner
+    assert _is_loosening("order_trail_be_r", "1", "0") is True  # no break-even step
+    assert _is_loosening("order_trail_be_r", "0", "1") is False
+    assert _is_loosening("order_trail_atr", "2", "3") is True
+    assert _is_loosening("order_trail_after_r", "1.5", "1") is False

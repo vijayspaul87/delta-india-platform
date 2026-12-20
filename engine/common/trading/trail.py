@@ -1,14 +1,19 @@
-"""Trailing stop for manual and bot positions (the global switch on the Risk page).
+"""Trailing stops: your own positions by choice, bot trades by the global switch.
 
-One rule, the same as the tested strategies: once a position is `trail_after_r` R in profit
-(R = entry to its first stop), its stop follows `trail_atr` x the ATR(14) of `trail_minutes`
-candles behind the best price since entry. The stop only ever moves in the position's favour.
-
-- Live positions (opened in this app, by the bot, from a setup card, TradingView or on Delta
-  itself): `TrailManager.check` runs every reconciliation cycle and moves the position's
-  stop-loss order on Delta through Risk -> Execution (origin "trail", a MODIFY like dragging
-  the stop line on the chart). Positions a strategy holds are left to the strategy runner,
-  which trails them with the strategy's own settings; a live autopilot trade, to the autopilot.
+- Your own live positions (this app, a setup card, TradingView or Delta's site) trail ONLY when
+  you asked: the "Trail stop" box on the order, or the switch on an open position (table
+  `trail_wanted`). Their rule (`order_trail_stop`): at +order_trail_be_r R the stop goes to
+  break-even plus fees, so a winner cannot turn into a loser; from +order_trail_after_r R it
+  follows order_trail_atr x the ATR(14) of order_trail_minutes candles behind the best price,
+  never closer than half the first risk (R = entry to the first stop), so normal noise does
+  not stop it out. Never past the mark price, never backwards.
+- Live bot trades and bot paper trades use the global switch and the strategies' rule: once
+  `trail_after_r` R in profit, `trail_atr` x the ATR(14) of `trail_minutes` candles behind
+  the best price.
+- `TrailManager.check` runs every reconciliation cycle and moves the position's stop-loss
+  order on Delta through Risk -> Execution (origin "trail", a MODIFY like dragging the stop
+  line on the chart). Positions a strategy holds are left to the strategy runner, which trails
+  them with the strategy's own settings; a live autopilot trade, to the autopilot.
 - Bot paper trades use the very same `trail_stop` on the same closed 1m candles (setups/bot.py).
 - Strategies trail only while the switch is on (paper and live).
 
@@ -26,6 +31,7 @@ from typing import Any
 from engine.common.bus import RedisBus
 from engine.common.trading.limits import LimitStore, RiskLimits
 from engine.common.trading.models import Action, OrderIntent
+from engine.common.trading.state import latest_mark
 from engine.common.trading.streams import ALERTS, submit_intent
 from engine.strategies.ta import Bar, atr, resample
 
@@ -52,6 +58,38 @@ def trail_stop(
         return None
     new = best - d * mult * atr_value
     return new if (new - stop) * d > 0 else None
+
+
+FEES = D("0.001")  # break-even covers a round trip of taker fees (0.05 % each way on Delta)
+MIN_GAP_R = D("0.5")  # the trail never comes closer to the best price than half the first risk
+
+
+def order_trail_stop(
+    long: bool,
+    entry: D,
+    stop0: D,
+    best: D,
+    stop: D,
+    atr_value: D | None,
+    lim: RiskLimits,
+) -> tuple[D, str] | None:
+    """The new stop for a position you asked to trail, and why ("break-even" / "trail");
+    None while it would not move the stop in the position's favour."""
+    d = 1 if long else -1
+    r = abs(entry - stop0)
+    if r <= 0:
+        return None
+    gain = (best - entry) * d
+    options: list[tuple[D, str]] = []
+    if lim.order_trail_be_r > 0 and gain >= lim.order_trail_be_r * r:
+        options.append((entry + d * entry * FEES, "break-even"))
+    if atr_value and atr_value > 0 and gain >= lim.order_trail_after_r * r:
+        gap = max(lim.order_trail_atr * atr_value, MIN_GAP_R * r)
+        options.append((best - d * gap, "trail"))
+    if not options:
+        return None
+    new, why = max(options, key=lambda o: o[0] * d)
+    return (new, why) if (new - stop) * d > 0 else None
 
 
 async def candles(pool: Any, symbol: str, since: datetime) -> list[Bar]:
@@ -100,18 +138,52 @@ class TrailManager:
             "SELECT p.symbol, p.size, p.entry_price, pr.tick_size FROM positions p"
             " LEFT JOIN products pr ON pr.symbol = p.symbol WHERE p.size <> 0"
         )
-        held = {r["symbol"] for r in rows}
+        held = {r["symbol"]: (1 if r["size"] > 0 else -1) for r in rows}
         await self.pool.execute(
             "DELETE FROM trail_state WHERE NOT (symbol = ANY($1::text[]))", list(held)
         )
+        wanted = await self._wanted(held)
         for r in rows:
-            lim = await LimitStore(self.pool).load(r["symbol"])
-            if not lim.trailing_stop or await self._strategy_holds(r["symbol"]):
+            sym = r["symbol"]
+            lim = await LimitStore(self.pool).load(sym)
+            if await self._strategy_holds(sym):
                 continue
-            res = await self._one(r, lim)
+            if sym in wanted:  # you asked for it: your rule, whatever the global switch
+                res = await self._one(r, lim, mine=True)
+            elif lim.trailing_stop and await self._bot_live(sym):
+                res = await self._one(r, lim, mine=False)
+            else:
+                continue  # your own position without "Trail stop": its stop stays where it is
             if res:
                 moved.append(res)
         return moved
+
+    async def _wanted(self, held: dict[str, int]) -> set[str]:
+        """Symbols whose open position you asked to trail. A wish waits for its order to fill
+        (a resting limit), and ends once that position has closed or turned around; one that
+        never filled is dropped after a week."""
+        out = set()
+        for w in await self.pool.fetch("SELECT * FROM trail_wanted"):
+            sym, side = w["symbol"], int(w["side"])
+            if held.get(sym) == side:
+                out.add(sym)
+                if not w["seen_open"]:
+                    await self.pool.execute(
+                        "UPDATE trail_wanted SET seen_open = true WHERE symbol = $1", sym
+                    )
+            elif w["seen_open"] or w["set_at"] < datetime.now(UTC) - timedelta(days=7):
+                await self.pool.execute("DELETE FROM trail_wanted WHERE symbol = $1", sym)
+        return out
+
+    async def _bot_live(self, symbol: str) -> bool:
+        """A live bot trade (not the autopilot, which trails itself) holds this symbol."""
+        return bool(
+            await self.pool.fetchval(
+                "SELECT 1 FROM bot_trades WHERE mode = 'live' AND strategy <> 'autopilot'"
+                " AND symbol = $1 AND closed_at IS NULL",
+                symbol,
+            )
+        )
 
     async def _strategy_holds(self, symbol: str) -> bool:
         """A strategy or the live autopilot manages this position's stop itself."""
@@ -130,7 +202,7 @@ class TrailManager:
             )
         )
 
-    async def _one(self, r: Any, lim: RiskLimits) -> dict[str, Any] | None:
+    async def _one(self, r: Any, lim: RiskLimits, mine: bool = False) -> dict[str, Any] | None:
         sym = r["symbol"]
         long = r["size"] > 0
         stop_row = await self.pool.fetchrow(
@@ -164,9 +236,15 @@ class TrailManager:
             best,
             seen,
         )
-        a = await current_atr(self.pool, sym, lim.trail_minutes)
-        new = trail_stop(long, entry, D(st["stop0"]), best, stop, a,
-                         lim.trail_atr, lim.trail_after_r)  # fmt: skip
+        why = "trail"
+        if mine:
+            a = await current_atr(self.pool, sym, lim.order_trail_minutes)
+            got = order_trail_stop(long, entry, D(st["stop0"]), best, stop, a, lim)
+            new, why = got if got else (None, why)
+        else:
+            a = await current_atr(self.pool, sym, lim.trail_minutes)
+            new = trail_stop(long, entry, D(st["stop0"]), best, stop, a,
+                             lim.trail_atr, lim.trail_after_r)  # fmt: skip
         if new is None:
             return None
         tick = D(r["tick_size"]) if r["tick_size"] else None
@@ -175,6 +253,9 @@ class TrailManager:
             new = (new / tick).to_integral_value(rounding=rounding) * tick
             if (new - stop) * side < tick:
                 return None
+        mark = await latest_mark(self.pool, sym, datetime.now(UTC))
+        if mark is not None and (D(mark.price) - new) * side <= (tick or 0):
+            return None  # the price is already back there: Delta would refuse (or fill) it
         if st["asked"] is not None and (new - D(st["asked"])) * side <= 0:
             return None  # already asked for this stop (or a better one): wait for Delta
         intent = OrderIntent.create(
@@ -193,7 +274,8 @@ class TrailManager:
             "trail.move",
             {
                 "severity": "info",
-                "title": f"{sym} trailing stop {stop} -> {new}",
+                "title": f"{sym} trailing stop {stop} -> {new}"
+                + (" (break-even)" if why == "break-even" else ""),
                 "symbol": sym,
                 "from": str(stop),
                 "to": str(new),
@@ -202,4 +284,5 @@ class TrailManager:
             },
         )
         log.info("trail", extra={"symbol": sym, "from": str(stop), "to": str(new)})
-        return {"symbol": sym, "from": str(stop), "to": str(new), "intent_id": str(intent.id)}
+        return {"symbol": sym, "from": str(stop), "to": str(new), "why": why,
+                "intent_id": str(intent.id)}  # fmt: skip

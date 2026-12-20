@@ -4,6 +4,7 @@ import { Inr } from "../components/Inr";
 import { RangeBar, rMultiple } from "../components/RangeBar";
 import {
   post,
+  put,
   type ClosedPosition,
   type Fill,
   type IntentResult,
@@ -30,6 +31,21 @@ export function Positions() {
     pollMs: 15_000,
   });
   const marks = useLive((s) => s.marks);
+  const act = useAction();
+  const setTrail = (symbol: string, on: boolean) =>
+    act.run(async () => {
+      // shows at once; put back if the server refuses
+      const mark = (v: boolean) =>
+        positions.set((positions.data ?? []).map((p) => (p.symbol === symbol ? { ...p, trail: v } : p)));
+      mark(on);
+      try {
+        await put(`/positions/${encodeURIComponent(symbol)}/trail`, { on });
+      } catch (e) {
+        mark(!on);
+        throw e;
+      }
+      toast("ok", on ? `${symbol}: stop-loss will trail` : `${symbol}: stop-loss stays put`);
+    });
   const [close, setClose] = useState<
     { symbol: string; percent: number } | "all" | null
   >(null);
@@ -48,7 +64,7 @@ export function Positions() {
         ) : undefined
       }
     >
-      <ErrorText error={positions.error} />
+      <ErrorText error={positions.error ?? act.error} />
       {positions.data?.length ? (
         <div className="scroll">
           <table>
@@ -132,6 +148,19 @@ export function Positions() {
                           none
                         </span>
                       )}
+                      <label
+                        className="check trail-box small"
+                        title="Trail stop: break-even (plus fees) at +1R, then follows the price from +1.5R. Off: the stop stays where you put it."
+                      >
+                        <input
+                          type="checkbox"
+                          data-testid={`trail-${x.symbol}`}
+                          checked={Boolean(x.trail)}
+                          disabled={act.busy}
+                          onChange={(e) => void setTrail(x.symbol, e.target.checked)}
+                        />{" "}
+                        Trail
+                      </label>
                     </td>
                     <td className="num" data-testid={`tp-${x.symbol}`}>
                       {prot.tp !== null ? (
@@ -203,7 +232,8 @@ export function Positions() {
             take-profit orders protecting the position (bracket legs or
             reduce-only exits), with their distance from the mark. Origin* =
             origin of the latest fill (positions are netted per symbol on
-            Delta).
+            Delta). Trail: the stop-loss moves to break-even, then follows the
+            price; tick it on an order with "Trail stop" or here.
           </p>
         </div>
       ) : (

@@ -5177,3 +5177,14 @@ tr.selected td {
 .jv-pane { display: flex; flex-direction: column; gap: 14px; }
 .jv-pane > .jv-row2 { margin-top: 0; }
 
+
+/* "Trail stop" box on order tickets and the Positions SL cell */
+label.check.trail-box {
+  margin-top: 4px;
+}
+td label.check.trail-box {
+  display: flex;
+  justify-content: flex-end;
+  font-size: 11px;
+  color: var(--muted);
+}

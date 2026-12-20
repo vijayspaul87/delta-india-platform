@@ -23,7 +23,7 @@ from engine.common.trading import profiles
 from engine.common.trading.intents import IntentRecord, IntentStore
 from engine.common.trading.killswitch import get_kill_state, set_kill_state
 from engine.common.trading.limits import FIELDS, LimitStore, RiskLimits, live_environment
-from engine.common.trading.models import Action, OrderIntent, OrderKind, PlaceParams
+from engine.common.trading.models import Action, OrderIntent, OrderKind, PlaceParams, Status
 from engine.common.trading.orders import notional_usd, split_refusal
 from engine.common.trading.risk import evaluate
 from engine.common.trading.state import latest_mark, load_risk_context
@@ -43,6 +43,13 @@ STRATEGY_STATES = ("research", "backtested", "paper", "live_small", "live")
 
 class PlaceOrderBody(PlaceParams):
     symbol: str = Field(min_length=1, max_length=40)
+    # "Trail stop": the position this order opens / adds to trails its stop-loss (break-even,
+    # then behind the best price; engine/common/trading/trail.py). Not sent to Delta.
+    trail: bool = False
+
+
+class TrailBody(BaseModel):
+    on: bool
 
 
 class ModifyBody(BaseModel):
@@ -130,11 +137,34 @@ async def place_order(
     wait_s: float = Query(5.0, ge=0, le=15),
     c: Ctx = Depends(ctx),  # noqa: B008
 ) -> dict[str, Any]:
+    if body.trail and (body.reduce_only or not body.bracket_stop_loss_price):
+        raise HTTPException(
+            422,
+            {"error": "trail_needs_stop",
+             "detail": "Trail stop needs a stop-loss on an order that opens or adds."},
+        )  # fmt: skip
     notional = await _order_notional(c, body.symbol, body.size, body.limit_price or body.stop_price)
     if _stepup_needed(c, notional, body.reduce_only):
         c.require_stepup(f"an order of {notional:.0f} USD notional")
-    params = body.model_dump(mode="json", exclude={"symbol"}, exclude_none=True)
-    return await _submit(c, resp, Action.PLACE, body.symbol, wait_s, **params)
+    params = body.model_dump(mode="json", exclude={"symbol", "trail"}, exclude_none=True)
+    out = await _submit(c, resp, Action.PLACE, body.symbol, wait_s, **params)
+    if body.trail and out.get("status") not in (Status.REJECTED.value, Status.FAILED.value):
+        side = 1 if body.side.value == "buy" else -1
+        await _want_trail(c, body.symbol.upper(), side, seen_open=False)
+        out["trail"] = True
+    return out
+
+
+async def _want_trail(c: Ctx, symbol: str, side: int, *, seen_open: bool) -> None:
+    """Remember that this symbol's position (on this side) should trail. Adding to a position
+    that already trails keeps it trailing."""
+    await c.st.pool.execute(
+        "INSERT INTO trail_wanted (symbol, side, set_by, seen_open) VALUES ($1, $2, $3, $4)"
+        " ON CONFLICT (symbol) DO UPDATE SET side = $2, set_by = $3, set_at = now(),"
+        " seen_open = $4 OR (trail_wanted.seen_open AND trail_wanted.side = $2)",
+        symbol, side, c.actor, seen_open,
+    )  # fmt: skip
+    await c.audit("trail.on", symbol, side=side)
 
 
 class PreviewBody(PlaceOrderBody):
@@ -175,7 +205,9 @@ async def preview_order(body: PreviewBody, c: Ctx = Depends(ctx)) -> dict[str, A
     maker_rate = dec(extra.get("maker_commission_rate"))
     taker_rate = dec(extra.get("taker_commission_rate"))
     fee_rate = maker_rate if body.post_only else taker_rate
-    params = body.model_dump(mode="json", exclude={"symbol", "leverage"}, exclude_none=True)
+    params = body.model_dump(
+        mode="json", exclude={"symbol", "leverage", "trail"}, exclude_none=True
+    )
     try:
         intent = OrderIntent.create(
             "manual", Action.PLACE, body.symbol, idempotency_key="preview", **params
@@ -290,6 +322,26 @@ async def close_position(
     return await _submit(c, resp, Action.CLOSE_POSITION, symbol, wait_s, percent=pct)
 
 
+@router.put("/positions/{symbol}/trail")
+async def position_trail(
+    symbol: str,
+    body: TrailBody,
+    c: Ctx = Depends(ctx),  # noqa: B008
+) -> dict[str, Any]:
+    """Switch trailing on / off for an open position (also one opened on Delta's site). Off
+    leaves the stop where it is: it only stops following the price."""
+    sym = symbol.upper()
+    if not body.on:
+        await c.st.pool.execute("DELETE FROM trail_wanted WHERE symbol = $1", sym)
+        await c.audit("trail.off", sym)
+        return {"symbol": sym, "trail": False}
+    size = await c.st.pool.fetchval("SELECT size FROM positions WHERE symbol = $1", sym)
+    if not size:
+        raise HTTPException(409, {"error": "no_position", "detail": f"No open {sym} position."})
+    await _want_trail(c, sym, 1 if size > 0 else -1, seen_open=True)
+    return {"symbol": sym, "trail": True}
+
+
 @router.post("/leverage")
 async def set_leverage(
     body: LeverageBody,
@@ -369,6 +421,10 @@ def _is_loosening(name: str, old: Any, new: Any) -> bool:
         if Decimal(str(new)) == 0:
             return Decimal(str(old)) != 0
         return Decimal(str(old)) == 0 or Decimal(str(new)) > Decimal(str(old))
+    if name == "order_trail_be_r":  # 0 = no break-even step: turning it off loosens
+        if Decimal(str(new)) == 0:
+            return Decimal(str(old)) != 0
+        return Decimal(str(old)) != 0 and Decimal(str(new)) > Decimal(str(old))
     if name == "reward_risk":  # where the take-profit goes adds no risk
         return False
     if name == "auto_bracket_alerts":  # only switching it off loosens

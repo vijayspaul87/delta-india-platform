@@ -289,6 +289,8 @@ export interface Position {
   realized_pnl: Dec;
   mark_price: Dec;
   updated_at: string;
+  /** "Trail stop" is on for this position (its stop-loss follows the price) */
+  trail?: boolean;
 }
 
 export interface Order {

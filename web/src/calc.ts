@@ -64,6 +64,8 @@ export interface Ticket {
   stopLoss: string;
   takeProfit: string;
   triggerMethod: "" | "mark_price" | "last_traded_price";
+  /** move the stop-loss up behind the price as the trade goes your way (needs a stop-loss) */
+  trail?: boolean;
 }
 
 export const emptyTicket = (symbol = ""): Ticket => ({
@@ -138,6 +140,7 @@ export function buildOrder(t: Ticket, ref?: number | null): Built {
     if (!sl && !tp) errors.push("bracket needs a stop-loss and/or take-profit");
     if (sl) body.bracket_stop_loss_price = sl;
     if (tp) body.bracket_take_profit_price = tp;
+    if (t.trail && sl && !t.reduceOnly) body.trail = true;
     const entry =
       num(
         (body.limit_price as string) ?? (body.stop_price as string) ?? null,

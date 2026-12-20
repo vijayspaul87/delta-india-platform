@@ -88,3 +88,15 @@ describe("canBreakeven", () => {
     expect(canBreakeven("0", "45000", "45100")).toBe(false);
   });
 });
+
+describe("trail stop", () => {
+  const t = { ...emptyTicket("BTCUSD"), limitPrice: "50000", bracket: true, stopLoss: "49500", trail: true };
+  it("goes with an order that has a stop-loss", () => {
+    expect(buildOrder(t).body?.trail).toBe(true);
+  });
+  it("is left out without a stop-loss, unticked, or on a reduce-only order", () => {
+    expect(buildOrder({ ...t, stopLoss: "", takeProfit: "51000" }).body?.trail).toBeUndefined();
+    expect(buildOrder({ ...t, trail: false }).body?.trail).toBeUndefined();
+    expect(buildOrder({ ...t, reduceOnly: true }).body?.trail).toBeUndefined();
+  });
+});

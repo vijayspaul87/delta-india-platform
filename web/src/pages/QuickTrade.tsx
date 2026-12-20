@@ -221,6 +221,7 @@ export function OrderSheet({
   const [slPts, setSlPts] = useState(roundToTick(slDefault, tick));
   const [tpPts, setTpPts] = useState(roundToTick(tpDefault, tick));
   const [result, setResult] = useState<string | null>(null);
+  const [trail, setTrail] = useState(false);
   const a = useAction();
   const cv = num(product?.contract_value) ?? 1;
   const entry = kind === "market" ? mark : num(limit);
@@ -238,6 +239,7 @@ export function OrderSheet({
         ...(kind === "limit" ? { limit_price: roundToTick(c.entry, tick) } : {}),
         bracket_stop_loss_price: roundToTick(c.sl, tick),
         bracket_take_profit_price: roundToTick(c.tp, tick),
+        ...(trail ? { trail: true } : {}),
       }
     : null;
   const key = useDebounced(body ? JSON.stringify(body) : null, 400);
@@ -323,6 +325,12 @@ export function OrderSheet({
           <Stepper label="Stop-loss (points)" value={slPts} onChange={setSlPts} step={tickN * 10} suffix={c ? `${price(c.sl, tick)} · −$${fmt(c.riskUsd)}` : undefined} />
           <Stepper label="Take-profit (points)" value={tpPts} onChange={setTpPts} step={tickN * 10} suffix={c ? `${price(c.tp, tick)} · +$${fmt(c.rewardUsd)}` : undefined} />
         </div>
+        <label
+          className="check trail-box"
+          title="Moves your stop to break-even (plus fees) at +1R, then follows the price from +1.5R. Off: the stop stays where you put it."
+        >
+          <input type="checkbox" checked={trail} onChange={(e) => setTrail(e.target.checked)} /> Trail stop
+        </label>
         <dl className="qt-sum">
           <dt>Entry</dt>
           <dd>{kind === "market" ? `market ≈ ${price(entry, tick)}` : price(entry, tick)}</dd>

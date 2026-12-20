@@ -68,6 +68,14 @@ class RiskLimits(BaseModel):
     trail_atr: Decimal = Field(default=Decimal(10), gt=0, le=50)
     trail_after_r: Decimal = Field(default=Decimal(1), ge=0, le=10)
     trail_minutes: int = Field(default=30, ge=1, le=240)
+    # Your own live orders trail only when you tick "Trail stop" (or switch it on for an open
+    # position): at +order_trail_be_r R the stop goes to break-even (entry + fees; 0 = skip that
+    # step), from +order_trail_after_r R it follows order_trail_atr x the ATR of
+    # order_trail_minutes candles behind the best price (never closer than half the first risk).
+    order_trail_be_r: Decimal = Field(default=Decimal(1), ge=0, le=10)
+    order_trail_after_r: Decimal = Field(default=Decimal("1.5"), ge=0, le=20)
+    order_trail_atr: Decimal = Field(default=Decimal(2), gt=0, le=20)
+    order_trail_minutes: int = Field(default=15, ge=1, le=240)
     # Automated entries (bot and strategies, paper and live; engine/common/trading/
     # entryguard.py): none from news_blackout_min before to after a high-impact release, and a
     # strategy pauses until tomorrow (UTC) after breaker_losses losses in a row or

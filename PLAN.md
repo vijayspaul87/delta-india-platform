@@ -133,6 +133,20 @@ class Strategy:
 - Rejects with a reason (stored + shown in UI).
 - **Kill switch**: cancel all orders, close all positions, pause all strategies. Triggerable from UI, chat command (authenticated, not built yet), or automatically (loss limit, reconciliation mismatch, stale data).
 - Limits stored in DB; raising a limit requires re-auth in UI.
+- **Trailing stops** (`engine/common/trading/trail.py`, each reconciliation cycle; the stop
+  order moves by a MODIFY intent, origin `trail`, through Risk -> Execution, only towards
+  profit and never past the mark). Who trails:
+  - *Your own orders / positions: only when you ask.* The "Trail stop" box on an order (Trade
+    page, phone order sheet, chart card; needs a stop-loss, not reduce-only) or the Trail box
+    on a position (Positions page, `PUT /positions/{symbol}/trail`) writes `trail_wanted`
+    (migration 0053, one row per symbol and side). A wish waits for its order to fill and ends
+    when that position closes or turns around (or after 7 days unfilled). Rule (Risk page,
+    "Your orders"): stop to entry plus fees (0.1%) at +`order_trail_be_r` R (1), then
+    `order_trail_atr` x ATR(`order_trail_minutes`) (2 x 15m) behind the best price from
+    +`order_trail_after_r` R (1.5), never closer than 0.5R. Works with the global switch off.
+  - *Live bot / Jarvis trades and bot paper trades:* the global rule (`trailing_stop`,
+    `trail_atr` x ATR(`trail_minutes`) from +`trail_after_r` R).
+  - *Never:* positions a strategy holds (it trails its own stop) and live autopilot trades.
 - **Stop-loss rule** (`require_stop_loss`): every order that adds risk must carry a bracket stop-loss on the protective side of its price (or a bracket trail). Reduce-only closes and modifies are exempt, and so are strategy-runner entries (the runner places its exchange stop on the fill and closes the position if that stop is refused). Off on testnet by default; switching it off needs re-auth.
 - **Stop-loss / take-profit defaults** (Risk page): `reward_risk` (take-profit distance per 1 of stop distance; entered as "risk : reward", e.g. 2 : 10 = 5), `default_stop_pct` (stop distance from the entry) and `auto_bracket_alerts`: TradingView entries that arrive without a stop-loss / take-profit get them, priced from the limit price or the latest mark; a stop sent in the alert is kept and sets the take-profit distance. The ticket uses the same ratio and offers "stop-loss at the default". Changing the ratio never needs re-auth; widening the stop or switching auto-brackets off does.
 - **Live defaults** (`DELTA_ENV=production`): stricter code defaults apply under any owner overrides: order size 50 contracts, 2,500 USD per order and per position, 5,000 USD total and correlated exposure, leverage 10x, daily loss 50 USD, 10 open orders, price band 2%, mark age 10 s, 10 orders/min, stop-loss required. Raised on the Risk page with re-auth. Go-live plan: `docs/GO_LIVE_PLAN.md`.
@@ -403,8 +417,8 @@ docs/JARVIS.md.
   order intents (origin 'jarvis', actor agent:jarvis) through Risk -> Execution via the
   autopilot's LiveDesk (now taking origin / actor); Execution stays the only key holder.
   book.sync_live follows them (intent, fills, positions) and grades R; 3 live losses in a row
-  or -2R in a day -> back to paper. The global trailing stop treats its live position like a
-  manual one (its paper trades trail the same way).
+  or -2R in a day -> back to paper. The global trailing stop trails its live position like
+  a live bot trade (its paper trades trail the same way).
 - The owner's own positions (docs/JARVIS.md §9): position.opened -> position_<SYM> thought
   (only when watch.held_by_bot is false); the chart watch's position.nostop / near_stop /
   near_target -> pos_* thoughts; answers posted and served by GET /jarvis/heads-up, read
