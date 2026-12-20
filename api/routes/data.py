@@ -17,7 +17,7 @@ from engine.common.products import UnknownProductError
 from engine.common.trading.limits import LimitStore
 from engine.common.trading.orders import notional_usd
 from engine.common.trading.pnl import closed_positions
-from engine.common.trading.state import equity
+from engine.common.trading.state import equity, opened_outside
 
 router = APIRouter(tags=["data"])
 MAX_ROWS = 1000
@@ -53,8 +53,12 @@ async def positions(c: Ctx = Depends(ctx)) -> list[dict[str, Any]]:  # noqa: B00
         # what will happen: your box on the order / position, else the Risk page switch
         lim = await LimitStore(c.st.pool).load(r["symbol"])
         t, pa = r.pop("plan_trail"), r.pop("plan_partial")
-        r["trail"] = lim.my_trail_all if t is None else t
-        r["partial"] = lim.my_partial_all if pa is None else pa
+        alone = lim.leave_external_positions and await opened_outside(
+            c.st.pool, r["symbol"], 1 if Decimal(str(r["size"])) > 0 else -1
+        )
+        r["left_alone"] = alone  # opened on Delta itself and the owner said: leave those
+        r["trail"] = (lim.my_trail_all and not alone) if t is None else t
+        r["partial"] = (lim.my_partial_all and not alone) if pa is None else pa
         out.append(r)
     return out
 

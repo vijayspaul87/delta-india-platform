@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Added (leave positions opened on Delta alone)
+- New Risk page switch **"Leave positions I open on Delta itself alone"**
+  (`leave_external_positions`, off by default; switching it ON needs step-up because it takes
+  protection away). On: a position whose newest entry order did not come from this app gets
+  no stop-loss / take-profit from the position guard and no trailing or part profit from the
+  "every order of yours" switches. A box ticked on that position still counts, losses still
+  count in the daily loss limit, and the kill switch still closes it. Positions opened from
+  the app, TradingView or a bot stay protected as before.
+- Jarvis: `positions` says which position is left alone; `tighten_my_guards` may switch it
+  OFF (protection back, undoable); switching it on is a `propose` card (risk_limits).
+
 ### Changed (order safety: the owner's decisions after the code review)
 - **Local dead-man**: Execution now asks the bus "are you there" every 3 s on its own. Before,
   the clock only moved between messages, so one slow order (Delta retries over 30 s) could

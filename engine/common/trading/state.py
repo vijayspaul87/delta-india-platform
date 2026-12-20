@@ -340,6 +340,20 @@ async def equity(pool: asyncpg.Pool, asset: str, now: datetime) -> tuple[Decimal
     return now_eq, start
 
 
+async def opened_outside(pool: asyncpg.Pool | asyncpg.Connection, symbol: str, side: int) -> bool:
+    """The position (side +1 long / -1 short) was opened outside this app: its newest entry
+    order (not a stop, not reduce-only, at least partly filled) came from Delta's own site or
+    app (origin 'external'), or no entry order is known at all."""
+    origin = await pool.fetchval(
+        "SELECT origin FROM orders WHERE symbol = $1 AND side = $2 AND stop_order_type IS NULL"
+        " AND NOT coalesce(reduce_only, false) AND coalesce(unfilled_size, 0) < size"
+        " ORDER BY created_at DESC LIMIT 1",
+        symbol,
+        "buy" if side > 0 else "sell",
+    )
+    return origin is None or origin == "external"
+
+
 async def load_risk_context(
     pool: asyncpg.Pool,
     products: ProductCache,

@@ -212,6 +212,10 @@ async def test_size_tiers_apply_edit_and_stepup(ready):
 def test_correlated_group_changes_loosen_only_when_riskier():
     from api.routes.trading import _is_loosening
 
+    # leaving hand-opened Delta positions alone takes protection away: ON is the looser side
+    assert _is_loosening("leave_external_positions", False, True) is True
+    assert _is_loosening("leave_external_positions", True, False) is False
+
     old = {"crypto_majors": {"symbols": ["BTCUSD", "ETHUSD"], "max_notional": 5000}}
     lower = {"crypto_majors": {"symbols": ["ETHUSD", "BTCUSD"], "max_notional": 4000}}
     higher = {"crypto_majors": {"symbols": ["BTCUSD", "ETHUSD"], "max_notional": 9000}}

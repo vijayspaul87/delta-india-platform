@@ -157,6 +157,7 @@ async def _open_risk_line(c: Ctx) -> str:
 async def _plan_lines(c: Ctx, syms: list[str]) -> list[str]:
     """Trail stop / part profit per own position: its own choice, else the Risk switch."""
     from engine.common.trading.limits import LimitStore
+    from engine.common.trading.state import opened_outside
 
     lim = await LimitStore(c.pool).load(None)
     plans = {r["symbol"]: r for r in await c.pool.fetch(
@@ -165,12 +166,22 @@ async def _plan_lines(c: Ctx, syms: list[str]) -> list[str]:
     out = []
     for s in syms:
         p = plans.get(s)
-        trail = p["trail"] if p and p["trail"] is not None else lim.my_trail_all
-        part = p["partial"] if p and p["partial"] is not None else lim.my_partial_all
+        size = await c.pool.fetchval("SELECT size FROM positions WHERE symbol = $1", s)
+        alone = bool(
+            lim.leave_external_positions
+            and size
+            and await opened_outside(c.pool, s, 1 if size > 0 else -1)
+        )
+        trail = p["trail"] if p and p["trail"] is not None else lim.my_trail_all and not alone
+        part = p["partial"] if p and p["partial"] is not None else lim.my_partial_all and not alone
         done = " (part already taken)" if p and p["partial_done"] else ""
+        note = (
+            " - opened on Delta itself: left alone (no stop / target added by the app; Risk"
+            " page switch leave_external_positions)" if alone else ""
+        )  # fmt: skip
         out.append(f"  {s}: trail stop {'ON' if trail else 'off'}, part profit"
                    f" {'ON' if part else 'off'} ({lim.order_partial_pct:g}% at"
-                   f" +{lim.order_partial_r:g}R){done}")  # fmt: skip
+                   f" +{lim.order_partial_r:g}R){done}{note}")  # fmt: skip
     return out
 
 
@@ -1136,6 +1147,7 @@ GUARD_KEYS = (
     "bad_hours", "bad_hours_mode", "edge_guard", "edge_guard_skip", "my_trail_all",
     "my_partial_all", "order_partial_r", "order_partial_pct", "trailing_stop",
     "min_stop_pct", "min_rr", "daily_loss_at_stops",
+    "leave_external_positions",
 )  # fmt: skip
 GUARD_RANKS = {"bad_hours_mode": ("off", "warn", "block"), "edge_guard": ("off", "alert", "pause")}
 
@@ -1269,6 +1281,8 @@ def _tightens(k: str, old: Any, new: Any) -> bool:
         return str(new) in order and order.index(str(new)) > order.index(str(old))
     if k in ("my_trail_all", "my_partial_all", "trailing_stop", "daily_loss_at_stops"):
         return new is True and not old
+    if k == "leave_external_positions":  # off = the app protects hand-opened positions again
+        return new is False and bool(old)
     return False
 
 
@@ -1292,7 +1306,8 @@ async def tighten_my_guards(c: Ctx, a: dict[str, Any]) -> str:
         if hours != parse_hours(cur["bad_hours"]):
             changes["bad_hours"] = ",".join(str(h) for h in sorted(hours))
     for k in ("bad_hours_mode", "edge_guard", "my_trail_all", "my_partial_all", "trailing_stop",
-              "min_stop_pct", "min_rr", "daily_loss_at_stops"):  # fmt: skip
+              "min_stop_pct", "min_rr", "daily_loss_at_stops",
+              "leave_external_positions"):  # fmt: skip
         if a.get(k) is None or str(a[k]) == str(cur[k]):
             continue
         if not _tightens(k, cur[k], a[k]):
@@ -1616,7 +1631,9 @@ TOOLS: tuple[Tool, ...] = (
          " (IST, e.g. '22-1' or '14,15'), losing-hours guard warn -> block, edge guard alert ->"
          " pause, trail stop / part profit on for every new trade of theirs, the bots' trailing"
          " rule on, a higher closest-stop % or minimum reward : risk, open stops counted in the"
-         " daily loss limit. Logged with an undo. Anything looser is propose(kind risk_limits).",
+         " daily loss limit, leave_external_positions false (positions opened by hand on Delta"
+         " get the app's stop-loss / take-profit again). Logged with an undo. Anything looser"
+         " is propose(kind risk_limits).",
          _obj({"add_hours": {"type": "string"},
                "bad_hours_mode": {"type": "string", "enum": ["warn", "block"]},
                "edge_guard": {"type": "string", "enum": ["alert", "pause"]},
@@ -1624,7 +1641,9 @@ TOOLS: tuple[Tool, ...] = (
                "trailing_stop": {"type": "boolean"},
                "min_stop_pct": {"type": "number", "minimum": 0, "maximum": 10},
                "min_rr": {"type": "number", "minimum": 0, "maximum": 20},
-               "daily_loss_at_stops": {"type": "boolean"}, "reason": {"type": "string"}},
+               "daily_loss_at_stops": {"type": "boolean"},
+               "leave_external_positions": {"type": "boolean", "enum": [False]},
+               "reason": {"type": "string"}},
               ["reason"]), tighten_my_guards),
     Tool("pause_strategy", "safe", "Pause one strategy (no new trades; open ones keep their"
          " stops), e.g. when edge_check says its edge is fading. Logged with an undo.",

@@ -95,6 +95,13 @@ async def test_guards_only_tighten_and_undo_needs_step_up(pg_pool, bus):
     lim = await store.load(None)
     assert lim.bad_hours == "14" and lim.bad_hours_mode == "off" and not lim.my_trail_all
 
+    # leave_external_positions: Jarvis may switch it OFF (protection back), never on
+    out = await run(c, "tighten_my_guards", {"leave_external_positions": True, "reason": "asked"})
+    assert "loosens a guard" in out
+    await store.set("leave_external_positions", True, actor="user:vijay")
+    await run(c, "tighten_my_guards", {"leave_external_positions": False, "reason": "big move"})
+    assert not (await store.load(None)).leave_external_positions
+
     # changed by hand since: nothing undone
     await run(c, "tighten_my_guards", {"edge_guard": "pause", "reason": "two bots fading"})
     await store.set("edge_guard", "off", actor="user:vijay")

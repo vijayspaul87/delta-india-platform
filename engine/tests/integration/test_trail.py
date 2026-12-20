@@ -252,6 +252,12 @@ async def test_global_switches_and_the_box_you_unticked(pg_pool, bus):
     assert {"partial", "to"} <= {k for g in got for k in g}
     ((_, params),) = await closes(pg_pool)
     assert D(params["percent"]) == 30
+    # "leave positions I open on Delta alone": this one has no entry order from the app, so
+    # the switches no longer reach it (nothing new happens at a better price)
+    await store.set("leave_external_positions", True, actor="test")
+    await at_mark(pg_pool, 57000)
+    assert await tm.check() == []
+    await store.set("leave_external_positions", False, actor="test")
     # next position: you unticked both boxes on its order, so neither happens
     await pg_pool.execute("DELETE FROM order_intents")
     await pg_pool.execute("DELETE FROM position_plans")

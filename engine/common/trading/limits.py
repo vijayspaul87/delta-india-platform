@@ -60,6 +60,10 @@ class RiskLimits(BaseModel):
     # Position guard: any open position (also ones opened by hand on Delta) without a
     # stop-loss / take-profit gets them added (engine/common/trading/guard.py).
     auto_protect_positions: bool = True
+    # On: a position opened outside this app (by hand on Delta's site / app) is left alone:
+    # no stop-loss / take-profit added, no trailing or part profit from the Risk page
+    # switches. A box you tick on that position still counts; the kill switch still closes it.
+    leave_external_positions: bool = False
     # Trailing stop, one global switch (engine/common/trading/trail.py): manual and bot
     # positions (live and paper) trail their stop trail_atr x the ATR of trail_minutes candles
     # behind the best price once trail_after_r R in profit; strategies trail (with their own

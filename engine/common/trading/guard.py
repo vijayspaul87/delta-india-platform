@@ -9,7 +9,8 @@ Risk -> Execution like any order (origin "guard"), and an alert says so.
 Distances come from the Risk page: the per-symbol points table if set, else the stop % and
 R:R, measured from the position's entry; if the price has already gone past that level, from
 the mark instead; a stop never beyond the liquidation price. Switch off on the Risk page
-(auto_protect_positions; switching it off needs step-up).
+(auto_protect_positions; switching it off needs step-up). `leave_external_positions` (Risk
+page, on needs step-up) leaves out only the positions opened outside this app.
 """
 
 from __future__ import annotations
@@ -24,7 +25,7 @@ from engine.common.bus import RedisBus
 from engine.common.trading.brackets import _round, load_preset
 from engine.common.trading.limits import LimitStore
 from engine.common.trading.models import Action, OrderIntent
-from engine.common.trading.state import latest_mark
+from engine.common.trading.state import latest_mark, opened_outside
 from engine.common.trading.streams import ALERTS, submit_intent
 
 log = logging.getLogger("guard")
@@ -90,6 +91,10 @@ class PositionGuard:
         lim = await LimitStore(self.pool).load(sym)
         if not lim.auto_protect_positions:
             return None
+        if lim.leave_external_positions and await opened_outside(
+            self.pool, sym, 1 if r["size"] > 0 else -1
+        ):
+            return None  # opened by hand on Delta: the owner asked to leave those alone
         legs = {
             x["stop_order_type"]
             for x in await self.pool.fetch(

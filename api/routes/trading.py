@@ -508,6 +508,8 @@ def _is_loosening(name: str, old: Any, new: Any) -> bool:
         return bool(old) and str(new).strip().lower() in ("false", "0", "no", "off", "")
     if name == "correlation_groups" and isinstance(old, dict) and isinstance(new, dict):
         return _groups_loosen(old, new)
+    if name == "leave_external_positions":  # switching it ON takes protection away
+        return not old and str(new).strip().lower() in ("true", "1", "yes", "on")
     if name in ("require_stop_loss", "auto_protect_positions", "trailing_stop",
                 "my_trail_all", "my_partial_all", "daily_loss_at_stops"):  # fmt: skip
         return bool(old) and str(new).strip().lower() in ("false", "0", "no", "off", "")

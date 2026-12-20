@@ -319,6 +319,7 @@ tool, and safe / propose actions by tier). For the features of 2026-12-20:
 |---|---|---|---|
 | Trail stop / part profit per position | `positions` shows each one (its own choice, else the Risk switch) | `my_position_plan`: switch ON (needs the stop-loss) | `propose(plan_off)` |
 | The same for every trade (Risk page) | `report_card`, `positions` | `tighten_my_guards`: my_trail_all / my_partial_all / trailing_stop ON | `propose(risk_limits)` |
+| Leave positions opened on Delta itself alone (`leave_external_positions`) | `positions` (says "left alone") | `tighten_my_guards`: switch it OFF (the app protects them again) | `propose(risk_limits)` to switch it on |
 | Losing hours (warn / block) | `report_card`: results by hour IST, the hours it suggests | `tighten_my_guards`: add hours, warn -> block | `propose(risk_limits)`: fewer hours, block -> warn / off |
 | Report card (History -> Report card) | `report_card` (same numbers as the screen) | - | - |
 | Edge check for bots (Bot -> Analysis) | `edge_check` | `pause_strategy`; `tighten_my_guards`: edge guard alert -> pause | `propose(risk_limits)`: guard off, leave a bot out |

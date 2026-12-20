@@ -682,7 +682,11 @@ docs/JARVIS.md.
 - **Position guard** (2026-12-12): every open position, however it was opened (also by hand
   on Delta), must have a stop-loss and take-profit. The reconciliation agent adds a Delta
   position bracket after a 30 s grace period through Risk -> Execution (origin `guard`) and
-  alerts; switching the guard off on the Risk page needs step-up.
+  alerts; switching the guard off on the Risk page needs step-up. Owner's choice
+  (2026-12-20): `leave_external_positions` (off by default, ON needs step-up) leaves out
+  positions whose newest entry order did not come from this app (origin `external`): no
+  guard bracket, no trailing / part profit from the global switches; the kill switch and the
+  daily loss limit still cover them.
 - **Orders from Mattermost** (owner's choice, 2026-12-12): only via an `/entry` setup's
   HMAC-signed Place order button (key random, in Redis) followed by the authenticator code
   of `MATTERMOST_TRADER` (single-use, 5 wrong codes lock for 10 min). The order is an intent

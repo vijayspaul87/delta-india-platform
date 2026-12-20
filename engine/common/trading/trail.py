@@ -37,7 +37,7 @@ from engine.common.bus import RedisBus
 from engine.common.trading.limits import LimitStore, RiskLimits
 from engine.common.trading.models import Action, OrderIntent
 from engine.common.trading.orders import split_refusal
-from engine.common.trading.state import latest_mark
+from engine.common.trading.state import latest_mark, opened_outside
 from engine.common.trading.streams import ALERTS, submit_intent
 from engine.strategies.ta import Bar, atr, resample
 
@@ -174,10 +174,13 @@ class TrailManager:
                         out.append(res)
                 continue
             p = plan or Plan()
-            trail = lim.my_trail_all if p.trail is None else p.trail
-            partial = (lim.my_partial_all if p.partial is None else p.partial) and not (
-                p.partial_done
-            )
+            # opened by hand on Delta and the owner said "leave those alone": the Risk page
+            # switches do not reach it (a box ticked on that position still does)
+            alone = lim.leave_external_positions and await opened_outside(self.pool, sym, held[sym])
+            trail = (lim.my_trail_all and not alone) if p.trail is None else p.trail
+            partial = (
+                (lim.my_partial_all and not alone) if p.partial is None else p.partial
+            ) and not p.partial_done
             if not (trail or partial):
                 continue  # your own position, nothing asked: its stop stays where it is
             t = await self._track(r)

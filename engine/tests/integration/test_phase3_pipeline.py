@@ -176,6 +176,10 @@ async def test_guard_protects_position_opened_outside(platform, pg_pool, bus):
         await asyncio.sleep(0.1)
     guard = PositionGuard(pg_pool, bus, grace_s=30)
     assert await guard.check(now=1000) == []  # inside the grace period
+    # "leave positions I open on Delta alone": nothing is added while that is on
+    await LimitStore(pg_pool).set("leave_external_positions", True, actor="t")
+    assert await PositionGuard(pg_pool, bus, grace_s=0).check(now=1031) == []
+    await LimitStore(pg_pool).set("leave_external_positions", False, actor="t")
     (done,) = await guard.check(now=1031)
     assert done["stop_loss_price"] == "49750.00" and done["take_profit_price"] == "50500.00"
     for _ in range(50):

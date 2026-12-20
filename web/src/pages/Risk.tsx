@@ -8,6 +8,7 @@ import { useAction, useQuery } from "../hooks";
 export const LABELS: Record<string, string> = {
   max_order_size: "Max order size (contracts)",
   auto_protect_positions: "Add a stop-loss / take-profit to unprotected positions",
+  leave_external_positions: "Leave positions I open on Delta itself alone",
   trailing_stop: "Trailing stop on (bots)",
   trail_atr: "Trailing distance (x ATR)",
   trail_after_r: "Start trailing after (R in profit)",
@@ -121,6 +122,7 @@ export const HELP: Record<string, string> = {
   max_daily_loss: "If today's loss (UTC day) reaches this many dollars, new orders that add risk are refused until tomorrow.",
   daily_loss_pct: "The same, as a % of your equity at the start of the day. When set (not 0) it replaces the dollar amount above.",
   require_stop_loss: "Orders that open or add to a position must carry a stop-loss.",
+  leave_external_positions: "On: a position you open on Delta's own site or app gets no stop-loss / take-profit from this app and no trailing or part profit from the switches below (a box you tick on that position still counts; the kill switch still closes it). Positions opened from this app stay protected. Off: every position is protected, whoever opened it.",
   auto_protect_positions: "Any position found without a stop-loss / take-profit (even one opened on Delta's site) gets them added.",
   trailing_stop:
     "Once a trade is in profit, its stop follows the price up (long) or down (short), never back. Bot and strategy trades (paper and live bot trades). Your own orders trail only when you tick 'Trail stop'.",
@@ -176,7 +178,7 @@ export const SECTIONS: {
 }[] = [
   { id: "size", title: "Order size", note: "How many contracts an order uses and may use.", keys: ["default_order_size", "max_order_size"] },
   { id: "loss", title: "Daily loss limit", note: "Stops new risk after a bad day.", keys: ["max_daily_loss", "daily_loss_pct"] },
-  { id: "protect", title: "Protection on every trade", note: "Stops on every position, whoever opened it.", keys: ["require_stop_loss", "auto_protect_positions"] },
+  { id: "protect", title: "Protection on every trade", note: "Stops on every position, whoever opened it.", keys: ["require_stop_loss", "auto_protect_positions", "leave_external_positions"] },
   { id: "trail", title: "Trailing stop", note: "Locks in profit as a trade moves your way.", keys: ["trailing_stop", "trail_atr", "trail_after_r", "trail_minutes", "order_trail_be_r", "order_trail_after_r", "order_trail_atr", "order_trail_minutes", "my_trail_all"] },
   { id: "partial", title: "Part profit", note: "Bank part of a winner early; the stop and target keep the rest.", keys: ["my_partial_all", "order_partial_r", "order_partial_pct"] },
   { id: "stops", title: "Stop and target checks", note: "Every new order that adds risk (yours and the bots').", keys: ["min_stop_pct", "min_rr", "daily_loss_at_stops"] },
