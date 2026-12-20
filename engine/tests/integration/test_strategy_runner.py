@@ -176,12 +176,20 @@ async def test_trade_life_entry_fill_stop_trail_exit(world):
     assert (await intents(pool))[-1][1] == "close_position"
     assert (await state(pool)).phase == "closing"
 
+    # the close was refused (stale mark): it is sent again while the position is still there
+    await pool.execute(
+        "UPDATE order_intents SET status = 'rejected', updated_at = now() - interval '1 minute'"
+        " WHERE action = 'close_position'"
+    )
+    await r.cycle()
+    assert [i[1] for i in await intents(pool)].count("close_position") == 2
+
     # position gone: cancel the leftover stop, back to flat
     await set_position(pool, 0)
     await r.cycle()
     assert (await intents(pool))[-1][1] == "cancel"
     assert (await state(pool)).phase == "flat"
-    assert await events(pool) == ["entry", "filled", "trail", "exit", "exit"]
+    assert await events(pool) == ["entry", "filled", "trail", "exit", "retry", "exit"]
 
 
 async def test_unfilled_limit_is_cancelled_after_its_bars(world):

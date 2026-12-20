@@ -78,6 +78,7 @@ def _feed_name(feed: Any) -> str:
 # then at most once per window, so a push channel (ntfy) does not rate-limit us (HTTP 429).
 KIND_DEDUPE_S: dict[str, float] = {
     "deadman.register_failed": 900,
+    "close.failed": 1800,  # a reminder every half hour while the position is still open
 }
 
 

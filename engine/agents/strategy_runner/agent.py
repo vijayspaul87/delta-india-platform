@@ -46,6 +46,7 @@ from engine.backtest.run import warmup_minutes
 from engine.common import jsonx
 from engine.common.bus import RedisBus
 from engine.common.products import ProductCache
+from engine.common.trading.closes import retry_failed_close
 from engine.common.trading.entryguard import entry_block
 from engine.common.trading.intents import IntentStore
 from engine.common.trading.killswitch import get_kill_state
@@ -294,6 +295,15 @@ class StrategyRunner:
                 self.reset(st)
                 return
             st.size = abs(pos)
+            if st.phase == "closing" and st.extra.get("close_key"):
+                # asked to close, still open: a refused close is sent again
+                did = await retry_failed_close(
+                    self.pool, self.bus, origin=f"strategy:{name}", actor=f"strategy:{name}",
+                    symbol=st.symbol, key=st.extra["close_key"], who=f"strategy:{name}",
+                    percent=Decimal(100),
+                )  # fmt: skip
+                if did == "retried":
+                    await self.event(name, "retry", {"why": "close refused, sent again"})
             if st.stop_intent and st.stop_order_id is None:
                 rec = await self.intents.get(uuid.UUID(st.stop_intent))
                 if rec is not None and rec.status is Status.DONE:
@@ -308,11 +318,12 @@ class StrategyRunner:
                             "reason": rec.reject_reason or rec.error,
                         },
                     )
+                    st.extra["close_key"] = f"strategy:{name}:{st.entry_intent}:close-nostop"
                     await self.submit(
                         name,
                         Action.CLOSE_POSITION,
                         st.symbol,
-                        f"strategy:{name}:{st.entry_intent}:close-nostop",
+                        st.extra["close_key"],
                         percent=Decimal(100),
                     )
                     st.phase = "closing"
@@ -504,11 +515,12 @@ class StrategyRunner:
             return
         if exit_why:
             st.extra["exit_why"] = exit_why
+            st.extra["close_key"] = f"strategy:{name}:{st.entry_intent}:close:{b.time}"
             await self.submit(
                 name,
                 Action.CLOSE_POSITION,
                 st.symbol,
-                f"strategy:{name}:{st.entry_intent}:close:{b.time}",
+                st.extra["close_key"],
                 percent=Decimal(100),
             )
             st.phase = "closing"

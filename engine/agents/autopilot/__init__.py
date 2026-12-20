@@ -224,6 +224,8 @@ class AutopilotAgent:
         n_events, old_stop = len(live.events), live.stop
         info = await product_info(self.pool, sym)
         closing = st.get("closing")
+        if closing:  # asked to close, still open: a refused close is sent again
+            await self.desk.retry_close(t)
         for b in await candles(self.pool, sym, datetime.fromtimestamp(seen, UTC)):
             seen = b.time + 60
             hit = manage_bar(live, b.time, b.high, b.low, b.close, info["tick"])

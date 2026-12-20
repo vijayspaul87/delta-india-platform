@@ -373,6 +373,9 @@ async def load_risk_context(
         if m is not None:
             marks[s] = m
     eq_now, eq_start = await equity(pool, limits.pnl_asset, now)
+    snap_at = await pool.fetchval(
+        "SELECT max(ts) FROM wallet_snapshots WHERE asset = $1", limits.pnl_asset
+    )
     by_symbol = {symbol: await limits_store.load(symbol)} if symbol else {}
     return RiskContext(
         kill_active=kill.active,
@@ -385,4 +388,5 @@ async def load_risk_context(
         orders_last_minute=await intents.count_since(now - timedelta(minutes=1)),
         limits=limits,
         limits_by_symbol=by_symbol,
+        account_age_s=(now - snap_at).total_seconds() if snap_at else None,
     )

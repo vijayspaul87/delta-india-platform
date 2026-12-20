@@ -27,6 +27,8 @@ from engine.common.trading.models import (
 from engine.common.trading.orders import notional_usd
 from engine.common.trading.report import IST, is_own
 
+ACCOUNT_MAX_AGE_S = 120  # older account data than this: no new risk
+
 RISK_REDUCING = {Action.CANCEL, Action.CANCEL_ALL, Action.CLOSE_POSITION, Action.CLOSE_ALL}
 
 
@@ -69,6 +71,9 @@ class RiskContext:
     limits: RiskLimits
     limits_by_symbol: dict[str, RiskLimits] = field(default_factory=dict)
     now: datetime | None = None  # for the losing-hours check (tests set it)
+    # age of the newest wallet snapshot: reconciliation writes one every cycle, so this is
+    # how old the equity AND the positions Risk sees may be (None: no snapshot at all)
+    account_age_s: float | None = None
 
     def limits_for(self, symbol: str | None) -> RiskLimits:
         return self.limits_by_symbol.get(symbol or "", self.limits)
@@ -216,6 +221,10 @@ def _evaluate_order(
         return _decide(checks)
 
     assert mark is not None
+    # New risk on old account numbers (reconciliation stopped, Delta unreachable): refused.
+    if ctx.account_age_s is not None and ctx.account_age_s > ACCOUNT_MAX_AGE_S:
+        why = f"equity and positions are {ctx.account_age_s:.0f}s old (limit {ACCOUNT_MAX_AGE_S}s)"
+        add(Check("account_data_fresh", False, why + ": reconciliation is not updating"))
     ref = limit_price or stop_price or mark.price
     long = side is Side.BUY
     if own and is_new_order and lim.bad_hours_mode == "block":

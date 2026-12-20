@@ -25,6 +25,7 @@ from decimal import Decimal
 from typing import Any
 
 from engine.common.bus import RedisBus
+from engine.common.trading.closes import retry_failed_close
 from engine.common.trading.killswitch import get_kill_state
 from engine.common.trading.models import Action, OrderIntent, OrderKind
 from engine.common.trading.streams import submit_intent
@@ -166,3 +167,11 @@ class LiveDesk:
         )
         await submit_intent(self.pool, self.bus, intent, actor=self.actor)
         log.info("live close", extra={"symbol": t["symbol"], "why": why})
+
+    async def retry_close(self, t: Any) -> str:
+        """While a close is asked for and the position is still there: send a refused close
+        again (3 times, then a critical alert)."""
+        return await retry_failed_close(
+            self.pool, self.bus, origin=self.origin, actor=self.actor, symbol=t["symbol"],
+            key=f"{self.origin}:{t['id']}:close", who=f"{self.origin}:{t['id']}",
+        )  # fmt: skip

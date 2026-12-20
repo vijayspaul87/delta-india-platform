@@ -61,6 +61,17 @@ def test_small_order_approved():
     assert d.reason is None
 
 
+def test_old_account_data_blocks_new_risk_only():
+    fresh, old = ctx(account_age_s=30.0), ctx(account_age_s=400.0)
+    assert evaluate(buy(), fresh).approved
+    d = evaluate(buy(), old)
+    assert not d.approved and "account_data_fresh" in failed(d)
+    # getting out is never blocked by old numbers
+    held = ctx(account_age_s=400.0, positions={"BTCUSD": PositionView("BTCUSD", 2)})
+    assert evaluate(sell(size=2, kind="market", reduce_only=True), held).approved
+    assert evaluate(OrderIntent.create("manual", Action.CANCEL_ALL, "BTCUSD"), old).approved
+
+
 def test_max_order_size():
     d = evaluate(buy(10), ctx(limits=RiskLimits(max_order_size=5)))
     assert not d.approved and "max_order_size" in failed(d)
