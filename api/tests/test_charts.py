@@ -322,3 +322,32 @@ async def test_built_bars_match_the_python_reference_and_are_quick(ready):
             assert n(g[k]) == w[k], (k, g, w)
     assert took < 2.0, took
     print(f"7m x 3000 built in {took * 1000:.0f} ms")
+
+
+async def test_removing_the_stop_of_an_open_position_needs_step_up(ready):
+    api = ready
+    await api.pool.execute(
+        "INSERT INTO positions (symbol, size, entry_price, raw) VALUES ('BTCUSD', 2, 50000, '{}')"
+    )
+    for oid, stop_type, stop in ((901, "stop_loss_order", 49000), (902, None, None)):
+        await api.pool.execute(
+            "INSERT INTO orders (id, origin, symbol, side, order_type, stop_order_type,"
+            " stop_price, size, state, raw) VALUES"
+            " ($1,'manual','BTCUSD','sell','limit_order',$2,$3,2,'open','{}')",
+            oid, stop_type, stop,
+        )  # fmt: skip
+    await api.expire_stepup()
+    # an ordinary order is cancelled freely; the stop (alone, or by cancel-all) is not
+    r = await api.req("DELETE", "/orders/902?symbol=BTCUSD&wait_s=0")
+    assert r.status_code != 403, r.text
+    for path in ("/orders/901?symbol=BTCUSD&wait_s=0", "/orders?symbol=BTCUSD&wait_s=0"):
+        r = await api.req("DELETE", path)
+        assert r.status_code == 403 and r.json()["detail"]["error"] == "step_up_required"
+    await api.step_up()
+    r = await api.req("DELETE", "/orders/901?symbol=BTCUSD&wait_s=0")
+    assert r.status_code != 403, r.text
+    # no position: the same stop order is just an order
+    await api.expire_stepup()
+    await api.pool.execute("UPDATE positions SET size = 0")
+    r = await api.req("DELETE", "/orders?symbol=BTCUSD&wait_s=0")
+    assert r.status_code != 403, r.text

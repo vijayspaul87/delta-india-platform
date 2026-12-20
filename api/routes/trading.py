@@ -328,7 +328,23 @@ async def cancel_order(
     wait_s: float = Query(5.0, ge=0, le=15),
     c: Ctx = Depends(ctx),  # noqa: B008
 ) -> dict[str, Any]:
+    if await _is_protecting_stop(c, symbol, order_id):
+        c.require_stepup("removing the stop-loss of an open position")
     return await _submit(c, resp, Action.CANCEL, symbol, wait_s, order_id=order_id)
+
+
+async def _is_protecting_stop(c: Ctx, symbol: str | None, order_id: int | None) -> bool:
+    """This cancel (one order, or all of a symbol) takes the stop-loss off an open position:
+    more risk, so it needs step-up. Moving a stop does not; the kill switch never does."""
+    row = await c.st.pool.fetchrow(
+        "SELECT 1 FROM orders o JOIN positions p ON p.symbol = o.symbol AND p.size <> 0"
+        " WHERE ($1::text IS NULL OR o.symbol = $1) AND ($2::bigint IS NULL OR o.id = $2)"
+        " AND o.state IN ('open', 'pending') AND o.stop_order_type = 'stop_loss_order'"
+        " AND o.stop_price IS NOT NULL LIMIT 1",
+        symbol.upper() if symbol else None,
+        order_id,
+    )
+    return row is not None
 
 
 @router.delete("/orders")
@@ -338,6 +354,8 @@ async def cancel_all(
     wait_s: float = Query(5.0, ge=0, le=15),
     c: Ctx = Depends(ctx),  # noqa: B008
 ) -> dict[str, Any]:
+    if await _is_protecting_stop(c, symbol, None):
+        c.require_stepup("removing the stop-loss of an open position")
     return await _submit(c, resp, Action.CANCEL_ALL, symbol, wait_s)
 
 

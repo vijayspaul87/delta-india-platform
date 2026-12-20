@@ -2,6 +2,33 @@
 
 ## [Unreleased]
 
+### Changed (order safety: the owner's decisions after the code review)
+- **Local dead-man**: Execution now asks the bus "are you there" every 3 s on its own. Before,
+  the clock only moved between messages, so one slow order (Delta retries over 30 s) could
+  cancel every open order, stops included, while the bus was fine.
+- **Approved orders expire**: an order that opens or adds risk and was approved more than
+  60 s before Execution picks it up (Execution was down or busy) is not sent: failed with
+  "expired", and the usual failed-order alert. Closes, cancels and stop moves always go.
+- **Kill switch flatten cannot be lost**: Kill (app, CLI, the automatic one) stores "flatten
+  wanted" with the switch (migration 0061). Execution reads it every 10 s and at startup and
+  flattens until the account is flat; the bus message is only the fast path. Jarvis's kill
+  sets the switch only and never the mark, so it closes nothing. A restart of Execution no
+  longer flattens again once a flatten has finished.
+- **Risk refuses new risk on old account data**: when the newest wallet snapshot
+  (reconciliation writes one every cycle) is older than 2 minutes, orders that open or add
+  risk fail the check `account_data_fresh`. Closes, cancels and stop moves are still allowed.
+  Jarvis's `health` tool shows the age and a pending flatten.
+- **A refused close is sent again**: the strategy runner and the live autopilot re-send a
+  close that Risk or Delta refused (new key, up to 3 times, 10 s apart), then raise the
+  critical alert `close.failed`, repeated every half hour while the position is open
+  (engine/common/trading/closes.py).
+- **Step-up to remove a stop**: cancelling the stop-loss of an open position (that order, or
+  cancel-all on its symbol) needs the authenticator code. Moving a stop stays one tap; the
+  kill switch never needs a code.
+- **Web app split by screen**: Jarvis, Settings, Journal, Risk, Strategies, Server, Commands
+  and Audit download when first opened (first download 916 KB -> 752 KB). After a deploy a
+  screen whose file is gone reloads the app once.
+
 ### Fixed (whole-code review: bugs, security, unused code, speed)
 Security
 - **Jarvis and outside text.** After Jarvis reads outside text in a task (the `news` tool, or

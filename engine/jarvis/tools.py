@@ -337,9 +337,19 @@ async def reviews(c: Ctx, a: dict[str, Any]) -> str:
 
 async def health(c: Ctx, a: dict[str, Any]) -> str:
     from engine.common.trading.killswitch import get_kill_state
+    from engine.common.trading.risk import ACCOUNT_MAX_AGE_S
 
     k = await get_kill_state(c.pool)
     out = [f"Kill switch: {'ON (' + str(k.reason) + ')' if k.active else 'off'}"]
+    if k.active and k.flatten_wanted:
+        out[0] += " - flatten asked for, NOT finished yet (Execution retries it)"
+    age = await c.pool.fetchval("SELECT extract(epoch FROM now() - max(ts)) FROM wallet_snapshots")
+    if age is not None:
+        old = float(age) > ACCOUNT_MAX_AGE_S
+        out.append(
+            f"Account data (equity, positions): {float(age):.0f}s old"
+            + (" - TOO OLD: Risk refuses new risk until reconciliation updates it" if old else "")
+        )
     if c.bus is not None:
         for name in AGENTS:
             h = await c.bus.health(name)

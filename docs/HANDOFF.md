@@ -22,23 +22,17 @@ the autopilot and Jarvis books stay paper until the owner turns each one live.
 
 ## What is built (pointers, newest first)
 
-- Whole-code review (CHANGELOG "whole-code review"): the small, safe findings are fixed. The
-  owner decided the rest on 2026-12-20 (build in this order; tick off here as each ships):
-  1. Local dead-man: check the bus with its own ping, separate from order handling (it can
-     fire during one slow order). Keep cancelling all orders when it really fires.
-  2. Approved intents that open / add risk expire after 60 s when Execution picks them up
-     (failed + alert). Closes, cancels and stop moves are always sent.
-  3. Kill flatten: store a "flatten wanted" mark; Execution polls it and flattens until done.
-     Jarvis's kill (switch only) never sets the mark.
-  4. Risk refuses new risk when equity / positions are older than 2 min (reason + alert);
-     closes, cancels, stop moves still allowed.
-  5. A failed close (strategy runner, live autopilot) is retried 3 times ~10 s apart, then a
-     critical alert; the trade stays open in the books.
-  6. The one-minute-late bar decisions (readers drop the newest 1m candle as "forming";
-     stored candles are closed): MEASURE FIRST. Re-run the lab both ways, show the owner the
-     numbers, change nothing live before that.
-  7. Step-up to cancel the stop of an open position; moving a stop stays one tap.
-  8. Split the web bundle by screen (charts / trading first, the rest lazy).
+- Whole-code review (CHANGELOG "whole-code review" and "order safety"): findings fixed, and
+  the owner's 8 decisions of 2026-12-20 built (dead-man bus ping, 60 s expiry of approved
+  entries, kill `flatten_wanted` polled by Execution, Risk `account_data_fresh`, refused
+  closes retried then `close.failed`, step-up to remove a stop, web split by screen), except:
+  - **One-minute-late bar decisions: measured, NOT changed.** Live readers drop the newest 1m
+    candle as "forming" though stored candles are closed, so live acts a minute after the lab
+    assumes. The owner sees the numbers first (script and output:
+    scratchpad `delay/run.py`, results in the session report / CHANGELOG when decided).
+  Smaller findings still open: partial-close retry keys in the web app, useQuery polling
+  (no dedupe / visibility pause), order-line drag edge cases, refresh reviving an idle
+  session, CF-Connecting-IP trusted from any peer, GitHub Actions pinned by tag.
 - Clubbed strategy `club_pullback` (PLAN, "Clubbed strategy"): confluence with the 4h trend
   after the 4h structure broke against it; lab row + paper strategy; the only combination that
   held on 2 years of BTC (53 trades: still thin). Smart money (SMC) layer, its lab rows and

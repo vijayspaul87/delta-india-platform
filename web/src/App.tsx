@@ -1,7 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
-import { BotPage } from "./pages/Bot";
-import { JarvisPage } from "./pages/Jarvis";
-import { Server } from "./pages/Server";
+import { Suspense, lazy, useCallback, useEffect, useState, type ComponentType } from "react";
 import {
   ApiError,
   get,
@@ -14,28 +11,51 @@ import { Layout } from "./components/Layout";
 import { StepUpDialog } from "./components/StepUp";
 import { Toasts, toast } from "./components/ui";
 import { useIdleLock } from "./lock";
-import { Audit } from "./pages/Audit";
 import { Dashboard } from "./pages/Dashboard";
-import { Journal } from "./pages/Journal";
 import { MultiChart } from "./pages/MultiChart";
-import { Commands } from "./pages/Commands";
 import { EconCalendar, MarketNews } from "./components/MarketNews";
 import { UrgentPopups } from "./components/UrgentPopups";
 import { soundsFor } from "./sounds";
 import { setUsdInr } from "./inr";
-import { History } from "./pages/History";
 import { Lock } from "./pages/Lock";
 import { Login } from "./pages/Login";
 import { Orders } from "./pages/Orders";
 import { Positions } from "./pages/Positions";
-import { Risk } from "./pages/Risk";
-import { Settings } from "./pages/Settings";
-import { Strategies } from "./pages/Strategies";
 import { Trade } from "./pages/Trade";
 import { BASE, match, usePath } from "./router";
 import { JarvisAnywhere } from "./components/JarvisAnywhere";
 import { Charts } from "./pages/Charts";
 import { live } from "./stream";
+
+/** A screen that is downloaded when first opened (the charts and trading screens load with
+ * the app). After a deploy the old file is gone from the server: reload once to get the new
+ * app instead of showing an error. */
+function lazyPage<P>(load: () => Promise<ComponentType<P>>) {
+  return lazy(async () => {
+    try {
+      const page = await load();
+      sessionStorage.removeItem("page-reload");
+      return { default: page };
+    } catch (e) {
+      if (!sessionStorage.getItem("page-reload")) {
+        sessionStorage.setItem("page-reload", "1");
+        window.location.reload();
+        return { default: (() => null) as ComponentType<P> };
+      }
+      throw e;
+    }
+  });
+}
+const BotPage = lazyPage(() => import("./pages/Bot").then((m) => m.BotPage));
+const JarvisPage = lazyPage(() => import("./pages/Jarvis").then((m) => m.JarvisPage));
+const Server = lazyPage(() => import("./pages/Server").then((m) => m.Server));
+const Audit = lazyPage(() => import("./pages/Audit").then((m) => m.Audit));
+const Journal = lazyPage(() => import("./pages/Journal").then((m) => m.Journal));
+const Commands = lazyPage(() => import("./pages/Commands").then((m) => m.Commands));
+const History = lazyPage(() => import("./pages/History").then((m) => m.History));
+const Risk = lazyPage(() => import("./pages/Risk").then((m) => m.Risk));
+const Settings = lazyPage(() => import("./pages/Settings").then((m) => m.Settings));
+const Strategies = lazyPage(() => import("./pages/Strategies").then((m) => m.Strategies));
 
 type Boot =
   | { state: "loading" }
@@ -141,7 +161,9 @@ export function App() {
   return (
     <>
       <Layout env={boot.cfg.env} user={boot.me.user}>
-        <Routes cfg={boot.cfg} onSignedOut={() => setBoot({ state: "out" })} />
+        <Suspense fallback={<p className="muted">Loading…</p>}>
+          <Routes cfg={boot.cfg} onSignedOut={() => setBoot({ state: "out" })} />
+        </Suspense>
       </Layout>
       <StepUpDialog />
       <UrgentPopups />

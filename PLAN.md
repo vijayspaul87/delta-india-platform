@@ -456,7 +456,8 @@ docs/JARVIS.md.
   The owner's questions use the deep model and go first; steer / write it up now / cancel.
 - tools.py tiers: read (market, positions, trades, autopilot, key_levels, journal, reviews,
   health, recall) and safe (remember, pause_autopilot 1-24 h, kill_switch with a reason: it
-  sets the switch only, never flattens). After outside text (news) in a task, the acting
+  sets the switch only, never flattens; the owner's kill also stores `flatten_wanted`, which
+  Execution polls and retries until flat). After outside text (news) in a task, the acting
   tools (kill_switch, take_trade, remember, request_code_change) are refused for that task.
   No tool can order, go live, raise risk, release the kill switch or read a secret.
 - Tables (migration 0041): jarvis_tasks, jarvis_steps (the feed), jarvis_memory. API: GET
@@ -554,7 +555,8 @@ docs/JARVIS.md.
 - **AI analyst** (owner's request, 2026-12-14): Mattermost `/ask` sends a read-only snapshot
   to the Claude API and posts the answer. No tools, no order path: the LLM can only produce
   text; the key is in the API container only. No LLM ever sits between a signal and an order.
-- **Step-up re-auth** for: going live, raising limits, changing strategy state, orders above a configurable size, leverage changes. **Kill switch never requires step-up.**
+- **Step-up re-auth** for: going live, raising limits, changing strategy state, orders above a configurable size, leverage changes, cancelling the stop-loss of an open position (moving it does not). **Kill switch never requires step-up.**
+- *Order safety nets (2026-12-20, code review):* Execution checks the bus with its own ping (the local dead-man fires only when Redis is really unreachable); an approved order that opens or adds risk expires 60 s after approval if not yet sent; the kill switch stores `flatten_wanted`, which Execution polls (10 s, and at startup) and retries until flat; Risk refuses new risk when the newest wallet snapshot is older than 2 min (`account_data_fresh`); a refused close from the strategy runner or the live autopilot is re-sent 3 times, then the critical alert `close.failed` (engine/common/trading/closes.py). Closes, cancels and stop moves are never held back by any of these.
 - Endpoints (all audited):
   - `GET /positions`, `GET /orders/open`, `GET /orders/history`, `GET /fills`, `GET /positions/closed`, `GET /pnl?period=`
   - `POST /orders` (place), `PATCH /orders/{id}` (modify), `DELETE /orders/{id}`, `DELETE /orders?symbol=` (cancel all)
