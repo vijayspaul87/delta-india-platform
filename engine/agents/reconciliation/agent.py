@@ -304,7 +304,7 @@ class ReconciliationAgent:
         if self.mismatch_streak >= self.kill_after and not (await get_kill_state(self.pool)).active:
             self.stats["kills"] += 1
             reason = f"persistent position mismatch ({self.mismatch_streak} cycles): {diff}"
-            await set_kill_state(self.pool, True, actor=AGENT, reason=reason[:500])
+            await set_kill_state(self.pool, True, actor=AGENT, reason=reason[:500], flatten=True)
             await self.bus.publish_json(CONTROL, "kill", {"reason": reason[:500], "by": AGENT})
             await self.bus.publish_json(
                 ALERTS, "kill.auto", {"agent": AGENT, "severity": "critical", "reason": reason}

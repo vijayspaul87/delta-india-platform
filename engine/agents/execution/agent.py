@@ -30,7 +30,7 @@ from engine.common.delta.errors import DeltaAPIError
 from engine.common.products import ProductCache
 from engine.common.trading.audit import audit
 from engine.common.trading.intents import IntentRecord, IntentStore
-from engine.common.trading.killswitch import get_kill_state
+from engine.common.trading.killswitch import flatten_done, get_kill_state
 from engine.common.trading.models import (
     Action,
     CancelParams,
@@ -46,6 +46,9 @@ from engine.common.trading.orders import CannotSplit, close_body, edit_body, pla
 from engine.common.trading.risk import RISK_REDUCING
 from engine.common.trading.state import upsert_order
 from engine.common.trading.streams import ALERTS, APPROVED, CONTROL, EXECUTION_GROUP, OUTCOMES
+
+KILL_POLL_S = 10.0  # how often the database is asked whether a flatten is wanted
+BUS_PING_S = 3.0  # how often the bus is asked "are you there" (the local dead-man's clock)
 
 log = logging.getLogger(__name__)
 AGENT = "execution"
@@ -90,6 +93,7 @@ class ExecutionAgent:
         lookup_delay_s: float = 1.0,
         sweep_interval_s: float = 5.0,
         sweep_min_age_s: float = 5.0,
+        approved_max_age_s: float = 60.0,
         health_interval_s: float = 5.0,
         kill_flatten_attempts: int = 3,
         kill_settle_s: float = 2.0,
@@ -108,6 +112,7 @@ class ExecutionAgent:
         self.lookup_delay_s = lookup_delay_s
         self.sweep_interval_s = sweep_interval_s
         self.sweep_min_age_s = sweep_min_age_s
+        self.approved_max_age_s = approved_max_age_s
         self.health_interval_s = health_interval_s
         self.kill_flatten_attempts = kill_flatten_attempts
         self.kill_settle_s = kill_settle_s
@@ -120,7 +125,7 @@ class ExecutionAgent:
         self.deadman_error: str | None = None  # last registration failure, for the UI
         self.last_heartbeat_ack: float | None = None
         self.stats = {"done": 0, "failed": 0, "unknown": 0, "errors": 0, "kills": 0,
-                      "local_deadman_fired": 0, "heartbeat_errors": 0}  # fmt: skip
+                      "local_deadman_fired": 0, "heartbeat_errors": 0, "expired": 0}  # fmt: skip
 
     def stop(self) -> None:
         self._stop.set()
@@ -134,13 +139,14 @@ class ExecutionAgent:
         await self.bus.ensure_group(CONTROL, EXECUTION_GROUP)
         await self.register_deadman()
         await self.recover()
-        if (await get_kill_state(self.pool)).active:
-            await self.kill("kill switch active at startup")
+        await self._kill_poll()  # a flatten asked for while we were down
 
         tasks = [
             asyncio.create_task(self._consume(), name="exec_consume"),
             asyncio.create_task(self._heartbeat_loop(), name="exec_heartbeat"),
             asyncio.create_task(self._every(1.0, self._local_deadman_check)),
+            asyncio.create_task(self._every(BUS_PING_S, self._bus_ping)),
+            asyncio.create_task(self._every(KILL_POLL_S, self._kill_poll)),
             asyncio.create_task(self._every(self.sweep_interval_s, self.sweep)),
             asyncio.create_task(self._every(self.health_interval_s, self._health)),
             asyncio.create_task(self._every(3600.0, self._refresh_products)),
@@ -183,10 +189,10 @@ class ExecutionAgent:
                 for stream, entry_id, kind, data in entries:
                     try:
                         if stream == CONTROL:
-                            # only while the switch is on: a kill message read late (after
-                            # a release) must not flatten positions opened since
-                            if kind == "kill" and (await get_kill_state(self.pool)).active:
-                                await self.kill(str(data.get("reason") or "kill command"))
+                            # the fast path; the database says whether a flatten is still
+                            # wanted (a message read late, after a release, does nothing)
+                            if kind == "kill":
+                                await self._kill_poll()
                         else:
                             await self.execute(uuid.UUID(str(data["intent_id"])))
                     except Exception:
@@ -203,6 +209,12 @@ class ExecutionAgent:
                 log.exception("execution consume loop error; retrying")
                 await asyncio.sleep(backoff)
                 backoff = min(backoff * 2, 10)
+
+    async def _bus_ping(self) -> None:
+        """The bus is reachable: asked on its own, so one slow order (the consume loop busy
+        with Delta for longer than `local_deadman_s`) is not taken for a lost bus."""
+        await asyncio.wait_for(self.bus.redis.ping(), timeout=BUS_PING_S)
+        self._bus_ok()
 
     def _bus_ok(self) -> None:
         self._bus_ok_at = time.monotonic()
@@ -231,6 +243,16 @@ class ExecutionAgent:
         intent = rec.intent
         if await self._blocked_by_kill(intent):
             return await self._finish(intent, Status.FAILED, error="kill switch active")
+        # Approved long ago (Execution was down or busy): the price Risk checked is gone.
+        # Only what opens or adds risk expires; closes, cancels and stop moves always go.
+        age = time.time() - rec.updated_at.timestamp()
+        if self._new_risk(intent) and age > self.approved_max_age_s:
+            self.stats["expired"] += 1
+            return await self._finish(
+                intent, Status.FAILED,
+                error=f"expired: approved {age:.0f}s ago (limit {self.approved_max_age_s:.0f}s),"
+                " not sent",
+            )  # fmt: skip
         try:
             result = await self._do(intent)
         except DeltaAPIError as e:
@@ -248,6 +270,10 @@ class ExecutionAgent:
                 return await self._resolve_uncertain(intent, f"{type(e).__name__}: {e}")
             return await self._finish(intent, Status.FAILED, error=f"{type(e).__name__}: {e}")
         return await self._finish(intent, Status.DONE, result=result)
+
+    @staticmethod
+    def _new_risk(intent: OrderIntent) -> bool:
+        return intent.action is Action.PLACE and not intent.params.get("reduce_only")
 
     async def _blocked_by_kill(self, intent: OrderIntent) -> bool:
         """The kill switch may have been hit after Risk approved this intent."""
@@ -469,9 +495,21 @@ class ExecutionAgent:
 
     # ------------------------------------------------------------------ kill switch
 
-    async def kill(self, reason: str) -> dict[str, Any]:
-        """Cancel everything, then flatten. Retries until flat or attempts run out."""
+    async def _kill_poll(self) -> None:
+        """Flatten when the kill switch asks for it and it is not done yet. Read from the
+        database, so it happens (and is retried until flat) even if the bus message is lost."""
+        st = await get_kill_state(self.pool)
+        if st.active and st.flatten_wanted:
+            await self.kill(st.reason or "kill switch", wanted_only=True)
+
+    async def kill(self, reason: str, *, wanted_only: bool = False) -> dict[str, Any] | None:
+        """Cancel everything, then flatten. Retries until flat or attempts run out.
+        `wanted_only`: skip when another run finished the asked-for flatten meanwhile."""
         async with self._lock:
+            if wanted_only:
+                st = await get_kill_state(self.pool)
+                if not (st.active and st.flatten_wanted):
+                    return None
             self.stats["kills"] += 1
             run_id = uuid.uuid4()
             log.warning("KILL: cancelling all orders and flattening", extra={"reason": reason})
@@ -497,6 +535,7 @@ class ExecutionAgent:
             last = report["rounds"][-1]
             report["flat"] = last["orders_left"] == [] and last["closed"] == []
             if report["flat"]:
+                await flatten_done(self.pool)
                 log.warning("KILL complete: no open orders, no positions")
             else:
                 log.error("KILL INCOMPLETE: check the exchange now", extra={"last_round": last})

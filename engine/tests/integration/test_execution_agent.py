@@ -10,7 +10,7 @@ from engine.common.delta.client import DeltaClient
 from engine.common.products import ProductCache
 from engine.common.secrets import DeltaCredentials, KeyKind
 from engine.common.trading.intents import IntentStore
-from engine.common.trading.killswitch import set_kill_state
+from engine.common.trading.killswitch import get_kill_state, set_kill_state
 from engine.common.trading.models import Action, OrderIntent, Status
 from engine.common.trading.streams import ALERTS, APPROVED, CONTROL, OUTCOMES
 from engine.tests.fakes.fake_delta import PRODUCTS, FakeDelta
@@ -44,6 +44,23 @@ async def approved(pg_pool, intent: OrderIntent) -> uuid.UUID:
 def limit_buy(size=1, price="49000.04"):
     return OrderIntent.create("manual", Action.PLACE, "BTCUSD", side="buy", size=size,
                               limit_price=price)  # fmt: skip
+
+
+async def test_stale_approved_entry_expires_but_a_close_still_goes(pg_pool, bus, exch):
+    fake, client = exch
+    agent = make_agent(pg_pool, bus, client)
+    old = "UPDATE order_intents SET updated_at = now() - interval '5 minutes' WHERE id = $1"
+    iid = await approved(pg_pool, limit_buy())
+    await pg_pool.execute(old, iid)
+    assert await agent.execute(iid) is Status.FAILED
+    assert "expired" in (await agent.intents.get(iid)).error and not fake.placed()
+    fresh = await approved(pg_pool, limit_buy())
+    assert await agent.execute(fresh) is Status.DONE
+    # a stale close is still sent: getting out never expires
+    close = await approved(pg_pool, OrderIntent.create("manual", Action.CANCEL_ALL, "BTCUSD"))
+    await pg_pool.execute(old, close)
+    assert await agent.execute(close) is Status.DONE
+    assert not fake.open_orders()
 
 
 async def test_place_limit_order(pg_pool, bus, exch):
@@ -166,6 +183,24 @@ async def test_modify_cancel_close_and_leverage(pg_pool, bus, exch):
     assert fake.leverage[84] == "5"
 
 
+async def test_kill_flatten_comes_from_the_database_when_the_message_is_lost(pg_pool, bus, exch):
+    fake, client = exch
+    agent = make_agent(pg_pool, bus, client)
+    fake.positions = {"BTCUSD": 3}
+    # the switch alone (Jarvis's kill): new risk blocked, nothing closed
+    await set_kill_state(pg_pool, True, actor="jarvis", reason="calm down")
+    await agent._kill_poll()
+    assert fake.positions == {"BTCUSD": 3} and agent.stats["kills"] == 0
+    # the owner's kill, its bus message never arrives: the poll flattens, once
+    await set_kill_state(pg_pool, True, actor="owner", reason="out", flatten=True)
+    await agent._kill_poll()
+    assert fake.positions == {"BTCUSD": 0} and agent.stats["kills"] == 1
+    assert not (await get_kill_state(pg_pool)).flatten_wanted
+    fake.positions = {"BTCUSD": 2}  # opened by hand on Delta afterwards: left alone
+    await agent._kill_poll()
+    assert fake.positions == {"BTCUSD": 2} and agent.stats["kills"] == 1
+
+
 async def test_kill_cancels_and_flattens(pg_pool, bus, exch):
     fake, client = exch
     agent = make_agent(pg_pool, bus, client)
@@ -237,6 +272,15 @@ async def test_local_deadman_cancels_when_bus_lost(pg_pool, bus, exch):
     assert agent.stats["local_deadman_fired"] == 1
 
 
+async def test_bus_ping_keeps_the_deadman_quiet_during_a_slow_order(pg_pool, bus, exch):
+    _, client = exch
+    agent = make_agent(pg_pool, bus, client, local_deadman_s=0.1)
+    await asyncio.sleep(0.15)  # the consume loop is busy with one order, the bus is fine
+    await agent._bus_ping()
+    await agent._local_deadman_check()
+    assert agent.stats["local_deadman_fired"] == 0
+
+
 async def test_run_loop_consumes_approved_and_kill(pg_pool, bus, exch):
     fake, client = exch
     agent = make_agent(pg_pool, bus, client, health_interval_s=0.1)
@@ -255,7 +299,7 @@ async def test_run_loop_consumes_approved_and_kill(pg_pool, bus, exch):
         await bus.publish_json(CONTROL, "kill", {"reason": "old"})
         await asyncio.sleep(0.4)
         assert fake.open_orders()
-        await set_kill_state(pg_pool, True, actor="t", reason="test")
+        await set_kill_state(pg_pool, True, actor="t", reason="test", flatten=True)
         await bus.publish_json(CONTROL, "kill", {"reason": "test"})
         for _ in range(50):
             if not fake.open_orders():

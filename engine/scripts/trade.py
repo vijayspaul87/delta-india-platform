@@ -239,7 +239,7 @@ async def run(a: argparse.Namespace) -> int:
         if a.cmd == "kill":
             # Never requires step-up (PLAN.md §8). DB state first, so Risk blocks new risk
             # even if the Execution agent is down; then tell Execution to flatten.
-            await set_kill_state(pool, True, actor=actor(), reason=a.reason)
+            await set_kill_state(pool, True, actor=actor(), reason=a.reason, flatten=True)
             await bus.publish_json(CONTROL, "kill", {"reason": a.reason, "by": actor()})
             print("KILL SWITCH ACTIVE: cancelling all orders and closing all positions.")
             print("Check with: trade status   |   release with: trade unkill")

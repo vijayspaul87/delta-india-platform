@@ -414,7 +414,7 @@ async def kill_state(c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
 async def kill_switch(body: KillBody, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
     """Activating never requires step-up (PLAN.md §8). Releasing it does."""
     if body.active:
-        st = await set_kill_state(c.st.pool, True, actor=c.actor, reason=body.reason)
+        st = await set_kill_state(c.st.pool, True, actor=c.actor, reason=body.reason, flatten=True)
         await c.st.bus.publish_json(CONTROL, "kill", {"reason": body.reason, "by": c.actor})
         await c.st.bus.publish_json(
             ALERTS,
