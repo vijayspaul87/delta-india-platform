@@ -630,6 +630,10 @@ test("multi-chart on a phone: one chart with the rail, Short / Long docked at th
   // the whole band opens as a sheet and collapses again
   await band.getByRole("button", { name: "Show trading panel" }).tap();
   await expect(band.getByTestId("co-day")).toBeVisible();
+  // its sections fold to a line each: a tap opens one
+  await expect(band.getByTestId("co-day")).not.toContainText("Closed today");
+  await band.getByRole("button", { name: "Open Daily loss limit" }).tap();
+  await expect(band.getByTestId("co-day")).toContainText("Closed today");
   await band.getByRole("button", { name: "Collapse trading panel" }).tap();
   await expect(band.getByRole("button", { name: "Show trading panel" })).toBeVisible();
   // no sideways scrolling
@@ -651,6 +655,8 @@ test("time machine odds on a phone: in the order sheet and the opened chart band
   // the opened band shows both sides, readable on a phone (no sideways scroll)
   await band.getByRole("button", { name: "Show trading panel" }).tap();
   const odds = band.getByTestId("co-odds");
+  await expect(odds).toContainText("L 41%");
+  await odds.getByRole("button", { name: "Show the odds" }).tap();
   await expect(odds).toContainText("Long target first 41%");
   await expect(odds).toContainText("Short target first 34%");
   const vp = page.viewportSize()!;

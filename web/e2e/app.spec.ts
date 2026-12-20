@@ -1634,6 +1634,11 @@ test("full-screen chart: order card with PnL, LONG through the sheet, close", as
   const pos = page.getByTestId("co-position");
   await expect(pos).toContainText("LONG", { timeout: 15_000 });
   await expect(pos.locator(".co-upnl")).toHaveText(/\$/);
+  // the section folds to one line (side, size, PnL) and opens again
+  await pos.getByRole("button", { name: "Fold Position" }).click();
+  await expect(pos.locator(".co-upnl-sum")).toHaveText(/\$/);
+  await expect(pos.getByRole("button", { name: "Close", exact: true })).toHaveCount(0);
+  await pos.getByRole("button", { name: "Open Position" }).click();
   await pos.getByRole("button", { name: "Close", exact: true }).click();
   await expect(card).toContainText("No BTCUSD position", { timeout: 15_000 });
   errs.check();
@@ -1694,16 +1699,28 @@ test("full-screen chart: icon rail, trading band, risk-$ sizing, daily limits, p
   await expect(card.getByTestId("co-risk-lots")).toHaveText(/= \d+ lots/);
   await card.getByRole("button", { name: "Lots" }).click();
   await expect(card.getByLabel("Order size (lots)")).toBeVisible();
-  // daily limits
-  await expect(card.getByTestId("co-day")).toContainText("Closed today");
+  // daily limits, levels and ideas start folded to one line each; a click opens them sideways
+  // and the band remembers it
+  const dayBox = card.getByTestId("co-day");
+  await expect(dayBox).toBeVisible();
+  await expect(dayBox).not.toContainText("Closed today");
+  const before = (await dayBox.boundingBox())!.width;
+  await dayBox.getByRole("button", { name: "Open Daily loss limit" }).click();
+  await expect(dayBox).toContainText("Closed today");
+  expect((await dayBox.boundingBox())!.width).toBeGreaterThan(before + 40);
   await expect(card.getByRole("link", { name: "set on Risk ↗" })).toHaveAttribute("href", "/app/risk");
-  // ideas beside the levels on a wide screen (hidden on a laptop-width band)
-  await expect(page.getByTestId("co-ideas")).toBeHidden();
-  await page.setViewportSize({ width: 2000, height: 860 });
-  await expect(page.getByTestId("co-ideas")).toBeVisible();
-  await expect(page.getByTestId("co-ideas")).toContainText("Ideas");
-  await page.setViewportSize({ width: 1400, height: 860 });
+  const ideasBox = page.getByTestId("co-ideas");
+  await expect(ideasBox).toBeVisible();
+  await expect(ideasBox).not.toContainText("ideas, not advice");
+  await ideasBox.getByRole("button", { name: "Open Ideas" }).click();
+  await expect(ideasBox).toContainText("ideas, not advice");
+  await page.reload();
+  await expect(page.getByTestId("co-ideas")).toContainText("ideas, not advice");
+  await expect(card.getByTestId("co-day")).toContainText("Closed today");
+  await page.getByTestId("co-ideas").getByRole("button", { name: "Fold Ideas" }).click();
+  await expect(page.getByTestId("co-ideas")).not.toContainText("ideas, not advice");
   // a price alert: add, listed, delete
+  await card.getByTestId("co-levels").getByRole("button", { name: "Open Nearest levels" }).click();
   const alerts = card.getByTestId("co-alerts");
   await alerts.getByLabel("Alert price").fill("123456");
   await alerts.getByRole("button", { name: "Add alert" }).click();
@@ -1734,11 +1751,20 @@ test("time machine odds on the chart card (both sides) and in its order sheet", 
   await page.goto("/app/chart/BTCUSD?res=1m");
   const card = page.getByTestId("chart-order");
   const odds = card.getByTestId("co-odds");
-  // before a side is picked: the card's stop / target as a long and as a short
-  await expect(odds).toContainText("Odds, next 8 h");
+  // before a side is picked: one short chip (target first, long and short); the better side marked
+  const chip = odds.getByRole("button", { name: "Show the odds" });
+  await expect(chip).toContainText("Odds 8h");
+  await expect(chip).toContainText("L 41%");
+  await expect(chip).toContainText("S 34%");
+  await expect(chip.locator(".co-odds-best")).toContainText("L 41%");
+  await expect(odds.getByTestId("co-odds-full")).toHaveCount(0);
+  // a click opens the full read beside it on the same line: the band does not get taller
+  const h0 = (await card.boundingBox())!.height;
+  await chip.click();
   await expect(odds).toContainText("Long target first 41% · avg +0.12R · leans to the target");
+  expect(Math.abs((await card.boundingBox())!.height - h0)).toBeLessThan(4);
   await expect(odds).toContainText("Short target first 34% · avg \u22120.21R · strongly to the stop");
-  await expect(odds.locator(".co-odds-best")).toContainText("Long"); // better by a real margin
+  await expect(odds.getByTestId("co-odds-full").locator(".co-odds-best")).toContainText("Long"); // better by a real margin
   await expect(odds).not.toContainText("4130%");
   // the ask carries the price now and the distances the card shows
   const body = sent.both[0]!;

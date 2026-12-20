@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Changed (a lighter trading band on the full-screen chart)
+- Each band section (Position, New order, Daily loss limit, Nearest levels, Ideas) folds sideways
+  to a one-line live summary with a click on its heading, and the band remembers it per section:
+  the position as side, size and P&L; New order as small LONG / SHORT; the loss limit as $ left;
+  levels as the nearest distance up and down (and active alerts); Ideas as the count and best R.
+  A live OB or SMC signal row (Use, Debate) shows even when Ideas is folded. Position and New
+  order start open, the rest folded. Replaces hiding Ideas on laptop-width screens.
+- The Time Machine odds are a small chip (Odds 8h · L 41% · S 34%); a click opens the full
+  line. The position block grows with long prices instead of running into New order.
+
 ### Added (smart money concepts and the bull vs bear debate)
 - Charts: a new **SMC** layer (Show chips / the rail's **SM**), on the chart's own timeframe up to
   4h: CHoCH / BOS where structure broke, $ where liquidity was swept, dotted lines for the open

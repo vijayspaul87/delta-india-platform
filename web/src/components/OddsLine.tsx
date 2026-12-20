@@ -145,6 +145,8 @@ export function firstAskIn(
  * now, before a side is picked. Asks when the plan changes (needsAsk, after a short pause) and
  * otherwise every 30 s while the page is visible, with the latest price and distances: each
  * ask replays 20,000 paths on the server. */
+const ODDS_OPEN_KEY = "ta.co.oddsOpen";
+
 export function OddsBothLine({
   symbol,
   mark,
@@ -161,6 +163,21 @@ export function OddsBothLine({
   // the plan the asks are for; replaced (during render, React's derived-state pattern) only
   // when needsAsk says so. No price yet: no plan, no ask.
   const [plan, setPlan] = useState<BothPlan | null>(null);
+  const [open, setOpen] = useState(() => {
+    try {
+      return localStorage.getItem(ODDS_OPEN_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const setOpenSaved = (on: boolean) => {
+    setOpen(on);
+    try {
+      localStorage.setItem(ODDS_OPEN_KEY, on ? "1" : "0");
+    } catch {
+      /* storage blocked */
+    }
+  };
   const cur = { symbol, slPts, tpPts };
   if (mark && needsAsk(plan, cur)) setPlan(cur);
   const [b, setB] = useState<{ symbol: string; v: OddsBoth } | null>(() => {
@@ -221,15 +238,33 @@ export function OddsBothLine({
   const shown = b && b.symbol === symbol ? b.v : null;
   if (!shown) return null;
   const best = betterSide(shown);
+  // one short chip; a click opens the full read beside it on the same line (the band never
+  // grows taller over the chart), and the choice is remembered
   return (
-    <div className="co-odds small" data-testid="co-odds" title="Time Machine: this stop and target replayed 10,000 times per side on the symbol's last 60 days at this time of day. A simulation, not a prediction.">
-      <span className="muted">Odds, next {shown.hours} h</span>
-      <span className={best === "long" ? "co-odds-best" : ""}>
-        <b className="pos">Long</b> {sideBrief(shown.long)}
-      </span>
-      <span className={best === "short" ? "co-odds-best" : ""}>
-        <b className="neg">Short</b> {sideBrief(shown.short)}
-      </span>
+    <div className={`co-odds small ${open ? "open" : ""}`} data-testid="co-odds">
+      <button
+        type="button"
+        className="co-odds-chip"
+        aria-expanded={open}
+        aria-label={open ? "Hide the odds" : "Show the odds"}
+        title="Time Machine: this stop and target replayed 10,000 times per side on the symbol's last 60 days at this time of day. A simulation, not a prediction."
+        onClick={() => setOpenSaved(!open)}
+      >
+        <span className="muted">Odds {shown.hours}h</span>{" "}
+        <b className={`pos ${best === "long" ? "co-odds-best" : ""}`}>L {pct(shown.long.target_first)}</b>{" "}
+        <b className={`neg ${best === "short" ? "co-odds-best" : ""}`}>S {pct(shown.short.target_first)}</b>
+        <span className="co-odds-caret" aria-hidden="true">{open ? "◂" : "▸"}</span>
+      </button>
+      {open && (
+        <span className="co-odds-full" data-testid="co-odds-full">
+          <span className={best === "long" ? "co-odds-best" : ""}>
+            <b className="pos">Long</b> {sideBrief(shown.long)}
+          </span>
+          <span className={best === "short" ? "co-odds-best" : ""}>
+            <b className="neg">Short</b> {sideBrief(shown.short)}
+          </span>
+        </span>
+      )}
     </div>
   );
 }
