@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
 import {
   answerStepUp,
   expireStepUp,
@@ -21,6 +21,18 @@ async function fillTicket(
   await page.locator('input[name="size"]').fill(opts.size);
   if (opts.limit !== undefined)
     await page.locator('input[name="limit_price"]').fill(opts.limit);
+}
+
+// Jarvis on, as on the server (the test server has no AI key). A poll still in flight when
+// the test ends finds the page gone: let it go quietly instead of failing the test.
+async function jarvisOn(route: Route) {
+  try {
+    const r = await route.fetch();
+    const j = await r.json();
+    await route.fulfill({ response: r, json: { ...j, on: true } });
+  } catch {
+    await route.abort().catch(() => {});
+  }
 }
 
 test("login, dashboard, agents, strict CSP, service worker", async ({
@@ -952,11 +964,7 @@ test("jarvis: always listening on the Jarvis screen survives a refused start", a
     };
   });
   // Jarvis on, as on the server (the test server has no AI key)
-  await page.route(/\/jarvis(\?.*)?$/, async (route) => {
-    const r = await route.fetch();
-    const j = await r.json();
-    await route.fulfill({ response: r, json: { ...j, on: true } });
-  });
+  await page.route(/\/jarvis(\?.*)?$/, jarvisOn);
   const asks: string[] = [];
   page.on("request", (r) => {
     if (r.url().endsWith("/jarvis/ask")) asks.push(r.postData() ?? "");
@@ -1014,11 +1022,7 @@ test("jarvis: the Jarvis screen hears at once when the other screens' listener i
       return true;
     };
   });
-  await page.route(/\/jarvis(\?.*)?$/, async (route) => {
-    const r = await route.fetch();
-    const j = await r.json();
-    await route.fulfill({ response: r, json: { ...j, on: true } });
-  });
+  await page.route(/\/jarvis(\?.*)?$/, jarvisOn);
   const asks: string[] = [];
   page.on("request", (r) => {
     if (r.url().endsWith("/jarvis/ask")) asks.push(r.postData() ?? "");
