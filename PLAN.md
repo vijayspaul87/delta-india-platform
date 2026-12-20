@@ -195,6 +195,18 @@ class Strategy:
   asked when the distances or symbol change and otherwise every 30 s while the page is
   visible; the better side is marked only when its average R is 0.05R+ ahead; Jarvis
   `odds_both_sides`).
+- **Clubbed strategy** (`engine/analysis/club.py`, strategy `club_pullback`, Jarvis `club`):
+  the one combination that held when every signal stream was tested together (2026-12-20; 2
+  years of BTC 1m; chosen on the first 60 %, checked on the last 40 % and on gold; the idea
+  alerts' exit: their stop, 2R, stop to entry at +0.8R, fees + GST). Rule: a 30m confluence
+  idea counts only when the last closed 4h candle closed on its side of the EMA 50 **and** the
+  last 4h smart money structure break was against it (the trend intact, a pullback deep enough
+  to break 4h structure). Closed 4h candles only. BTC as the lab trades it: 53 trades, +0.31R,
+  PF 1.84, halves +0.35 / +0.28 (plain confluence 318 trades, -0.03R); gold 16 trades, +0.08R
+  (too few). Every stream alone loses after fees. It is a lab row, a paper strategy beside
+  `confluence` (Ideas screen switch; excluded from the Bot card), and a `club` flag and note on
+  the confluence alert. Never an order: going further needs a longer paper record and the
+  owner's decision.
 - **Smart money concepts** (`engine/analysis/smc.py`, `GET /market/smc`, the chart's **SMC**
   layer, Jarvis `smc`; concepts as in the open-source smart-money-concepts library, MIT idea,
   own code): on the chart's own timeframe (1m to 4h), closed bars only. Swing highs / lows (3

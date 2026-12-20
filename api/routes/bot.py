@@ -20,7 +20,7 @@ from engine.agents.setups.bot import Bot
 from engine.analysis import paper
 from engine.analysis.entry import StrategyParams
 from engine.common.trading.streams import ALERTS
-from engine.strategies.registry import SMC_STRATEGIES
+from engine.strategies.registry import CLUB_STRATEGY, SMC_STRATEGIES
 
 router = APIRouter(tags=["bot"])
 
@@ -152,7 +152,12 @@ IDEA_KINDS = {
     "signal.frvp": "frvp_poc",
 }
 # smart money signals are paper-traded without an alert: listed with their on / off switch only
-IDEA_STRATEGY_NAMES = [*IDEA_KINDS.values(), "confluence_strong", *SMC_STRATEGIES.values()]
+IDEA_STRATEGY_NAMES = [
+    *IDEA_KINDS.values(),
+    "confluence_strong",
+    CLUB_STRATEGY,
+    *SMC_STRATEGIES.values(),
+]
 
 
 @router.get("/bot/ideas")

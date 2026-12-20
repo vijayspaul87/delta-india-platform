@@ -1019,6 +1019,17 @@ async def smc(c: Ctx, a: dict[str, Any]) -> str:
     return text + " " + lab.record_text(await lab.smc_record(c.pool, sym, minutes))
 
 
+async def club(c: Ctx, a: dict[str, Any]) -> str:
+    """The clubbed strategy (a confluence idea with the 4h trend after the 4h structure broke
+    against it): where its two inputs stand now, and its backtest and paper record."""
+    from engine.analysis import club as club_mod
+    from engine.jarvis import lab
+
+    sym = _sym(a)
+    text = club_mod.describe(await club_mod.club_now(c.pool, sym))
+    return text + " " + lab.club_record_text(await lab.club_record(c.pool, sym))
+
+
 async def debates(c: Ctx, a: dict[str, Any]) -> str:
     """The chart debates (bull vs bear) and how their verdicts held up against the price."""
     from engine.jarvis import book
@@ -1027,7 +1038,8 @@ async def debates(c: Ctx, a: dict[str, Any]) -> str:
     rows = await book.recent_debates(c.pool, max(1, min(int(a.get("limit") or 8), 30)))
     lines = [f"Chart debates: {score['text']}."]
     for d in rows:
-        got = f"{d['outcome']} {d['r']:+.2f}R" if d["outcome"] else "waiting"
+        r = f" {d['r']:+.2f}R" if d["r"] is not None else " (no candles to grade it)"
+        got = d["outcome"] + r if d["outcome"] else "waiting"
         lines.append(
             f"#{d['id']} {d['ts']:%d %b %H:%M} {d['symbol']} {d['side'].upper()} @"
             f" {d['entry']:,.2f} SL {d['stop']:,.2f} TP {d['target']:,.2f}"
@@ -1437,6 +1449,13 @@ TOOLS: tuple[Tool, ...] = (
          " Ideas only: it places nothing.",
          _obj({"symbol": SYM, "minutes": {"type": "integer", "minimum": 1, "maximum": 240},
                "days": {"type": "number", "minimum": 1, "maximum": 30}}, ["symbol"]), smc),
+    Tool("club", "read", "The clubbed strategy (club_pullback): the one combination of the"
+         " platform's own signals that held up when all of them were tested together. A 30m"
+         " confluence idea counts only with the 4h trend (close vs EMA 50) and after the 4h"
+         " smart money structure broke against it (a deep pullback). Says where the two inputs"
+         " stand now, which side would qualify, and its backtest and paper record. Paper only:"
+         " it places nothing.",
+         _obj({"symbol": SYM}, ["symbol"]), club),
     Tool("debates", "read", "The bull vs bear debates the owner asked for from the chart: each"
          " plan, your verdict (AGREE / CAUTION / DISAGREE) and what the price did next (target,"
          " stop or expired after 3 days, in R), with how often AGREE and DISAGREE were right."

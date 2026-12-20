@@ -18,6 +18,7 @@ from typing import Any
 
 from engine.agents.setups.bot import IDEA_BE_R, Bot, bot_size, capped_risk, open_paper_trade
 from engine.agents.setups.monitor import TradeMonitor
+from engine.analysis.club import club_now
 from engine.analysis.entry import VALID_S, Setup, load_params, load_setup
 from engine.analysis.obsignals import ob_signals
 from engine.analysis.smc import smc as smc_read
@@ -27,7 +28,7 @@ from engine.common.trading.edge import check_edges
 from engine.common.trading.entryguard import entry_block, resolve_blocks
 from engine.common.trading.limits import LimitStore, live_environment
 from engine.common.trading.streams import ALERTS
-from engine.strategies.registry import IDEA_STRATEGIES, SMC_STRATEGIES
+from engine.strategies.registry import CLUB_STRATEGY, IDEA_STRATEGIES, SMC_STRATEGIES
 
 NOT_PAPER = {"filtered"}  # near misses: a filter rejected them, so they are not traded
 RESOLVE_EVERY_S = 600  # how often blocked signals are scored (entry_blocks)
@@ -60,6 +61,19 @@ def is_strong(s: dict[str, Any], signals: list[dict[str, Any]]) -> bool:
         and abs(int(o["close_time"]) - int(s["close_time"])) <= 7200
         for o in signals
     )
+
+
+BAR_WAIT_S = 300  # how long a pass waits for the 1m candles that close a bar
+
+
+def bar_seen(res: dict[str, Any], bucket: int, minutes: int, now: float) -> bool:
+    """True once a read holds the candle that closed just before `bucket` began. The readers
+    drop the forming 1m candle, so on the first pass after a bar's close that bar is often not
+    there yet: the pass is repeated (each signal still goes out once) instead of finding the
+    signal a whole bar late. No candles at all, or `BAR_WAIT_S` gone by: nothing to wait for."""
+    last = res.get("last_bar")
+    step = minutes * 60
+    return last is None or last >= (bucket - 1) * step or now - bucket * step > BAR_WAIT_S
 
 
 @dataclass
@@ -143,12 +157,13 @@ class SetupsAgent:
         bucket = int(now) // (self.ob_minutes * 60)
         if bucket == self._ob_bucket:
             return 0
-        self._ob_bucket = bucket
         sent = 0
+        ready = True
         for sym in self.ob_symbols:
             # a day back: a missed idea's retest comes up to 24 h after it (only fresh ones
             # are sent, below)
             res = await ob_signals(self.pool, sym, self.ob_minutes, days=1.05, now=now)
+            ready = ready and bar_seen(res, bucket, self.ob_minutes, now)
             for s in res["signals"]:
                 if now - s["close_time"] > 2 * self.ob_minutes * 60:
                     continue  # only fresh signals
@@ -181,6 +196,8 @@ class SetupsAgent:
                 tag = ("BUY" if long else "SELL") + ("? near miss" if near else " idea")
                 title = f"{tag} {sym} ({self.ob_minutes}m OB zones): rejected at {s['entry']:,.1f}"
                 strong = conf and is_strong(s, res["signals"])
+                # the clubbed rule: with the 4h trend, after the 4h structure broke against it
+                club = conf and (await club_now(self.pool, sym, now=now))["side"] == s["side"]
                 if conf:
                     title = (
                         f"{'STRONG ' if strong else ''}PROBABLE {'BUY' if long else 'SELL'}"
@@ -238,6 +255,7 @@ class SetupsAgent:
                         "zone_kind": s.get("zone_kind"),
                         "checklist": s.get("checklist"),
                         "strong": strong,
+                        "club": club,
                         "score": s.get("score"),
                         "max": s.get("max"),
                         # the guide's row for this case: what it means, what to do
@@ -245,6 +263,12 @@ class SetupsAgent:
                         "note": (
                             "Confluence of the chart's indicators: an idea for a manual order,"
                             " not a strategy signal. Your call, your risk. Not placed by the bot."
+                            + (
+                                " Club setup: a deep pullback in the 4h trend, the combination"
+                                " that tested best (still small numbers: check the lab)."
+                                if club
+                                else ""
+                            )
                             if conf
                             else "A retest of the FRVP 1 POC (volume profile of the last big"
                             " swing) with the 4h trend: an idea for a manual order, measured in"
@@ -278,7 +302,11 @@ class SetupsAgent:
                     await self._paper_idea(IDEA_STRATEGIES[status], sym, s)
                 if strong:
                     await self._paper_idea("confluence_strong", sym, s)
+                if club:
+                    await self._paper_idea(CLUB_STRATEGY, sym, s)
                 sent += 1
+        if ready:
+            self._ob_bucket = bucket
         return sent
 
     async def smc_paper(self, now: float | None = None) -> int:
@@ -294,12 +322,13 @@ class SetupsAgent:
             bucket = int(now) // (minutes * 60)
             if self._smc_bucket.get(minutes) == bucket:
                 continue
-            self._smc_bucket[minutes] = bucket
+            ready = True
             for sym in self.ob_symbols:
                 res = await smc_read(self.pool, sym, minutes, days=1, now=now)
+                ready = ready and bar_seen(res, bucket, minutes, now)
                 for s in res.get("signals") or []:
-                    if now - s["close_time"] > 2 * minutes * 60:
-                        continue  # only fresh signals (the 1m candles can lag a bar's close)
+                    if now - s["close_time"] > BAR_WAIT_S:
+                        continue  # only the bar that just closed: its close is the entry
                     ref = f"{strategy}:{sym}:{s['time']}"
                     if await self.pool.fetchval(
                         "SELECT 1 FROM bot_trades WHERE setup_id = $1", ref
@@ -307,6 +336,8 @@ class SetupsAgent:
                         continue
                     if await self._paper_idea(strategy, sym, s):
                         opened += 1
+            if ready:
+                self._smc_bucket[minutes] = bucket
         return opened
 
     async def _paper_idea(

@@ -39,7 +39,12 @@ from engine.common.trading.killswitch import get_kill_state
 from engine.common.trading.limits import LimitStore
 from engine.common.trading.models import Action, OrderIntent, OrderKind
 from engine.common.trading.streams import ALERTS, submit_intent
-from engine.strategies.registry import IDEA_STRATEGIES, SMC_STRATEGIES, strategy_name
+from engine.strategies.registry import (
+    CLUB_STRATEGY,
+    IDEA_STRATEGIES,
+    SMC_STRATEGIES,
+    strategy_name,
+)
 
 log = logging.getLogger("bot")
 D = Decimal
@@ -49,6 +54,7 @@ NOT_BOT = [
     *IDEA_STRATEGIES.values(),
     *SMC_STRATEGIES.values(),
     "confluence_strong",
+    CLUB_STRATEGY,
     "autopilot",
     "jarvis",
 ]

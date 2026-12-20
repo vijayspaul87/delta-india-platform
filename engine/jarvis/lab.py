@@ -30,8 +30,10 @@ import sys
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from engine.analysis.club import club_filter
 from engine.common import jsonx
 from engine.jarvis.tools import SYMBOLS
+from engine.strategies.registry import CLUB_STRATEGY
 
 log = logging.getLogger("jarvis.lab")
 
@@ -259,6 +261,7 @@ def _ideas(one: list[Any], start: int, info: dict[str, float],
     for status, name in IDEAS.items():
         strong = name == "confluence_strong"
         out[name] = idea_trades(one, sigs, "confluence" if strong else status, strong, info)
+    out[CLUB_STRATEGY] = idea_trades(one, club_filter(one, sigs), "confluence", False, info)
     return out
 
 
@@ -312,7 +315,7 @@ async def test_symbol(pool: Any, source: str, sym: str, days: int) -> list[dict[
     mark = source == "delta" and await has_mark(pool, sym)
     one = await load_1m(pool, series(source, sym), now - timedelta(days=days + WARMUP_DAYS),
                         mark=mark)  # fmt: skip
-    names = [*SCHEMAS, *AUTOPILOT, "frvp_poc", *IDEAS.values(), *SMC]
+    names = [*SCHEMAS, *AUTOPILOT, "frvp_poc", *IDEAS.values(), CLUB_STRATEGY, *SMC]
     if not one or (one[-1].time - one[0].time) < (WARMUP_DAYS + MIN_DAYS) * 86400:
         return [{"strategy": n, "label": AUTOPILOT.get(n) or strategy_name(n), "symbol": sym,
                  "trades": 0, "avg_r": None, "win_rate": None, "pf": None, "total_r": 0.0,
@@ -442,55 +445,72 @@ async def latest(pool: Any, rid: int | None = None) -> dict[str, Any] | None:
     return d
 
 
+async def _lab_row(pool: Any, name: str, symbol: str) -> dict[str, Any] | None:
+    """A strategy's row for `symbol` in the newest finished lab run (None: not tested there; a
+    "no data" row, no candles for the symbol in that run, is not a result)."""
+    r = await pool.fetchrow(
+        "SELECT id, finished_at, source, days, rows FROM jarvis_backtests WHERE status ="
+        " 'done' ORDER BY id DESC LIMIT 1"
+    )
+    if r is None:
+        return None
+    rows = jsonx.loads(r["rows"]) if isinstance(r["rows"], str | bytes) else r["rows"]
+    row = next((x for x in rows or [] if x["strategy"] == name and x["symbol"] == symbol), None)
+    if row is None or not row.get("trades"):
+        return None
+    return {"run": r["id"], "finished_at": r["finished_at"], "source": r["source"],
+            "days": r["days"], "verdict": row["verdict"], "trades": row["trades"],
+            "avg_r": row["avg_r"], "win_rate": row["win_rate"], "pf": row["pf"]}  # fmt: skip
+
+
+async def _paper_row(pool: Any, strategy: str, symbol: str) -> dict[str, Any]:
+    """A paper strategy's live record on `symbol`."""
+    p = await pool.fetchrow(
+        "SELECT count(*) FILTER (WHERE closed_at IS NOT NULL) AS closed,"
+        " count(*) FILTER (WHERE closed_at IS NULL) AS open,"
+        " avg(coalesce(r_mult, pnl_usd / NULLIF(risk_usd, 0))) FILTER (WHERE closed_at IS NOT"
+        " NULL) AS avg_r, count(*) FILTER (WHERE pnl_usd > 0) AS wins"
+        " FROM bot_trades WHERE strategy = $1 AND symbol = $2 AND mode = 'paper'"
+        " AND result IS DISTINCT FROM 'refused'",
+        strategy, symbol,
+    )  # fmt: skip
+    return {"strategy": strategy, "closed": int(p["closed"]), "open": int(p["open"]),
+            "wins": int(p["wins"]),
+            "avg_r": round(float(p["avg_r"]), 3) if p["avg_r"] is not None else None}  # fmt: skip
+
+
 async def smc_record(pool: Any, symbol: str, minutes: int) -> dict[str, Any]:
     """How smart money signals on `minutes` candles have done: the newest finished lab run's row
     (tested on 15m, 1h, 4h) and the live paper trades (15m, 1h). For the chart card and Jarvis."""
     from engine.strategies.registry import SMC_STRATEGIES
 
     name = f"smc_{minutes}m"
-    out: dict[str, Any] = {"minutes": minutes, "tested": name in SMC, "lab": None, "paper": None}
-    if name in SMC:
-        r = await pool.fetchrow(
-            "SELECT id, finished_at, source, days, rows FROM jarvis_backtests WHERE status ="
-            " 'done' ORDER BY id DESC LIMIT 1"
-        )
-        rows = (
-            (jsonx.loads(r["rows"]) if isinstance(r["rows"], str | bytes) else r["rows"])
-            if r
-            else []
-        )
-        row = next((x for x in rows or [] if x["strategy"] == name and x["symbol"] == symbol), None)
-        if row is not None and r is not None:
-            out["lab"] = {
-                "run": r["id"],
-                "finished_at": r["finished_at"],
-                "source": r["source"],
-                "days": r["days"],
-                "verdict": row["verdict"],
-                "trades": row["trades"],
-                "avg_r": row["avg_r"],
-                "win_rate": row["win_rate"],
-                "pf": row["pf"],
-            }
     strat = SMC_STRATEGIES.get(minutes)
-    if strat:
-        p = await pool.fetchrow(
-            "SELECT count(*) FILTER (WHERE closed_at IS NOT NULL) AS closed,"
-            " count(*) FILTER (WHERE closed_at IS NULL) AS open,"
-            " avg(coalesce(r_mult, pnl_usd / NULLIF(risk_usd, 0))) FILTER (WHERE closed_at IS NOT"
-            " NULL) AS avg_r, count(*) FILTER (WHERE pnl_usd > 0) AS wins"
-            " FROM bot_trades WHERE strategy = $1 AND symbol = $2 AND mode = 'paper'"
-            " AND result IS DISTINCT FROM 'refused'",
-            strat, symbol,
-        )  # fmt: skip
-        out["paper"] = {
-            "strategy": strat,
-            "closed": int(p["closed"]),
-            "open": int(p["open"]),
-            "wins": int(p["wins"]),
-            "avg_r": round(float(p["avg_r"]), 3) if p["avg_r"] is not None else None,
-        }
-    return out
+    return {
+        "minutes": minutes,
+        "tested": name in SMC,
+        "lab": await _lab_row(pool, name, symbol) if name in SMC else None,
+        "paper": await _paper_row(pool, strat, symbol) if strat else None,
+    }
+
+
+async def club_record(pool: Any, symbol: str) -> dict[str, Any]:
+    """The clubbed strategy's record on `symbol`: its lab row and its paper trades."""
+    return {"lab": await _lab_row(pool, CLUB_STRATEGY, symbol),
+            "paper": await _paper_row(pool, CLUB_STRATEGY, symbol)}  # fmt: skip
+
+
+def club_record_text(rec: dict[str, Any]) -> str:
+    lab, p = rec.get("lab"), rec["paper"]
+    head = (
+        f"Backtest (run #{lab['run']}): {lab['verdict']}, {(lab['avg_r'] or 0):+.2f}R per trade"
+        f" over {lab['trades']} trades after fees."
+        if lab
+        else "Backtest: not in a lab run yet (backtest everything to test it)."
+    )
+    if p["closed"]:
+        return head + f" Paper: {p['closed']} closed, {(p['avg_r'] or 0):+.2f}R per trade."
+    return head + " Paper: no closed trades yet."
 
 
 def record_text(rec: dict[str, Any]) -> str:

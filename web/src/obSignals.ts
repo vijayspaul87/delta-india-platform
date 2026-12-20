@@ -143,6 +143,8 @@ export interface PxLine {
   title: string;
   color: string;
   dotted?: boolean;
+  /** false: no price tag on the axis (a quiet level; the line and its title are enough) */
+  axis?: boolean;
 }
 
 /** Price lines: the value area (VAH / POC / VAL) and the newest signal's entry, stop and 2R /

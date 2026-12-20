@@ -651,11 +651,14 @@ async def debate(body: DebateBody, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # 
     # kept to grade the verdict against what the price did next (engine/jarvis/book.py); with no
     # target the plan is graded at 2R
     target = body.target if body.target is not None else body.entry + 2 * (body.entry - body.stop)
-    await c.st.pool.execute(
-        "INSERT INTO jarvis_debates (task_id, symbol, side, entry, stop, target, source)"
-        " VALUES ($1, $2, $3, $4, $5, $6, $7)",
-        tid, sym, body.side, body.entry, body.stop, target, body.source.strip(),
-    )  # fmt: skip
+    try:
+        await c.st.pool.execute(
+            "INSERT INTO jarvis_debates (task_id, symbol, side, entry, stop, target, source)"
+            " VALUES ($1, $2, $3, $4, $5, $6, $7)",
+            tid, sym, body.side, body.entry, body.stop, target, body.source.strip(),
+        )  # fmt: skip
+    except Exception:  # the debate itself is queued: only its grading is lost
+        log.exception("debate %s not kept for grading", tid)
     await c.audit("jarvis.debate", str(tid), symbol=sym, side=body.side)
     return {"id": tid, "status": "queued"}
 

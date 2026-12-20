@@ -67,6 +67,11 @@ export const IDEA_TYPES = [
     "With the 4h trend, a pullback to the FRVP 1 POC rejected by a 7m candle",
   ],
   [
+    "club_pullback",
+    "Club: deep pullback",
+    "A confluence idea with the 4h trend, after the 4h structure broke against it",
+  ],
+  [
     "smc_15m",
     "Smart money 15m",
     "Price dips into a fair value gap with the structure and closes back out (15m)",
@@ -213,9 +218,9 @@ export function IdeasPanel({
         <div className="idea-filter" role="group" aria-label="Idea type">
           {[
             ["all", "All"] as const,
-            ...IDEA_TYPES.filter(([n]) => !n.startsWith("smc_")).map(
-              ([n, l]) => [n, l] as const,
-            ),
+            ...IDEA_TYPES.filter(
+              ([n]) => !n.startsWith("smc_") && n !== "club_pullback",
+            ).map(([n, l]) => [n, l] as const),
           ].map(([f, l]) => (
             <button
               key={f}

@@ -77,6 +77,16 @@ async def test_smc_signals_paper_traded_with_their_record(api):
     assert await agent.smc_paper(now + 5) == 0  # same candle: not looked at again
     again = SetupsAgent(pool, bus, ["BTCUSD"], "http://x", ob_symbols=["BTCUSD"], ob_minutes=7)
     assert await again.smc_paper(now) == 0  # after a restart: the same signal once
+    # the bar that just closed is not stored yet (the 1m candles lag): the pass is repeated
+    # instead of taking the signal a whole bar late; after BAR_WAIT_S it stops waiting
+    from engine.agents.setups import bar_seen
+
+    wait = SetupsAgent(pool, bus, ["BTCUSD"], "http://x", ob_symbols=["BTCUSD"], ob_minutes=7)
+    ahead = (d["last_bar"] // 900 + 3) * 900
+    assert await wait.smc_paper(ahead + 5) == 0 and 15 not in wait._smc_bucket
+    assert await wait.smc_paper(ahead + 400) == 0 and wait._smc_bucket[15] == ahead // 900
+    assert bar_seen({"last_bar": 900}, 2, 15, 1805) and bar_seen({"last_bar": None}, 2, 15, 1805)
+    assert not bar_seen({"last_bar": 0}, 2, 15, 1805) and bar_seen({"last_bar": 0}, 2, 15, 2101)
     # too old: not taken
     late = SetupsAgent(pool, bus, ["BTCUSD"], "http://x", ob_symbols=["BTCUSD"], ob_minutes=7)
     await pool.execute("DELETE FROM bot_trades")
@@ -95,11 +105,15 @@ async def test_smc_signals_paper_traded_with_their_record(api):
     # the newest finished backtest run's row, beside the paper record
     row = {"strategy": "smc_15m", "label": "x", "symbol": "BTCUSD", "trades": 2482,
            "avg_r": -0.398, "win_rate": 22.0, "pf": 0.48, "verdict": "losing"}  # fmt: skip
+    nodata = {"strategy": "smc_60m", "label": "x", "symbol": "BTCUSD", "trades": 0,
+              "avg_r": None, "win_rate": None, "pf": None, "verdict": "no data"}  # fmt: skip
+    club = {**row, "strategy": "club_pullback", "trades": 53, "avg_r": 0.31,
+            "verdict": "promising"}  # fmt: skip
     rid = await pool.fetchval(
         "INSERT INTO jarvis_backtests (created_by, source, days, symbols, status, rows,"
         " finished_at) VALUES ('t', 'delta', 730, '{BTCUSD}', 'done', $1::jsonb, now())"
         " RETURNING id",
-        jsonx.dumps([row]).decode(),
+        jsonx.dumps([row, nodata, club]).decode(),
     )
     rec = (await api.req("GET", "/market/smc?symbol=BTCUSD&minutes=15&days=2")).json()["record"]
     assert rec["lab"]["run"] == rid and rec["lab"]["verdict"] == "losing"
@@ -111,3 +125,11 @@ async def test_smc_signals_paper_traded_with_their_record(api):
     _, text, _ = await T.run_tool(c, "smc", {"symbol": "BTCUSD", "minutes": 15, "days": 2})
     assert f"Backtest (run #{rid}): 15m signals losing, -0.40R per trade" in text
     assert "Paper: no closed trades yet." in text
+    # a "no data" row of a run is not a result
+    hour = (await api.req("GET", "/market/smc?symbol=BTCUSD&minutes=60&days=2")).json()["record"]
+    assert hour["tested"] and hour["lab"] is None
+    # the clubbed strategy: where its two inputs stand, with its lab row and paper record
+    tier, text, ok = await T.run_tool(c, "club", {"symbol": "BTCUSD"})
+    assert ok and tier == "read" and "BTCUSD: no club read" in text  # too few candles here
+    assert f"Backtest (run #{rid}): promising, +0.31R per trade over 53 trades" in text
+    assert text.endswith("Paper: no closed trades yet.")

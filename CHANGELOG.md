@@ -2,6 +2,38 @@
 
 ## [Unreleased]
 
+### Added (the clubbed strategy)
+- Tested every signal the platform makes together (OB ideas, confluence, reversals, retests,
+  false breaks, FRVP, smart money 15m / 1h / 4h; 2 years of BTC 1m, 8 months of gold, after
+  fees), alone and combined with the 4h trend, the 1h / 4h structure, agreement between
+  sources and stop size, choosing on the first 60 % and checking on the last 40 %. Alone every
+  stream loses after fees (the edge before fees is 0 to +0.1R; fees cost 0.1 to 0.4R a trade).
+  One combination held on both parts: a 30m **confluence idea with the 4h trend, after the 4h
+  smart money structure broke against it** (a deep pullback). As the lab trades it, BTC: 53
+  trades, +0.31R per trade, profit factor 1.84, both halves positive, max drawdown 3.3R (plain
+  confluence: 318 trades, -0.03R). Gold: 16 trades, +0.08R: too few to judge. Small numbers,
+  picked from many combinations: measured further, not trusted yet.
+- It is the strategy `club_pullback`: a row in the backtest lab ("backtest everything"), a paper
+  strategy on the Ideas screen (on / off), a line in the confluence alert when it applies, and
+  Jarvis's new `club` tool (where the 4h trend and structure stand, which side would qualify,
+  its backtest and paper record). Paper only: it never places an order.
+
+### Changed (a calmer smart money layer)
+- Chart: only the newest marks carry words (4 breaks as CHoCH↑ / BOS↓, 2 sweeps as $, 3
+  signals as BUY 2/3); older ones are bare marks, and a run of sweeps is one mark. Price lines:
+  the gap the price is in plus the nearest one above and below (named once: FVG↑ / FVG↓), EQ
+  for the range middle, and SMC BUY / stop / 2R; only the signal's lines keep a tag on the axis.
+
+### Fixed (review of the smart money and debate work)
+- Idea alerts and SMC paper trades were often found one whole candle late: the first look after
+  a candle's close came before that candle was stored, and the candle was then marked as done.
+  Now the look is repeated until the candle is there (up to 5 minutes), so alerts come at the
+  close and SMC paper trades open at the signal's price (only the candle that just closed).
+- A chart debate on a symbol with no candles is closed unscored after 3 days instead of waiting
+  for ever (and blocking newer ones); debates without a verdict no longer count as waiting.
+- A backtest run with no data for a symbol no longer shows as a result under the SMC signal.
+- A SELL signal's entry line is drawn in the sell colour; SMC marks sit on the right 7m candle.
+
 ### Added (smart money and the debates, measured)
 - The chart's ? Guide explains every smart money word (swing, structure, BOS, CHoCH, FVG, sweep,
   liquidity, premium / discount, OB, the SMC signal) with what to do; Jarvis explains them the

@@ -551,7 +551,11 @@ async def test_ob_signal_alerts_once_per_fresh_signal(api, monkeypatch):
         return {"trend": "up", "value_area": None,
                 "signals": [old, sig, near, rev, rt, brk, fl, cf]}  # fmt: skip
 
+    async def deep_pullback(pool, symbol, now=None):
+        return {"symbol": symbol, "ema": "up", "structure": "down", "side": "buy"}
+
     monkeypatch.setattr(setups_mod, "ob_signals", fake)
+    monkeypatch.setattr(setups_mod, "club_now", deep_pullback)
     bus = api.app.state.core.bus
     agent = SetupsAgent(api.pool, bus, ["BTCUSD"], "http://x", ob_symbols=["BTCUSD"], ob_minutes=7)
     # idea, near miss, reversal, retest, zone break, failed reversal and confluence
@@ -572,9 +576,13 @@ async def test_ob_signal_alerts_once_per_fresh_signal(api, monkeypatch):
         r["strategy"]
         for r in await api.pool.fetch("SELECT strategy FROM bot_trades WHERE mode = 'paper'")
     }
+    # the confluence BUY came with the 4h trend after the 4h structure broke down: the clubbed
+    # strategy took it too (and the alert says so)
     assert strategies == {
-        "confluence", "confluence_strong", "missed_reversal", "missed_retest", "missed_failed",
+        "confluence", "confluence_strong", "club_pullback", "missed_reversal", "missed_retest",
+        "missed_failed",
     }  # fmt: skip
+    assert cc["club"] and "Club setup: a deep pullback" in cc["note"]
     tr = jsonx.loads(t["trail"]) if isinstance(t["trail"], str) else t["trail"]
     assert tr == {"be_r": 0.8, "risk_pts": 400.0}  # break-even at +0.8R
     assert await agent.ob_signal_alerts(now + 10) == 0  # same 7m candle: not checked again

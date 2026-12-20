@@ -1,5 +1,6 @@
 import type { SeriesMarker, Time, UTCTimestamp } from "lightweight-charts";
-import { fmtPx, type PxLine } from "./obSignals";
+import { bucketStart } from "./chartTime";
+import { type PxLine } from "./obSignals";
 
 /** GET /market/smc (engine/analysis/smc.py): smart money concepts on the chart's timeframe. */
 export interface SmcSignal {
@@ -100,54 +101,77 @@ export function smcRecordLine(
 /** The timeframes the layer works on (the server reads up to 4h). */
 export const smcMinutes = (m: number) => (m >= 1 && m <= 240 ? m : null);
 
+/** How many of the newest marks of each kind keep their words; older ones are a bare mark. */
+export const SMC_LABELLED = { events: 4, sweeps: 2, signals: 3 } as const;
+/** Sweeps of the same side this many chart bars apart or closer are drawn once. */
+const SWEEP_MERGE_BARS = 8;
+
 /** Markers on the chart's bars: BOS / CHoCH where structure broke, $ where liquidity was swept,
- * and the SMC BUY / SELL signals (score out of 3). */
+ * and the SMC buy / sell signals (score out of 3). Kept readable: short words, only the newest
+ * few of each kind are labelled (older ones stay as a bare mark), and a run of sweeps of the
+ * same side is one mark. */
 export function smcMarkers(
   d: SmcData | undefined,
   chartMinutes: number,
 ): SeriesMarker<Time>[] {
   if (!d) return [];
   const span = chartMinutes * 60;
-  const at = (t: number) => (Math.floor(t / span) * span) as UTCTimestamp;
+  // the chart's bars start from midnight UTC (a 7m bar is not on the epoch grid)
+  const at = (t: number) => bucketStart(t, chartMinutes) as UTCTimestamp;
   const out: SeriesMarker<Time>[] = [];
-  for (const e of d.events) {
+  d.events.forEach((e, i) => {
     const up = e.side === "up";
+    const recent = i >= d.events.length - SMC_LABELLED.events;
+    const choch = e.kind === "CHoCH";
     out.push({
       time: at(e.time),
       position: up ? "aboveBar" : "belowBar",
       shape: "square",
-      color: e.kind === "CHoCH" ? "#a855f7" : "#64748b",
-      size: 0.6,
-      text: `${e.kind} ${up ? "↑" : "↓"}`,
+      color: choch ? "#a855f7" : "#64748b",
+      size: recent || choch ? 0.6 : 0.4,
+      text: recent ? `${e.kind}${up ? "↑" : "↓"}` : "",
     });
-  }
+  });
+  const sweeps: SmcData["sweeps"] = [];
   for (const s of d.sweeps) {
+    const prev = sweeps[sweeps.length - 1];
+    if (
+      prev &&
+      prev.side === s.side &&
+      s.time - prev.time <= SWEEP_MERGE_BARS * span
+    )
+      continue;
+    sweeps.push(s);
+  }
+  sweeps.forEach((s, i) => {
     const up = s.side === "up"; // the lows were swept: bullish
     out.push({
       time: at(s.time),
       position: up ? "belowBar" : "aboveBar",
       shape: "circle",
       color: "#f59e0b",
-      size: 0.6,
-      text: `$ ${up ? "lows" : "highs"} swept`,
+      size: 0.5,
+      text: i >= sweeps.length - SMC_LABELLED.sweeps ? "$" : "",
     });
-  }
-  for (const s of d.signals) {
+  });
+  d.signals.forEach((s, i) => {
     const buy = s.side === "buy";
+    const recent = i >= d.signals.length - SMC_LABELLED.signals;
     out.push({
       time: at(s.time),
       position: buy ? "belowBar" : "aboveBar",
       shape: buy ? "arrowUp" : "arrowDown",
       color: buy ? "#0d9488" : "#db2777",
-      size: 2,
-      text: `SMC ${buy ? "BUY" : "SELL"} ${fmtPx(s.entry)} (${s.score}/${s.max})`,
+      size: recent ? 1.5 : 1,
+      text: recent ? `${buy ? "BUY" : "SELL"} ${s.score}/${s.max}` : "",
     });
-  }
+  });
   return out;
 }
 
-/** Price lines: the open fair value gaps nearest the price (two each side), the middle of the
- * swing range, and the newest signal's entry, stop and 2R while it is fresh. */
+/** Price lines, kept few: the fair value gap the price is inside plus the nearest one above
+ * and below (each named once, on its near edge, no axis tag), the middle of the swing range
+ * (EQ), and the newest signal's entry, stop and 2R while it is fresh. */
 export function smcLines(
   d: SmcData | undefined,
   nowS: number,
@@ -156,34 +180,52 @@ export function smcLines(
   const out: PxLine[] = [];
   if (!d) return out;
   const px = d.price ?? 0;
-  const above = d.gaps.filter((g) => g.btm > px).slice(0, 2);
-  const below = d.gaps.filter((g) => g.top < px).slice(0, 2);
+  const above = d.gaps.filter((g) => g.btm > px).slice(0, 1);
+  const below = d.gaps.filter((g) => g.top < px).slice(0, 1);
   const inside = d.gaps.filter((g) => g.btm <= px && px <= g.top);
   for (const g of [...inside, ...above, ...below]) {
     const up = g.side === "up";
     const color = up ? "#14b8a6" : "#f472b6";
-    const name = up ? "bullish FVG" : "bearish FVG";
+    const name = up ? "FVG↑" : "FVG↓";
+    const nearTop = g.top < px; // a gap below the price: its top is the edge met first
     out.push(
-      { price: g.top, title: `${name} top`, color, dotted: true },
-      { price: g.btm, title: `${name} bottom`, color, dotted: true },
+      {
+        price: g.top,
+        title: nearTop ? name : "",
+        color,
+        dotted: true,
+        axis: false,
+      },
+      {
+        price: g.btm,
+        title: nearTop ? "" : name,
+        color,
+        dotted: true,
+        axis: false,
+      },
     );
   }
   if (d.range)
     out.push({
       price: d.range.eq,
-      title: "SMC range middle (premium / discount)",
+      title: "EQ",
       color: "#94a3b8",
       dotted: true,
+      axis: false,
     });
   const last = d.signals[d.signals.length - 1];
   if (last && nowS - last.close_time <= freshS) {
-    const tag = last.side === "buy" ? "SMC BUY" : "SMC SELL";
+    const buy = last.side === "buy";
     out.push(
-      { price: last.entry, title: `${tag} entry`, color: "#0d9488" },
-      { price: last.stop, title: "SMC stop (1R)", color: "#dc2626" },
+      {
+        price: last.entry,
+        title: buy ? "SMC BUY" : "SMC SELL",
+        color: buy ? "#0d9488" : "#db2777",
+      },
+      { price: last.stop, title: "SMC stop", color: "#dc2626" },
       {
         price: last.target_2r,
-        title: "SMC target 2R",
+        title: "SMC 2R",
         color: "#16a34a",
         dotted: true,
       },

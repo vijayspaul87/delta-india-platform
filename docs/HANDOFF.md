@@ -22,6 +22,11 @@ the autopilot and Jarvis books stay paper until the owner turns each one live.
 
 ## What is built (pointers, newest first)
 
+- Clubbed strategy `club_pullback` (PLAN, "Clubbed strategy"): confluence with the 4h trend
+  after the 4h structure broke against it; lab row + paper strategy; the only combination that
+  held on 2 years of BTC (53 trades: still thin). Smart money (SMC) layer, its lab rows and
+  paper strategies; graded chart debates. Research candles (2 years BTC 1m) are not in the
+  repo: reload with `engine/scripts` history loaders if a study is repeated.
 - P&L on the locked phone, opt-in per device (Settings > Alerts; PLAN §7 exception).
 - Jarvis's free brain: quick answers, built-in rules and answers learned every night from the
   owner's questions, no AI (JARVIS.md §8b). Jarvis in Hindi and Kannada (§8a).

@@ -584,12 +584,15 @@ async def grade_debates(pool: Any, now: datetime | None = None) -> int:
         )  # fmt: skip
         hlc = [(r["h"], r["l"], r["c"]) for r in bars]
         entry, stop, target = float(d["entry"]), float(d["stop"]), float(d["target"])
-        got = grade_plan(d["side"], entry, stop, target, hlc)
+        got: tuple[str, float | None] | None = grade_plan(d["side"], entry, stop, target, hlc)
         if got is None:
-            if (now - d["ts"]).total_seconds() < DEBATE_HOLD_H * 3600 or not hlc:
+            if (now - d["ts"]).total_seconds() < DEBATE_HOLD_H * 3600:
                 continue
             sign = 1 if d["side"] == "buy" else -1
-            got = ("expired", round(sign * (hlc[-1][2] - entry) / abs(entry - stop), 3))
+            # no candles in the whole window (a symbol not collected): closed unscored, so it
+            # does not wait for ever at the head of the queue
+            r = round(sign * (hlc[-1][2] - entry) / abs(entry - stop), 3) if hlc else None
+            got = ("expired", r)
         await pool.execute(
             "UPDATE jarvis_debates SET outcome = $2, r = $3, graded_at = $4 WHERE id = $1",
             d["id"], got[0], got[1], now,
@@ -603,6 +606,7 @@ async def debate_score(pool: Any) -> dict[str, Any]:
     DISAGREE when it did not; CAUTION is counted, not scored."""
     rows = await pool.fetch(
         "SELECT verdict, r::float8 AS r FROM jarvis_debates WHERE graded_at IS NOT NULL"
+        " AND r IS NOT NULL"
     )
     agree = [r["r"] for r in rows if r["verdict"] == "AGREE"]
     dis = [r["r"] for r in rows if r["verdict"] == "DISAGREE"]
@@ -611,7 +615,9 @@ async def debate_score(pool: Any) -> dict[str, Any]:
     d_ok = sum(1 for x in dis if x <= 0)
     n = len(agree) + len(dis)
     acc = round((a_ok + d_ok) / n, 3) if n else None
-    waiting = await pool.fetchval("SELECT count(*) FROM jarvis_debates WHERE graded_at IS NULL")
+    waiting = await pool.fetchval(
+        "SELECT count(*) FROM jarvis_debates WHERE graded_at IS NULL AND verdict IS NOT NULL"
+    )
     text = (
         f"AGREE right {a_ok} of {len(agree)}, DISAGREE right {d_ok} of {len(dis)}"
         + (f" ({round(acc * 100)}% right)" if acc is not None else "")

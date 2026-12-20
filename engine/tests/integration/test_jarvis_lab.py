@@ -54,20 +54,20 @@ async def test_run_tests_every_strategy_and_ranks(pg_pool, monkeypatch):
     r = await lab.latest(pg_pool)
     assert r["id"] == rid and r["status"] == "done" and r["summary"] == text
     rows = r["rows"]
-    assert len(rows) == 34  # 17 strategies x 2 symbols
+    assert len(rows) == 36  # 18 strategies x 2 symbols
     btc = [x for x in rows if x["symbol"] == "BTCUSD"]
     assert {x["strategy"] for x in btc} == {"mtf_trend", "ob_bands", "ob_zones_7m", "ob_zones_tp",
                                             "autopilot:pullback", "autopilot:countertrend",
                                             "frvp_poc", "confluence", "confluence_strong",
                                             "missed_near", "missed_reversal", "missed_retest",
-                                            "missed_failed", "smc_15m", "smc_60m", "smc_240m",
-                                            "smc_60m_trend"}  # fmt: skip
+                                            "missed_failed", "club_pullback", "smc_15m", "smc_60m",
+                                            "smc_240m", "smc_60m_trend"}  # fmt: skip
     assert all(x["verdict"] != "no data" for x in btc)
     assert all(x["verdict"] == "no data" for x in rows if x["symbol"] == "XAUTUSD")
     assert [lab.VERDICTS.index(x["verdict"]) for x in rows] == sorted(
         lab.VERDICTS.index(x["verdict"]) for x in rows
     )
-    assert text.startswith(f"Backtest #{rid}: 17 strategy runs on 8 days of Bybit history")
+    assert text.startswith(f"Backtest #{rid}: 18 strategy runs on 8 days of Bybit history")
     assert await pg_pool.fetchval("SELECT count(*) FROM order_intents") == 0
     assert await lab.run(pg_pool, rid) == "not queued"  # never twice
 

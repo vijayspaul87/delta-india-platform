@@ -245,7 +245,7 @@ export const LAYER_NOTE: Record<string, string> = {
   FRVP: "Volume profile over the last big swing, found automatically (30m swings; a move retracing under 61.8 % is a pullback, so the profile stays on the bigger leg). Orange POC = most traded price (support / resistance); yellow = thin-volume gaps price tends to move through fast.",
   "Auto trend":
     "Blue dashed: the 30m trend lines (from the 5-day high through the latest lower high = LH, from the 5-day low through the latest higher low = HL). Every timeframe draws its own: below 30m cyan minor lines too (e.g. LH 5m), above 30m its own blue lines (e.g. LH 4h). Down trend: sell near LH; up trend: buy near HL. A close through a line: the trend may be turning.",
-  SMC: "Smart money on this timeframe: CHoCH ↑/↓ (purple) = structure changed side, BOS = it broke on; $ = a wick took the highs / lows and closed back; dotted teal / pink lines = open bullish / bearish fair value gaps; grey dotted = the range middle (buy in the discount half, sell in premium). Teal ▲ SMC BUY / pink ▼ SMC SELL (score /3) = price came back into a gap on the side of the structure: entry, stop and 2R lines, and Use in the order card. Ideas only: you confirm every order. Every word explained: ? Guide.",
+  SMC: "Smart money on this timeframe: CHoCH ↑/↓ (purple) = structure changed side, BOS = it broke on; $ = a wick took the highs / lows and closed back; dotted teal / pink lines = open bullish / bearish fair value gaps; grey dotted = the range middle (buy in the discount half, sell in premium). Teal ▲ BUY / pink ▼ SELL (score /3) = price came back into a gap on the side of the structure: entry, stop and 2R lines, and Use in the order card. Only the newest marks carry words; older ones stay as bare marks. Ideas only: you confirm every order. Every word explained: ? Guide.",
   Drawings: "Your own lines, levels and boxes (Draw menu).",
   Table: "The Bayesian indicator's moving-average table.",
   Labels:
@@ -1120,7 +1120,7 @@ export function Charts({
         title: showLabels ? l.title : "",
         lineWidth: 1,
         lineStyle: l.dotted ? LineStyle.Dotted : LineStyle.Solid,
-        axisLabelVisible: showLabels,
+        axisLabelVisible: showLabels && l.axis !== false,
       }),
     );
   }, [smcData, sym, showLabels]);

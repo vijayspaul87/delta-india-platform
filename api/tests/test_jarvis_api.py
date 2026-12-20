@@ -304,11 +304,26 @@ async def test_debate_verdicts_graded_by_the_price(api):
     assert await book.grade_debates(pool, t2 + timedelta(hours=73)) == 1
     r = await pool.fetchrow("SELECT outcome, r FROM jarvis_debates WHERE task_id = $1", tid)
     assert r["outcome"] == "expired" and float(r["r"]) == 0.5
+    # a debate whose symbol has no candles in its whole window is closed unscored (it must not
+    # wait for ever), and one still without a verdict is not "waiting for the price"
+    gold = {"symbol": "XAUTUSD", "side": "sell", "entry": 4000, "stop": 4010}
+    g1 = (await api.req("POST", "/jarvis/debate", json=gold)).json()["id"]
+    await api.req("POST", "/jarvis/debate", json={**gold, "entry": 4001})  # no verdict yet
+    await pool.execute("UPDATE jarvis_tasks SET answer = 'Verdict: DISAGREE' WHERE id = $1", g1)
+    await book.save_debate(pool, g1)
+    assert (await book.debate_score(pool))["waiting"] == 1
+    t3 = await pool.fetchval("SELECT ts FROM jarvis_debates WHERE task_id = $1", g1)
+    assert await book.grade_debates(pool, t3 + timedelta(hours=73)) == 1
+    r = await pool.fetchrow("SELECT outcome, r FROM jarvis_debates WHERE task_id = $1", g1)
+    assert r["outcome"] == "expired" and r["r"] is None
+    s = await book.debate_score(pool)
+    assert (s["disagree"], s["waiting"]) == (1, 0)  # unscored: not in the accuracy
     # Jarvis reads them (and its record carries the score)
     c = T.Ctx(pool, None, None)
     tier, text, ok = await T.run_tool(c, "debates", {})
     assert ok and tier == "read"
     assert "AGREE right 2 of 2" in text and "BUY @ 50,000.00" in text and "target +2.00R" in text
+    assert "DISAGREE, expired (no candles to grade it)" in text
     assert "Chart debates: AGREE right 2 of 2" in book.record_text(await book.record(pool))
 
 

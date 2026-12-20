@@ -10,7 +10,7 @@ smart-money-concepts library by joshyattridge, which inspired this; nothing is c
   or unknown. Bearish breaks mirror it. The structure trend is the side of the last break.
 - Fair value gaps (FVG): three bars where the third's low is above the first's high (bullish;
   bearish mirrors). Gaps smaller than `MIN_GAP_ATR` x ATR are noise and skipped. A gap is filled
-  once price trades through its far edge.
+  once a bar closes beyond its far edge.
 - Liquidity sweeps: a wick through a swing high / low that closes back inside it (stops taken,
   then price returns).
 - Premium / discount: above / below the middle of the latest swing range.
@@ -42,6 +42,8 @@ STOP_ATR = 0.2
 SWEEP_BARS = 20
 ATR_LEN = 14
 MAX_MINUTES = 240
+MAX_DAYS = 60.0
+CACHE_MAX = 64
 _CACHE: dict[tuple[str, int, float], tuple[float, int, dict[str, Any]]] = {}
 
 
@@ -237,6 +239,7 @@ async def smc(
         "SELECT max(ts) FROM candles WHERE symbol = $1 AND resolution = '1m'", symbol
     )
     stamp = int(latest.timestamp()) if latest else 0
+    days = round(max(0.1, min(MAX_DAYS, days)), 1)
     key = (symbol, minutes, days)
     hit = _CACHE.get(key)
     if hit and hit[1] == stamp and time.monotonic() - hit[0] < 600:
@@ -252,6 +255,8 @@ async def smc(
     res["symbol"] = symbol
     if len(bars) < 2 * SWING + ATR_LEN:
         res["note"] = "not enough candles yet"
+    if len(_CACHE) >= CACHE_MAX:  # the oldest read goes (callers pass a handful of windows)
+        _CACHE.pop(min(_CACHE, key=lambda k: _CACHE[k][0]))
     _CACHE[key] = (time.monotonic(), stamp, res)
     return res
 
