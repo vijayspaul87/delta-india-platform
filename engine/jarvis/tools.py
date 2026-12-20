@@ -1152,6 +1152,15 @@ GUARD_KEYS = (
 GUARD_RANKS = {"bad_hours_mode": ("off", "warn", "block"), "edge_guard": ("off", "alert", "pause")}
 
 
+async def what_if_app(c: Ctx, a: dict[str, Any]) -> str:
+    from engine.common.trading.whatif import what_if, what_if_text
+
+    n = max(1, min(int(a.get("trades") or 3), 10))
+    days = max(1, min(int(a.get("days") or 30), 365))
+    sym = str(a["symbol"]).upper() if a.get("symbol") else None
+    return what_if_text(await what_if(c.pool, n, sym, days))
+
+
 async def report_card(c: Ctx, a: dict[str, Any]) -> str:
     from engine.common.trading.mycard import my_card
 
@@ -1607,6 +1616,15 @@ TOOLS: tuple[Tool, ...] = (
                "position": {"type": "string", "description": "plan_off: the position's symbol"},
                "turn": {"type": "string", "enum": ["trail", "partial"]}},
               ["kind", "why"]), propose),
+    Tool("what_if_app", "read", "What the app would have done with the OWNER's own recent"
+         " trades (also ones placed by hand on Delta itself): each of the last trades replayed"
+         " on 1m candles with the Risk page's stop-loss / take-profit, then with the trailing"
+         " stop, then with part profit, against what really happened; plus the worst / best"
+         " price and the biggest one-minute spike while it was open. Use it for 'what if the"
+         " app had managed my trade', 'would the app have handled that spike better'.",
+         _obj({"trades": {"type": "integer", "minimum": 1, "maximum": 10},
+               "symbol": {"type": "string"},
+               "days": {"type": "integer", "minimum": 1, "maximum": 365}}), what_if_app),
     Tool("report_card", "read", "The OWNER's own trading report card (bots left out): win rate,"
          " net after fees, profit factor, slippage vs plan, results by hour (IST), weekday,"
          " side, hold time and with / against the 4h trend; the losing hours; insights. Use it"

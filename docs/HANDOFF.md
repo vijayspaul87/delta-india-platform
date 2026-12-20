@@ -22,6 +22,12 @@ the autopilot and Jarvis books stay paper until the owner turns each one live.
 
 ## What is built (pointers, newest first)
 
+- `what_if_app` (Jarvis read tool, engine/common/trading/whatif.py): the owner's own closed
+  trades, also placed on Delta itself, replayed under the app's rules (guard stop / target,
+  trailing, part profit) against what happened. The owner asked for it to judge a manual
+  trade caught by a spike; the real data is on the server, so they ask Jarvis there.
+- Risk page `leave_external_positions` (off by default): the guard and the global trail /
+  part-profit switches skip positions opened on Delta itself.
 - Whole-code review (CHANGELOG "whole-code review" and "order safety"): findings fixed, and
   the owner's 8 decisions of 2026-12-20 built (dead-man bus ping, 60 s expiry of approved
   entries, kill `flatten_wanted` polled by Execution, Risk `account_data_fresh`, refused

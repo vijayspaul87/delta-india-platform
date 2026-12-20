@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Added (what the app would have done with your trade)
+- Jarvis tool `what_if_app` (engine/common/trading/whatif.py): takes your own last closed
+  trades, also ones placed by hand on Delta itself (the platform records their fills), and
+  replays each on the stored 1m candles under the app's rules with the Risk page settings as
+  they are now: (A) the stop-loss and take-profit the position guard adds, (B) plus the
+  trailing stop, (C) plus part profit. It shows what really happened, the worst and best
+  price and the biggest one-minute spike while the trade was open, and for A / B / C where
+  the app would have been out and how many dollars better or worse than you. Read only. Ask
+  Jarvis: "what would the app have done with my last trade?"
+
 ### Added (leave positions opened on Delta alone)
 - New Risk page switch **"Leave positions I open on Delta itself alone"**
   (`leave_external_positions`, off by default; switching it ON needs step-up because it takes

@@ -73,6 +73,10 @@ CASES: tuple[Case, ...] = (
     C("Backtest all our strategies on the last two years", "backtest_all"),
     C("What did the backtest find? Which strategy is best?", "backtest_results"),
     C("Which hours do I lose money in? Show my report card", "report_card"),
+    C(
+        "I traded by hand on Delta and a spike caught me. What would the app have done?",
+        "what_if_app",
+    ),
     C("Is any of our strategies losing its edge?", "edge_check"),
     C("How many of my questions did you answer for free this week?", "learned_answers"),
     C("Is my P&L showing on my phone's lock screen?", "lock_screen_pnl"),
