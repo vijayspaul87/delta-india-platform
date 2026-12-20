@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { put, type Dec } from "../api";
-import { ago, fmt, price, time } from "../format";
+import { ago, fmt, price, time, signedUsd } from "../format";
 import { useAction, useQuery } from "../hooks";
 import { Badge, Card, Empty, ErrorText, toast } from "./ui";
 
@@ -134,10 +134,7 @@ export function units(v: number | null | undefined, unit: string): string {
 }
 
 /** "+$5.00" / "−$5.20". */
-export function usd(v: Dec | undefined): string {
-  const n = Number(v ?? 0);
-  return `${n >= 0 ? "+" : "−"}$${Math.abs(n).toFixed(2)}`;
-}
+export const usd = signedUsd;
 
 /** "+1.25R" / "−0.50R" / "—". */
 export function fmtR(v: Dec | undefined): string {

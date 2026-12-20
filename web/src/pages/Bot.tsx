@@ -16,7 +16,7 @@ import { IdeasPanel } from "../components/IdeasPanel";
 import { STRATEGY_NAMES, isIdeaStrategy } from "../strategyNames";
 import { Inr } from "../components/Inr";
 import { RangeBar, rMultiple, rangeProgress } from "../components/RangeBar";
-import { ago, fmt, time } from "../format";
+import { ago, fmt, time, signedUsd } from "../format";
 import { useAction, useNow, useQuery } from "../hooks";
 import { navigate } from "../router";
 import { useLive } from "../stream";
@@ -180,10 +180,7 @@ export function ModeBadge({ mode }: { mode: BotMode | "paper" | "live" }) {
   return <Badge kind={MODE[mode].kind}>{MODE[mode].label}</Badge>;
 }
 
-const usd = (v: Dec | undefined) => {
-  const n = Number(v ?? 0);
-  return `${n >= 0 ? "+" : "−"}$${Math.abs(n).toFixed(2)}`;
-};
+const usd = signedUsd;
 const pnlCls = (v: Dec | undefined) =>
   Number(v ?? 0) > 0 ? "pos" : Number(v ?? 0) < 0 ? "neg" : "";
 

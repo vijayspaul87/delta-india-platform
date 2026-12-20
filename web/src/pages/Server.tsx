@@ -202,7 +202,7 @@ export function Server() {
                 {s.load.load15} on {s.load.cpus} cores)
               </dd>
               <dt>Up for</dt>
-              <dd>{s.load.uptime_days ?? "—"} days</dd>
+              <dd>{upFor(s.load.uptime_days)}</dd>
               <dt>Version</dt>
               <dd>
                 <code>{s.version.head ?? "—"}</code>{" "}
@@ -318,4 +318,12 @@ export function Server() {
       )}
     </div>
   );
+}
+
+/** "3.2 days", or hours when under a day ("0 days" read as if it had just crashed). */
+export function upFor(days: number | null | undefined): string {
+  if (days == null) return "—";
+  if (days >= 1) return `${days} days`;
+  const h = Math.round(days * 24);
+  return h < 1 ? "under an hour" : `${h} h`;
 }

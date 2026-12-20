@@ -5269,3 +5269,26 @@ td label.check.trail-box {
 .odds-line { margin: 0.4rem 0; line-height: 1.35; }
 .odds-line p { margin: 0.15rem 0; }
 .jv-learned { margin: 0.25rem 0; }
+
+/* UI pass 2026-12-20 */
+/* a checkbox or radio with its words: always on one line (labels default to a column) */
+label:has(> input[type="checkbox"]:first-child),
+label:has(> input[type="radio"]:first-child) {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+@media (max-width: 640px) {
+  /* every Jarvis tab visible on a phone (they used to run off the right edge) */
+  .jv-tabs { flex-wrap: wrap; overflow-x: visible; }
+  .jv-tabs button { padding: 10px 12px; }
+  /* card links ("All →", "Details →") big enough for a thumb */
+  .card > header .actions > a {
+    display: inline-flex; align-items: center; min-height: 36px; padding: 0 6px;
+  }
+  .badge.deadman { min-height: 28px; display: inline-flex; align-items: center; }
+}
+@media (max-width: 640px) {
+  /* strategy board stacks on a phone: skip the empty stages there */
+  .board > .column:not(:has(.card)) { display: none; }
+}

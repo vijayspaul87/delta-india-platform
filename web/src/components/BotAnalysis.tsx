@@ -2,6 +2,7 @@ import { EdgeCheck } from "./EdgeCheck";
 import { useState } from "react";
 import { useQuery } from "../hooks";
 import { Badge, Card, Empty, ErrorText, Tabs } from "./ui";
+import { signedUsd } from "../format";
 
 export interface SplitRow {
   key: string;
@@ -79,8 +80,7 @@ const VERDICT: Record<StrategyResult["verdict"], [string, string]> = {
 
 export const r = (v: number | null | undefined) =>
   v == null ? "—" : `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(2)}R`;
-const usd = (v: number | null | undefined) =>
-  v == null ? "—" : `${v >= 0 ? "+" : "−"}$${Math.abs(v).toFixed(2)}`;
+const usd = signedUsd;
 const cls = (v: number | null | undefined) =>
   v == null || v === 0 ? "" : v > 0 ? "pos" : "neg";
 

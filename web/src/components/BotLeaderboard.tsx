@@ -3,6 +3,7 @@ import { isIdeaStrategy, strategyLabel } from "../strategyNames";
 import { useQuery } from "../hooks";
 import { Link } from "../router";
 import { Badge, Card, Empty, ErrorText, Tabs } from "./ui";
+import { signedUsd } from "../format";
 
 export interface LeaderRow {
   rank: number;
@@ -41,8 +42,7 @@ const PERIODS = [
 
 export const rTxt = (v: number | null | undefined) =>
   v == null ? "—" : `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(2)}R`;
-export const usdTxt = (v: number) =>
-  `${v >= 0 ? "+" : "−"}$${Math.abs(v).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+export const usdTxt = signedUsd;
 const cls = (v: number | null | undefined) => (!v ? "" : v > 0 ? "pos" : "neg");
 
 /** Who is in the lead: the leader by R so far, if anyone is up. */

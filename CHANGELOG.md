@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Changed (screen-by-screen pass on desktop and phone)
+- Every screen checked on desktop, Android and iPhone sizes: no page scrolls sideways, no
+  console errors.
+- Phone: all Jarvis tabs show (Lab and Code used to run off the right edge); a checkbox and its
+  words stay on one line everywhere (News "Major only" had its label under the box); card
+  links ("All →", "Details →") and the dead-man badge are big enough for a thumb; the
+  Strategies board skips empty stages.
+- Money is shown one way everywhere: "+$4.40", "−$1,234.50", "$0.00" (the leaderboard showed
+  "+$4.4" and "+$0").
+- Server page: up-time in hours under a day ("5 h", not "0 days").
+
 ### Added (one script for a new machine; tidy-up)
 - `bash scripts/bootstrap.sh --user NAME` sets up a new Mac or Linux machine in one go: tools
   (git, uv, Python 3.12, Docker), `.env` from `.env.example` (mode 600, random local database

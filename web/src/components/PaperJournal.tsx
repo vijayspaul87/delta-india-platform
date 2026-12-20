@@ -3,7 +3,7 @@
 // a per-strategy and long / short split, and notes on each trade.
 import { useMemo, useState } from "react";
 import { put } from "../api";
-import { duration, fmt, pnlClass, price, signed, time } from "../format";
+import { duration, fmt, pnlClass, price, signed, time, signedUsd } from "../format";
 import { useAction, useQuery } from "../hooks";
 import { groupStats, paperStats, pfText, type PaperStats, type PaperTrade } from "../paperStats";
 import { Link } from "../router";
@@ -18,8 +18,7 @@ const RESULT: Record<string, [string, string]> = {
 };
 
 const r2 = (v: number | null) => (v === null ? "—" : `${v >= 0 ? "+" : ""}${fmt(v, 2)}R`);
-const usd = (v: number | null) =>
-  v === null ? "—" : `${v >= 0 ? "+" : "−"}$${fmt(Math.abs(v))}`;
+const usd = signedUsd;
 
 export function PaperJournal({ symbols }: { symbols: string[] }) {
   const [strategy, setStrategy] = useState("");

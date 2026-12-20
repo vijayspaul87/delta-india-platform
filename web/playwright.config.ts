@@ -22,7 +22,7 @@ export default defineConfig({
     { name: "desktop", use: { ...devices["Desktop Chrome"] }, testIgnore: /mobile/ },
     { name: "android", use: { ...devices["Pixel 7"] }, testMatch: /mobile/ },
     // WebKit is not installed in CI/cloud: iPhone viewport + UA on Chromium. The real iPhone
-    // check is manual (docs/phase5-acceptance.md).
+    // check is manual (docs/archive/phase5-acceptance.md).
     { name: "iphone", use: { ...devices["iPhone 14"], browserName: "chromium" }, testMatch: /mobile/ },
   ],
   webServer: {

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { put, type Dec } from "../api";
-import { fmt, price, time } from "../format";
+import { fmt, price, time, signedUsd } from "../format";
 import { useAction, useQuery } from "../hooks";
 import { BASE } from "../router";
 import { Badge, Card, Empty, ErrorText, toast } from "./ui";
@@ -57,10 +57,7 @@ export const IDEA_TYPES = [
 ] as const;
 const LABEL: Record<string, string> = Object.fromEntries(IDEA_TYPES.map(([n, l]) => [n, l]));
 
-const usd = (v: Dec | null | undefined) => {
-  const n = Number(v ?? 0);
-  return `${n >= 0 ? "+" : "−"}$${Math.abs(n).toFixed(2)}`;
-};
+const usd = signedUsd;
 const RESULT: Record<string, [string, string]> = {
   tp: ["ok", "target hit"],
   sl: ["critical", "stopped"],

@@ -11,7 +11,7 @@ import { crosshairLabel, tickLabel } from "./axisTime";
 import { TickMarkType, type UTCTimestamp } from "lightweight-charts";
 import { defaultPanels } from "./pages/MultiChart";
 import { sheetCalc } from "./pages/QuickTrade";
-import { bytes } from "./pages/Server";
+import { bytes, upFor } from "./pages/Server";
 import { heartbeatAge, paramErrors, runnerMode, winRate } from "./pages/Bot";
 import { fixesFor, leverageChoices, maxAllowedSize } from "./components/RiskFixes";
 import { shouldLock } from "./lock";
@@ -22,6 +22,7 @@ import { match } from "./router";
 import { chartTabUrl, fillMarkers, mergeBars, recentBars } from "./pages/Charts";
 import type { Candle } from "./api";
 import type { Fill } from "./api";
+import { signedUsd } from "./format";
 
 describe("router.match", () => {
   it("matches params and optional params", () => {
@@ -485,5 +486,24 @@ describe("chart time axis (local time, like Delta)", () => {
   });
   it("shows the full date and time on the crosshair", () => {
     expect(crosshairLabel(t, "Asia/Kolkata")).toBe("Tue 15 Dec '26 14:35");
+  });
+});
+
+describe("server up-time", () => {
+  it("shows hours under a day, days after", () => {
+    expect(upFor(null)).toBe("—");
+    expect(upFor(0)).toBe("under an hour");
+    expect(upFor(0.1)).toBe("2 h");
+    expect(upFor(3.2)).toBe("3.2 days");
+  });
+});
+
+describe("signed dollars", () => {
+  it("one style for every money cell", () => {
+    expect(signedUsd("4.4")).toBe("+$4.40");
+    expect(signedUsd(0)).toBe("$0.00");
+    expect(signedUsd(-1234.5)).toBe("\u2212$1,234.50");
+    expect(signedUsd(null)).toBe("—");
+    expect(signedUsd(undefined)).toBe("—");
   });
 });

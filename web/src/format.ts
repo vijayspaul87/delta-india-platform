@@ -117,3 +117,11 @@ export function outcome(r: {
     why = "price is already past that stop, it would trigger at once";
   return `${r.status}${why ? ` (${why})` : ""}`;
 }
+
+/** Signed dollars, one style everywhere: "+$1,234.50" / "−$4.10" / "$0.00" / "—" (no value). */
+export function signedUsd(v: Dec | null | undefined): string {
+  const n = num(v);
+  if (n === null) return "—";
+  if (Math.abs(n) < 0.005) return "$0.00";
+  return `${n > 0 ? "+" : "\u2212"}$${fmt(Math.abs(n))}`;
+}

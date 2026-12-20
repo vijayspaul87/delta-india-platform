@@ -12,7 +12,7 @@ import {
 } from "../api";
 import type { Preset } from "./BracketPresets";
 import { canBreakeven, roundToTick, unrealizedPnl } from "../calc";
-import { fmt, num, outcome, price } from "../format";
+import { fmt, num, outcome, price, signedUsd } from "../format";
 import { useAction, useMark, useQuery } from "../hooks";
 import { BASE } from "../router";
 import { OrderSheet } from "../pages/QuickTrade";
@@ -57,11 +57,7 @@ const store = {
 };
 
 /** "+$12.30" / "−$4.10" / "—". */
-export function usd(v: number | null | undefined): string {
-  if (v === null || v === undefined || !Number.isFinite(v)) return "—";
-  if (Math.abs(v) < 0.005) return "$0.00";
-  return `${v >= 0 ? "+" : "−"}$${fmt(Math.abs(v))}`;
-}
+export const usd = signedUsd;
 const cls = (v: number | null | undefined) =>
   v === null || v === undefined || Math.abs(v) < 0.005 ? "muted" : v > 0 ? "pos" : "neg";
 
