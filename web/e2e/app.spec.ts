@@ -1136,7 +1136,7 @@ test("jarvis: tabs, one section at a time, the tab survives a reload and opens f
   }
   await page.reload();
   await expect(page.getByTestId("jv-lang")).toHaveValue("kn");
-  await expect(page.getByTestId("jv-lang").locator("option")).toHaveText(["English", "हिन्दी", "ಕನ್ನಡ"]);
+  await expect(page.getByTestId("jv-lang").locator("option")).toHaveText(["English / mixed", "हिन्दी", "ಕನ್ನಡ"]);
   if (await handsFree.count()) await expect(handsFree).not.toBeChecked();
   await expect(page.getByTestId("jv-tab-lab")).toHaveAttribute("aria-selected", "true");
   await expect(page.getByTestId("jv-lab")).toBeVisible();

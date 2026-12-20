@@ -3,7 +3,7 @@
 from pathlib import Path
 
 from engine.jarvis import quick, screen
-from engine.jarvis.indic import to_english
+from engine.jarvis.indic import reply_lang, to_english
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -50,3 +50,26 @@ def test_quick_answers_in_hindi_and_kannada():
 
 def test_screen_hint_reads_kannada():
     assert screen.looks_like_screen(to_english("ಚಿನ್ನದ ಚಾರ್ಟ್ ಹದಿನೈದು ನಿಮಿಷ"))
+
+
+# question -> the language Jarvis answers in (the web app's langOfText has the same cases)
+REPLY_CASES = [
+    ("what is the btc price", "en"),
+    ("BTC 15m chart", "en"),
+    ("how is gold doing today?", "en"),
+    ("btc price kya hai", "hi"),
+    ("sona kaisa hai?", "hi"),
+    ("btc bele eshtu", "kn"),
+    ("gold bele hege ide", "kn"),
+    ("ಬಿಟ್‌ಕಾಯಿನ್ ಬೆಲೆ ಎಷ್ಟು", "kn"),
+    ("बिटकॉइन की कीमत", "hi"),
+    ("show me the gold chart torisu", "en"),  # most words English
+    ("btc chart torisu", "kn"),  # trading words count for nothing
+    ("ok", "en"),
+    ("", "en"),
+]
+
+
+def test_answer_in_the_language_of_the_question():
+    for text, want in REPLY_CASES:
+        assert reply_lang(text) == want, text

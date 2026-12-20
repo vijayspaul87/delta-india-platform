@@ -112,6 +112,9 @@ describe("voice", () => {
     expect(wakeCommand("Monkey")).toBe("");
     expect(wakeCommand("मंकी आज बीटीसी क्यों नहीं")).toBe("आज बीटीसी क्यों नहीं");
     expect(wakeCommand("ಮಂಕಿ ಚಿನ್ನ ಹೇಗಿದೆ")).toBe("ಚಿನ್ನ ಹೇಗಿದೆ");
+    // other ways the Kannada / Hindi recognizers write it
+    expect(wakeCommand("ಹೇ ಮಾಂಕಿ ಬಿಟಿಸಿ")).toBe("ಬಿಟಿಸಿ");
+    expect(wakeCommand("मांकी सोना")).toBe("सोना");
     expect(wakeCommand("I told monkey about it")).toBeNull(); // not addressed to Jarvis
     expect(wakeCommand("Jarvis what is the price")).toBeNull(); // the old wake word is gone
     expect(wakeCommand("the market is up")).toBeNull();

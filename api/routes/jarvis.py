@@ -41,7 +41,8 @@ router = APIRouter(tags=["jarvis"])
 
 class AskBody(BaseModel):
     text: str = Field(min_length=2, max_length=2000)
-    # The language the owner spoke or picked; Jarvis answers in it.
+    # The language picked for the microphone. Jarvis answers in the language the question is
+    # written in (indic.reply_lang): English text gets English even with Kannada picked.
     lang: Literal["en", "hi", "kn"] = "en"
     # spoken or typed: the free brain learns from both (engine/jarvis/brain.py)
     via: Literal["text", "voice"] = "text"
@@ -499,6 +500,7 @@ async def ask(body: AskBody, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: 
     the AI and for nothing (engine/jarvis/quick.py), even with Jarvis off or over budget."""
     s = c.st.settings
     asked = body.text.strip()
+    lang = indic.reply_lang(asked)
     q = quick.match(asked)
     if q is None or q.kind == "unclear":
         # the free brain: Time Machine, built-in rules, answers learned from the AI's
@@ -511,7 +513,7 @@ async def ask(body: AskBody, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: 
             except Exception:  # a free answer that fails goes on as before
                 log.warning("free answer %s failed", hit.how, exc_info=True)
             else:
-                text, model, spent = await _in_lang(s, text, body.lang)
+                text, model, spent = await _in_lang(s, text, lang)
                 tid = await brain.record(c.st.pool, text=asked, hit=hit, answer_text=text,
                                          by=c.actor, via=body.via, model=model,
                                          cost_usd=spent)  # fmt: skip
@@ -521,14 +523,14 @@ async def ask(body: AskBody, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: 
         try:
             text = await quick.answer(
                 T.Ctx(pool=c.st.pool, bus=c.st.bus, actor=c.actor), q,
-                daily_usd=s.jarvis_daily_usd, lang=body.lang,
+                daily_usd=s.jarvis_daily_usd, lang=lang,
             )  # fmt: skip
         except Exception:  # a quick answer that fails goes to the AI as before
             log.warning("quick answer %s failed", q.kind, exc_info=True)
         else:
             model, spent = "none", 0.0
             if q.kind not in quick.FIXED:
-                text, model, spent = await _in_lang(s, text, body.lang)
+                text, model, spent = await _in_lang(s, text, lang)
             tid = await quick.record(c.st.pool, text=asked, q=q, answer_text=text, by=c.actor,
                                      model=model, cost_usd=spent)  # fmt: skip
             await c.st.pool.execute("UPDATE jarvis_tasks SET via = $2 WHERE id = $1", tid, body.via)
@@ -569,7 +571,7 @@ async def ask(body: AskBody, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: 
         trigger_kind="ask",
         title=f"You asked: {text[:200]}",
         prompt=f"The owner asks:\n<question>\n{text}\n</question>"
-        + (f"\n{LANG_RULE[body.lang]}{LANG_KEEP}" if body.lang in LANG_RULE else ""),
+        + (f"\n{LANG_RULE[lang]}{LANG_KEEP}" if lang in LANG_RULE else ""),
         model=s.jarvis_ask_model or s.jarvis_deep_model,
         by=c.actor,
     )

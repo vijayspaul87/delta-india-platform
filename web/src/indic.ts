@@ -53,3 +53,26 @@ export function toEnglish(text: string): string {
 export function isIndic(text: string): boolean {
   return INDIC.test(text);
 }
+
+const REPLY = (WORDS as unknown as { reply: { hi: string[]; kn: string[]; neutral: string[] } }).reply;
+const HI = new Set(REPLY.hi);
+const KN = new Set(REPLY.kn);
+const NEUTRAL = new Set(REPLY.neutral);
+
+/** The language to answer in: the one most of the words are in (same rule as the server's
+ * indic.reply_lang). Kannada / Devanagari script counts for its language, Hindi and Kannada
+ * words in English letters for theirs, symbols, numbers and trading words for none; a tie goes
+ * to English. The microphone's language only says what to listen for. */
+export function langOfText(text: string): "en" | "hi" | "kn" {
+  const n = { en: 0, hi: 0, kn: 0 };
+  for (const t of norm(text).match(/[^\s?!.,।:;"“”()]+/g) ?? []) {
+    if (/[\u0C80-\u0CFF]/.test(t)) n.kn++;
+    else if (/[\u0900-\u097F]/.test(t)) n.hi++;
+    else if (NEUTRAL.has(t) || !/\p{L}/u.test(t)) continue;
+    else if (KN.has(t)) n.kn++;
+    else if (HI.has(t)) n.hi++;
+    else n.en++;
+  }
+  const best = n.kn >= n.hi ? "kn" : "hi";
+  return n[best] > n.en ? best : "en";
+}

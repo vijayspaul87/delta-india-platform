@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Fixed (Jarvis answers in your language)
+- Jarvis answered in the language picked for the mic (Kannada) even when you typed or spoke
+  English. It now answers in the language most of your words are in: English, Hindi or
+  Kannada, in their script or typed in English letters ("btc bele eshtu", "sona kaisa hai"),
+  mixed questions by majority, trading words and symbols not counted, a tie in English. Screen
+  command replies ("Opening …") and read-aloud answers follow the same rule, so an English
+  answer is spoken with an English voice (before, a phone without a Kannada voice stayed silent).
+- The wake word is heard in more of the ways the Hindi / Kannada recognizers write "Monkey"
+  (ಮಾಂಕಿ, ಮನ್ಕಿ, मांकी, ...). The mic picker's English is now "English / mixed".
+
 ### Added (Time Machine odds on the chart)
 - The chart's trading band (full-screen chart, multi-chart; on a phone when the band is open)
   shows "Odds, next 8 h" for its stop / target as a **Long** and as a **Short** before you pick a

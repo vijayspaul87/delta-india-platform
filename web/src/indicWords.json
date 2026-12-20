@@ -462,5 +462,11 @@
   "ಹೋಗೋಣ": "go to",
   "ಹೋಮ್": "home",
   "ಹೌದು": "yes"
+ },
+ "reply": {
+  "_doc": "Which language Jarvis answers in (indic.reply_lang / web langOfText): words of Hindi and Kannada spelled in English letters, and words that count for no language (symbols, trading words). The question's language is the one most of its words are in; a tie goes to English.",
+  "hi": ["kya", "kyaa", "hai", "hain", "haan", "nahi", "nahin", "kaisa", "kaise", "kaisi", "kitna", "kitni", "kitne", "kab", "kahan", "kaun", "kyun", "kyon", "batao", "bata", "bolo", "dikhao", "dikha", "kholo", "karo", "kar", "mera", "meri", "mere", "mujhe", "abhi", "aaj", "kal", "aur", "bhi", "toh", "ho", "raha", "rahi", "rahe", "gaya", "gayi", "wala", "wali", "ka", "ki", "ke", "ko", "se", "mein", "par", "ab", "bas", "ruko", "sona", "chandi", "bhav", "daam", "faayda", "fayda", "nuksaan", "nuksan", "ghante", "ghanta", "hoon", "tere", "teri", "accha", "acha", "theek", "thik", "chalo", "lagao", "lagaa", "becho", "khareedo", "kharido"],
+  "kn": ["enu", "yenu", "eshtu", "estu", "yeshtu", "hege", "heg", "yaavaga", "yavaga", "elli", "yaaru", "yake", "yaake", "ide", "idhe", "ideya", "illa", "beku", "beda", "maadi", "madi", "maadu", "madu", "haaki", "haaku", "haki", "haku", "torisu", "torisi", "torsu", "torsi", "nodona", "nodi", "nodu", "nanna", "nange", "ninna", "namma", "eega", "iga", "ivattu", "naale", "ninne", "gante", "nimisha", "minisha", "bele", "bangara", "belli", "laabha", "labha", "nashta", "swalpa", "tumba", "sari", "haudu", "houdu", "oppan", "hogi", "hogu", "tegedu", "tegi", "chinna", "guru", "maga", "alli", "ge", "alla", "aaytu", "aytu", "kodi", "kodu", "heli", "helu", "banni", "baa"],
+  "neutral": ["btc", "btcusd", "bitcoin", "gold", "xau", "xaut", "xautusd", "eth", "price", "chart", "stop", "sl", "tp", "target", "long", "short", "buy", "sell", "pnl", "p&l", "r", "position", "positions", "trade", "trades", "order", "orders", "jarvis", "ok", "okay", "minute", "minutes", "hour", "hours", "min", "hr", "h", "m", "usd", "inr", "delta", "bot", "autopilot", "candle", "candles", "trend", "rsi", "ema", "odds"]
  }
 }

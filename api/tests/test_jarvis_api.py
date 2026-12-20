@@ -169,11 +169,19 @@ async def test_ask_in_hindi_or_kannada(api):
     await api.create_user()
     await api.login()
     pool = api.pool
-    for lang, word in (("hi", "Hindi"), ("kn", "Kannada")):
-        r = await api.req("POST", "/jarvis/ask", json={"text": "sona kaisa hai?", "lang": lang})
+    # the answer follows the question's words, whatever the mic was set to
+    for text, mic, word in (
+        ("sona kaisa hai?", "kn", "Hindi"),
+        ("nanna plan enu ide nange heli", "hi", "Kannada"),
+        ("how is gold doing today?", "kn", None),
+    ):
+        r = await api.req("POST", "/jarvis/ask", json={"text": text, "lang": mic})
         assert r.status_code == 200
         p = await pool.fetchval("SELECT prompt FROM jarvis_tasks WHERE id = $1", r.json()["id"])
-        assert f"Answer in simple spoken {word}" in p and "BTCUSD" in p
+        if word:
+            assert f"Answer in simple spoken {word}" in p and "BTCUSD" in p
+        else:
+            assert "Answer in simple spoken" not in p
     r = await api.req("POST", "/jarvis/ask", json={"text": "hola", "lang": "es"})
     assert r.status_code == 422
 

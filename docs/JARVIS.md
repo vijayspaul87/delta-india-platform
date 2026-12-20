@@ -138,8 +138,12 @@ One living screen, our own look (dark, cyan accent), works on the phone.
   kill switch is on. The ask box stays under every tab. The tab survives a reload and a link
   such as `/app/jarvis#lab` opens that tab.
 - **Languages and hands-free** (2026-12-18): English, Hindi or Kannada (browser speech
-  recognition `en-IN` / `hi-IN` / `kn-IN`; `POST /jarvis/ask` takes `lang` and the prompt asks
-  for the answer in that language). Hands-free reopens the mic after each spoken answer until
+  recognition `en-IN` / `hi-IN` / `kn-IN`). The picker only sets what the browser listens for;
+  since 2026-12-20 Jarvis answers in the language most of the question's words are in
+  (`indic.reply_lang`, web `langOfText`; Hindi / Kannada in English letters count, trading
+  words and symbols count for nothing, a tie is English), so an English question gets English
+  with Kannada picked. "English / mixed" (en-IN) suits mixed speech: it writes Hindi / Kannada
+  words in English letters. The answer is read aloud with the voice of its own language. Hands-free reopens the mic after each spoken answer until
   a stop word, silence, or a tap. Heads-up alerts read aloud on other screens stay English.
 - **Always listening** (2026-12-19, off by default): the mic stays open while the Jarvis page
   is open (the browser's continuous recognition, restarted when it ends, backing off after

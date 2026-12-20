@@ -66,3 +66,40 @@ def to_english(text: str) -> str:
 
 def is_indic(text: str) -> bool:
     return bool(INDIC.search(text))
+
+
+KANNADA = re.compile(r"[\u0C80-\u0CFF]")
+DEVANAGARI = re.compile(r"[\u0900-\u097F]")
+TOKEN = re.compile(r"[^\s?!.,।:;\"“”()]+")
+
+
+@cache
+def _reply_words() -> tuple[frozenset[str], frozenset[str], frozenset[str]]:
+    r = json.loads((Path(__file__).parent / "indic_words.json").read_text("utf-8"))["reply"]
+    return frozenset(r["hi"]), frozenset(r["kn"]), frozenset(r["neutral"])
+
+
+def reply_lang(text: str) -> str:
+    """The language to answer in: the one most of the question's words are in ("en", "hi" or
+    "kn"). Words in Kannada or Devanagari script count for their language, Hindi and Kannada
+    words spelled in English letters ("btc bele eshtu", "sona kaisa hai") for theirs, symbols,
+    numbers and trading words for none; a tie goes to English. The microphone's language only
+    tells the browser what to listen for: an English question gets an English answer.
+    (The web app's langOfText in web/src/indic.ts is the same rule.)"""
+    hi_w, kn_w, neutral = _reply_words()
+    n = {"en": 0, "hi": 0, "kn": 0}
+    for t in TOKEN.findall(norm(text)):
+        if KANNADA.search(t):
+            n["kn"] += 1
+        elif DEVANAGARI.search(t):
+            n["hi"] += 1
+        elif t in neutral or not any(ch.isalpha() for ch in t):
+            continue
+        elif t in kn_w:
+            n["kn"] += 1
+        elif t in hi_w:
+            n["hi"] += 1
+        else:
+            n["en"] += 1
+    best = "kn" if n["kn"] >= n["hi"] else "hi"
+    return best if n[best] > n["en"] else "en"

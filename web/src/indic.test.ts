@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { askIn, guessCommand, parseCommand, sayIn, yesNo } from "./commands";
-import { toEnglish } from "./indic";
+import { langOfText, toEnglish } from "./indic";
 
 describe("Hindi and Kannada screen commands", () => {
   it("reads Kannada script, with endings and joiners", () => {
@@ -43,4 +43,24 @@ describe("Hindi and Kannada screen commands", () => {
     expect(yesNo("हाँ")).toBe("yes");
     expect(yesNo("नहीं")).toBe("no");
   });
+});
+
+describe("the answer's language follows the words, not the mic", () => {
+  // the same cases as engine/tests/unit/test_indic.py REPLY_CASES
+  const cases: [string, string][] = [
+    ["what is the btc price", "en"],
+    ["BTC 15m chart", "en"],
+    ["how is gold doing today?", "en"],
+    ["btc price kya hai", "hi"],
+    ["sona kaisa hai?", "hi"],
+    ["btc bele eshtu", "kn"],
+    ["gold bele hege ide", "kn"],
+    ["ಬಿಟ್‌ಕಾಯಿನ್ ಬೆಲೆ ಎಷ್ಟು", "kn"],
+    ["बिटकॉइन की कीमत", "hi"],
+    ["show me the gold chart torisu", "en"],
+    ["btc chart torisu", "kn"],
+    ["ok", "en"],
+    ["", "en"],
+  ];
+  it.each(cases)("%s -> %s", (text, want) => expect(langOfText(text)).toBe(want));
 });

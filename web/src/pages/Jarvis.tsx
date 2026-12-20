@@ -64,6 +64,7 @@ import {
 import { ErrorText, toast } from "../components/ui";
 import { askIn, type Command, commandFrom, confirmByVoice, guessCommand, logScreenCommand, parseCommand, runCommand, sayIn, type ScreenFields } from "../commands";
 import { JarvisNeural } from "../components/JarvisNeural";
+import { langOfText } from "../indic";
 import {
   bcpOf,
   canListen,
@@ -949,12 +950,12 @@ export function JarvisPage() {
   const picked = s?.tasks.find((t) => t.id === sel) ?? null;
   const askJarvis = (asked: string, byVoice: boolean) =>
     act.run(async () => {
-      const r = await post<{ id: number; screen?: ScreenFields }>("/jarvis/ask", { text: asked, lang, via: byVoice ? "voice" : "text" });
+      const r = await post<{ id: number; screen?: ScreenFields }>("/jarvis/ask", { text: asked, lang: langOfText(asked), via: byVoice ? "voice" : "text" });
       setText("");
       // Jarvis's small reader turned odd wording into a screen command: run it here
       const sc = r.screen ? commandFrom(r.screen) : null;
       if (sc) {
-        runIt(sc, byVoice);
+        runIt(sc, byVoice, asked);
         q.reload();
         return;
       }
@@ -1005,24 +1006,26 @@ export function JarvisPage() {
   };
   // screen commands ("open BTC 7 minute chart full screen with trendlines", "go to positions")
   // run here at once; anything else is a question for Jarvis
-  const runIt = (c: Command, byVoice: boolean) => {
+  // what Jarvis says back is in the language of what was said or typed, not the mic's
+  const runIt = (c: Command, byVoice: boolean, asked: string) => {
     setText("");
     setGuess(null);
     setConvoOn(false);
-    toast("ok", sayIn(c, bcpOf(lang)));
-    runCommand(c, { speakIt: byVoice && voiceOn, lang: bcpOf(lang), onBlocked: () => onBlocked() });
+    const bl = bcpOf(langOfText(asked));
+    toast("ok", sayIn(c, bl));
+    runCommand(c, { speakIt: byVoice && voiceOn, lang: bl, onBlocked: () => onBlocked() });
   };
   const doCommand = (asked: string, byVoice: boolean): boolean => {
     const c = parseCommand(asked);
     if (!c) return false;
-    runIt(c, byVoice);
+    runIt(c, byVoice, asked);
     return true;
   };
   // near misses ("is the gold 15 chart there"): ask "Did you mean …?" before running anything
   const [guess, setGuess] = useState<{ c: Command; asked: string } | null>(null);
   const takeGuess = (g: { c: Command; asked: string }, byVoice: boolean) => {
     logScreenCommand(g.asked, g.c, "guess");
-    runIt(g.c, byVoice);
+    runIt(g.c, byVoice, g.asked);
   };
   const ask = (asked: string = text, byVoice = false) => {
     if (doCommand(asked, byVoice)) return;
@@ -1033,7 +1036,7 @@ export function JarvisPage() {
     if (byVoice && voiceOn) {
       setVoice("speaking");
       confirmByVoice(g, {
-        lang: bcpOf(lang),
+        lang: bcpOf(langOfText(asked)),
         onBlocked: () => onBlocked(),
         onAnswer: (a) => {
           setVoice("idle");
@@ -1087,16 +1090,18 @@ export function JarvisPage() {
     if (!t || t.status === "running" || t.status === "queued") return;
     voiceTask.current = null;
     const said = t.answer ?? t.error ?? "";
-    const bcp = bcpOf(lang);
+    // read aloud in the answer's own language (an English answer in English, whatever the mic is on)
+    const rl = langOfText(said);
+    const bcp = bcpOf(rl);
     const next = () => {
       setVoice("idle");
       if (convoRef.current) setAgain((n) => n + 1);
     };
-    if (voiceOn && said && !hasVoice(bcp) && lang !== "en" && noVoiceSaid.current !== bcp) {
+    if (voiceOn && said && !hasVoice(bcp) && rl !== "en" && noVoiceSaid.current !== bcp) {
       noVoiceSaid.current = bcp;
-      toast("error", `This device has no ${JV_LANGS.find((l) => l.id === lang)?.label} voice to read aloud: the answer is on the screen.`);
+      toast("error", `This device has no ${JV_LANGS.find((l) => l.id === rl)?.label} voice to read aloud: the answer is on the screen.`);
     }
-    if (voiceOn && said && (lang === "en" || hasVoice(bcp)) && speak(speakable(said), { lang: bcp, onStart: () => setVoice("speaking"), onEnd: next, onWord: () => setLevel(1), onBlocked: () => onBlocked(), onSilent: () => toast("error", SILENT_HELP) })) {
+    if (voiceOn && said && (rl === "en" || hasVoice(bcp)) && speak(speakable(said), { lang: bcp, onStart: () => setVoice("speaking"), onEnd: next, onWord: () => setLevel(1), onBlocked: () => onBlocked(), onSilent: () => toast("error", SILENT_HELP) })) {
       setVoice("speaking");
     } else next();
   }, [s, voiceOn, lang]);
@@ -1530,7 +1535,7 @@ export function JarvisPage() {
       {guess && (
         <div className="jv-guess" data-testid="jv-guess" role="dialog" aria-label="Did you mean">
           <span>
-            <b>{askIn(guess.c, bcpOf(lang))}</b>
+            <b>{askIn(guess.c, bcpOf(langOfText(guess.asked)))}</b>
           </span>
           <button className="primary" data-testid="jv-guess-yes" onClick={() => takeGuess(guess, false)}>
             Yes, open

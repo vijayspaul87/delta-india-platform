@@ -20,7 +20,7 @@ export function canSpeak(w: any = typeof window === "undefined" ? {} : window): 
 
 /** Languages Jarvis listens and answers in. `bcp` goes to the browser's speech services. */
 export const JV_LANGS = [
-  { id: "en", label: "English", bcp: "en-IN" },
+  { id: "en", label: "English / mixed", bcp: "en-IN" },
   { id: "hi", label: "हिन्दी", bcp: "hi-IN" },
   { id: "kn", label: "ಕನ್ನಡ", bcp: "kn-IN" },
 ] as const;
@@ -180,7 +180,7 @@ export const WAKE_WORD = "Monkey";
 // The wake word as the browser writes it (English, Hindi, Kannada), with near-misses it
 // often hears. Only phrases that start with it are acted on in always-on mode, so a TV or
 // people talking nearby are ignored.
-const WAKE = ["monkey", "monkey's", "monkeys", "monkee", "monky", "munkey", "mankey", "manki", "mankee", "monki", "मंकी", "मन्की", "मनकी", "ಮಂಕಿ", "ಮಂಕೀ"];
+const WAKE = ["monkey", "monkey's", "monkeys", "monkee", "monky", "munkey", "mankey", "manki", "mankee", "monki", "manky", "monkie", "मंकी", "मन्की", "मनकी", "मांकी", "मंकि", "ಮಂಕಿ", "ಮಂಕೀ", "ಮಾಂಕಿ", "ಮನ್ಕಿ", "ಮಂಕ್ಕಿ", "ಮಂಕೆ"];
 const LEAD = ["hey", "hi", "ok", "okay", "hello", "हे", "ओके", "ಹೇ"];
 
 /**

@@ -9,6 +9,7 @@ import { askIn, type Command, commandFrom, confirmByVoice, guessCommand, logScre
 import type { JState } from "../jarvis";
 import { Link, usePath } from "../router";
 import { toast } from "./ui";
+import { langOfText } from "../indic";
 import {
   bcpOf,
   canListen,
@@ -59,32 +60,34 @@ export function JarvisAnywhere({ path: forced }: { path?: string } = {}) {
   }, [path]);
 
   const say = (text: string, done: () => void) => {
-    if (voiceOn() && canSpeak() && speak(speakable(text), { lang: bcp, onEnd: done, onSilent: () => toast("error", SILENT_HELP) })) setBusy("speaking");
+    if (voiceOn() && canSpeak() && speak(speakable(text), { lang: bcpOf(langOfText(text)), onEnd: done, onSilent: () => toast("error", SILENT_HELP) })) setBusy("speaking");
     else done();
   };
 
-  const runIt = (c: Command) => {
-    toast("ok", sayIn(c, bcp));
+  // said back in the language of what was heard (English words, English reply), not the mic's
+  const runIt = (c: Command, heard: string) => {
+    const bl = bcpOf(langOfText(heard));
+    toast("ok", sayIn(c, bl));
     setCard(null);
     setBusy("idle");
     setTick((n) => n + 1); // listen again (on the page it opens)
-    runCommand(c, { speakIt: voiceOn(), lang: bcp });
+    runCommand(c, { speakIt: voiceOn(), lang: bl });
   };
 
   const handle = (heard: string, guessed = false) => {
     const c = parseCommand(heard);
-    if (c) return runIt(c);
+    if (c) return runIt(c, heard);
     // a near miss: "Did you mean …?" out loud, then yes runs it, anything else asks Jarvis
     const g = guessed ? null : guessCommand(heard);
     if (g && voiceOn() && canSpeak()) {
       setBusy("speaking");
-      setCard({ q: heard, a: askIn(g, bcp) });
+      setCard({ q: heard, a: askIn(g, bcpOf(langOfText(heard))) });
       confirmByVoice(g, {
-        lang: bcp,
+        lang: bcpOf(langOfText(heard)),
         onAnswer: (a) => {
           if (a === "yes") {
             logScreenCommand(heard, g, "guess");
-            runIt(g);
+            runIt(g, heard);
           } else if (a === "no") handle(heard, true);
           else {
             setCard(null);
@@ -99,9 +102,9 @@ export function JarvisAnywhere({ path: forced }: { path?: string } = {}) {
     setCard({ q: heard, a: null });
     void (async () => {
       try {
-        const r = await post<{ id: number; screen?: ScreenFields }>("/jarvis/ask", { text: heard, lang, via: "voice" });
+        const r = await post<{ id: number; screen?: ScreenFields }>("/jarvis/ask", { text: heard, lang: langOfText(heard), via: "voice" });
         const sc = r.screen ? commandFrom(r.screen) : null;
-        if (sc) return runIt(sc);
+        if (sc) return runIt(sc, heard);
         const until = Date.now() + ANSWER_WAIT_MS;
         while (Date.now() < until) {
           await new Promise((ok) => setTimeout(ok, 2000));
