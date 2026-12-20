@@ -20,7 +20,21 @@ def test_tools_only_read_take_risk_away_tune_paper_trade_own_book_or_ask():
         "kill_switch",
         "suggest_build",
         "backtest_all",
+        "my_position_plan",
+        "tighten_my_guards",
+        "pause_strategy",
     }  # backtest_all only reads candles (lab.py)
+    # the owner's guards: only ever stricter; plans only ON; no orders from these tools
+    for fn in (T.my_position_plan, T.tighten_my_guards, T.pause_strategy):
+        src = inspect.getsource(fn)
+        for w in ("order_intents", "OrderIntent", "submit", "paused = false", "= false"):
+            assert w not in src, (fn.__name__, w)
+    assert T._tightens("bad_hours_mode", "warn", "block")
+    assert not T._tightens("bad_hours_mode", "block", "warn")
+    assert not T._tightens("edge_guard", "alert", "off")
+    assert not T._tightens("my_trail_all", True, False)
+    assert T.BY_NAME["tighten_my_guards"].schema["properties"]["bad_hours_mode"]["enum"] == [
+        "warn", "block"]  # fmt: skip
     from engine.jarvis import lab
 
     lab_src = inspect.getsource(lab)

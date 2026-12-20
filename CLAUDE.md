@@ -14,6 +14,12 @@ Hard rules (from PLAN.md):
 - Tests with every change; keep CHANGELOG.md current and update PLAN.md when the design
   changes.
 
+Jarvis is the brain of everything (owner, 2026-12-20): every new feature, setting, guard or
+screen is wired to Jarvis in the same change: a read tool so it can see it, a safe (undoable)
+action when it only takes risk away, and a propose card for anything looser or riskier. Never a
+Jarvis tool that places orders or loosens on its own. Details: the `ship` checklist and
+docs/JARVIS.md §3.
+
 Workflow:
 - Work on `main` and push there (agreed with the owner). Don't open pull requests unless asked.
 - Ask the owner before each push (CI and deploys take time; they may have more to bundle

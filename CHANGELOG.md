@@ -30,6 +30,16 @@ wins for that order.
   trades, bot paper trades); your own positions trail only by the box or your switch.
 - Migrations 0053 (`position_plans`), 0054 (`edge_checks`). Step-up: switching any of these
   protections off, fewer guarded hours, block -> warn, alert -> off, or skipping strategies.
+- **Jarvis knows all of it** (ask it, or it acts by itself): "how am I trading?" reads your
+  report card; "is any strategy losing its edge?" reads the edge check; Positions answers say
+  which positions trail / take part profit. On its own it may only add protection, each with
+  an undo on the Jarvis screen: switch trail stop or part profit **on** for your position (it
+  needs the stop-loss), add losing hours or turn warn into block, turn the edge guard to pause,
+  pause a fading strategy. Anything looser (fewer hours, block off, trail / part profit off)
+  comes as a card you approve (with the code when it loosens) or reject. Undoing a stricter
+  guard or a pause asks for the code too. Migration 0055 (the two new card kinds).
+- From now on every new feature comes wired to Jarvis the same way (a rule in CLAUDE.md and
+  the ship checklist).
 
 ### Fixed / changed (Jarvis screen deaf until a click; wake word "Monkey")
 - **The Jarvis screen only listened after a click** (every other screen was fine): the other

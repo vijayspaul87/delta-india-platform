@@ -165,6 +165,11 @@ class Strategy:
   recent average is < 0 and more than 1.5 standard errors below the record. `edge_guard`:
   off / alert / pause (strategies.paused; autopilot and Jarvis alert only); once a week per
   strategy (`edge_checks`, migration 0054); `edge_guard_skip`.
+- **Jarvis on these** (docs/JARVIS.md §9a): read tools `report_card`, `edge_check`, plans in
+  `positions`; safe (undoable) `my_position_plan` (trail / part profit ON), `tighten_my_guards`
+  (stricter only), `pause_strategy`; looser only by proposal cards `risk_limits` / `plan_off`
+  (migration 0055), approved through PUT /risk-limits and PUT /positions/{symbol}/plan. Every
+  new feature is wired to Jarvis the same way (CLAUDE.md).
 - **Stop-loss rule** (`require_stop_loss`): every order that adds risk must carry a bracket stop-loss on the protective side of its price (or a bracket trail). Reduce-only closes and modifies are exempt, and so are strategy-runner entries (the runner places its exchange stop on the fill and closes the position if that stop is refused). Off on testnet by default; switching it off needs re-auth.
 - **Stop-loss / take-profit defaults** (Risk page): `reward_risk` (take-profit distance per 1 of stop distance; entered as "risk : reward", e.g. 2 : 10 = 5), `default_stop_pct` (stop distance from the entry) and `auto_bracket_alerts`: TradingView entries that arrive without a stop-loss / take-profit get them, priced from the limit price or the latest mark; a stop sent in the alert is kept and sets the take-profit distance. The ticket uses the same ratio and offers "stop-loss at the default". Changing the ratio never needs re-auth; widening the stop or switching auto-brackets off does.
 - **Live defaults** (`DELTA_ENV=production`): stricter code defaults apply under any owner overrides: order size 50 contracts, 2,500 USD per order and per position, 5,000 USD total and correlated exposure, leverage 10x, daily loss 50 USD, 10 open orders, price band 2%, mark age 10 s, 10 orders/min, stop-loss required. Raised on the Risk page with re-auth. Go-live plan: `docs/GO_LIVE_PLAN.md`.

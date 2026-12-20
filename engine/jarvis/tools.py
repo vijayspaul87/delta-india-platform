@@ -2,21 +2,25 @@
 
 Tiers (docs/JARVIS.md §3):
   read    - look only;
-  safe    - takes risk away or only writes Jarvis's own notes (pause a book, kill switch,
-            remember, an idea to build), or starts a backtest (lab.py: reads candles only);
+  safe    - takes risk away or only writes Jarvis's own notes (pause a book or a strategy,
+            kill switch, stricter guards, trail / part profit on, remember, an idea to build),
+            or starts a backtest (lab.py: reads candles only);
   paper   - tunes a PAPER book (risk, caps), holds a setup off, or lowers a live book's risk;
             logged with an undo;
   trade   - take_trade only: a trade in Jarvis's OWN book. Paper, unless the owner turned that
             book live (stage 3, after its record passed readiness and with step-up); then an
             order intent through Risk -> Execution with the book's small caps (book.py);
-  propose - asks the owner (go live, more live risk, resume a live book): a card they
+  propose - asks the owner (go live, more live risk, resume a live book, a looser guard,
+            trail / part profit off for a position): a card they
             approve with step-up or reject; or drafts a code change (request_code_change,
             codeflow.py) that only the owner sends to Claude Code, merges and deploys.
             The tool itself changes nothing.
-No other tool places or changes an order; none goes live, raises live risk, touches the
-owner's or the autopilot's positions, or reads a secret. Changes
-(pause, paper settings, holds) are written to jarvis_changes with the values before, so the
-owner can undo them (engine/jarvis/changes.py).
+No other tool places or changes an order; none goes live, raises live risk, loosens a guard,
+or reads a secret. On the owner's own positions Jarvis may only switch trail stop / part profit
+ON (safe: the stop only moves toward profit, the part close goes Risk -> Execution through the
+trail manager); it never opens, sizes or closes them itself, nor the autopilot's. Changes
+(pause, stricter guards, plans, paper settings, holds) are written to jarvis_changes with the
+values before, so the owner can undo them (engine/jarvis/changes.py).
 A tool returns a short text (the model reads it) and never raises: an error
 becomes a sentence. Results are cut to MAX_CHARS.
 """
@@ -117,6 +121,26 @@ async def market(c: Ctx, a: dict[str, Any]) -> str:
     return await ai.build_context(c.pool, _sym(a))
 
 
+async def _plan_lines(c: Ctx, syms: list[str]) -> list[str]:
+    """Trail stop / part profit per own position: its own choice, else the Risk switch."""
+    from engine.common.trading.limits import LimitStore
+
+    lim = await LimitStore(c.pool).load(None)
+    plans = {r["symbol"]: r for r in await c.pool.fetch(
+        "SELECT symbol, trail, partial, partial_done FROM position_plans WHERE symbol = ANY($1)",
+        syms)}  # fmt: skip
+    out = []
+    for s in syms:
+        p = plans.get(s)
+        trail = p["trail"] if p and p["trail"] is not None else lim.my_trail_all
+        part = p["partial"] if p and p["partial"] is not None else lim.my_partial_all
+        done = " (part already taken)" if p and p["partial_done"] else ""
+        out.append(f"  {s}: trail stop {'ON' if trail else 'off'}, part profit"
+                   f" {'ON' if part else 'off'} ({lim.order_partial_pct:g}% at"
+                   f" +{lim.order_partial_r:g}R){done}")  # fmt: skip
+    return out
+
+
 async def positions(c: Ctx, a: dict[str, Any]) -> str:
     rows = await c.pool.fetch(
         "SELECT symbol, size, entry_price FROM positions WHERE size <> 0 ORDER BY symbol"
@@ -137,6 +161,7 @@ async def positions(c: Ctx, a: dict[str, Any]) -> str:
             f" {_n(p['target'], 1) if p['target'] is not None else 'none'}"
             for p in mine
         ]
+        out += await _plan_lines(c, [p["symbol"] for p in mine])
     bots = await c.pool.fetch(
         "SELECT mode, strategy, symbol, side, entry, stop_loss, take_profit, opened_at"
         " FROM bot_trades WHERE closed_at IS NULL ORDER BY opened_at DESC LIMIT 20"
@@ -735,6 +760,8 @@ async def propose(c: Ctx, a: dict[str, Any]) -> str:
     why = str(a.get("why") or "").strip()[:600]
     if len(why) < 10:
         return "Refused: say why (with the numbers) so the owner can decide."
+    if kind in ("risk_limits", "plan_off"):
+        return await _propose_mine(c, a, kind, why)
     b = await c.pool.fetchrow("SELECT * FROM autopilot_books WHERE symbol = $1", sym)
     if b is None:
         return f"No autopilot book for {sym}."
@@ -770,24 +797,8 @@ async def propose(c: Ctx, a: dict[str, Any]) -> str:
             return f"{sym} is a paper book: resume it with book_settings(resume=true)."
         title = f"Resume the paused LIVE {sym} autopilot"
     else:
-        return "Unknown kind: go_live, live_risk or resume."
-    ev = str(a.get("evidence") or "")[:1000] or None
-    pid = await c.pool.fetchval(
-        "INSERT INTO jarvis_proposals (task_id, kind, symbol, args, title, why, evidence)"
-        " VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7) ON CONFLICT DO NOTHING RETURNING id",
-        c.task_id, kind, sym, json.dumps(args), title, why, ev,
-    )  # fmt: skip
-    if pid is None:
-        old = await c.pool.fetchval(
-            "SELECT id FROM jarvis_proposals WHERE kind = $1 AND symbol = $2"
-            " AND status = 'pending'", kind, sym)  # fmt: skip
-        return f"Already proposed and waiting for the owner (#{old})."
-    if c.bus is not None:
-        await c.bus.publish_json(ALERTS, "jarvis.proposal", {
-            "severity": "important", "agent": f"jarvis:proposal:{pid}",
-            "title": f"JARVIS proposes: {title}", "note": why + (f"\n\nEvidence: {ev}" if ev
-            else ""), "proposal": pid})  # fmt: skip
-    return f"Proposed to the owner (#{pid}): {title}. Nothing changes until they approve."
+        return "Unknown kind: go_live, live_risk, resume, risk_limits or plan_off."
+    return await _store_proposal(c, kind, sym, args, title, why, a)
 
 
 async def suggest_build(c: Ctx, a: dict[str, Any]) -> str:
@@ -971,6 +982,246 @@ async def my_book(c: Ctx, a: dict[str, Any]) -> str:
     return book.record_text(await book.record(c.pool))
 
 
+# ------------------------------------------------- your own trades: guards, plans, report card
+# (Risk page "trail", "partial", "hours", "auto" sections; Positions; History -> Report card;
+# Bot -> Analysis -> edge check.) Jarvis reads all of it; it may only add protection on its
+# own (safe, undoable); anything that loosens is a proposal card for the owner.
+
+GUARD_KEYS = (
+    "bad_hours", "bad_hours_mode", "edge_guard", "edge_guard_skip", "my_trail_all",
+    "my_partial_all", "order_partial_r", "order_partial_pct", "trailing_stop",
+)  # fmt: skip
+GUARD_RANKS = {"bad_hours_mode": ("off", "warn", "block"), "edge_guard": ("off", "alert", "pause")}
+
+
+async def report_card(c: Ctx, a: dict[str, Any]) -> str:
+    from engine.common.trading.mycard import my_card
+
+    days = max(1, min(int(a.get("days") or 90), 730))
+    card = await my_card(c.pool, days)
+    s = card["summary"]
+    if not s["trades"]:
+        return f"No closed trades of the owner's own in the last {days} days."
+
+    def line(b: dict[str, Any]) -> str:
+        r = f", avg {b['avg_r']}R" if b.get("avg_r") is not None else ""
+        return f"{b['key']}: {b['trades']} trades, {b['win_rate']}% won, net ${b['net']}{r}"
+
+    g = card["guard"]
+    out = [
+        f"The owner's own trades, last {days} days (bots left out): {s['trades']} trades,"
+        f" {s['win_rate']}% won, net ${s['net']} after ${s['fees']} fees, profit factor"
+        f" {s['profit_factor'] or '-'}, avg win ${s['avg_win'] or '-'} / loss"
+        f" ${s['avg_loss'] or '-'}; entry slip {s['avg_slip_entry_bps'] or '-'} bps, stop slip"
+        f" {s['avg_slip_exit_bps'] or '-'} bps.",
+        "With / against the 4h trend: " + "; ".join(line(b) for b in card["by_trend"]),
+        "By side: " + "; ".join(line(b) for b in card["by_side"]),
+        "By hold: " + "; ".join(line(b) for b in card["by_hold"]),
+        "By weekday: " + "; ".join(line(b) for b in card["by_weekday"]),
+        "By hour (IST): " + "; ".join(line(b) for b in card["by_hour"]),
+        f"Losing hours (IST) the numbers suggest: {card['bad_hours'] or 'none'}. Guard now:"
+        f" {g['mode']} on hours {g['bad_hours'] or 'none'} (tighten_my_guards adds hours).",
+        "Insights: " + " ".join(card["insights"]),
+    ]
+    return "\n".join(out)
+
+
+async def edge_check(c: Ctx, a: dict[str, Any]) -> str:
+    from engine.common.trading.mycard import edges_card
+
+    e = await edges_card(c.pool)
+    out = [f"Edge check (last {e['recent']} trades of each bot / strategy against its own"
+           f" record); guard: {e['mode']} (off / alert / pause)."]  # fmt: skip
+    for r in e["strategies"]:
+        state = ("FADING" if r["fading"] else "ok") if r["enough"] else "too few trades"
+        flag = f", flagged {r['flagged']['flagged_at']:%d %b} ({r['flagged']['action']})" if (
+            r["flagged"]) else ""  # fmt: skip
+        out.append(f"- {r['strategy']}: {r['trades']} trades, recent {r['recent_r']}R vs its"
+                   f" usual {r['base_r']}R a trade: {state}{flag}"
+                   f"{' (left out of the guard)' if r['skipped'] else ''}")  # fmt: skip
+    if not e["strategies"]:
+        out.append("- no closed bot trades yet")
+    return "\n".join(out)
+
+
+async def _open_side(c: Ctx, sym: str) -> int | None:
+    size = await c.pool.fetchval("SELECT size FROM positions WHERE symbol = $1", sym)
+    return None if not size else (1 if size > 0 else -1)
+
+
+async def my_position_plan(c: Ctx, a: dict[str, Any]) -> str:
+    """Trail stop / part profit ON for one of the owner's open positions: both only take risk
+    away (the stop follows the price up; half is banked at +R through Risk -> Execution)."""
+    from engine.jarvis import watch
+
+    sym = str(a.get("symbol") or "").upper()
+    turn = str(a.get("turn") or "")
+    if turn not in ("trail", "partial"):
+        return "Say which: trail or partial."
+    reason = str(a.get("reason") or "").strip()[:200]
+    if len(reason) < 5:
+        return "Refused: give the reason for the change."
+    side = await _open_side(c, sym)
+    if side is None:
+        return f"No open {sym} position."
+    mine = {p["symbol"]: p for p in await watch.owner_positions(c.pool)}
+    if sym not in mine:
+        return f"{sym} is not one of the owner's own positions (bots manage theirs)."
+    if mine[sym]["stop"] is None:
+        return f"{sym} has no stop-loss: both need one. Tell the owner to set a stop first."
+    old = await c.pool.fetchrow("SELECT side, trail, partial FROM position_plans WHERE symbol = $1",
+                                sym)  # fmt: skip
+    before = {"side": old["side"], "trail": old["trail"], "partial": old["partial"]} if (
+        old) else {"side": None, "trail": None, "partial": None}  # fmt: skip
+    if old and old["side"] == side and old[turn] is True:
+        return f"{turn} is already on for {sym}."
+    await c.pool.execute(
+        f"INSERT INTO position_plans (symbol, side, {turn}, set_by, seen_open)"  # noqa: S608
+        " VALUES ($1, $2, true, $3, true) ON CONFLICT (symbol) DO UPDATE SET"
+        f" {turn} = true, side = $2, set_by = $3, set_at = now(), seen_open = true,"
+        " partial_done = position_plans.partial_done AND position_plans.side = $2",
+        sym, side, c.actor,
+    )  # fmt: skip
+    after = dict(before) | {"side": side, turn: True}
+    what = "trail stop" if turn == "trail" else "part profit"
+    await record(c, "position_plan", sym, f"{what} ON for {sym}: {reason}", before, after)
+    await _act_alert(c, f"plan:{sym}", f"JARVIS turned {what} ON for your {sym} position",
+                     f"{reason}. Undo: the Jarvis screen, or the switch on Positions.")  # fmt: skip
+    return f"{what} is ON for {sym} (change #{c.change}); the owner can switch it off on Positions."
+
+
+def _tightens(k: str, old: Any, new: Any) -> bool:
+    if k in GUARD_RANKS:
+        order = GUARD_RANKS[k]
+        return str(new) in order and order.index(str(new)) > order.index(str(old))
+    if k in ("my_trail_all", "my_partial_all", "trailing_stop"):
+        return new is True and not old
+    return False
+
+
+async def tighten_my_guards(c: Ctx, a: dict[str, Any]) -> str:
+    """Add losing hours, make a guard stricter, or switch trail / part profit on for every new
+    trade of the owner's. Only ever stricter (a looser change is a proposal)."""
+    from engine.common.trading.limits import LimitStore, parse_hours
+
+    reason = str(a.get("reason") or "").strip()[:200]
+    if len(reason) < 5:
+        return "Refused: give the reason (the evidence) for the change."
+    store = LimitStore(c.pool)
+    cur = (await store.load(None)).model_dump(mode="json")
+    changes: dict[str, Any] = {}
+    if a.get("add_hours"):
+        try:
+            add = parse_hours(str(a["add_hours"]))
+        except ValueError as e:
+            return f"Bad hours: {e}"
+        hours = parse_hours(cur["bad_hours"]) | add
+        if hours != parse_hours(cur["bad_hours"]):
+            changes["bad_hours"] = ",".join(str(h) for h in sorted(hours))
+    for k in ("bad_hours_mode", "edge_guard", "my_trail_all", "my_partial_all", "trailing_stop"):
+        if a.get(k) is None or a[k] == cur[k]:
+            continue
+        if not _tightens(k, cur[k], a[k]):
+            return (f"Refused: {k} {cur[k]} -> {a[k]} loosens a guard; use propose"
+                    " (kind risk_limits) so the owner decides.")  # fmt: skip
+        changes[k] = a[k]
+    if not changes:
+        return "Nothing to change: already that strict."
+    for k, v in changes.items():
+        await store.set(k, v, actor=c.actor)
+    text = ", ".join(f"{k} {cur[k]} -> {v}" for k, v in changes.items())
+    await record(c, "risk_limits", None, f"stricter guards: {text} ({reason})",
+                 {k: cur[k] for k in changes}, changes)  # fmt: skip
+    await _act_alert(
+        c,
+        "guards",
+        f"JARVIS made your guards stricter: {text}",
+        f"{reason}. Undo: the Jarvis screen (or the Risk page).",
+        "important",
+    )
+    return f"Done (change #{c.change}): {text}."
+
+
+async def pause_strategy(c: Ctx, a: dict[str, Any]) -> str:
+    from engine.common.trading.edge import NO_SWITCH
+
+    name = str(a.get("strategy") or "").strip()
+    reason = str(a.get("reason") or "").strip()[:200]
+    if len(reason) < 5:
+        return "Refused: give the reason (the evidence) for the pause."
+    if name in NO_SWITCH:
+        return f"{name} has no strategy switch: use pause_autopilot / your book instead."
+    paused = await c.pool.fetchval("SELECT paused FROM strategies WHERE name = $1", name)
+    if paused is None:
+        return f"No strategy {name!r}."
+    if paused:
+        return f"{name} is already paused."
+    await c.pool.execute(
+        "UPDATE strategies SET paused = true, updated_by = $2, updated_at = now() WHERE name = $1",
+        name, c.actor,
+    )  # fmt: skip
+    await record(c, "pause_strategy", name, f"paused strategy {name}: {reason}",
+                 {"paused": False}, {"paused": True})  # fmt: skip
+    await _act_alert(c, f"strategy:{name}", f"JARVIS paused the {name} strategy",
+                     f"{reason}. No new trades from it; open ones keep their stops. Undo: the"
+                     " Jarvis screen (or Strategies).", "important")  # fmt: skip
+    return f"Paused {name} (change #{c.change})."
+
+
+async def _propose_mine(c: Ctx, a: dict[str, Any], kind: str, why: str) -> str:
+    """Cards for the owner's own guards: risk_limits (looser guard values), plan_off (trail or
+    part profit off for a position)."""
+    from engine.common.trading.limits import LimitStore, RiskLimits
+
+    if kind == "risk_limits":
+        changes = dict(a.get("changes") or {})
+        bad = set(changes) - set(GUARD_KEYS)
+        if not changes or bad:
+            return f"Name the changes, only from: {', '.join(GUARD_KEYS)}."
+        cur = (await LimitStore(c.pool).load(None)).model_dump(mode="json")
+        try:
+            RiskLimits.model_validate({**cur, **changes})
+        except ValueError as e:
+            return f"Not proposed: {e}"
+        changes = {k: v for k, v in changes.items() if v != cur[k]}
+        if not changes:
+            return "Nothing to propose: those are the values now."
+        sym, args = "*", changes
+        title = "Change your guards: " + ", ".join(f"{k} {cur[k]} -> {v}"
+                                                   for k, v in changes.items())  # fmt: skip
+    else:
+        sym = str(a.get("position") or a.get("symbol") or "").upper()
+        turn = str(a.get("turn") or "")
+        if turn not in ("trail", "partial"):
+            return "Say which to switch off: trail or partial."
+        if await _open_side(c, sym) is None:
+            return f"No open {sym} position."
+        args = {turn: False}
+        title = f"Switch {'trail stop' if turn == 'trail' else 'part profit'} OFF for {sym}"
+    return await _store_proposal(c, kind, sym, args, title, why, a)
+
+
+async def _store_proposal(c: Ctx, kind: str, sym: str, args: dict[str, Any], title: str,
+                          why: str, a: dict[str, Any]) -> str:  # fmt: skip
+    ev = str(a.get("evidence") or "")[:1000] or None
+    pid = await c.pool.fetchval(
+        "INSERT INTO jarvis_proposals (task_id, kind, symbol, args, title, why, evidence)"
+        " VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7) ON CONFLICT DO NOTHING RETURNING id",
+        c.task_id, kind, sym, json.dumps(args), title, why, ev,
+    )  # fmt: skip
+    if pid is None:
+        old = await c.pool.fetchval(
+            "SELECT id FROM jarvis_proposals WHERE kind = $1 AND symbol = $2"
+            " AND status = 'pending'", kind, sym)  # fmt: skip
+        return f"Already proposed and waiting for the owner (#{old})."
+    if c.bus is not None:
+        await c.bus.publish_json(ALERTS, "jarvis.proposal", {
+            "severity": "important", "agent": f"jarvis:proposal:{pid}",
+            "title": f"JARVIS proposes: {title}", "note": why + (f"\n\nEvidence: {ev}" if ev
+            else ""), "proposal": pid})  # fmt: skip
+    return f"Proposed to the owner (#{pid}): {title}. Nothing changes until they approve."
+
+
 TOOLS: tuple[Tool, ...] = (
     Tool("market", "read", "Price, % changes, ranges, 4h trend, value area and recent setups for"
          " one symbol: the analyst's market snapshot.", _obj({"symbol": SYM}, ["symbol"]), market),
@@ -1114,10 +1365,43 @@ TOOLS: tuple[Tool, ...] = (
          " that passed readiness), live_risk (higher risk / caps on a live book), resume (a"
          " paused live book). Puts a card on their screen and in Mattermost; they approve with"
          " a code or reject. Changes nothing by itself.",
-         _obj({"kind": {"type": "string", "enum": ["go_live", "live_risk", "resume"]},
+         _obj({"kind": {"type": "string", "enum": ["go_live", "live_risk", "resume",
+                                                    "risk_limits", "plan_off"]},
                "symbol": SYM, "why": {"type": "string"}, "evidence": {"type": "string"},
                "risk_usd": {"type": "number"}, "max_trades_day": {"type": "integer"},
-               "daily_loss_r": {"type": "number"}}, ["kind", "symbol", "why"]), propose),
+               "daily_loss_r": {"type": "number"},
+               "changes": {"type": "object", "description": "risk_limits: guard -> new value"
+                           f" ({', '.join(GUARD_KEYS)})"},
+               "position": {"type": "string", "description": "plan_off: the position's symbol"},
+               "turn": {"type": "string", "enum": ["trail", "partial"]}},
+              ["kind", "why"]), propose),
+    Tool("report_card", "read", "The OWNER's own trading report card (bots left out): win rate,"
+         " net after fees, profit factor, slippage vs plan, results by hour (IST), weekday,"
+         " side, hold time and with / against the 4h trend; the losing hours; insights. Use it"
+         " for 'how am I trading', coaching and before suggesting a guard.",
+         _obj({"days": {"type": "integer", "minimum": 1, "maximum": 730}}), report_card),
+    Tool("edge_check", "read", "Each bot / strategy: its last 20 trades against its own record"
+         " (is its edge fading?), the guard mode and what it flagged.", _obj(), edge_check),
+    Tool("my_position_plan", "safe", "Switch trail stop or part profit ON for one of the"
+         " owner's open positions (needs its stop-loss). Only takes risk away; logged with an"
+         " undo. Switching OFF is propose(kind plan_off).",
+         _obj({"symbol": {"type": "string"}, "turn": {"type": "string",
+               "enum": ["trail", "partial"]}, "reason": {"type": "string"}},
+              ["symbol", "turn", "reason"]), my_position_plan),
+    Tool("tighten_my_guards", "safe", "Make the owner's guards STRICTER only: add losing hours"
+         " (IST, e.g. '22-1' or '14,15'), losing-hours guard warn -> block, edge guard alert ->"
+         " pause, trail stop / part profit on for every new trade of theirs, the bots' trailing"
+         " rule on. Logged with an undo. Anything looser is propose(kind risk_limits).",
+         _obj({"add_hours": {"type": "string"},
+               "bad_hours_mode": {"type": "string", "enum": ["warn", "block"]},
+               "edge_guard": {"type": "string", "enum": ["alert", "pause"]},
+               "my_trail_all": {"type": "boolean"}, "my_partial_all": {"type": "boolean"},
+               "trailing_stop": {"type": "boolean"}, "reason": {"type": "string"}},
+              ["reason"]), tighten_my_guards),
+    Tool("pause_strategy", "safe", "Pause one strategy (no new trades; open ones keep their"
+         " stops), e.g. when edge_check says its edge is fading. Logged with an undo.",
+         _obj({"strategy": {"type": "string"}, "reason": {"type": "string"}},
+              ["strategy", "reason"]), pause_strategy),
 )  # fmt: skip
 BY_NAME = {t.name: t for t in TOOLS}
 # trade: take_trade only; paper unless the OWNER turned Jarvis's book live (book.py)

@@ -660,6 +660,8 @@ async def approve(pid: int, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B
         await _decide(c, pid, "approved", json.dumps(out["changed"]))
         await c.audit("jarvis.approve", str(pid), title=r["title"])
         return {"id": pid, "status": "approved", "changed": out["changed"]}
+    if r["kind"] in ("risk_limits", "plan_off"):  # the owner's own guards: their own routes
+        return await _approve_mine(c, pid, r, args)
     if r["kind"] == "go_live":
         body = BookBody(mode="live")
     elif r["kind"] == "live_risk":
@@ -685,6 +687,29 @@ async def approve(pid: int, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B
                  {"proposal": pid, "by": c.actor, "changed": out["changed"]})  # fmt: skip
     await c.audit("jarvis.approve", str(pid), title=r["title"])
     return {"id": pid, "status": "approved", "changed": out["changed"]}
+
+
+async def _approve_mine(c: Ctx, pid: int, r: Any, args: dict[str, Any]) -> dict[str, Any]:
+    """risk_limits through PUT /risk-limits (step-up when it loosens, the same checks as the
+    Risk page); plan_off through PUT /positions/{symbol}/plan (as the switch on Positions)."""
+    from api.routes.trading import PlanBody, position_plan, put_limits
+
+    try:
+        if r["kind"] == "risk_limits":
+            await put_limits(args, "*", c)
+        else:
+            await position_plan(r["symbol"], PlanBody(**args), c)
+    except HTTPException as e:
+        if e.status_code == 403:  # step-up: the app asks for the code and sends this again
+            raise
+        detail = e.detail.get("detail") if isinstance(e.detail, dict) else str(e.detail)
+        await _decide(c, pid, "failed", str(detail))
+        raise
+    await _decide(c, pid, "approved", json.dumps(args))
+    await E.step(c.st.pool, r["task_id"], "act", f"You approved: {r['title']}",
+                 {"proposal": pid, "by": c.actor, "changed": args})  # fmt: skip
+    await c.audit("jarvis.approve", str(pid), title=r["title"])
+    return {"id": pid, "status": "approved", "changed": args}
 
 
 @router.post("/jarvis/proposals/{pid}/reject")

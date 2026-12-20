@@ -18,6 +18,16 @@ description: Finish and deliver any change on this repo - checks, docs, commit, 
       Type-check the web app with `npx tsc --noEmit` only: `npx tsc -b` writes .js files next to
       every source (and vite/playwright .js configs), which then break eslint. If it happened,
       delete the untracked .js twins of .ts/.tsx files and web/tsconfig.tsbuildinfo.
+- [ ] Wired to Jarvis (the owner's rule: Jarvis is the brain of everything). Any new feature,
+      setting, guard or screen gets, in engine/jarvis/tools.py: a **read** tool (or an existing
+      one extended) so Jarvis can see it; a **safe** action if it can only take risk away
+      (logged with `record()`, undo in engine/jarvis/changes.py, step-up flagged in
+      `adds_risk` when the undo loosens); anything looser or riskier only as a **propose**
+      card (kind in a migration's jarvis_proposals check + `_approve_*` in api/routes/jarvis.py
+      calling the screen's own route). Never a tool that places orders or loosens on its own.
+      Tests: the tier table in engine/tests/unit/test_jarvis.py, an integration test, a bench
+      case in engine/jarvis/bench.py; docs/JARVIS.md table updated. Skip only when there is
+      truly nothing to see or do (a pure refactor, a style fix) and say so in the commit.
 - [ ] New table/column: a new numbered migration in engine/db/migrations (never edit an old one).
 - [ ] New agent: added to the agent lists (engine/agents/metrics, engine/scripts/deployer.py,
       api/routes/server.py, api/routes/stream.py, scripts/server.sh status/down) and

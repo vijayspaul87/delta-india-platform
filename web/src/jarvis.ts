@@ -40,7 +40,7 @@ export interface JProposal {
   id: number;
   ts: string;
   task_id: number | null;
-  kind: "go_live" | "live_risk" | "resume";
+  kind: "go_live" | "live_risk" | "resume" | "jarvis_live" | "risk_limits" | "plan_off";
   symbol: string;
   title: string;
   why: string;

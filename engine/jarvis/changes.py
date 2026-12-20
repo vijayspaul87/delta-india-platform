@@ -22,6 +22,8 @@ def same(cur: Any, v: Any) -> bool:
     """Is the DB value `cur` still the recorded value `v` (JSON: numbers as strings, ISO)?"""
     if cur is None or v is None:
         return cur is None and v is None
+    if isinstance(cur, bool) or isinstance(v, bool):
+        return cur is v
     if hasattr(cur, "isoformat"):
         return bool(str(cur.isoformat()) == str(v))
     if isinstance(cur, str):
@@ -34,8 +36,10 @@ def same(cur: Any, v: Any) -> bool:
 
 def _val(k: str, v: Any) -> Any:
     """The JSON value back as a DB value."""
-    if v is None or k in ("mode", "pause_reason", "hold_reason"):
+    if v is None or isinstance(v, bool) or k in ("mode", "pause_reason", "hold_reason"):
         return v
+    if k == "side":
+        return int(v)
     if k in ("paused_until", "hold_until"):
         from datetime import datetime
 
@@ -47,6 +51,10 @@ def _val(k: str, v: Any) -> Any:
 
 async def adds_risk(pool: Any, ch: Any) -> str | None:
     """What an undo of `ch` would add to a live book (needs step-up), or None."""
+    if ch["tool"] == "risk_limits":  # Jarvis only ever tightens: undoing it loosens
+        return "loosening your guards back (" + ", ".join(_load(ch["before"])) + ")"
+    if ch["tool"] == "pause_strategy":
+        return f"resuming the {ch['symbol']} strategy"
     if ch["tool"] != "book_settings":
         return None
     before = _load(ch["before"])
@@ -78,6 +86,13 @@ async def undo(pool: Any, cid: int, actor: str) -> tuple[bool, str]:
         table, where = "autopilot_playbook", "symbol = $1 AND setup = $2"
         args = [sym, after.get("setup")]
         keys = ["hold_until", "hold_reason"]
+    elif ch["tool"] == "risk_limits":
+        return await _undo_limits(pool, ch, cid, actor, before, after)
+    elif ch["tool"] == "pause_strategy":
+        table, where, args, keys = "strategies", "name = $1", [sym], ["paused"]
+    elif ch["tool"] == "position_plan":
+        table, where, args = "position_plans", "symbol = $1", [sym]
+        keys = ["side", "trail", "partial"]
     else:
         return False, f"{ch['tool']} cannot be undone."
     cur = await pool.fetchrow(f"SELECT * FROM {table} WHERE {where}", *args)  # noqa: S608
@@ -88,14 +103,36 @@ async def undo(pool: Any, cid: int, actor: str) -> tuple[bool, str]:
         vals.append(_val(k, before.get(k)))
         sets.append(f"{k} = ${len(vals)}")
     extra = ""
-    if table == "autopilot_books":
+    if table == "position_plans" and before.get("side") is None:  # there was no plan
+        await pool.execute("DELETE FROM position_plans WHERE symbol = $1", sym)
+        return await _done(pool, ch, cid, actor)
+    if table in ("autopilot_books", "strategies"):
         vals.append(actor)
         extra = f", updated_by = ${len(vals)}, updated_at = now()"
     await pool.execute(
         f"UPDATE {table} SET {', '.join(sets)}{extra} WHERE {where}",  # noqa: S608
         *vals,
     )
+    return await _done(pool, ch, cid, actor)
+
+
+async def _done(pool: Any, ch: Any, cid: int, actor: str) -> tuple[bool, str]:
     await pool.execute(
         "UPDATE jarvis_changes SET undone_at = now(), undone_by = $2 WHERE id = $1", cid, actor
     )
     return True, f"Undone: {ch['summary']}"
+
+
+async def _undo_limits(
+    pool: Any, ch: Any, cid: int, actor: str, before: dict[str, Any], after: dict[str, Any]
+) -> tuple[bool, str]:
+    """Global Risk limits Jarvis tightened: back to the values before, if still as it left them."""
+    from engine.common.trading.limits import LimitStore
+
+    store = LimitStore(pool)
+    cur = (await store.load(None)).model_dump(mode="json")
+    if any(cur.get(k) != v for k, v in after.items()):
+        return False, "It was changed again since; nothing undone (change it by hand)."
+    for k, v in before.items():
+        await store.set(k, v, actor=actor)
+    return await _done(pool, ch, cid, actor)

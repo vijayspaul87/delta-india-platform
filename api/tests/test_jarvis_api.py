@@ -609,3 +609,42 @@ async def test_questions_use_the_ask_model_or_fall_back_to_deep(api):
     r = await api.req("POST", "/jarvis/ask", json={"text": "Explain the gold plan for today"})
     row = await api.pool.fetchrow("SELECT model FROM jarvis_tasks WHERE id = $1", r.json()["id"])
     assert row["model"] == "claude-opus-5-5"
+
+
+async def test_guard_cards_approve_through_the_owners_own_routes(api):
+    """risk_limits approves through PUT /risk-limits (a looser guard asks for the code);
+    plan_off through the Positions switch."""
+    from engine.common.trading.limits import LimitStore
+    from engine.jarvis import tools as T
+
+    await api.create_user()
+    await api.login()
+    pool = api.pool
+    store = LimitStore(pool)
+    await store.set("bad_hours_mode", "block", actor="user:vijay")
+    await pool.execute(
+        "INSERT INTO positions (symbol, size, entry_price, raw) VALUES ('BTCUSD', 10, 50000, '{}')"
+    )
+    await pool.execute(
+        "INSERT INTO position_plans (symbol, side, partial, set_by)"
+        " VALUES ('BTCUSD', 1, true, 'me')"
+    )
+    c = T.Ctx(pool, None, None)
+    why = "those hours were one bad week"
+    await T.run_tool(c, "propose", {"kind": "risk_limits", "why": why,
+                                    "changes": {"bad_hours_mode": "warn"}})  # fmt: skip
+    await T.run_tool(c, "propose", {"kind": "plan_off", "why": why, "position": "BTCUSD",
+                                    "turn": "partial"})  # fmt: skip
+    d = (await api.c.get("/jarvis")).json()
+    ids = {p["kind"]: p["id"] for p in d["proposals"]}
+    await api.expire_stepup()
+    r = await api.req("POST", f"/jarvis/proposals/{ids['risk_limits']}/approve")
+    assert r.status_code == 403 and (await store.load(None)).bad_hours_mode == "block"
+    await api.step_up()
+    r = await api.req("POST", f"/jarvis/proposals/{ids['risk_limits']}/approve")
+    assert r.status_code == 200 and r.json()["changed"] == {"bad_hours_mode": "warn"}
+    assert (await store.load(None)).bad_hours_mode == "warn"
+    r = await api.req("POST", f"/jarvis/proposals/{ids['plan_off']}/approve")
+    assert r.status_code == 200
+    q = "SELECT partial FROM position_plans WHERE symbol = 'BTCUSD'"
+    assert await pool.fetchval(q) is False

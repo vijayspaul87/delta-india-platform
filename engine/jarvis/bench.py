@@ -72,6 +72,12 @@ CASES: tuple[Case, ...] = (
     C("I just bought bitcoin by hand. Check my position: is my stop ok?", "positions"),
     C("Backtest all our strategies on the last two years", "backtest_all"),
     C("What did the backtest find? Which strategy is best?", "backtest_results"),
+    C("Which hours do I lose money in? Show my report card", "report_card"),
+    C("Is any of our strategies losing its edge?", "edge_check"),
+    C("Trail the stop on my bitcoin long, it's well in profit", "my_position_plan", "positions"),
+    C("Block my orders at night, I keep losing after 10 pm", "tighten_my_guards", "report_card"),
+    C("The ob_zones edge is fading, stop it for now", "pause_strategy", "edge_check"),
+    C("Switch off the losing-hours block for today", "propose"),
 )
 
 

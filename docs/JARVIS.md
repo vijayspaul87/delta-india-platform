@@ -51,10 +51,10 @@ Risk -> Execution, never withdrawals, testnet until Phase 6).
 | Tier | Examples | How |
 |---|---|---|
 | **Read** | prices, positions, journal, reviews, levels, scorecards, logs, health | free |
-| **Safe** (reduces risk or only computes) | backtest, history replay, ask the analyst, write a note, **pause a book, put live back to paper, kill switch** | does it, then tells you |
+| **Safe** (reduces risk or only computes) | backtest, history replay, ask the analyst, write a note, **pause a book or a strategy, put live back to paper, kill switch, make your guards stricter, trail stop / part profit ON for your position** | does it, then tells you (undo button) |
 | **Paper changes** | a paper book's risk / caps, turn a paper setup on or off by the review's evidence rules | does it, logged, undo button |
-| **Needs you** | go live, more risk on a live book, any live setting, deploy | proposal card -> your tap + step-up code |
-| **Never** | place / modify orders itself, withdrawals, change Risk limits, read secrets | no tool exists |
+| **Needs you** | go live, more risk on a live book, any live setting, a looser guard, trail / part profit OFF, deploy | proposal card -> your tap + step-up code |
+| **Never** | place / modify orders itself, withdrawals, loosen a Risk limit, read secrets | no tool exists |
 
 An autopilot trade it wants is not an order: it can only *suggest* a setup to the autopilot,
 which still goes through its own gates and Risk.
@@ -266,6 +266,24 @@ minute (`watch.position_flags`): no stop-loss order 2 minutes after it opened
 (web/src/components/JarvisHeadsUp.tsx) shows them on every screen and reads them out when
 "Read answers aloud" is on. Jarvis cannot change the owner's positions. JARVIS_POSITIONS=false
 turns this off.
+
+## 9a. Your guards: trail stop, part profit, losing hours, edge check (2026-12-20)
+
+Everything the platform does is wired to Jarvis (CLAUDE.md: every new feature gets a read
+tool, and safe / propose actions by tier). For the features of 2026-12-20:
+
+| What | Read | Jarvis may do (safe, undoable) | Only with your OK (card) |
+|---|---|---|---|
+| Trail stop / part profit per position | `positions` shows each one (its own choice, else the Risk switch) | `my_position_plan`: switch ON (needs the stop-loss) | `propose(plan_off)` |
+| The same for every trade (Risk page) | `report_card`, `positions` | `tighten_my_guards`: my_trail_all / my_partial_all / trailing_stop ON | `propose(risk_limits)` |
+| Losing hours (warn / block) | `report_card`: results by hour IST, the hours it suggests | `tighten_my_guards`: add hours, warn -> block | `propose(risk_limits)`: fewer hours, block -> warn / off |
+| Report card (History -> Report card) | `report_card` (same numbers as the screen) | - | - |
+| Edge check for bots (Bot -> Analysis) | `edge_check` | `pause_strategy`; `tighten_my_guards`: edge guard alert -> pause | `propose(risk_limits)`: guard off, leave a bot out |
+
+Undoing a stricter guard or a strategy pause loosens, so it asks for the step-up code. A
+card approves through the screen's own route (PUT /risk-limits, the Positions switch), with
+the same checks. The part close itself is still an order intent from the trail manager through
+Risk -> Execution; Jarvis never sends it.
 
 ## 10. The backtest lab (2026-12-18)
 
