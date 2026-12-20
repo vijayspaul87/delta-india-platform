@@ -78,3 +78,36 @@ async def test_alert(body: TestAlert, c: Ctx = Depends(ctx)) -> dict[str, Any]: 
     )
     await c.audit("api.alert_test", body.severity)
     return {"queued": True, "severity": body.severity}
+
+
+class PnlTicker(BaseModel):
+    endpoint: HttpUrl
+    mode: Literal["off", "sign", "amounts"]
+
+
+@router.get("/pnl-ticker")
+async def pnl_ticker_get(endpoint: str, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
+    """This device's lock-screen P&L choice (None: the device is not subscribed)."""
+    mode = await c.st.pool.fetchval(
+        "SELECT pnl_ticker FROM push_subscriptions WHERE endpoint = $1 AND user_id = $2",
+        endpoint,
+        c.session.user.id,
+    )
+    return {"mode": mode}
+
+
+@router.put("/pnl-ticker")
+async def pnl_ticker_put(body: PnlTicker, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
+    """P&L on this phone's lock screen: off, profit / loss only, or with amounts."""
+    r = await c.st.pool.fetchval(
+        "UPDATE push_subscriptions SET pnl_ticker = $3 WHERE endpoint = $1 AND user_id = $2"
+        " RETURNING endpoint",
+        str(body.endpoint),
+        c.session.user.id,
+        body.mode,
+    )
+    if r is None:
+        raise HTTPException(404, {"error": "not_subscribed",
+                                  "detail": "Turn on alerts on this device first."})  # fmt: skip
+    await c.audit("api.pnl_ticker", str(body.endpoint).split("/")[2], mode=body.mode)
+    return {"mode": body.mode}

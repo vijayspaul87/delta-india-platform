@@ -28,6 +28,7 @@ import asyncpg
 
 from engine.agents.alerts.botreport import build_bot_report
 from engine.agents.alerts.channels import Alert
+from engine.agents.alerts.pnlticker import Ticker
 from engine.agents.alerts.summary import build_summary
 from engine.agents.alerts.weekly import build_weekly
 from engine.common import hoststats, jsonx
@@ -146,6 +147,8 @@ class AlertAgent:
             ],
         }
         self.hc = healthchecks
+        self.webpush = webpush
+        self.pnl = Ticker()
         self.agent_down_s = agent_down_s
         self.dedupe_s = dedupe_s
         self.check_interval_s = check_interval_s
@@ -268,6 +271,13 @@ class AlertAgent:
             await self.emit("bot.report", title, body, payload, severity="important",
                             subject=period, dedupe_s=0)  # fmt: skip
 
+    async def pnl_ticker(self) -> int:
+        """P&L on the locked phones that asked for it (pnlticker.py)."""
+        send = getattr(self.webpush, "send_pnl", None)
+        if send is None:
+            return 0
+        return await self.pnl.tick(self.pool, send)
+
     async def run(self) -> None:
         for s in STREAMS:
             await self.bus.ensure_group(s, GROUP)
@@ -283,6 +293,7 @@ class AlertAgent:
             asyncio.create_task(self._every(60, self.bot_reports)),
             asyncio.create_task(self._every(3600, self.server_check)),
             asyncio.create_task(self._every(self.price_alert_s, self.price_alerts)),
+            asyncio.create_task(self._every(60, self.pnl_ticker)),
         ]
         log.info("alert agent started")
         await self._stop.wait()

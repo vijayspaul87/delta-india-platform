@@ -161,16 +161,42 @@ class WebPush:
             return "sent"
         return f"sent {ok}/{len(subs)}" + (f"; error: {', '.join(errors)}" if errors else "")
 
-    def _push(self, info: dict[str, Any], payload: str, severity: str) -> None:
+    async def send_pnl(self, mode: str, title: str, body: str) -> int:
+        """The lock-screen P&L (pnlticker.py) to the devices that chose `mode`: quiet, low
+        urgency, dropped if not delivered within 5 minutes. Returns how many got it."""
+        if not (self.s.vapid_private_key and self.s.vapid_public_key):
+            return 0
+        subs = await self.pool.fetch(
+            "SELECT endpoint, keys FROM push_subscriptions WHERE pnl_ticker = $1", mode
+        )
+        payload = jsonx.dumps({"type": "pnl", "title": title, "body": body}).decode()
+        ok = 0
+        for sub in subs:
+            keys = sub["keys"] if isinstance(sub["keys"], dict) else jsonx.loads(sub["keys"])
+            try:
+                await asyncio.to_thread(
+                    self._push, {"endpoint": sub["endpoint"], "keys": keys}, payload, "low", 300
+                )
+                ok += 1
+            except Exception as e:
+                status = getattr(getattr(e, "response", None), "status_code", None)
+                if status in (404, 410):
+                    await self.pool.execute(
+                        "DELETE FROM push_subscriptions WHERE endpoint = $1", sub["endpoint"]
+                    )
+        return ok
+
+    def _push(self, info: dict[str, Any], payload: str, severity: str, ttl: int = 3600) -> None:
         from pywebpush import webpush
 
+        urgency = {"critical": "high", "low": "low"}.get(severity, "normal")
         webpush(
             subscription_info=info,
             data=payload,
             vapid_private_key=self.s.vapid_private_key,
             vapid_claims={"sub": self.s.vapid_subject},
-            ttl=3600,
-            headers={"Urgency": "high" if severity == "critical" else "normal"},
+            ttl=ttl,
+            headers={"Urgency": urgency},
         )
 
 

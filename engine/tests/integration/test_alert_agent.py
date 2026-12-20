@@ -484,3 +484,45 @@ async def test_price_alert_fires_once_when_mark_crosses(pg_pool, bus):
     await mark("46100")
     await agent.price_alerts()  # one-shot: no second notification; 44000 not crossed
     assert len(ch["mattermost"].got) == 1
+
+
+async def test_lock_screen_pnl_updates_quietly_and_says_flat_once(pg_pool):
+    """Only phones that chose it; 'sign' never shows an amount; no repeat of the same text or
+    sooner than every 5 min; one "Flat" when the last position closes, then quiet."""
+    from engine.agents.alerts.pnlticker import Ticker
+
+    uid = await pg_pool.fetchval(
+        "INSERT INTO users (username, totp_secret) VALUES ('u', 'x') RETURNING id"
+    )
+    for ep, mode in (("https://p.example/a", "sign"), ("https://p.example/b", "amounts"),
+                     ("https://p.example/c", "off")):  # fmt: skip
+        await pg_pool.execute(
+            "INSERT INTO push_subscriptions (endpoint, user_id, keys, pnl_ticker)"
+            ' VALUES ($1, $2, \'{"p256dh": "a", "auth": "b"}\', $3)',
+            ep, uid, mode,
+        )  # fmt: skip
+    t = [0.0]
+    ticker = Ticker(every_s=300, clock=lambda: t[0])
+    sent = []
+
+    async def send(mode, title, body):
+        sent.append((mode, title, body))
+
+    assert await ticker.tick(pg_pool, send) == 0  # flat from the start: nothing to say
+    await pg_pool.execute(
+        "INSERT INTO positions (symbol, size, unrealized_pnl, raw) VALUES"
+        " ('BTCUSD', 2, 12.4, '{}'), ('XAUTUSD', -1, -3.1, '{}')"
+    )
+    assert await ticker.tick(pg_pool, send) == 2
+    by = {m: (ti, b) for m, ti, b in sent}
+    assert by["amounts"] == ("Open P&L +$9.30", "BTC long +$12.40 · Gold short \u2212$3.10")
+    assert by["sign"] == ("▲ In profit", "BTC long ▲ · Gold short ▼")
+    await pg_pool.execute("UPDATE positions SET unrealized_pnl = 20 WHERE symbol = 'BTCUSD'")
+    t[0] = 100
+    assert await ticker.tick(pg_pool, send) == 0  # changed, but under 5 min
+    t[0] = 400
+    assert await ticker.tick(pg_pool, send) == 1  # 'sign' reads the same: only 'amounts'
+    await pg_pool.execute("UPDATE positions SET size = 0")
+    assert await ticker.tick(pg_pool, send) == 2
+    assert sent[-1][1] == "Flat: no open positions"
+    assert await ticker.tick(pg_pool, send) == 0

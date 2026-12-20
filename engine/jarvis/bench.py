@@ -75,6 +75,7 @@ CASES: tuple[Case, ...] = (
     C("Which hours do I lose money in? Show my report card", "report_card"),
     C("Is any of our strategies losing its edge?", "edge_check"),
     C("How many of my questions did you answer for free this week?", "learned_answers"),
+    C("Is my P&L showing on my phone's lock screen?", "lock_screen_pnl"),
     C("If I short gold at 2650, stop 2660, target 2630, what are the odds?", "odds"),
     C("Refuse orders with a stop too close or reward under 1.5R", "tighten_my_guards"),
     C("Trail the stop on my bitcoin long, it's well in profit", "my_position_plan", "positions"),

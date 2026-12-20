@@ -1107,6 +1107,24 @@ async def edge_check(c: Ctx, a: dict[str, Any]) -> str:
     return "\n".join(out)
 
 
+async def lock_screen_pnl(c: Ctx, a: dict[str, Any]) -> str:
+    """Which phones show the P&L on their lock screen (Settings > Alerts), and what it says."""
+    from engine.agents.alerts.pnlticker import snapshot, text
+
+    rows = await c.pool.fetch(
+        "SELECT pnl_ticker, count(*) AS n FROM push_subscriptions GROUP BY 1 ORDER BY 1"
+    )
+    if not rows:
+        return "No device has alerts on, so no lock-screen P&L."
+    names = {"off": "off", "sign": "profit / loss only", "amounts": "with amounts"}
+    out = ["Lock-screen P&L by device: " + ", ".join(
+        f"{r['n']} {names.get(r['pnl_ticker'], r['pnl_ticker'])}" for r in rows) + "."]  # fmt: skip
+    if any(r["pnl_ticker"] != "off" for r in rows):
+        title, body = text(await snapshot(c.pool), "amounts")
+        out.append(f"It reads now: {title} · {body} (updates at most every 5 min while open).")
+    return " ".join(out) + " Only the owner changes it (Settings > Alerts, per phone)."
+
+
 async def learned_answers(c: Ctx, a: dict[str, Any]) -> str:
     """The free brain: what it learned from your answers and how many questions went free."""
     from engine.jarvis import brain
@@ -1464,6 +1482,9 @@ TOOLS: tuple[Tool, ...] = (
          " side, hold time and with / against the 4h trend; the losing hours; insights. Use it"
          " for 'how am I trading', coaching and before suggesting a guard.",
          _obj({"days": {"type": "integer", "minimum": 1, "maximum": 730}}), report_card),
+    Tool("lock_screen_pnl", "read", "Which of the owner's phones show the P&L on the lock"
+         " screen (off / profit-loss only / with amounts) and what it reads now.", _obj(),
+         lock_screen_pnl),
     Tool("learned_answers", "read", "The free brain: questions the app now answers without"
          " the AI (learned every night from your answers to the owner's questions, spoken or"
          " typed), and how many of the owner's questions went free vs to you this week.",

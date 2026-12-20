@@ -27,6 +27,9 @@ import {
   currentSubscription,
   disablePush,
   enablePush,
+  getPnlMode,
+  type PnlMode,
+  setPnlMode,
   isStandalone,
   pushSupported,
 } from "../push";
@@ -338,6 +341,43 @@ const ROUTING: [string, string, string][] = [
   ],
 ];
 
+/** P&L on this phone's lock screen: one quiet notification that updates itself every few
+ * minutes while positions are open (off by default; amounts only if chosen). */
+function PnlLockScreen() {
+  const [mode, setMode] = useState<PnlMode | null>(null);
+  const a = useAction();
+  useEffect(() => {
+    getPnlMode()
+      .then(setMode)
+      .catch(() => setMode(null));
+  }, []);
+  if (mode === null) return null;
+  return (
+    <div className="row" data-testid="pnl-lock">
+      <label>
+        P&amp;L on the lock screen{" "}
+        <select
+          aria-label="P&L on the lock screen"
+          value={mode}
+          disabled={a.busy}
+          onChange={(e) => {
+            const m = e.target.value as PnlMode;
+            void a.run(async () => {
+              await setPnlMode(m);
+              setMode(m);
+              toast("ok", m === "off" ? "P&L off the lock screen" : "P&L on the lock screen: updates every few minutes while positions are open");
+            });
+          }}
+        >
+          <option value="off">Off</option>
+          <option value="sign">Profit / loss only (no amounts)</option>
+          <option value="amounts">With amounts</option>
+        </select>
+      </label>
+    </div>
+  );
+}
+
 function Alerts({ cfg }: { cfg: AppConfig }) {
   const [severity, setSeverity] = useState("");
   const history = useQuery<AlertRow[]>(
@@ -398,6 +438,7 @@ function Alerts({ cfg }: { cfg: AppConfig }) {
           Lock-screen notifications show a summary only; details are in the
           history below.
         </p>
+        {subscribed && <PnlLockScreen />}
         <div className="row">
           <select
             aria-label="Test severity"

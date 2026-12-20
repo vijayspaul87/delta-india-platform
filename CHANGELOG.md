@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Added (P&L on the locked phone)
+- Settings > Alerts, per phone (alerts on): "P&L on the lock screen": Off (default), "Profit /
+  loss only (no amounts)" (BTC long ▲ · Gold short ▼) or "With amounts" (Open P&L +$9.30 ·
+  BTC long +$12.40 · Gold short −$3.10 · Today +$25.00). One quiet notification that replaces
+  itself at most every 5 minutes while positions are open, and says "Flat" once when the last
+  one closes. Android shows it in place; on iPhone it needs the app on the Home Screen and each
+  update arrives as a new notification. A real clock-style widget would need a native app.
+  Jarvis can see it (`lock_screen_pnl`).
+
 ### Added (Jarvis's free brain: answers without the AI, learned every day)
 - More questions are answered from the app's data with no AI ($0), even with the AI off:
   "show my report card", "is any strategy losing its edge", "circuit breaker on gold?", "what

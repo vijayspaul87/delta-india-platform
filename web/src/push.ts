@@ -1,5 +1,5 @@
 // Web Push on this device. The service worker lives at /app/sw.js (scope /app/).
-import { del, get, post } from "./api";
+import { del, get, post, put } from "./api";
 import { b64u } from "./webauthn";
 
 export const SW_URL = "/app/sw.js";
@@ -46,4 +46,20 @@ export async function disablePush(): Promise<string> {
   await del("/push/subscribe", { endpoint: sub.endpoint });
   await sub.unsubscribe();
   return "Alerts turned off on this device.";
+}
+
+export type PnlMode = "off" | "sign" | "amounts";
+
+/** This device's lock-screen P&L choice (null: alerts are not on here). */
+export async function getPnlMode(): Promise<PnlMode | null> {
+  const sub = await currentSubscription();
+  if (!sub) return null;
+  const r = await get<{ mode: PnlMode | null }>(`/push/pnl-ticker?endpoint=${encodeURIComponent(sub.endpoint)}`);
+  return r.mode;
+}
+
+export async function setPnlMode(mode: PnlMode): Promise<void> {
+  const sub = await currentSubscription();
+  if (!sub) throw new Error("Turn on alerts on this device first.");
+  await put("/push/pnl-ticker", { endpoint: sub.endpoint, mode });
 }

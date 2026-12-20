@@ -97,6 +97,18 @@ async def test_push_subscribe_and_test_alert(api, bus):
     assert (await api.req("POST", "/push/subscribe", json=sub)).status_code == 200
     assert (await api.req("POST", "/push/subscribe", json=sub)).status_code == 200  # upsert
     assert await api.pool.fetchval("SELECT count(*) FROM push_subscriptions") == 1
+    # P&L on this phone's lock screen: off until chosen, only for a subscribed device
+    ep = sub["endpoint"]
+    assert (await api.req("GET", f"/push/pnl-ticker?endpoint={ep}")).json() == {"mode": "off"}
+    r = await api.req("PUT", "/push/pnl-ticker", json={"endpoint": ep, "mode": "sign"})
+    assert r.json() == {"mode": "sign"}
+    assert (await api.req("GET", f"/push/pnl-ticker?endpoint={ep}")).json() == {"mode": "sign"}
+    r = await api.req(
+        "PUT",
+        "/push/pnl-ticker",
+        json={"endpoint": "https://push.example/other", "mode": "amounts"},
+    )
+    assert r.status_code == 404
     bad = {**sub, "endpoint": "http://insecure.example/x"}
     assert (await api.req("POST", "/push/subscribe", json=bad)).status_code == 422
     r = await api.req("DELETE", "/push/subscribe", json={"endpoint": sub["endpoint"]})
