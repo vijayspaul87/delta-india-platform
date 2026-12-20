@@ -901,7 +901,7 @@ async def backtest_results(c: Ctx, a: dict[str, Any]) -> str:
 
 # ------------------------------------------------------------------ the desk (trading skills)
 
-PLAYBOOKS = ("scenario", "second_opinion", "postmortem", "daily_check", "debate")
+PLAYBOOKS = ("scenario", "second_opinion", "postmortem", "daily_check", "debate", "smc_glossary")
 
 
 async def regime(c: Ctx, a: dict[str, Any]) -> str:
@@ -1452,7 +1452,9 @@ TOOLS: tuple[Tool, ...] = (
          " move: base / bull / bear with probabilities and levels), second_opinion (check your"
          " own analysis for bias and blind spots), postmortem (classify a closed trade),"
          " daily_check (regime + circuit breaker -> posture; the morning plan's first step),"
-         " debate (bull vs bear on one trade, then a verdict: setups, chart signals, ideas).",
+         " debate (bull vs bear on one trade, then a verdict: setups, chart signals, ideas),"
+         " smc_glossary (what BOS, CHoCH, FVG, sweeps, premium / discount, OB mean, as the"
+         " chart's guide says).",
          _obj({"name": {"type": "string", "enum": list(PLAYBOOKS)}}, ["name"]), playbook),
     Tool("my_book", "read", "YOUR OWN book (strategy jarvis, not the autopilot): paper or live,"
          " the paper record and the live-readiness checks, live results, results by setup, open"

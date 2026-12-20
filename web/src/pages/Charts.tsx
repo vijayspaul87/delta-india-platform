@@ -73,7 +73,13 @@ import {
   type StudyPrefs,
 } from "../indicator/studies";
 import { obLines, obMarkers, type ObSignals } from "../obSignals";
-import { smcLines, smcMarkers, smcMinutes, type SmcData } from "../smc";
+import {
+  SMC_GUIDE,
+  smcLines,
+  smcMarkers,
+  smcMinutes,
+  type SmcData,
+} from "../smc";
 import { crosshairLabel, tickLabel } from "../axisTime";
 import {
   autoTrendLines,
@@ -239,7 +245,7 @@ export const LAYER_NOTE: Record<string, string> = {
   FRVP: "Volume profile over the last big swing, found automatically (30m swings; a move retracing under 61.8 % is a pullback, so the profile stays on the bigger leg). Orange POC = most traded price (support / resistance); yellow = thin-volume gaps price tends to move through fast.",
   "Auto trend":
     "Blue dashed: the 30m trend lines (from the 5-day high through the latest lower high = LH, from the 5-day low through the latest higher low = HL). Every timeframe draws its own: below 30m cyan minor lines too (e.g. LH 5m), above 30m its own blue lines (e.g. LH 4h). Down trend: sell near LH; up trend: buy near HL. A close through a line: the trend may be turning.",
-  SMC: "Smart money on this timeframe: CHoCH ↑/↓ (purple) = structure changed side, BOS = it broke on; $ = a wick took the highs / lows and closed back; dotted teal / pink lines = open bullish / bearish fair value gaps; grey dotted = the range middle (buy in the discount half, sell in premium). Teal ▲ SMC BUY / pink ▼ SMC SELL (score /3) = price came back into a gap on the side of the structure: entry, stop and 2R lines, and Use in the order card. Ideas only: you confirm every order.",
+  SMC: "Smart money on this timeframe: CHoCH ↑/↓ (purple) = structure changed side, BOS = it broke on; $ = a wick took the highs / lows and closed back; dotted teal / pink lines = open bullish / bearish fair value gaps; grey dotted = the range middle (buy in the discount half, sell in premium). Teal ▲ SMC BUY / pink ▼ SMC SELL (score /3) = price came back into a gap on the side of the structure: entry, stop and 2R lines, and Use in the order card. Ideas only: you confirm every order. Every word explained: ? Guide.",
   Drawings: "Your own lines, levels and boxes (Draw menu).",
   Table: "The Bayesian indicator's moving-average table.",
   Labels:
@@ -677,7 +683,8 @@ export function Charts({
       : null,
     { pollMs: 60_000 },
   );
-  const smcData = showSmc && smcq.data?.minutes === smcM ? smcq.data : undefined;
+  const smcData =
+    showSmc && smcq.data?.minutes === smcM ? smcq.data : undefined;
   const [own, setOwnState] = useState<OwnMode>(loadOwnMode);
   const setOwn = (m: OwnMode) => {
     setOwnState(m);
@@ -1058,7 +1065,12 @@ export function Charts({
       showSig && result && view ? indicatorMarkers(view, result, settings) : [];
     const obMarks =
       showOB && obq.data ? obMarkers(obq.data.signals, minutes) : [];
-    const all = [...mine, ...indMarks, ...obMarks, ...smcMarkers(smcData, minutes)]
+    const all = [
+      ...mine,
+      ...indMarks,
+      ...obMarks,
+      ...smcMarkers(smcData, minutes),
+    ]
       .sort((a, b) => (a.time as number) - (b.time as number))
       .map((m) => (wide ? { ...m, text: "" } : m));
     markers.current?.setMarkers(all);
@@ -1417,7 +1429,10 @@ export function Charts({
   // follow the timeframe): below 30m as lighter minor lines with the 30m ones, above 30m in
   // place of them (30m swings are too fine there)
   const ownLines = useMemo(
-    () => (showTL && minutes !== 30 ? forTone(autoTrendLines(ohlcv, minutes), isLight(theme)) : []),
+    () =>
+      showTL && minutes !== 30
+        ? forTone(autoTrendLines(ohlcv, minutes), isLight(theme))
+        : [],
     [showTL, minutes, ohlcv, theme],
   );
   // Jarvis commands ("open BTC 7 minute chart and plot trendlines", src/commands.ts): the
@@ -1444,7 +1459,10 @@ export function Charts({
       if (!drawWant || drawWant !== res) return;
       if (!candles.data && candles.error) {
         setDrawWant(null);
-        toast("error", `Jarvis has no ${res} candles to draw trend lines on: ${candles.error}`);
+        toast(
+          "error",
+          `Jarvis has no ${res} candles to draw trend lines on: ${candles.error}`,
+        );
         return;
       }
       if (!candles.data) return;
@@ -1480,7 +1498,10 @@ export function Charts({
     return () => window.removeEventListener(CHART_CMD_EVENT, on);
   }, [sym]);
   // draw once the candles of the asked timeframe are in
-  useEffect(() => onDraw.current(), [drawWant, res, candles.data, candles.error]);
+  useEffect(
+    () => onDraw.current(),
+    [drawWant, res, candles.data, candles.error],
+  );
   // the automatic FRVP finds its swings on 30m candles whatever the chart's timeframe, so the
   // last big swing and the earlier ones (FRVP 2, 3, ...) are the same on every timeframe
   const hasLiveFrvp = drawings.some(isLive);
@@ -1693,6 +1714,89 @@ export function Charts({
     setTool(tool === t ? "cursor" : t);
   };
 
+  // the zones and smart money cheat sheet: under the controls on the plain chart page; over
+  // the chart in full screen and the multi-chart (the settings column there is narrow or closed)
+  const guideEl = (
+    <div className="zone-guide chart-controls" data-testid="zone-guide">
+      <table>
+        <thead>
+          <tr>
+            <th>Trend</th>
+            <th>Zone</th>
+            <th>Price</th>
+            <th>Means</th>
+            <th>Do</th>
+          </tr>
+        </thead>
+        <tbody>
+          {ZONE_GUIDE.map(([trend, zone, price, means, act]) => (
+            <tr key={`${trend}${zone}${price}`}>
+              <td>{trend === "down" ? "↓ down" : "↑ up"}</td>
+              <td className={zone === "supply" ? "zone-supply" : "zone-demand"}>
+                {zone}
+              </td>
+              <td>→ {price}</td>
+              <td>→ {means}</td>
+              <td>
+                <b>→ {act}</b>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <table data-testid="reversal-guide">
+        <thead>
+          <tr>
+            <th>Trend</th>
+            <th colSpan={2}>Reversal: price…</th>
+            <th>Means</th>
+            <th>Do</th>
+          </tr>
+        </thead>
+        <tbody>
+          {REVERSAL_GUIDE.map(([trend, what, means, act]) => (
+            <tr key={`${trend}${what}`}>
+              <td>{trend === "down" ? "↓ down" : "↑ up"}</td>
+              <td colSpan={2}>→ {what}</td>
+              <td>→ {means}</td>
+              <td>
+                <b>→ {act}</b>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <table data-testid="smc-guide">
+        <thead>
+          <tr>
+            <th>Smart money</th>
+            <th>Means</th>
+            <th>What it is</th>
+            <th>Use</th>
+          </tr>
+        </thead>
+        <tbody>
+          {SMC_GUIDE.map(([short, full, what, use]) => (
+            <tr key={short}>
+              <td>
+                <b>{short}</b>
+              </td>
+              <td>{full}</td>
+              <td>{what}</td>
+              <td>→ {use}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="muted small">
+        Every case comes to Mattermost (missed-ideas channel) with its row of
+        these tables. Trend = the 4h trend (Ideas cards say it) or the Auto
+        trend lines (LH falling = down, HL rising = up). Ideas, not orders: your
+        call, your risk.
+      </p>
+    </div>
+  );
+
   return (
     <div
       className={
@@ -1847,7 +1951,7 @@ export function Charts({
               className={`rail-btn rail-text ${guide ? "on" : ""}`}
               aria-pressed={guide}
               aria-label="Zones guide"
-              data-tip="Zones guide"
+              data-tip="Guide: zones and smart money words"
               onClick={() => setGuide(!guide)}
             >
               ?
@@ -2238,71 +2342,7 @@ export function Charts({
                 </button>
               </div>
             )}
-            {guide && (
-              <div
-                className="zone-guide chart-controls"
-                data-testid="zone-guide"
-              >
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Trend</th>
-                      <th>Zone</th>
-                      <th>Price</th>
-                      <th>Means</th>
-                      <th>Do</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {ZONE_GUIDE.map(([trend, zone, price, means, act]) => (
-                      <tr key={`${trend}${zone}${price}`}>
-                        <td>{trend === "down" ? "↓ down" : "↑ up"}</td>
-                        <td
-                          className={
-                            zone === "supply" ? "zone-supply" : "zone-demand"
-                          }
-                        >
-                          {zone}
-                        </td>
-                        <td>→ {price}</td>
-                        <td>→ {means}</td>
-                        <td>
-                          <b>→ {act}</b>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                <table data-testid="reversal-guide">
-                  <thead>
-                    <tr>
-                      <th>Trend</th>
-                      <th colSpan={2}>Reversal: price…</th>
-                      <th>Means</th>
-                      <th>Do</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {REVERSAL_GUIDE.map(([trend, what, means, act]) => (
-                      <tr key={`${trend}${what}`}>
-                        <td>{trend === "down" ? "↓ down" : "↑ up"}</td>
-                        <td colSpan={2}>→ {what}</td>
-                        <td>→ {means}</td>
-                        <td>
-                          <b>→ {act}</b>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                <p className="muted small">
-                  Every case comes to Mattermost (missed-ideas channel) with its
-                  row of these tables. Trend = the 4h trend (Ideas cards say it)
-                  or the Auto trend lines (LH falling = down, HL rising = up).
-                  Ideas, not orders: your call, your risk.
-                </p>
-              </div>
-            )}
+            {guide && !(full || railMode) && guideEl}
             {showInd && !bare && (
               <IndicatorPanel
                 value={settings}
@@ -2361,6 +2401,19 @@ export function Charts({
           )}
         </div>
         <div className={`chart-wrap ${tool !== "cursor" ? "drawing" : ""}`}>
+          {guide && (full || railMode) && (
+            <div className="chart-guide-over" data-testid="chart-guide-over">
+              <button
+                type="button"
+                className="small-btn chart-guide-close"
+                aria-label="Close the guide"
+                onClick={() => setGuide(false)}
+              >
+                ✕
+              </button>
+              {guideEl}
+            </div>
+          )}
           {move?.spec.drag && (
             <div
               className="move-bar"

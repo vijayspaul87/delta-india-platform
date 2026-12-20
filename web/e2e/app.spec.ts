@@ -1825,6 +1825,11 @@ test("smart money layer: a chart checkbox, its buy signal in the order card (Use
   await sw.click();
   await expect(sw).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByText(/SMC: Smart money on this timeframe/)).toBeVisible();
+  // every word on the layer explained in the chart's ? Guide
+  await page.getByTestId("chart-rail").getByRole("button", { name: "Zones guide" }).click();
+  await expect(page.getByTestId("smc-guide")).toContainText("Fair value gap");
+  await expect(page.getByTestId("smc-guide").locator("tbody tr")).toHaveCount(10);
+  await page.getByTestId("chart-rail").getByRole("button", { name: "Zones guide" }).click();
   const row = card.getByTestId("co-smc");
   await expect(row).toContainText("▲ SMC Buy 2/3");
   await expect(row).toContainText("1m ·");

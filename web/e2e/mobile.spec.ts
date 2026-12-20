@@ -592,6 +592,10 @@ test("full-screen chart held sideways: controls hidden, chart fills it; FRVP on 
   // the zones cheat sheet: every trend / zone / move, with what to do
   await page.getByRole("button", { name: "Zones guide" }).click();
   await expect(page.getByTestId("zone-guide")).toContainText("SELL ✅");
+  // the smart money words, explained
+  const smcGuide = page.getByTestId("smc-guide");
+  await expect(smcGuide).toContainText("CHoCH");
+  await expect(smcGuide).toContainText("Change of character");
   await expect(
     page.getByTestId("zone-guide").locator("table").first().locator("tbody tr"),
   ).toHaveCount(8);

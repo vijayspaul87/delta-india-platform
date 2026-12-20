@@ -135,6 +135,16 @@ def test_setup_and_chart_triggers():
     from engine.jarvis import book, tools
 
     assert "debate" in tools.PLAYBOOKS
+    assert "smc_glossary" in tools.PLAYBOOKS
+    from pathlib import Path
+
+    words = (Path(tools.__file__).parent / "playbooks" / "smc_glossary.md").read_text()
+    # the chart's ? Guide says the same words (web/src/smc.ts SMC_GUIDE)
+    guide = (Path(tools.__file__).parents[2] / "web" / "src" / "smc.ts").read_text()
+    for short, full in (("BOS", "break of structure"), ("CHoCH", "change of character"),
+                        ("FVG", "fair value gap"), ("OB", "order block")):  # fmt: skip
+        assert f"{short}, {full}" in words and f'"{short}"' in guide
+        assert full.capitalize() in guide
     assert (
         book.parse_verdict("**Bull:** a\n**Bear:** b\n**Verdict:** CAUTION close call") == "CAUTION"
     )

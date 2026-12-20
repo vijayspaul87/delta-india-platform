@@ -5378,3 +5378,26 @@ label:has(> input[type="radio"]:first-child) {
   font-size: 11px;
   white-space: nowrap;
 }
+/* the guide over the chart (full screen, multi-chart): readable width, scrolls inside */
+.chart-guide-over {
+  position: absolute;
+  inset: 8px 8px auto 8px;
+  max-height: calc(100% - 16px);
+  overflow: auto;
+  z-index: 30;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  box-shadow: 0 8px 30px rgb(0 0 0 / 35%);
+}
+.chart-guide-over .zone-guide {
+  margin: 0;
+  border: 0;
+}
+.chart-guide-close {
+  position: sticky;
+  top: 6px;
+  float: right;
+  margin: 6px 6px 0 0;
+  z-index: 1;
+}

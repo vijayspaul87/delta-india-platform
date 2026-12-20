@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  SMC_GUIDE,
   smcLines,
   smcMarkers,
   smcMinutes,
@@ -126,5 +127,24 @@ describe("smcRecordLine", () => {
         ?.tone,
     ).toBe("muted");
     expect(smcRecordLine(undefined)).toBeNull();
+  });
+});
+
+describe("SMC_GUIDE", () => {
+  it("explains every word the layer draws", () => {
+    const words = SMC_GUIDE.map(([w]) => w);
+    for (const w of [
+      "BOS",
+      "CHoCH",
+      "FVG",
+      "$ swept",
+      "Premium / Discount",
+      "OB",
+    ])
+      expect(words).toContain(w);
+    expect(SMC_GUIDE.find(([w]) => w === "CHoCH")?.[1]).toBe(
+      "Change of character",
+    );
+    expect(SMC_GUIDE.every((r) => r.every((x) => x.length > 1))).toBe(true);
   });
 });

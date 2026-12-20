@@ -3,6 +3,10 @@
 ## [Unreleased]
 
 ### Added (smart money and the debates, measured)
+- The chart's ? Guide explains every smart money word (swing, structure, BOS, CHoCH, FVG, sweep,
+  liquidity, premium / discount, OB, the SMC signal) with what to do; Jarvis explains them the
+  same way (`smc_glossary` playbook). In full screen and the multi-chart the guide now opens
+  over the chart: before, it sat in the closed settings column and the ? did nothing visible.
 - Backtested the SMC signals on 2 years of BTC and 8 months of gold (signal's stop, 2R, fees):
   losing on every timeframe, about break-even before fees; with the 4h trend or an OB idea no
   better. Treat them as chart context, not entries.

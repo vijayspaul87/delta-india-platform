@@ -196,3 +196,69 @@ export function smcLines(
 export function smcWhy(s: SmcSignal): string {
   return `${s.score}/${s.max}: ${s.why}`;
 }
+
+/** The smart money words on the chart, for the chart's ? Guide (and the same as Jarvis's
+ * smc_glossary playbook): [short, full name, what it is, how to use it]. */
+export const SMC_GUIDE: readonly (readonly [string, string, string, string])[] =
+  [
+    [
+      "Swing high / low",
+      "Swing point",
+      "A candle higher (lower) than the 3 on each side; known 3 candles later",
+      "The levels structure is measured from",
+    ],
+    [
+      "Structure ↑ / ↓",
+      "Market structure",
+      "Higher highs and higher lows (up) or lower highs and lower lows (down)",
+      "Trade with it; SMC signals only go its way",
+    ],
+    [
+      "BOS",
+      "Break of structure",
+      "A close through the last swing in the trend's direction",
+      "The trend goes on: look for pullbacks to join it",
+    ],
+    [
+      "CHoCH",
+      "Change of character",
+      "A close through the last swing against the trend",
+      "The trend may be turning: a warning (tighten stops), not an entry; many fail",
+    ],
+    [
+      "FVG",
+      "Fair value gap",
+      "3 candles where the 1st and 3rd don't overlap: price moved too fast (dotted teal = bullish, pink = bearish)",
+      "Price often comes back into it; SMC signals enter there",
+    ],
+    [
+      "$ swept",
+      "Liquidity sweep",
+      "A wick through a swing high / low that closes back inside: the stops there were taken",
+      "Often comes before a move the other way",
+    ],
+    [
+      "Liquidity",
+      "Resting stops",
+      "Stop-losses sitting above highs and below lows",
+      "Where sweeps happen; keep your own stop away from the obvious spot",
+    ],
+    [
+      "Premium / Discount",
+      "Range halves",
+      "Above / below the middle of the latest swing range (grey dotted line)",
+      "Buy in the discount half, sell in the premium half",
+    ],
+    [
+      "OB",
+      "Order block",
+      "The last opposite candle before a strong move: the chart's supply (orange) / demand (blue) zones",
+      "Supply rejects in a downtrend, demand holds in an uptrend (zone table above)",
+    ],
+    [
+      "SMC BUY / SELL n/3",
+      "Smart money signal",
+      "With the structure, price dips into an open gap and closes back out; +1 in discount / premium, +1 after a sweep",
+      "Entry, stop under the gap, 2R target. Backtest: losing after fees on its own; use as context",
+    ],
+  ] as const;
