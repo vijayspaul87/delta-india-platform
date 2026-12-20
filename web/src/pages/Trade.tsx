@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { QuickTrade, useIsPhone } from "./QuickTrade";
 import { RiskFixes } from "../components/RiskFixes";
+import { OddsLine } from "../components/OddsLine";
 import { BadHourNotice, hourCleared, PlanBoxes } from "../components/PlanBoxes";
 import {
   newKey,
@@ -542,7 +543,17 @@ function TradeFull({ cfg, symbol, onQuick }: { cfg: AppConfig; symbol?: string; 
                   }}
                 />
                 {preview ? (
-                  <PreviewView p={preview} tick={tick} />
+                  <>
+                    <PreviewView p={preview} tick={tick} />
+                    <OddsLine
+                      symbol={sym}
+                      long={t.side === "buy"}
+                      entry={calcEntry}
+                      stop={bracketOn ? num(t.stopLoss) : null}
+                      target={bracketOn ? num(t.takeProfit) : null}
+                      rrNow={preview.rr_now}
+                    />
+                  </>
                 ) : (
                   <p className="muted small">
                     {previewErr ??

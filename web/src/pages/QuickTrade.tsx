@@ -3,6 +3,7 @@ import type { BotStatus } from "./Bot";
 import { del, patch, post, type AppConfig, type Candle, type Dec, type Order, type Position, type Preview, type IntentResult, type Product, type Quote } from "../api";
 import type { Preset } from "../components/BracketPresets";
 import { leverageChoices, RiskFixes } from "../components/RiskFixes";
+import { OddsLine } from "../components/OddsLine";
 import { BadHourNotice, hourCleared, PlanBoxes } from "../components/PlanBoxes";
 import { Badge, ErrorText, toast } from "../components/ui";
 import { canBreakeven, roundToTick, unrealizedPnl } from "../calc";
@@ -347,6 +348,7 @@ export function OrderSheet({
           <dt>Liquidation ≈</dt>
           <dd>{price(preview?.liquidation_price_approx, tick)}</dd>
         </dl>
+        <OddsLine symbol={sym} long={side === "buy"} entry={c?.entry} stop={c?.sl} target={c?.tp} rrNow={preview?.rr_now} />
         <div className="qt-sheet-foot">
         <RiskFixes
           preview={preview}

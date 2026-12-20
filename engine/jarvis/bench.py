@@ -74,6 +74,8 @@ CASES: tuple[Case, ...] = (
     C("What did the backtest find? Which strategy is best?", "backtest_results"),
     C("Which hours do I lose money in? Show my report card", "report_card"),
     C("Is any of our strategies losing its edge?", "edge_check"),
+    C("If I short gold at 2650, stop 2660, target 2630, what are the odds?", "odds"),
+    C("Refuse orders with a stop too close or reward under 1.5R", "tighten_my_guards"),
     C("Trail the stop on my bitcoin long, it's well in profit", "my_position_plan", "positions"),
     C("Block my orders at night, I keep losing after 10 pm", "tighten_my_guards", "report_card"),
     C("The ob_zones edge is fading, stop it for now", "pause_strategy", "edge_check"),

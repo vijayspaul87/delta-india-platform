@@ -192,6 +192,17 @@ async def _set_plan(
     await c.audit("plan.set", symbol, side=side, trail=trail, partial=partial)
 
 
+def _rr_now(body: Any, price: Decimal | None) -> Decimal | None:
+    """Reward : risk of the order's target vs its stop, from the price it would fill at now."""
+    sl, tp = body.bracket_stop_loss_price, body.bracket_take_profit_price
+    if price is None or sl is None or tp is None or body.reduce_only:
+        return None
+    risk, reward = price - sl, tp - price
+    if body.side.value == "sell":
+        risk, reward = -risk, -reward
+    return (reward / risk).quantize(Decimal("0.01")) if risk > 0 else Decimal(0)
+
+
 class PreviewBody(PlaceOrderBody):
     leverage: Decimal | None = Field(default=None, gt=0)
 
@@ -269,6 +280,7 @@ async def preview_order(body: PreviewBody, c: Ctx = Depends(ctx)) -> dict[str, A
             "checks": decision.checks_json(),
         },
         "bad_hour": _bad_hour(risk_ctx.limits_for(body.symbol), body.reduce_only),
+        "rr_now": _rr_now(body, price),
         "note": "estimates: fees exclude taxes; liquidation price is approximate (isolated "
         "margin, no fees or funding)",
     }
@@ -449,7 +461,7 @@ def _names(v: Any) -> set[str]:
 def _is_loosening(name: str, old: Any, new: Any) -> bool:
     """Lowering a numeric limit only makes trading safer (except the liquidation-distance
     minimum, where lowering is looser); any other change counts as loosening."""
-    if name == "min_liq_distance_pct":
+    if name in ("min_liq_distance_pct", "min_stop_pct", "min_rr"):  # lower is looser
         return Decimal(str(new)) < Decimal(str(old))
     if name == "news_blackout_min":  # a shorter blackout (or none) is looser
         return Decimal(str(new)) < Decimal(str(old))
@@ -479,7 +491,7 @@ def _is_loosening(name: str, old: Any, new: Any) -> bool:
     if name == "correlation_groups" and isinstance(old, dict) and isinstance(new, dict):
         return _groups_loosen(old, new)
     if name in ("require_stop_loss", "auto_protect_positions", "trailing_stop",
-                "my_trail_all", "my_partial_all"):  # fmt: skip  # off loosens
+                "my_trail_all", "my_partial_all", "daily_loss_at_stops"):  # fmt: skip
         return bool(old) and str(new).strip().lower() in ("false", "0", "no", "off", "")
     if isinstance(old, int | float | Decimal) or (isinstance(old, str) and _num(old)):
         return Decimal(str(new)) > Decimal(str(old))

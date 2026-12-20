@@ -290,6 +290,8 @@ tool, and safe / propose actions by tier). For the features of 2026-12-20:
 | Losing hours (warn / block) | `report_card`: results by hour IST, the hours it suggests | `tighten_my_guards`: add hours, warn -> block | `propose(risk_limits)`: fewer hours, block -> warn / off |
 | Report card (History -> Report card) | `report_card` (same numbers as the screen) | - | - |
 | Edge check for bots (Bot -> Analysis) | `edge_check` | `pause_strategy`; `tighten_my_guards`: edge guard alert -> pause | `propose(risk_limits)`: guard off, leave a bot out |
+| Stop and target checks: min stop distance, min reward : risk, daily loss counting the stops (Risk page) | `positions` (open risk at the stops), `pre_trade_check` | `tighten_my_guards`: min_stop_pct / min_rr higher, daily_loss_at_stops ON | `propose(risk_limits)`: lower / off |
+| Time Machine odds for a plan (ticket line) | `odds`; `pre_trade_check` adds it when a stop is given (target default 2R) | - | - |
 
 Undoing a stricter guard or a strategy pause loosens, so it asks for the step-up code. A
 card approves through the screen's own route (PUT /risk-limits, the Positions switch), with

@@ -249,6 +249,8 @@ export interface RiskCheck {
 export interface Preview {
   /** now is one of your losing hours (Risk page): warn = confirm each order; block = refused */
   bad_hour?: { mode: "warn" | "block"; hour: number } | null;
+  /** reward : risk of the target vs the stop, from the price the order fills at now */
+  rr_now?: Dec | null;
   symbol: string;
   price: Dec;
   price_source: "order" | "mark";
@@ -517,4 +519,19 @@ export interface NewsItem {
   level: "notable" | "major";
   terms: string[];
   critical?: boolean;
+}
+
+/** Time Machine odds of a plan (POST /stats/odds). */
+export interface Odds {
+  replays: number;
+  hours: number;
+  rr: number;
+  target_first: number;
+  stop_first: number;
+  neither: number;
+  green: number;
+  avg_r: number;
+  verdict: string;
+  text: string;
+  history: { days: number; target: number; stop: number; neither: number; avg_r: number | null };
 }

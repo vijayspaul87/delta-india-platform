@@ -251,3 +251,13 @@ def test_owner_position_heads_ups_and_triggers():
     assert t is not None and t.name == "pos_nostop_XAUTUSD" and not t.deep
     t = triggers.match("position.near_stop", {"title": "x", "symbol": "BTCUSD"})
     assert t is not None and "never advise moving the stop further away" in t.prompt
+
+
+def test_new_risk_rules_only_tighten_through_jarvis():
+    assert T._tightens("min_stop_pct", "0.05", 0.1)
+    assert not T._tightens("min_stop_pct", "0.05", 0.01)
+    assert T._tightens("min_rr", "0", 1.5) and not T._tightens("min_rr", "2", 1)
+    assert T._tightens("daily_loss_at_stops", False, True)
+    assert not T._tightens("daily_loss_at_stops", True, False)
+    assert {"min_stop_pct", "min_rr", "daily_loss_at_stops"} <= set(T.GUARD_KEYS)
+    assert T.BY_NAME["odds"].tier == "read"

@@ -5264,3 +5264,7 @@ td label.check.trail-box {
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   gap: 12px;
 }
+
+/* Time Machine + reward:risk line on order tickets */
+.odds-line { margin: 0.4rem 0; line-height: 1.35; }
+.odds-line p { margin: 0.15rem 0; }

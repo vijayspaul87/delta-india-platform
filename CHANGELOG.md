@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+### Added (Time Machine odds and stop / target checks)
+- **Time Machine** under the Trade ticket preview and the phone order sheet: once entry, stop
+  and target are set, "Time Machine: Leans toward the stop · target first 31% · stop first
+  52% · still open 17% after 8 h · average -0.08R". It replays your plan 10,000 times from the
+  last 60 days of this symbol at the same time of day (and on each real past day). A
+  simulation, not a prediction. Jarvis: `odds`, and `pre_trade_check` adds it. Idea from the
+  day-trader-skill Time Machine (MIT), with a fairer verdict (by average R).
+- **Stop and target checks** (Risk page, new section): a stop closer than 0.05% to the entry
+  is refused (`min_stop_pct`); optional minimum reward : risk measured from the price now, not
+  the price when you typed (`min_rr`, off by default; the ticket shows "Reward : risk from the
+  price now"); optional "Daily loss counts what the stops would lose": today's loss + every
+  open position to its stop + this order to its stop must stay under the daily cap (off by
+  default). Jarvis can only make these stricter (`tighten_my_guards`); looser goes on a card.
+  `positions` tells Jarvis the open risk at the stops.
+
 ### Added (Jarvis in Hindi and Kannada: screen commands and quick answers)
 - **Screen commands in Kannada and Hindi**: "ಚಿನ್ನದ ಹದಿನೈದು ನಿಮಿಷದ ಚಾರ್ಟ್ ತೆರೆ", "ಬಿಟ್‌ಕಾಯಿನ್
   ಚಾರ್ಟ್ ಫುಲ್ ಸ್ಕ್ರೀನ್ ತೋರಿಸು", "ಪೊಸಿಷನ್ ಪೇಜ್ ತೆರೆ", "बिटकॉइन का पंद्रह मिनट का चार्ट खोलो" now

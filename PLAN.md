@@ -165,6 +165,23 @@ class Strategy:
   recent average is < 0 and more than 1.5 standard errors below the record. `edge_guard`:
   off / alert / pause (strategies.paused; autopilot and Jarvis alert only); once a week per
   strategy (`edge_checks`, migration 0054); `edge_guard_skip`.
+- **Stop and target checks** (Risk page "Stop and target checks"; Risk checks in
+  `engine/common/trading/risk.py`): `min_stop_pct` (default 0.05%): a stop-loss closer than
+  that to the entry is refused (`min_stop_distance`); `min_rr` (default 0 = off): with both a
+  stop and a target, target / stop distance from the price the order fills at now (limit,
+  else stop price, else the mark) must reach it (`min_reward_risk`; the preview shows it as
+  `rr_now`); `daily_loss_at_stops` (default off): today's loss + what every open position
+  would lose at its stop (no stop: `default_stop_pct`) + this order's risk to its stop must
+  stay under the daily loss cap (`daily_loss_at_stops`). Lowering a min or switching the last
+  one off loosens (step-up).
+- **Time Machine** (`engine/common/trading/timemachine.py`, `POST /stats/odds`, the line under
+  the ticket preview and phone order sheet, Jarvis `odds` / `pre_trade_check`; idea from
+  day-trader-skill, MIT): 5-minute bars of the last 60 days; 10,000 replays of `hours` (1-24,
+  default 8) built from past bars at the same time of day (+-2 slots, seed 19), stop checked
+  before target in a bar; reports target first / stop first / still open, average R and the
+  same plan run on each real past day. The verdict is by average R (< 0.05R no edge, < 0.15R
+  leans, else strongly), not target-first vs 1/(1+R), which leans toward the stop over short
+  horizons for a random walk. A simulation, not a prediction; needs 5+ days of candles.
 - **Jarvis on these** (docs/JARVIS.md §9a): read tools `report_card`, `edge_check`, plans in
   `positions`; safe (undoable) `my_position_plan` (trail / part profit ON), `tighten_my_guards`
   (stricter only), `pause_strategy`; looser only by proposal cards `risk_limits` / `plan_off`

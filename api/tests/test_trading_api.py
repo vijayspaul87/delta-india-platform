@@ -323,3 +323,30 @@ async def test_losing_hours_warn_in_the_preview_and_block_in_risk(ready):
     assert p["bad_hour"]["mode"] == "block" and p["risk"]["approved"] is False
     (bad,) = [x for x in p["risk"]["checks"] if x["check"] == "bad_hours"]
     assert bad["ok"] is False and "losing hours" in bad["detail"]
+
+
+def test_stop_and_target_checks_loosen_only_when_weaker():
+    from api.routes.trading import _is_loosening
+
+    assert _is_loosening("min_stop_pct", "0.05", "0.02") is True
+    assert _is_loosening("min_stop_pct", "0.05", "0.1") is False
+    assert _is_loosening("min_rr", "1.5", "1") is True
+    assert _is_loosening("min_rr", "0", "1.5") is False
+    assert _is_loosening("daily_loss_at_stops", True, False) is True
+    assert _is_loosening("daily_loss_at_stops", False, True) is False
+
+
+def test_reward_risk_from_the_price_now():
+    from types import SimpleNamespace
+
+    from api.routes.trading import _rr_now
+
+    def body(side, sl, tp, ro=False):
+        return SimpleNamespace(side=SimpleNamespace(value=side), bracket_stop_loss_price=sl,
+                               bracket_take_profit_price=tp, reduce_only=ro)  # fmt: skip
+
+    D = Decimal
+    assert _rr_now(body("buy", D(49500), D(51000)), D(50000)) == D("2.00")
+    assert _rr_now(body("sell", D(50500), D(49600)), D(50000)) == D("0.80")
+    assert _rr_now(body("buy", D(49500), None), D(50000)) is None
+    assert _rr_now(body("buy", D(50500), D(51000)), D(50000)) == D(0)  # stop past the price

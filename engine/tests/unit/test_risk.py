@@ -256,3 +256,52 @@ def test_losing_hours_block_your_new_risk_only():
     bot = OrderIntent.create("strategy:ob_bands", Action.PLACE, "BTCUSD", side="buy", size=1,
                              limit_price="50000")  # fmt: skip
     assert evaluate(bot, ctx(limits=lim, now=at_22_ist)).approved
+
+
+def test_stop_too_close_is_refused():
+    # 0.05% of 50,000 = 25: a stop 10 away is inside the spread and noise
+    d = evaluate(buy(bracket_stop_loss_price="49990"), ctx())
+    assert not d.approved and "min_stop_distance" in failed(d) and "0.020%" in (d.reason or "")
+    assert evaluate(buy(bracket_stop_loss_price="49900"), ctx()).approved
+    off = RiskLimits(min_stop_pct=Decimal(0))
+    assert evaluate(buy(bracket_stop_loss_price="49990"), ctx(limits=off)).approved
+    # strategy runner entries place their own exchange stop: exempt
+    run = OrderIntent.create("strategy:ob_bands", Action.PLACE, "BTCUSD", side="buy", size=1,
+                             limit_price="50000", bracket_stop_loss_price="49990")  # fmt: skip
+    assert evaluate(run, ctx()).approved
+
+
+def test_reward_risk_measured_from_the_price_now():
+    lim = RiskLimits(min_rr=Decimal("1.5"))
+    # market buy at the 50,000 mark, stop 49,500 (500), target 50,600 (600): 1.2 < 1.5
+    d = evaluate(buy(kind="market", bracket_stop_loss_price="49500",
+                     bracket_take_profit_price="50600"), ctx(limits=lim))  # fmt: skip
+    assert not d.approved and "min_reward_risk" in failed(d) and "1.20" in (d.reason or "")
+    ok = buy(kind="market", bracket_stop_loss_price="49500", bracket_take_profit_price="51000")
+    assert evaluate(ok, ctx(limits=lim)).approved
+    # a short the same way; off (0) never checks
+    short = sell(kind="market", bracket_stop_loss_price="50500", bracket_take_profit_price="49600")
+    assert "min_reward_risk" in failed(evaluate(short, ctx(limits=lim)))
+    assert evaluate(short, ctx()).approved
+
+
+def test_daily_loss_counts_what_the_stops_would_lose():
+    lim = RiskLimits(max_daily_loss=Decimal(100), daily_loss_at_stops=True)
+    # lost 40 today; a 20-contract long ($1,000 at 50k) with its stop 2% away loses 20 more
+    pos = {"BTCUSD": PositionView("BTCUSD", 20, None, Decimal(50000), Decimal(49000))}
+    c = ctx(limits=lim, positions=pos, equity_now=Decimal(960))
+    # this order: 30 contracts ($1,500), stop 2% away = 30: 40 + 20 + 30 = 90 < 100
+    assert evaluate(buy(30, bracket_stop_loss_price="49000"), c).approved
+    # 50 contracts: 40 + 20 + 50 = 110 >= 100
+    d = evaluate(buy(50, bracket_stop_loss_price="49000"), c)
+    assert not d.approved and "daily_loss_at_stops" in failed(d)
+    # a position with no stop counts default_stop_pct (0.5%): 1,000 x 0.5% = 5
+    nostop = {"BTCUSD": PositionView("BTCUSD", 20, None, Decimal(50000), None)}
+    assert evaluate(
+        buy(50, bracket_stop_loss_price="49000"),
+        ctx(limits=lim, positions=nostop, equity_now=Decimal(960)),
+    ).approved
+    # off (default): only the loss so far counts; closing always works
+    assert evaluate(buy(50, bracket_stop_loss_price="49000"),
+                    ctx(positions=pos, equity_now=Decimal(960))).approved  # fmt: skip
+    assert evaluate(sell(20, reduce_only=True, kind="market"), c).approved

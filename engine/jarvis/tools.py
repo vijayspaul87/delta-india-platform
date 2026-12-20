@@ -121,6 +121,37 @@ async def market(c: Ctx, a: dict[str, Any]) -> str:
     return await ai.build_context(c.pool, _sym(a))
 
 
+async def _open_risk_line(c: Ctx) -> str:
+    """What all open positions would lose at their stops (the Risk agent's own sum)."""
+    from engine.common.products import Product
+    from engine.common.trading import state
+    from engine.common.trading.limits import LimitStore
+    from engine.common.trading.risk import MarkView, RiskContext, open_risk
+
+    lim = await LimitStore(c.pool).load(None)
+    pos = await state.positions(c.pool)
+    if not pos:
+        return "Open risk at the stops: none (flat)."
+    prods = {r["symbol"]: Product.model_validate(json.loads(r["raw"]) if isinstance(
+        r["raw"], str) else dict(r["raw"])) for r in await c.pool.fetch(
+        "SELECT symbol, raw FROM products WHERE symbol = ANY($1)", list(pos))}  # fmt: skip
+    marks = {}
+    for s in pos:
+        m = await c.pool.fetchval(
+            "SELECT price FROM mark_prices WHERE symbol = $1 ORDER BY ts DESC LIMIT 1", s
+        )
+        if m is not None:
+            marks[s] = MarkView(m, 0.0)
+    ctx = RiskContext(False, prods, marks, pos, [], None, None, 0, lim)
+    nostop = [s for s, p in pos.items() if p.stop is None]
+    return (
+        f"Open risk at the stops: ${open_risk(ctx, lim):,.2f} if every stop is hit"
+        + (f" ({', '.join(nostop)} without a stop counted at {lim.default_stop_pct}%)" if nostop
+           else "")
+        + f"; counted in the daily loss limit: {'yes' if lim.daily_loss_at_stops else 'no'}."
+    )  # fmt: skip
+
+
 async def _plan_lines(c: Ctx, syms: list[str]) -> list[str]:
     """Trail stop / part profit per own position: its own choice, else the Risk switch."""
     from engine.common.trading.limits import LimitStore
@@ -162,6 +193,10 @@ async def positions(c: Ctx, a: dict[str, Any]) -> str:
             for p in mine
         ]
         out += await _plan_lines(c, [p["symbol"] for p in mine])
+    try:
+        out.append(await _open_risk_line(c))
+    except Exception:  # a bonus line: never break the positions answer
+        log.debug("open risk line", exc_info=True)
     bots = await c.pool.fetch(
         "SELECT mode, strategy, symbol, side, entry, stop_loss, take_profit, opened_at"
         " FROM bot_trades WHERE closed_at IS NULL ORDER BY opened_at DESC LIMIT 20"
@@ -920,7 +955,34 @@ async def pre_trade_check(c: Ctx, a: dict[str, Any]) -> str:
     stop = float(a["stop"]) if a.get("stop") else None
     risk = float(a["risk_usd"]) if a.get("risk_usd") is not None else None
     g = await desk.gate(c.pool, _sym(a), side, entry, stop, risk)
-    return g.text() + "\n(A checklist, not an order: orders go through the app and Risk.)"
+    out = g.text()
+    if stop is not None:  # the Time Machine's odds for the plan (target: given, else 2R)
+        tgt = float(a["target"]) if a.get("target") else entry + (entry - stop) * 2
+        o = await _odds_text(c, _sym(a), side, entry, stop, tgt, 8)
+        out += f"\nTime Machine: {o}"
+    return out + "\n(A checklist, not an order: orders go through the app and Risk.)"
+
+
+async def _odds_text(c: Ctx, sym: str, side: str, entry: float, stop: float, target: float,
+                     hours: float) -> str:  # fmt: skip
+    from engine.common.trading import timemachine
+
+    o = await timemachine.odds(c.pool, sym, long=side == "buy", entry=entry, stop=stop,
+                               target=target, hours=hours)  # fmt: skip
+    return str(o["error"]) if "error" in o else str(o["text"])
+
+
+async def odds(c: Ctx, a: dict[str, Any]) -> str:
+    """The Time Machine for a plan: replays on the symbol's last 60 days, never an order."""
+    side = str(a.get("side") or "")
+    if side not in ("buy", "sell"):
+        return "Say the side: buy or sell."
+    try:
+        entry, stop, target = (float(a[k]) for k in ("entry", "stop", "target"))
+    except (KeyError, TypeError, ValueError):
+        return "Give entry, stop and target prices."
+    hours = max(1.0, min(float(a.get("hours") or 8), 24.0))
+    return await _odds_text(c, _sym(a), side, entry, stop, target, hours)
 
 
 async def coach(c: Ctx, a: dict[str, Any]) -> str:
@@ -990,6 +1052,7 @@ async def my_book(c: Ctx, a: dict[str, Any]) -> str:
 GUARD_KEYS = (
     "bad_hours", "bad_hours_mode", "edge_guard", "edge_guard_skip", "my_trail_all",
     "my_partial_all", "order_partial_r", "order_partial_pct", "trailing_stop",
+    "min_stop_pct", "min_rr", "daily_loss_at_stops",
 )  # fmt: skip
 GUARD_RANKS = {"bad_hours_mode": ("off", "warn", "block"), "edge_guard": ("off", "alert", "pause")}
 
@@ -1091,10 +1154,12 @@ async def my_position_plan(c: Ctx, a: dict[str, Any]) -> str:
 
 
 def _tightens(k: str, old: Any, new: Any) -> bool:
+    if k in ("min_stop_pct", "min_rr"):  # a higher minimum is stricter
+        return float(new) > float(old)
     if k in GUARD_RANKS:
         order = GUARD_RANKS[k]
         return str(new) in order and order.index(str(new)) > order.index(str(old))
-    if k in ("my_trail_all", "my_partial_all", "trailing_stop"):
+    if k in ("my_trail_all", "my_partial_all", "trailing_stop", "daily_loss_at_stops"):
         return new is True and not old
     return False
 
@@ -1118,8 +1183,9 @@ async def tighten_my_guards(c: Ctx, a: dict[str, Any]) -> str:
         hours = parse_hours(cur["bad_hours"]) | add
         if hours != parse_hours(cur["bad_hours"]):
             changes["bad_hours"] = ",".join(str(h) for h in sorted(hours))
-    for k in ("bad_hours_mode", "edge_guard", "my_trail_all", "my_partial_all", "trailing_stop"):
-        if a.get(k) is None or a[k] == cur[k]:
+    for k in ("bad_hours_mode", "edge_guard", "my_trail_all", "my_partial_all", "trailing_stop",
+              "min_stop_pct", "min_rr", "daily_loss_at_stops"):  # fmt: skip
+        if a.get(k) is None or str(a[k]) == str(cur[k]):
             continue
         if not _tightens(k, cur[k], a[k]):
             return (f"Refused: {k} {cur[k]} -> {a[k]} loosens a guard; use propose"
@@ -1268,7 +1334,18 @@ TOOLS: tuple[Tool, ...] = (
          " circuit breaker, regime. GO / REVIEW_REQUIRED / NO_GO. Never places anything.",
          _obj({"symbol": SYM, "side": {"type": "string", "enum": ["buy", "sell"]},
                "entry": {"type": "number"}, "stop": {"type": "number"},
-               "risk_usd": {"type": "number"}}, ["symbol", "side", "entry"]), pre_trade_check),
+               "risk_usd": {"type": "number"}, "target": {"type": "number"}},
+              ["symbol", "side", "entry"]), pre_trade_check),
+    Tool("odds", "read", "Time Machine: the odds of a trade plan (entry, stop, target) over the"
+         " next 1-24 h, replayed 10,000 times from the symbol's own last 60 days at this time of"
+         " day, plus how the same plan did on each of those real days. Target first / stop"
+         " first / still open, average R, one honest verdict. Use it before suggesting or"
+         " judging any trade; say the verdict as it is (never round a coin flip into an edge).",
+         _obj({"symbol": SYM, "side": {"type": "string", "enum": ["buy", "sell"]},
+               "entry": {"type": "number"}, "stop": {"type": "number"},
+               "target": {"type": "number"},
+               "hours": {"type": "number", "minimum": 1, "maximum": 24}},
+              ["symbol", "side", "entry", "stop", "target"]), odds),
     Tool("coach", "read", "Habits and discipline review (not book results: that is autopilot)"
          " of closed trades (default 30 days): results by setup,"
          " session, side, weekday; behaviour flags with evidence (revenge entries, winners"
@@ -1391,12 +1468,16 @@ TOOLS: tuple[Tool, ...] = (
     Tool("tighten_my_guards", "safe", "Make the owner's guards STRICTER only: add losing hours"
          " (IST, e.g. '22-1' or '14,15'), losing-hours guard warn -> block, edge guard alert ->"
          " pause, trail stop / part profit on for every new trade of theirs, the bots' trailing"
-         " rule on. Logged with an undo. Anything looser is propose(kind risk_limits).",
+         " rule on, a higher closest-stop % or minimum reward : risk, open stops counted in the"
+         " daily loss limit. Logged with an undo. Anything looser is propose(kind risk_limits).",
          _obj({"add_hours": {"type": "string"},
                "bad_hours_mode": {"type": "string", "enum": ["warn", "block"]},
                "edge_guard": {"type": "string", "enum": ["alert", "pause"]},
                "my_trail_all": {"type": "boolean"}, "my_partial_all": {"type": "boolean"},
-               "trailing_stop": {"type": "boolean"}, "reason": {"type": "string"}},
+               "trailing_stop": {"type": "boolean"},
+               "min_stop_pct": {"type": "number", "minimum": 0, "maximum": 10},
+               "min_rr": {"type": "number", "minimum": 0, "maximum": 20},
+               "daily_loss_at_stops": {"type": "boolean"}, "reason": {"type": "string"}},
               ["reason"]), tighten_my_guards),
     Tool("pause_strategy", "safe", "Pause one strategy (no new trades; open ones keep their"
          " stops), e.g. when edge_check says its edge is fading. Logged with an undo.",

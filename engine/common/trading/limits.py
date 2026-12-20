@@ -93,6 +93,16 @@ class RiskLimits(BaseModel):
     # than its own record, alert, or pause it too. edge_guard_skip: strategies it leaves alone.
     edge_guard: Literal["off", "alert", "pause"] = "alert"
     edge_guard_skip: str = Field(default="", max_length=500)
+    # Stop and target sanity for every new order that adds risk (yours and the bots'):
+    # min_stop_pct: a bracket stop closer than this % of the price is refused (spread and noise
+    # take it out; 0 = off); min_rr: with both a stop and a target, the reward : risk measured
+    # from the price now (the mark for a market order) must be at least this (0 = off: the
+    # ticket still shows it), so a move that already happened is not chased;
+    # daily_loss_at_stops: today's loss plus what every open position would lose at its stop
+    # plus this order's loss at its stop must stay under the daily loss limit.
+    min_stop_pct: Decimal = Field(default=Decimal("0.05"), ge=0, le=10)
+    min_rr: Decimal = Field(default=Decimal(0), ge=0, le=20)
+    daily_loss_at_stops: bool = False
     # Automated entries (bot and strategies, paper and live; engine/common/trading/
     # entryguard.py): none from news_blackout_min before to after a high-impact release, and a
     # strategy pauses until tomorrow (UTC) after breaker_losses losses in a row or

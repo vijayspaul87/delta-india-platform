@@ -35,6 +35,8 @@ class PositionView:
     symbol: str
     size: int  # contracts, signed
     liquidation_price: Decimal | None = None
+    entry_price: Decimal | None = None
+    stop: Decimal | None = None  # its working stop-loss order (the farthest one), if any
 
 
 @dataclass(frozen=True, slots=True)
@@ -126,6 +128,7 @@ def evaluate(intent: OrderIntent, ctx: RiskContext) -> RiskDecision:
             p.reduce_only, exclude_order_id=None, is_new_order=True,
             stop_loss=p.bracket_stop_loss_price, trail=p.bracket_trail_amount,
             stop_exempt=intent.origin.startswith("strategy:"), own=is_own(intent.origin),
+            take_profit=p.bracket_take_profit_price,
         )  # fmt: skip
 
     if intent.action is Action.MODIFY:
@@ -166,6 +169,7 @@ def _evaluate_order(
     trail: Decimal | None = None,
     stop_exempt: bool = False,
     own: bool = False,
+    take_profit: Decimal | None = None,
 ) -> RiskDecision:
     lim = ctx.limits_for(symbol)
     checks: list[Check] = []
@@ -212,22 +216,35 @@ def _evaluate_order(
         return _decide(checks)
 
     assert mark is not None
+    ref = limit_price or stop_price or mark.price
+    long = side is Side.BUY
     if own and is_new_order and lim.bad_hours_mode == "block":
         hour = (ctx.now or datetime.now(UTC)).astimezone(IST).hour
         bad = hour in lim.bad_hour_set()
         why = f"{hour:02d}:00 IST is one of your losing hours (Risk page)" if bad else ""
         add(Check("bad_hours", not bad, why))
     if lim.require_stop_loss and not stop_exempt:
-        ref = limit_price or stop_price or mark.price
         if stop_loss is None and trail is None:
             add(Check("stop_loss_required", False, "add a bracket stop-loss to this order"))
         elif stop_loss is not None:
-            long = side is Side.BUY
             ok = stop_loss < ref if long else stop_loss > ref
             side_word = "below" if long else "above"
             add(Check("stop_loss_required", ok, "" if ok else f"stop must be {side_word} {ref}"))
         else:
             add(Check("stop_loss_required", True, "trailing stop"))
+    if stop_loss is not None and lim.min_stop_pct > 0 and not stop_exempt:
+        dist = abs(ref - stop_loss) / ref * 100
+        ok = dist >= lim.min_stop_pct
+        why = "" if ok else f"stop {dist:.3f}% away < {lim.min_stop_pct}% (spread and noise hit it)"
+        add(Check("min_stop_distance", ok, why))
+    if stop_loss is not None and take_profit is not None and lim.min_rr > 0:
+        risk_px, reward_px = (ref - stop_loss, take_profit - ref)
+        if not long:
+            risk_px, reward_px = -risk_px, -reward_px
+        rr = reward_px / risk_px if risk_px > 0 else Decimal(0)
+        ok = rr >= lim.min_rr
+        why = "" if ok else f"reward : risk {rr:.2f} from {ref} < {lim.min_rr} (the move happened)"
+        add(Check("min_reward_risk", ok, why))
     ok = size <= lim.max_order_size
     add(Check("max_order_size", ok, "" if ok else f"{size} > {lim.max_order_size}"))
 
@@ -309,6 +326,15 @@ def _evaluate_order(
             cap_loss = (ctx.equity_day_start * lim.daily_loss_pct / 100).quantize(Decimal("0.01"))
         ok = loss < cap_loss
         add(Check("daily_loss", ok, "" if ok else f"lost {loss:.2f} >= {cap_loss}"))
+        if ok and lim.daily_loss_at_stops:
+            at_stops = open_risk(ctx, lim) + order_risk(
+                product, size, ref, stop_loss, long, lim.default_stop_pct
+            )
+            ok = loss + at_stops < cap_loss
+            why = "" if ok else (
+                f"lost {loss:.2f} + {at_stops:.2f} at the stops >= {cap_loss}"
+            )  # fmt: skip
+            add(Check("daily_loss_at_stops", ok, why))
 
     if pos.liquidation_price and pos.size != 0 and (pos.size > 0) == (side is Side.BUY):
         dist = abs(mark.price - pos.liquidation_price) / mark.price * 100
@@ -316,6 +342,31 @@ def _evaluate_order(
         add(Check("liquidation_distance", ok, "" if ok else f"{dist:.2f}% from liquidation"))
 
     return _decide(checks)
+
+
+def order_risk(
+    product: Product, size: int, ref: Decimal, stop: Decimal | None, long: bool,
+    default_stop_pct: Decimal,
+) -> Decimal:  # fmt: skip
+    """What `size` contracts from `ref` lose at `stop` (USD); no stop: default_stop_pct."""
+    if ref <= 0:
+        return Decimal(0)
+    dist = abs(ref - stop) if stop is not None else ref * default_stop_pct / 100
+    if stop is not None and (stop > ref if long else stop < ref):
+        dist = Decimal(0)  # a stop past the entry (in profit) loses nothing more
+    return notional_usd(product, size, ref) * dist / ref
+
+
+def open_risk(ctx: RiskContext, lim: RiskLimits) -> Decimal:
+    """What every open position would lose from the mark to its stop (USD); a position with
+    no stop counts default_stop_pct."""
+    total = Decimal(0)
+    for p in ctx.positions.values():
+        prod, mk = ctx.products.get(p.symbol), ctx.marks.get(p.symbol)
+        if prod is None or mk is None or p.size == 0:
+            continue
+        total += order_risk(prod, abs(p.size), mk.price, p.stop, p.size > 0, lim.default_stop_pct)
+    return total
 
 
 def _evaluate_position_bracket(intent: OrderIntent, ctx: RiskContext) -> RiskDecision:

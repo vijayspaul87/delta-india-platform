@@ -297,12 +297,26 @@ def _in_flight(records: list[Any]) -> list[OpenOrderView]:
 
 
 async def positions(pool: asyncpg.Pool) -> dict[str, PositionView]:
-    rows = await pool.fetch("SELECT symbol, size, liquidation_price FROM positions")
-    return {
-        r["symbol"]: PositionView(r["symbol"], int(r["size"]), r["liquidation_price"])
-        for r in rows
-        if int(r["size"]) != 0
-    }
+    rows = await pool.fetch(
+        "SELECT symbol, size, liquidation_price, entry_price FROM positions WHERE size <> 0"
+    )
+    stops: dict[str, list[Decimal]] = {}
+    for o in await pool.fetch(
+        "SELECT symbol, stop_price FROM orders WHERE state = ANY($1::text[])"
+        " AND stop_order_type = 'stop_loss_order' AND stop_price IS NOT NULL",
+        list(OPEN_STATES),
+    ):
+        stops.setdefault(o["symbol"], []).append(Decimal(o["stop_price"]))
+    out = {}
+    for r in rows:
+        size = int(r["size"])
+        mine = stops.get(r["symbol"], [])
+        # the farthest stop on the loss side (the most it can lose)
+        stop = (min(mine) if size > 0 else max(mine)) if mine else None
+        out[r["symbol"]] = PositionView(
+            r["symbol"], size, r["liquidation_price"], r["entry_price"], stop
+        )
+    return out
 
 
 async def equity(pool: asyncpg.Pool, asset: str, now: datetime) -> tuple[Decimal | None, ...]:

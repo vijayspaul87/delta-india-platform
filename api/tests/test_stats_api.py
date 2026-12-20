@@ -73,3 +73,37 @@ async def test_edges_lists_strategies_against_their_record(api):
     (row,) = d["strategies"]
     assert row["strategy"] == "ob_retest" and row["fading"] is True and row["recent_r"] == -1.0
     assert row["flagged"] is None and row["skipped"] is False
+
+
+async def test_time_machine_odds_for_a_plan(api):
+    """POST /stats/odds: replays from the last 60 days of 5-minute bars, and refusals."""
+    import random
+
+    now = datetime.now(UTC).replace(second=0, microsecond=0)
+    r = random.Random(3)  # noqa: S311
+    rows, px = [], 100_000.0
+    for i in range(8 * 1440, 0, -1):  # 8 days of 1-minute candles
+        o = px
+        c = px * (1 + r.gauss(0, 0.0006))
+        rows.append(("BTCUSD", "1m", now - timedelta(minutes=i), o, max(o, c) * 1.0002,
+                     min(o, c) * 0.9998, c))  # fmt: skip
+        px = c
+    await api.pool.executemany(
+        "INSERT INTO candles (symbol, resolution, ts, open, high, low, close, volume, is_mark,"
+        " source) VALUES ($1, $2, $3, $4, $5, $6, $7, 0, false, 't')",
+        rows,
+    )
+    await api.create_user()
+    await api.login()
+    plan = {"symbol": "BTCUSD", "side": "buy", "entry": px, "stop": px * 0.99,
+            "target": px * 1.02, "hours": 4}  # fmt: skip
+    res = await api.req("POST", "/stats/odds", json=plan)
+    assert res.status_code == 200, res.text
+    o = res.json()
+    assert o["replays"] == 10_000 and o["rr"] == 2.0 and o["side"] == "long"
+    assert abs(o["target_first"] + o["stop_first"] + o["neither"] - 100) < 0.2
+    assert o["history"]["days"] >= 6 and "not a prediction" in o["text"]
+    bad = await api.req("POST", "/stats/odds", json={**plan, "stop": px * 1.01})
+    assert bad.status_code == 422 and "stop < entry < target" in bad.json()["detail"]["detail"]
+    none = await api.req("POST", "/stats/odds", json={**plan, "symbol": "XAUTUSD"})
+    assert none.status_code == 422 and "not enough XAUTUSD" in none.json()["detail"]["detail"]
