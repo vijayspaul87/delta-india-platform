@@ -189,6 +189,11 @@ class Strategy:
   same plan run on each real past day. The verdict is by average R (< 0.05R no edge, < 0.15R
   leans, else strongly), not target-first vs 1/(1+R), which leans toward the stop over short
   horizons for a random walk. A simulation, not a prediction; needs 5+ days of candles.
+  The chart's trading band shows both sides before a side is picked (`POST /stats/odds/both`:
+  the band's stop / target distances as a long and as a short from the mark, one bar load;
+  asked when the distances or symbol change and otherwise every 30 s while the page is
+  visible; the better side is marked only when its average R is 0.05R+ ahead; Jarvis
+  `odds_both_sides`).
 - **Jarvis on these** (docs/JARVIS.md §9a): read tools `report_card`, `edge_check`, plans in
   `positions`; safe (undoable) `my_position_plan` (trail / part profit ON), `tighten_my_guards`
   (stricter only), `pause_strategy`; looser only by proposal cards `risk_limits` / `plan_off`

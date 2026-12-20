@@ -71,3 +71,26 @@ export async function nav(page: Page, name: string): Promise<void> {
     await page.locator("nav.nav .nav-more").click();
   await link.click();
 }
+
+/** Time Machine answers in the server's real shape (percentages, not fractions). The e2e seed
+ * has hours of candles, the odds need 5+ days: the real numbers are tested in
+ * api/tests/test_stats_api.py. Returns the request bodies sent. */
+export async function fakeOdds(page: Page) {
+  const side = (target_first: number, avg_r: number, verdict: string) => ({
+    replays: 10000, hours: 8, rr: 2, target_first, stop_first: 100 - target_first - 9.5,
+    neither: 9.5, green: target_first, avg_r, verdict, text: `${verdict}. Not a prediction.`,
+    history: { days: 58, target: 20, stop: 30, neither: 8, avg_r },
+  });
+  const sent = { both: [] as Record<string, number | string>[], one: [] as Record<string, number | string>[] };
+  await page.route(/\/stats\/odds\/both$/, async (route) => {
+    sent.both.push(route.request().postDataJSON());
+    await route.fulfill({ json: { symbol: "BTCUSD", hours: 8,
+      long: side(41.3, 0.12, "Leans toward the target"),
+      short: side(33.8, -0.21, "Strongly toward the stop") } });
+  });
+  await page.route(/\/stats\/odds$/, async (route) => {
+    sent.one.push(route.request().postDataJSON());
+    await route.fulfill({ json: side(41.3, 0.12, "Leans toward the target") });
+  });
+  return sent;
+}

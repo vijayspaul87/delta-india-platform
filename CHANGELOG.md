@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Added (Time Machine odds on the chart)
+- The chart's trading band (full-screen chart, multi-chart; on a phone when the band is open)
+  shows "Odds, next 8 h" for its stop / target as a **Long** and as a **Short** before you pick a
+  side: target first %, average R and a plain verdict; the better side gets a mark only when it
+  is ahead by a real margin. It refreshes when the stop / target or symbol change, otherwise
+  every 30 s (not on every tick); nothing shows without 5+ days of price history. LONG / SHORT
+  then open the order sheet with the odds of that exact plan. Jarvis sees the same numbers
+  (`odds_both_sides`).
+- Fixed: the odds line on the ticket and the order sheet read the server's percentages as
+  fractions ("target first 4130%" instead of 41%).
+
 ### Changed (screen-by-screen pass on desktop and phone)
 - Every screen checked on desktop, Android and iPhone sizes: no page scrolls sideways, no
   console errors.

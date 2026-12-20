@@ -16,6 +16,7 @@ import { fmt, num, outcome, price, signedUsd } from "../format";
 import { useAction, useMark, useQuery } from "../hooks";
 import { BASE } from "../router";
 import { OrderSheet } from "../pages/QuickTrade";
+import { OddsBothLine } from "./OddsLine";
 import { ErrorText, toast } from "./ui";
 import {
   dailyLoss,
@@ -567,6 +568,7 @@ export function ChartOrderCard({
           pts · <span className="neg">−${fmt(slPts * sizeN * cv)}</span> /{" "}
           <span className="pos">+${fmt(tpPts * sizeN * cv)}</span>
         </span>
+        <OddsBothLine symbol={sym} mark={mark} slPts={slPts} tpPts={tpPts} />
         <div className="co-buttons">
           <button
             type="button"

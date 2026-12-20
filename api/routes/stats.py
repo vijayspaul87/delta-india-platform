@@ -52,3 +52,25 @@ async def plan_odds(body: OddsBody, c: Ctx = Depends(ctx)) -> dict[str, Any]:  #
     if "error" in out:
         raise HTTPException(422, {"error": "odds", "detail": out["error"]})
     return out
+
+
+class OddsBothBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    symbol: str = Field(min_length=1, max_length=20)
+    entry: float = Field(gt=0)
+    stop_dist: float = Field(gt=0)
+    target_dist: float = Field(gt=0)
+    hours: float = Field(default=8, ge=1, le=24)
+
+
+@router.post("/stats/odds/both")
+async def plan_odds_both(body: OddsBothBody, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
+    """The chart's order card: the same stop / target distances as a long and as a short from
+    the price now, each replayed like POST /stats/odds."""
+    out = await timemachine.odds_both(
+        c.st.pool, body.symbol.upper(), entry=body.entry, stop_dist=body.stop_dist,
+        target_dist=body.target_dist, hours=body.hours,
+    )  # fmt: skip
+    if "error" in out:
+        raise HTTPException(422, {"error": "odds", "detail": out["error"]})
+    return out

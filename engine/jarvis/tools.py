@@ -983,6 +983,29 @@ async def odds(c: Ctx, a: dict[str, Any]) -> str:
     return await _odds_text(c, _sym(a), side, entry, stop, target, hours)
 
 
+async def odds_both_sides(c: Ctx, a: dict[str, Any]) -> str:
+    """What the chart's order card shows: the same stop / target distances long and short."""
+    from engine.common.trading import timemachine
+
+    sym = _sym(a)
+    try:
+        sd, td = float(a["stop_points"]), float(a["target_points"])
+    except (KeyError, TypeError, ValueError):
+        return "Give the stop and target distances in points."
+    entry = a.get("entry") or await c.pool.fetchval(
+        "SELECT price FROM mark_prices WHERE symbol = $1 ORDER BY ts DESC LIMIT 1", sym
+    )
+    if not entry:
+        return f"No price for {sym} yet."
+    hours = max(1.0, min(float(a.get("hours") or 8), 24.0))
+    o = await timemachine.odds_both(c.pool, sym, entry=float(entry), stop_dist=sd,
+                                    target_dist=td, hours=hours)  # fmt: skip
+    if "error" in o:
+        return str(o["error"])
+    return (f"{sym} from {float(entry):,.2f}, stop {sd:g} / target {td:g} points, next {hours:g} h."
+            f" LONG: {o['long']['text']} SHORT: {o['short']['text']}")  # fmt: skip
+
+
 async def coach(c: Ctx, a: dict[str, Any]) -> str:
     from engine.jarvis import desk
 
@@ -1369,6 +1392,13 @@ TOOLS: tuple[Tool, ...] = (
                "target": {"type": "number"},
                "hours": {"type": "number", "minimum": 1, "maximum": 24}},
               ["symbol", "side", "entry", "stop", "target"]), odds),
+    Tool("odds_both_sides", "read", "Time Machine for both sides at once, as the chart's"
+         " order card shows it: the same stop / target distances (points) as a long and as a"
+         " short from the price now (or `entry`). Use it when the owner hasn't picked a side.",
+         _obj({"symbol": SYM, "stop_points": {"type": "number"},
+               "target_points": {"type": "number"}, "entry": {"type": "number"},
+               "hours": {"type": "number", "minimum": 1, "maximum": 24}},
+              ["symbol", "stop_points", "target_points"]), odds_both_sides),
     Tool("coach", "read", "Habits and discipline review (not book results: that is autopilot)"
          " of closed trades (default 30 days): results by setup,"
          " session, side, weekday; behaviour flags with evidence (revenge entries, winners"

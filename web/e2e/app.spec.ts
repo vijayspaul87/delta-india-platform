@@ -2,6 +2,7 @@ import { expect, test, type Page, type Route } from "@playwright/test";
 import {
   answerStepUp,
   expireStepUp,
+  fakeOdds,
   login,
   markPrice,
   nav,
@@ -1721,5 +1722,60 @@ test("full-screen chart: icon rail, trading band, risk-$ sizing, daily limits, p
   await expect(band.getByRole("button", { name: "SHORT", exact: true })).toBeVisible();
   await band.getByRole("button", { name: "Collapse trading panel" }).click();
   await expect(band.getByRole("button", { name: "Show trading panel" })).toBeVisible();
+  errs.check();
+});
+
+test("time machine odds on the chart card (both sides) and in its order sheet", async ({ page }) => {
+  const errs = watchErrors(page);
+  const sent = await fakeOdds(page);
+  await login(page);
+  await page.setViewportSize({ width: 1400, height: 860 });
+  await page.goto("/app/chart/BTCUSD?res=1m");
+  const card = page.getByTestId("chart-order");
+  const odds = card.getByTestId("co-odds");
+  // before a side is picked: the card's stop / target as a long and as a short
+  await expect(odds).toContainText("Odds, next 8 h");
+  await expect(odds).toContainText("Long target first 41% · avg +0.12R · leans to the target");
+  await expect(odds).toContainText("Short target first 34% · avg \u22120.21R · strongly to the stop");
+  await expect(odds.locator(".co-odds-best")).toContainText("Long"); // better by a real margin
+  await expect(odds).not.toContainText("4130%");
+  // the ask carries the price now and the distances the card shows
+  const body = sent.both[0]!;
+  expect(Number(body.entry)).toBeGreaterThan(0);
+  const brk = (await card.locator(".co-brk").innerText()).replace(/,/g, "");
+  const [sl, tp] = [/SL (\d+)/, /TP (\d+)/].map((r) => Number(brk.match(r)![1]));
+  // (without a preset the stop is a % of the price, which ticks: within a few points)
+  expect(Math.abs(Number(body.stop_dist) - sl!)).toBeLessThan(3);
+  expect(Math.abs(Number(body.target_dist) - tp!)).toBeLessThan(5);
+  expect(body.symbol).toBe("BTCUSD");
+  // the price keeps ticking: no new ask for it (one per 30 s or when the distances change)
+  await page.waitForTimeout(3000);
+  expect(sent.both.length, JSON.stringify(sent.both)).toBe(1);
+  // a symbol with no price yet (the seed has none for gold): no ask, no line, no error
+  await page.goto("/app/chart/XAUTUSD?res=1m");
+  await expect(page.getByTestId("chart-order")).toContainText("No XAUTUSD position");
+  await page.waitForTimeout(1500);
+  await expect(page.getByTestId("chart-order").getByTestId("co-odds")).toHaveCount(0);
+  expect(sent.both.every((b) => b.symbol === "BTCUSD")).toBe(true);
+  // LONG opens the order sheet; its line reads the server's percentages right
+  await page.goto("/app/chart/BTCUSD?res=1m");
+  await page.getByTestId("chart-order").getByRole("button", { name: "LONG", exact: true }).click();
+  const line = page.getByTestId("odds-line");
+  await expect(line).toContainText("Time Machine: Leans toward the target · target first 41%");
+  await expect(line).toContainText("stop first 49% · still open 10% after 8 h · average +0.12R");
+  expect(sent.one.at(-1)!.side).toBe("buy");
+  errs.check();
+});
+
+test("time machine odds: no history means no line, and nothing breaks", async ({ page }) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await page.setViewportSize({ width: 1400, height: 860 });
+  // the real server: the e2e seed has hours of candles, so it answers 422 (not enough history)
+  const answered = page.waitForResponse(/\/stats\/odds\/both$/);
+  await page.goto("/app/chart/BTCUSD?res=1m");
+  expect((await answered).status()).toBe(422);
+  await expect(page.getByTestId("chart-order").getByTestId("co-odds")).toHaveCount(0);
+  await expect(page.getByTestId("chart-order").getByRole("button", { name: "LONG", exact: true })).toBeEnabled();
   errs.check();
 });

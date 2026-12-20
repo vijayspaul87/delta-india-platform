@@ -107,3 +107,39 @@ async def test_time_machine_odds_for_a_plan(api):
     assert bad.status_code == 422 and "stop < entry < target" in bad.json()["detail"]["detail"]
     none = await api.req("POST", "/stats/odds", json={**plan, "symbol": "XAUTUSD"})
     assert none.status_code == 422 and "not enough XAUTUSD" in none.json()["detail"]["detail"]
+
+    # the chart's order card: both sides from one load, each the same as a single ask
+    both = await api.req("POST", "/stats/odds/both", json={
+        "symbol": "BTCUSD", "entry": px, "stop_dist": px * 0.01, "target_dist": px * 0.02,
+        "hours": 4})  # fmt: skip
+    assert both.status_code == 200, both.text
+    b = both.json()
+    assert b["long"]["rr"] == 2.0 and b["short"]["rr"] == 2.0
+    assert b["long"]["replays"] == b["short"]["replays"] == 10_000 and b["hours"] == 4
+    for k in ("long", "short"):
+        s = b[k]
+        assert abs(s["target_first"] + s["stop_first"] + s["neither"] - 100) < 0.2
+    nobars = await api.req("POST", "/stats/odds/both", json={
+        "symbol": "XAUTUSD", "entry": 2650, "stop_dist": 10, "target_dist": 20})  # fmt: skip
+    assert nobars.status_code == 422
+    wide = await api.req("POST", "/stats/odds/both", json={
+        "symbol": "BTCUSD", "entry": 100, "stop_dist": 150, "target_dist": 20})  # fmt: skip
+    assert wide.status_code == 422 and "positive" in wide.json()["detail"]["detail"]
+    zero = await api.req("POST", "/stats/odds/both", json={
+        "symbol": "BTCUSD", "entry": px, "stop_dist": 0, "target_dist": 20})  # fmt: skip
+    assert zero.status_code == 422  # validation
+
+    # Jarvis sees the same numbers (read tool; the price now from mark_prices)
+    from engine.jarvis import tools as T
+
+    await api.pool.execute(
+        "INSERT INTO mark_prices (symbol, ts, price) VALUES ('BTCUSD', now(), $1)", px
+    )
+    tier, text, ok = await T.run_tool(
+        T.Ctx(api.pool, None, None), "odds_both_sides",
+        {"symbol": "BTCUSD", "stop_points": px * 0.01, "target_points": px * 0.02, "hours": 4},
+    )  # fmt: skip
+    assert tier == "read" and ok and "LONG:" in text and "SHORT:" in text, text
+    _, missing, _ = await T.run_tool(T.Ctx(api.pool, None, None), "odds_both_sides",
+                                     {"symbol": "BTCUSD"})  # fmt: skip
+    assert "distances" in missing

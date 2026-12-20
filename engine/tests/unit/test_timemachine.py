@@ -59,3 +59,40 @@ def test_a_bar_touching_both_counts_as_the_stop():
     o = simulate(bars, Plan(True, 100, 98, 102), start=datetime.fromtimestamp(T0 + 6 * 288 * 300,
                  UTC), hours=2, replays=200)  # fmt: skip
     assert o["stop_first"] == 100.0 and o["avg_r"] == -1.0
+
+
+async def test_both_sides_match_two_single_asks_on_one_load(monkeypatch):
+    """odds_both (the chart card) = odds() for the long and for the short, one bar load."""
+    from engine.common.trading import timemachine as tm
+
+    bars = walk(drift=0.0002)
+    loads = []
+
+    async def fake_load(pool, symbol, now, days=tm.DAYS):
+        loads.append(symbol)
+        return bars
+
+    monkeypatch.setattr(tm, "load_bars", fake_load)
+    px = bars[-1].c
+    both = await tm.odds_both(None, "BTCUSD", entry=px, stop_dist=px * 0.004,
+                              target_dist=px * 0.008, hours=4, now=START)  # fmt: skip
+    assert loads == ["BTCUSD"]
+    lo = await tm.odds(None, "BTCUSD", long=True, entry=px, stop=px - px * 0.004,
+                       target=px + px * 0.008, hours=4, now=START)  # fmt: skip
+    sh = await tm.odds(None, "BTCUSD", long=False, entry=px, stop=px + px * 0.004,
+                       target=px - px * 0.008, hours=4, now=START)  # fmt: skip
+    for k in ("target_first", "stop_first", "neither", "avg_r", "verdict"):
+        assert both["long"][k] == lo[k] and both["short"][k] == sh[k], k
+    # an up-drift helps the long more than the short
+    assert both["long"]["avg_r"] > both["short"]["avg_r"]
+    assert "error" in await tm.odds_both(None, "BTCUSD", entry=px, stop_dist=0,
+                                         target_dist=1, now=START)  # fmt: skip
+    assert "error" in await tm.odds_both(None, "BTCUSD", entry=100, stop_dist=100,
+                                         target_dist=1, now=START)  # fmt: skip
+
+    async def few(pool, symbol, now, days=tm.DAYS):
+        return bars[:100]
+
+    monkeypatch.setattr(tm, "load_bars", few)
+    out = await tm.odds_both(None, "BTCUSD", entry=px, stop_dist=10, target_dist=20, now=START)
+    assert "not enough BTCUSD" in out["error"]

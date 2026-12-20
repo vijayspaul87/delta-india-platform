@@ -254,3 +254,25 @@ async def odds(
     out = await asyncio.to_thread(simulate, bars, p, start=now, hours=hours)
     return {"symbol": symbol, "side": "long" if long else "short", "entry": entry,
             "stop": stop, "target": target, **out}  # fmt: skip
+
+
+async def odds_both(
+    pool: Any, symbol: str, *, entry: float, stop_dist: float, target_dist: float,
+    hours: float = 8, now: datetime | None = None,
+) -> dict[str, Any]:  # fmt: skip
+    """The same stop and target distances as a long and as a short from `entry`, on one load
+    of the bars: the chart's order card shows both before you pick a side."""
+    if entry <= 0 or stop_dist <= 0 or target_dist <= 0 or stop_dist >= entry:
+        return {"error": "entry, stop distance and target distance must be positive"}
+    now = now or datetime.now(UTC)
+    bars = await load_bars(pool, symbol, now)
+    if len(bars) < SLOTS * 5:
+        return {"error": f"not enough {symbol} price history yet (need 5+ days of candles)"}
+    long = Plan(True, entry, entry - stop_dist, entry + target_dist)
+    short = Plan(False, entry, entry + stop_dist, entry - target_dist)
+    lo, sh = await asyncio.gather(
+        asyncio.to_thread(simulate, bars, long, start=now, hours=hours),
+        asyncio.to_thread(simulate, bars, short, start=now, hours=hours),
+    )
+    return {"symbol": symbol, "entry": entry, "stop_dist": stop_dist,
+            "target_dist": target_dist, "hours": hours, "long": lo, "short": sh}  # fmt: skip

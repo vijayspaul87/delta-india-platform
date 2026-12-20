@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   answerStepUp,
   expireStepUp,
+  fakeOdds,
   login,
   markPrice,
   nav,
@@ -632,6 +633,29 @@ test("multi-chart on a phone: one chart with the rail, Short / Long docked at th
   await band.getByRole("button", { name: "Collapse trading panel" }).tap();
   await expect(band.getByRole("button", { name: "Show trading panel" })).toBeVisible();
   // no sideways scrolling
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(vp.width + 1);
+  errs.check();
+});
+
+test("time machine odds on a phone: in the order sheet and the opened chart band", async ({ page }) => {
+  const errs = watchErrors(page);
+  const sent = await fakeOdds(page);
+  await login(page);
+  await page.goto("/app/multichart/full");
+  const band = page.getByTestId("chart-order");
+  // the docked line's Short opens the sheet with the odds of that plan
+  await band.getByRole("button", { name: "Short", exact: true }).tap();
+  await expect(page.getByTestId("odds-line")).toContainText("target first 41%");
+  expect(sent.one.at(-1)!.side).toBe("sell");
+  await page.getByRole("button", { name: "Cancel" }).tap();
+  // the opened band shows both sides, readable on a phone (no sideways scroll)
+  await band.getByRole("button", { name: "Show trading panel" }).tap();
+  const odds = band.getByTestId("co-odds");
+  await expect(odds).toContainText("Long target first 41%");
+  await expect(odds).toContainText("Short target first 34%");
+  const vp = page.viewportSize()!;
+  const box = (await odds.boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(vp.width + 1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(vp.width + 1);
   errs.check();
 });

@@ -5292,3 +5292,8 @@ label:has(> input[type="radio"]:first-child) {
   /* strategy board stacks on a phone: skip the empty stages there */
   .board > .column:not(:has(.card)) { display: none; }
 }
+
+/* the chart card's Time Machine line: both sides before a side is picked */
+.co-odds { display: flex; flex-direction: column; gap: 2px; margin: 4px 0 6px; line-height: 1.35; }
+.co-odds > span { overflow-wrap: anywhere; }
+.co-odds-best { border-left: 2px solid var(--accent, #22d3ee); padding-left: 4px; }

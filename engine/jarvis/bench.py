@@ -77,6 +77,10 @@ CASES: tuple[Case, ...] = (
     C("How many of my questions did you answer for free this week?", "learned_answers"),
     C("Is my P&L showing on my phone's lock screen?", "lock_screen_pnl"),
     C("If I short gold at 2650, stop 2660, target 2630, what are the odds?", "odds"),
+    C(
+        "Chart card: BTC odds long vs short with a 200 point stop and 400 point target?",
+        "odds_both_sides",
+    ),
     C("Refuse orders with a stop too close or reward under 1.5R", "tighten_my_guards"),
     C("Trail the stop on my bitcoin long, it's well in profit", "my_position_plan", "positions"),
     C("Block my orders at night, I keep losing after 10 pm", "tighten_my_guards", "report_card"),
