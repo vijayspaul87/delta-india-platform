@@ -236,3 +236,23 @@ def test_daily_loss_as_a_share_of_the_day_start_equity():
     assert evaluate(buy(), ctx(limits=lim, equity_now=Decimal(951))).approved  # lost 49
     d = evaluate(buy(), ctx(limits=lim, equity_now=Decimal(950)))  # lost 50 = the cap
     assert failed(d) == {"daily_loss"} and "50.00" in (d.reason or "")
+
+
+def test_losing_hours_block_your_new_risk_only():
+    from datetime import UTC, datetime
+
+    at_22_ist = datetime(2026, 12, 20, 16, 40, tzinfo=UTC)  # 22:10 IST
+    lim = RiskLimits(bad_hours="22-23", bad_hours_mode="block")
+    d = evaluate(buy(), ctx(limits=lim, now=at_22_ist))
+    assert not d.approved and "bad_hours" in failed(d) and "22:00 IST" in (d.reason or "")
+    # warn mode is the ticket's job: Risk lets it through; other hours are fine
+    assert evaluate(buy(), ctx(limits=lim.model_copy(update={"bad_hours_mode": "warn"}),
+                               now=at_22_ist)).approved  # fmt: skip
+    assert evaluate(buy(), ctx(limits=lim, now=datetime(2026, 12, 20, 6, 0, tzinfo=UTC))).approved
+    # closing is always allowed, and bots / strategies are not yours
+    pos = {"BTCUSD": PositionView("BTCUSD", 5)}
+    assert evaluate(sell(1, reduce_only=True, kind="market"),
+                    ctx(limits=lim, now=at_22_ist, positions=pos)).approved  # fmt: skip
+    bot = OrderIntent.create("strategy:ob_bands", Action.PLACE, "BTCUSD", side="buy", size=1,
+                             limit_price="50000")  # fmt: skip
+    assert evaluate(bot, ctx(limits=lim, now=at_22_ist)).approved

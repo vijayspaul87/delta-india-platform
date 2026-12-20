@@ -247,6 +247,8 @@ export interface RiskCheck {
 }
 
 export interface Preview {
+  /** now is one of your losing hours (Risk page): warn = confirm each order; block = refused */
+  bad_hour?: { mode: "warn" | "block"; hour: number } | null;
   symbol: string;
   price: Dec;
   price_source: "order" | "mark";
@@ -291,6 +293,9 @@ export interface Position {
   updated_at: string;
   /** "Trail stop" is on for this position (its stop-loss follows the price) */
   trail?: boolean;
+  /** "Part profit" is on (part of it closes early at +R); partial_done once taken */
+  partial?: boolean;
+  partial_done?: boolean;
 }
 
 export interface Order {

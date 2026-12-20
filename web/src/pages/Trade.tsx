@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { QuickTrade, useIsPhone } from "./QuickTrade";
 import { RiskFixes } from "../components/RiskFixes";
+import { BadHourNotice, hourCleared, PlanBoxes } from "../components/PlanBoxes";
 import {
   newKey,
   post,
@@ -182,6 +183,7 @@ function TradeFull({ cfg, symbol, onQuick }: { cfg: AppConfig; symbol?: string; 
   } | null>(null);
   // only show the preview that matches the ticket as it is now
   const preview = pv && pv.key === bodyKey ? pv.p : null;
+  const [hourOk, setHourOk] = useState(false); // "Trade anyway" in one of your losing hours
   const previewErr = pv && pv.key === bodyKey ? pv.err : null;
 
   useEffect(() => {
@@ -479,18 +481,14 @@ function TradeFull({ cfg, symbol, onQuick }: { cfg: AppConfig; symbol?: string; 
                     value={t.stopLoss}
                     onPrice={setStopLoss}
                   />
-                  <label
-                    className="check trail-box"
-                    title="Moves your stop to break-even (plus fees) at +1R, then follows the price from +1.5R (Risk page: 'Your orders'). Off: the stop stays where you put it."
-                  >
-                    <input
-                      type="checkbox"
-                      checked={Boolean(t.trail)}
-                      disabled={!(Number(t.stopLoss) > 0)}
-                      onChange={(e) => set("trail", e.target.checked)}
-                    />{" "}
-                    Trail stop
-                  </label>
+                  <PlanBoxes
+                    limits={limits.data}
+                    trail={t.trail}
+                    partial={t.partial}
+                    onTrail={(v) => set("trail", v)}
+                    onPartial={(v) => set("partial", v)}
+                    disabled={!(Number(t.stopLoss) > 0)}
+                  />
                   <RewardRiskRow
                     c={calc}
                     takeProfit={num(t.takeProfit)}
@@ -525,10 +523,11 @@ function TradeFull({ cfg, symbol, onQuick }: { cfg: AppConfig; symbol?: string; 
                   {w}
                 </p>
               ))}
+              <BadHourNotice badHour={preview?.bad_hour} ok={hourOk} onOk={setHourOk} />
               <button
                 type="submit"
                 className={`primary ${t.side}`}
-                disabled={!built.body}
+                disabled={!built.body || !hourCleared(preview?.bad_hour, hourOk)}
               >
                 Review {t.side} order
               </button>
@@ -1020,6 +1019,7 @@ function ReviewDialog({
               ? ` · SL ${String(body.bracket_stop_loss_price)}`
               : ""}
             {body.trail ? " · trailing" : ""}
+            {body.partial ? " · part profit" : ""}
             {body.bracket_take_profit_price
               ? ` · TP ${String(body.bracket_take_profit_price)}`
               : ""}

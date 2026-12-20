@@ -16,6 +16,14 @@ export const LABELS: Record<string, string> = {
   order_trail_after_r: "Your orders: trail from (R)",
   order_trail_atr: "Your orders: distance (x ATR)",
   order_trail_minutes: "Your orders: ATR candles (minutes)",
+  my_trail_all: "Trail stop on every order of yours",
+  my_partial_all: "Part profit on every order of yours",
+  order_partial_r: "Part profit at (R in profit)",
+  order_partial_pct: "Part profit: close (% of the position)",
+  bad_hours: "Your losing hours (IST, e.g. 22-1, 14)",
+  bad_hours_mode: "In those hours",
+  edge_guard: "When a strategy's edge fades",
+  edge_guard_skip: "Leave these strategies alone (comma list)",
   news_blackout_min: "News blackout (minutes)",
   breaker_losses: "Circuit breaker: losses in a row",
   breaker_daily_r: "Circuit breaker: R lost in a day",
@@ -120,6 +128,14 @@ export const HELP: Record<string, string> = {
   order_trail_after_r: "Orders with 'Trail stop' ticked: from this many R up, the stop follows the best price.",
   order_trail_atr: "How far behind the best price your trailing stop follows, in ATRs; never closer than half the original risk, never past the price.",
   order_trail_minutes: "Candle size for the ATR of your trailing stop (15 = 15-minute candles).",
+  my_trail_all: "On: every order of yours starts with 'Trail stop' ticked (untick it on an order to leave that one out). Off: only orders you tick.",
+  my_partial_all: "On: every order of yours starts with 'Part profit' ticked (untick it on an order to leave that one out).",
+  order_partial_r: "Once the price is this many R in profit (1 = as much as the trade risked), part of the position closes at market. Once per position.",
+  order_partial_pct: "How much of the position that closes (10-90%). The stop-loss and take-profit keep covering the rest.",
+  bad_hours: "Hours (India time) when your own trades lose, from the Report card. Ranges wrap past midnight (22-1 = 22, 23, 0, 1).",
+  bad_hours_mode: "Off: nothing. Warn: the order ticket asks you to confirm each order in those hours. Block: Risk refuses your orders that add risk in those hours (closing is always allowed).",
+  edge_guard: "Each night every bot / strategy's last 20 trades are compared with its own record. Alert: you get a message when they do clearly worse. Pause: the strategy is paused too (you start it again).",
+  edge_guard_skip: "Strategy names the edge guard leaves alone.",
   news_blackout_min: "Bot and strategies open nothing this many minutes before and after big US news (CPI, FOMC, NFP). 0 = off.",
   breaker_losses: "A live strategy that loses this many trades in a row today stops opening trades until tomorrow. 0 = off.",
   breaker_daily_r: "…or once it has lost this many R in total today. Paper is never paused (it collects data).",
@@ -138,6 +154,13 @@ export const HELP: Record<string, string> = {
   correlation_groups: "Symbols that move together share one dollar budget (BTC and ETH).",
 };
 
+/** Settings picked from a list. */
+export const CHOICES: Record<string, string[]> = {
+  bad_hours_mode: ["off", "warn", "block"],
+  edge_guard: ["off", "alert", "pause"],
+};
+const TEXT_KEYS = ["pnl_asset", "bad_hours", "edge_guard_skip"];
+
 export const SECTIONS: {
   id: string;
   title: string;
@@ -148,8 +171,10 @@ export const SECTIONS: {
   { id: "size", title: "Order size", note: "How many contracts an order uses and may use.", keys: ["default_order_size", "max_order_size"] },
   { id: "loss", title: "Daily loss limit", note: "Stops new risk after a bad day.", keys: ["max_daily_loss", "daily_loss_pct"] },
   { id: "protect", title: "Protection on every trade", note: "Stops on every position, whoever opened it.", keys: ["require_stop_loss", "auto_protect_positions"] },
-  { id: "trail", title: "Trailing stop", note: "Locks in profit as a trade moves your way.", keys: ["trailing_stop", "trail_atr", "trail_after_r", "trail_minutes", "order_trail_be_r", "order_trail_after_r", "order_trail_atr", "order_trail_minutes"] },
-  { id: "auto", title: "Bot and strategies", note: "Extra brakes for automated trading (paper only uses the news blackout).", keys: ["news_blackout_min", "breaker_losses", "breaker_daily_r"] },
+  { id: "trail", title: "Trailing stop", note: "Locks in profit as a trade moves your way.", keys: ["trailing_stop", "trail_atr", "trail_after_r", "trail_minutes", "order_trail_be_r", "order_trail_after_r", "order_trail_atr", "order_trail_minutes", "my_trail_all"] },
+  { id: "partial", title: "Part profit", note: "Bank part of a winner early; the stop and target keep the rest.", keys: ["my_partial_all", "order_partial_r", "order_partial_pct"] },
+  { id: "hours", title: "Your losing hours", note: "Stop yourself trading when you usually lose (see the Report card).", keys: ["bad_hours", "bad_hours_mode"] },
+  { id: "auto", title: "Bot and strategies", note: "Extra brakes for automated trading (paper only uses the news blackout).", keys: ["news_blackout_min", "breaker_losses", "breaker_daily_r", "edge_guard", "edge_guard_skip"] },
   {
     id: "exposure",
     title: "How big positions may get",
@@ -297,6 +322,18 @@ export function Risk() {
           checked={form[k] === "true"}
           onChange={(e) => setForm({ ...form, [k]: String(e.target.checked) })}
         />
+      ) : CHOICES[k] ? (
+        <select
+          name={k}
+          value={form[k]}
+          onChange={(e) => setForm({ ...form, [k]: e.target.value })}
+        >
+          {CHOICES[k].map((o) => (
+            <option key={o} value={o}>
+              {o}
+            </option>
+          ))}
+        </select>
       ) : k === "correlation_groups" ? (
         <textarea
           name={k}
@@ -307,7 +344,7 @@ export function Risk() {
       ) : (
         <input
           name={k}
-          inputMode={k === "pnl_asset" ? undefined : "decimal"}
+          inputMode={TEXT_KEYS.includes(k) ? undefined : "decimal"}
           value={form[k]}
           onChange={(e) => setForm({ ...form, [k]: e.target.value })}
         />

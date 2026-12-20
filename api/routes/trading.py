@@ -10,11 +10,12 @@ import asyncio
 import json
 import re
 import time
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from api.deps import Ctx, ctx, jload, rate_limit_orders
 from api.routes.market import current_leverage, dec, get_product
@@ -22,9 +23,16 @@ from engine.common import jsonx
 from engine.common.trading import profiles
 from engine.common.trading.intents import IntentRecord, IntentStore
 from engine.common.trading.killswitch import get_kill_state, set_kill_state
-from engine.common.trading.limits import FIELDS, LimitStore, RiskLimits, live_environment
+from engine.common.trading.limits import (
+    FIELDS,
+    LimitStore,
+    RiskLimits,
+    live_environment,
+    parse_hours,
+)
 from engine.common.trading.models import Action, OrderIntent, OrderKind, PlaceParams, Status
 from engine.common.trading.orders import notional_usd, split_refusal
+from engine.common.trading.report import IST
 from engine.common.trading.risk import evaluate
 from engine.common.trading.state import latest_mark, load_risk_context
 from engine.common.trading.streams import ALERTS, CONTROL, submit_intent
@@ -43,13 +51,17 @@ STRATEGY_STATES = ("research", "backtested", "paper", "live_small", "live")
 
 class PlaceOrderBody(PlaceParams):
     symbol: str = Field(min_length=1, max_length=40)
-    # "Trail stop": the position this order opens / adds to trails its stop-loss (break-even,
-    # then behind the best price; engine/common/trading/trail.py). Not sent to Delta.
-    trail: bool = False
+    # The position this order opens / adds to: "Trail stop" (its stop-loss follows the price)
+    # and "Part profit" (close part of it early); engine/common/trading/trail.py. Not sent to
+    # Delta. None = follow the Risk page switches (my_trail_all / my_partial_all).
+    trail: bool | None = None
+    partial: bool | None = None
 
 
-class TrailBody(BaseModel):
-    on: bool
+class PlanBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    trail: bool | None = None
+    partial: bool | None = None
 
 
 class ModifyBody(BaseModel):
@@ -137,34 +149,47 @@ async def place_order(
     wait_s: float = Query(5.0, ge=0, le=15),
     c: Ctx = Depends(ctx),  # noqa: B008
 ) -> dict[str, Any]:
-    if body.trail and (body.reduce_only or not body.bracket_stop_loss_price):
+    if (body.trail or body.partial) and (body.reduce_only or not body.bracket_stop_loss_price):
         raise HTTPException(
             422,
-            {"error": "trail_needs_stop",
-             "detail": "Trail stop needs a stop-loss on an order that opens or adds."},
+            {"error": "plan_needs_stop",
+             "detail": "Trail stop and part profit need a stop-loss on an order that opens"
+             " or adds."},
         )  # fmt: skip
     notional = await _order_notional(c, body.symbol, body.size, body.limit_price or body.stop_price)
     if _stepup_needed(c, notional, body.reduce_only):
         c.require_stepup(f"an order of {notional:.0f} USD notional")
-    params = body.model_dump(mode="json", exclude={"symbol", "trail"}, exclude_none=True)
+    params = body.model_dump(mode="json", exclude=PLAN_KEYS, exclude_none=True)
     out = await _submit(c, resp, Action.PLACE, body.symbol, wait_s, **params)
-    if body.trail and out.get("status") not in (Status.REJECTED.value, Status.FAILED.value):
+    chosen = (body.trail, body.partial) != (None, None) and not body.reduce_only
+    if chosen and out.get("status") not in (Status.REJECTED.value, Status.FAILED.value):
         side = 1 if body.side.value == "buy" else -1
-        await _want_trail(c, body.symbol.upper(), side, seen_open=False)
-        out["trail"] = True
+        await _set_plan(c, body.symbol.upper(), side, body.trail, body.partial, seen_open=False)
+        out["plan"] = {"trail": body.trail, "partial": body.partial}
     return out
 
 
-async def _want_trail(c: Ctx, symbol: str, side: int, *, seen_open: bool) -> None:
-    """Remember that this symbol's position (on this side) should trail. Adding to a position
-    that already trails keeps it trailing."""
+PLAN_KEYS = {"symbol", "trail", "partial"}
+
+
+async def _set_plan(
+    c: Ctx, symbol: str, side: int, trail: bool | None, partial: bool | None, *, seen_open: bool
+) -> None:
+    """Remember your choice for this symbol's position (on this side). A choice left out (None)
+    keeps what that position had (adding to a trailing position keeps it trailing)."""
     await c.st.pool.execute(
-        "INSERT INTO trail_wanted (symbol, side, set_by, seen_open) VALUES ($1, $2, $3, $4)"
-        " ON CONFLICT (symbol) DO UPDATE SET side = $2, set_by = $3, set_at = now(),"
-        " seen_open = $4 OR (trail_wanted.seen_open AND trail_wanted.side = $2)",
-        symbol, side, c.actor, seen_open,
+        "INSERT INTO position_plans (symbol, side, trail, partial, set_by, seen_open)"
+        " VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (symbol) DO UPDATE SET"
+        " trail = CASE WHEN $3::boolean IS NOT NULL THEN $3"
+        "  WHEN position_plans.side = $2 THEN position_plans.trail END,"
+        " partial = CASE WHEN $4::boolean IS NOT NULL THEN $4"
+        "  WHEN position_plans.side = $2 THEN position_plans.partial END,"
+        " partial_done = position_plans.partial_done AND position_plans.side = $2,"
+        " seen_open = $6 OR (position_plans.seen_open AND position_plans.side = $2),"
+        " side = $2, set_by = $5, set_at = now()",
+        symbol, side, trail, partial, c.actor, seen_open,
     )  # fmt: skip
-    await c.audit("trail.on", symbol, side=side)
+    await c.audit("plan.set", symbol, side=side, trail=trail, partial=partial)
 
 
 class PreviewBody(PlaceOrderBody):
@@ -243,9 +268,19 @@ async def preview_order(body: PreviewBody, c: Ctx = Depends(ctx)) -> dict[str, A
             "reason": decision.reason,
             "checks": decision.checks_json(),
         },
+        "bad_hour": _bad_hour(risk_ctx.limits_for(body.symbol), body.reduce_only),
         "note": "estimates: fees exclude taxes; liquidation price is approximate (isolated "
         "margin, no fees or funding)",
     }
+
+
+def _bad_hour(lim: RiskLimits, reduce_only: bool) -> dict[str, Any] | None:
+    """Now is one of your losing hours (Risk page): warn = the ticket asks you to confirm;
+    block = Risk refuses (the preview's risk check says so too)."""
+    hour = datetime.now(UTC).astimezone(IST).hour
+    if reduce_only or lim.bad_hours_mode == "off" or hour not in lim.bad_hour_set():
+        return None
+    return {"mode": lim.bad_hours_mode, "hour": hour}
 
 
 @router.patch("/orders/{order_id}")
@@ -322,24 +357,20 @@ async def close_position(
     return await _submit(c, resp, Action.CLOSE_POSITION, symbol, wait_s, percent=pct)
 
 
-@router.put("/positions/{symbol}/trail")
-async def position_trail(
+@router.put("/positions/{symbol}/plan")
+async def position_plan(
     symbol: str,
-    body: TrailBody,
+    body: PlanBody,
     c: Ctx = Depends(ctx),  # noqa: B008
 ) -> dict[str, Any]:
-    """Switch trailing on / off for an open position (also one opened on Delta's site). Off
-    leaves the stop where it is: it only stops following the price."""
+    """Trail stop / part profit on or off for an open position (also one opened on Delta's
+    site). Trail off leaves the stop where it is: it only stops following the price."""
     sym = symbol.upper()
-    if not body.on:
-        await c.st.pool.execute("DELETE FROM trail_wanted WHERE symbol = $1", sym)
-        await c.audit("trail.off", sym)
-        return {"symbol": sym, "trail": False}
     size = await c.st.pool.fetchval("SELECT size FROM positions WHERE symbol = $1", sym)
     if not size:
         raise HTTPException(409, {"error": "no_position", "detail": f"No open {sym} position."})
-    await _want_trail(c, sym, 1 if size > 0 else -1, seen_open=True)
-    return {"symbol": sym, "trail": True}
+    await _set_plan(c, sym, 1 if size > 0 else -1, body.trail, body.partial, seen_open=True)
+    return {"symbol": sym, **body.model_dump(exclude_none=True)}
 
 
 @router.post("/leverage")
@@ -408,6 +439,13 @@ async def get_limits(
     return (await LimitStore(c.st.pool).load(symbol)).model_dump(mode="json")
 
 
+RANKS = {"bad_hours_mode": ["off", "warn", "block"], "edge_guard": ["off", "alert", "pause"]}
+
+
+def _names(v: Any) -> set[str]:
+    return {x.strip() for x in str(v or "").split(",") if x.strip()}
+
+
 def _is_loosening(name: str, old: Any, new: Any) -> bool:
     """Lowering a numeric limit only makes trading safer (except the liquidation-distance
     minimum, where lowering is looser); any other change counts as loosening."""
@@ -425,13 +463,23 @@ def _is_loosening(name: str, old: Any, new: Any) -> bool:
         if Decimal(str(new)) == 0:
             return Decimal(str(old)) != 0
         return Decimal(str(old)) != 0 and Decimal(str(new)) > Decimal(str(old))
-    if name == "reward_risk":  # where the take-profit goes adds no risk
+    if name in ("reward_risk", "order_partial_pct"):  # how much profit to take adds no risk
+        return False
+    if name in RANKS:  # off < warn / alert < block / pause
+        order = RANKS[name]
+        return order.index(str(new)) < order.index(str(old)) if str(new) in order else True
+    if name == "bad_hours":  # fewer guarded hours is looser
+        return not parse_hours(str(new)) >= parse_hours(str(old))
+    if name == "edge_guard_skip":  # leaving more strategies out is looser
+        return not _names(old) >= _names(new)
+    if name == "reward_risk":
         return False
     if name == "auto_bracket_alerts":  # only switching it off loosens
         return bool(old) and str(new).strip().lower() in ("false", "0", "no", "off", "")
     if name == "correlation_groups" and isinstance(old, dict) and isinstance(new, dict):
         return _groups_loosen(old, new)
-    if name in ("require_stop_loss", "auto_protect_positions", "trailing_stop"):  # off loosens
+    if name in ("require_stop_loss", "auto_protect_positions", "trailing_stop",
+                "my_trail_all", "my_partial_all"):  # fmt: skip  # off loosens
         return bool(old) and str(new).strip().lower() in ("false", "0", "no", "off", "")
     if isinstance(old, int | float | Decimal) or (isinstance(old, str) and _num(old)):
         return Decimal(str(new)) > Decimal(str(old))

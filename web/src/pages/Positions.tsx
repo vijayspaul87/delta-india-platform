@@ -32,19 +32,20 @@ export function Positions() {
   });
   const marks = useLive((s) => s.marks);
   const act = useAction();
-  const setTrail = (symbol: string, on: boolean) =>
+  // Trail stop / part profit on an open position: shows at once, put back if refused
+  const setPlan = (symbol: string, k: "trail" | "partial", on: boolean) =>
     act.run(async () => {
-      // shows at once; put back if the server refuses
       const mark = (v: boolean) =>
-        positions.set((positions.data ?? []).map((p) => (p.symbol === symbol ? { ...p, trail: v } : p)));
+        positions.set((positions.data ?? []).map((p) => (p.symbol === symbol ? { ...p, [k]: v } : p)));
       mark(on);
       try {
-        await put(`/positions/${encodeURIComponent(symbol)}/trail`, { on });
+        await put(`/positions/${encodeURIComponent(symbol)}/plan`, { [k]: on });
       } catch (e) {
         mark(!on);
         throw e;
       }
-      toast("ok", on ? `${symbol}: stop-loss will trail` : `${symbol}: stop-loss stays put`);
+      const what = k === "trail" ? (on ? "stop-loss will trail" : "stop-loss stays put") : on ? "will take part profit" : "no part profit";
+      toast("ok", `${symbol}: ${what}`);
     });
   const [close, setClose] = useState<
     { symbol: string; percent: number } | "all" | null
@@ -148,19 +149,34 @@ export function Positions() {
                           none
                         </span>
                       )}
-                      <label
-                        className="check trail-box small"
-                        title="Trail stop: break-even (plus fees) at +1R, then follows the price from +1.5R. Off: the stop stays where you put it."
-                      >
-                        <input
-                          type="checkbox"
-                          data-testid={`trail-${x.symbol}`}
-                          checked={Boolean(x.trail)}
-                          disabled={act.busy}
-                          onChange={(e) => void setTrail(x.symbol, e.target.checked)}
-                        />{" "}
-                        Trail
-                      </label>
+                      <span className="plan-cell">
+                        <label
+                          className="check trail-box small"
+                          title="Trail stop: break-even (plus fees) at +1R, then follows the price from +1.5R. Off: the stop stays where you put it."
+                        >
+                          <input
+                            type="checkbox"
+                            data-testid={`trail-${x.symbol}`}
+                            checked={Boolean(x.trail)}
+                            disabled={act.busy}
+                            onChange={(e) => void setPlan(x.symbol, "trail", e.target.checked)}
+                          />{" "}
+                          Trail
+                        </label>
+                        <label
+                          className="check trail-box small"
+                          title={x.partial_done ? "Part profit already taken on this position" : "Part profit: close part of the position at +R (Risk page)."}
+                        >
+                          <input
+                            type="checkbox"
+                            data-testid={`partial-${x.symbol}`}
+                            checked={Boolean(x.partial) || Boolean(x.partial_done)}
+                            disabled={act.busy || Boolean(x.partial_done)}
+                            onChange={(e) => void setPlan(x.symbol, "partial", e.target.checked)}
+                          />{" "}
+                          {x.partial_done ? "Part taken ✓" : "Part profit"}
+                        </label>
+                      </span>
                     </td>
                     <td className="num" data-testid={`tp-${x.symbol}`}>
                       {prot.tp !== null ? (
@@ -233,7 +249,8 @@ export function Positions() {
             reduce-only exits), with their distance from the mark. Origin* =
             origin of the latest fill (positions are netted per symbol on
             Delta). Trail: the stop-loss moves to break-even, then follows the
-            price; tick it on an order with "Trail stop" or here.
+            price. Part profit: part of the position closes early at +R. Tick them
+            on the order or here; the Risk page can switch them on for every order.
           </p>
         </div>
       ) : (

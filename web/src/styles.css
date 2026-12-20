@@ -5187,4 +5187,80 @@ td label.check.trail-box {
   justify-content: flex-end;
   font-size: 11px;
   color: var(--muted);
+  white-space: nowrap;
+}
+.plan-boxes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+.plan-cell {
+  display: block;
+}
+
+/* Report card (History -> Report card) */
+.report-card h4 {
+  margin: 14px 0 6px;
+}
+.rc-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 6px 14px;
+  margin: 10px 0;
+}
+.rc-summary dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+.rc-summary dd {
+  margin: 0 0 6px;
+  font-weight: 600;
+}
+.rc-insights {
+  margin: 6px 0 10px;
+  padding-left: 18px;
+}
+.rc-hours {
+  display: grid;
+  grid-template-columns: repeat(24, 1fr);
+  gap: 3px;
+  align-items: end;
+}
+.rc-hour {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  border-radius: 4px;
+  border: 1px solid transparent;
+}
+.rc-hour.guarded {
+  border-color: var(--warn, #e0a030);
+}
+.rc-bar-wrap {
+  height: 70px;
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+}
+.rc-bar {
+  width: 100%;
+  min-height: 2px;
+  border-radius: 3px 3px 0 0;
+}
+.rc-bar.pos {
+  background: var(--pos, #2ea36b);
+}
+.rc-bar.neg {
+  background: var(--neg, #d9534f);
+}
+.rc-guard {
+  margin: 8px 0;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.rc-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 12px;
 }

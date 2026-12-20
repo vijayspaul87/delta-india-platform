@@ -1,12 +1,17 @@
 """Trailing stops: your own positions by choice, bot trades by the global switch.
 
 - Your own live positions (this app, a setup card, TradingView or Delta's site) trail ONLY when
-  you asked: the "Trail stop" box on the order, or the switch on an open position (table
-  `trail_wanted`). Their rule (`order_trail_stop`): at +order_trail_be_r R the stop goes to
-  break-even plus fees, so a winner cannot turn into a loser; from +order_trail_after_r R it
-  follows order_trail_atr x the ATR(14) of order_trail_minutes candles behind the best price,
-  never closer than half the first risk (R = entry to the first stop), so normal noise does
+  you asked: the "Trail stop" box on the order, the box on an open position (table
+  `position_plans`), or the Risk page switch `my_trail_all` (a box you untick wins). Their
+  rule (`order_trail_stop`): at +order_trail_be_r R the stop goes to break-even plus fees,
+  so a winner cannot turn into a loser; from +order_trail_after_r R it follows
+  order_trail_atr x the ATR(14) of order_trail_minutes candles behind the best price, never
+  closer than half the first risk (R = entry to the first stop), so normal noise does
   not stop it out. Never past the mark price, never backwards.
+- Part profit, your own positions too (the "Part profit" box, or `my_partial_all`): once the
+  mark is order_partial_r R in profit, close order_partial_pct % (a reduce-only market close,
+  origin "partial", through Risk -> Execution), once per position. Delta's bracket closes
+  the whole position, so the stop and the target keep covering the rest.
 - Live bot trades and bot paper trades use the global switch and the strategies' rule: once
   `trail_after_r` R in profit, `trail_atr` x the ATR(14) of `trail_minutes` candles behind
   the best price.
@@ -31,6 +36,7 @@ from typing import Any
 from engine.common.bus import RedisBus
 from engine.common.trading.limits import LimitStore, RiskLimits
 from engine.common.trading.models import Action, OrderIntent
+from engine.common.trading.orders import split_refusal
 from engine.common.trading.state import latest_mark
 from engine.common.trading.streams import ALERTS, submit_intent
 from engine.strategies.ta import Bar, atr, resample
@@ -127,13 +133,24 @@ async def current_atr(pool: Any, symbol: str, minutes: int) -> D | None:
 
 
 @dataclass
+class Plan:
+    """What you chose for one of your positions (position_plans): None = follow the Risk page."""
+
+    trail: bool | None = None
+    partial: bool | None = None
+    partial_done: bool = False
+
+
+@dataclass
 class TrailManager:
     pool: Any
     bus: RedisBus
-    stats: dict[str, int] = field(default_factory=lambda: {"trailed": 0, "skipped": 0})
+    stats: dict[str, int] = field(
+        default_factory=lambda: {"trailed": 0, "skipped": 0, "partial": 0}
+    )
 
     async def check(self) -> list[dict[str, Any]]:
-        moved = []
+        out = []
         rows = await self.pool.fetch(
             "SELECT p.symbol, p.size, p.entry_price, pr.tick_size FROM positions p"
             " LEFT JOIN products pr ON pr.symbol = p.symbol WHERE p.size <> 0"
@@ -142,37 +159,51 @@ class TrailManager:
         await self.pool.execute(
             "DELETE FROM trail_state WHERE NOT (symbol = ANY($1::text[]))", list(held)
         )
-        wanted = await self._wanted(held)
+        plans = await self._plans(held)
         for r in rows:
             sym = r["symbol"]
             lim = await LimitStore(self.pool).load(sym)
             if await self._strategy_holds(sym):
                 continue
-            if sym in wanted:  # you asked for it: your rule, whatever the global switch
-                res = await self._one(r, lim, mine=True)
-            elif lim.trailing_stop and await self._bot_live(sym):
-                res = await self._one(r, lim, mine=False)
-            else:
-                continue  # your own position without "Trail stop": its stop stays where it is
-            if res:
-                moved.append(res)
-        return moved
+            plan = plans.get(sym)
+            if not (plan and plan.trail) and await self._bot_live(sym):
+                if lim.trailing_stop:  # a live bot / Jarvis trade: the global rule
+                    t = await self._track(r)
+                    res = t and await self._move(r, t, lim, mine=False)
+                    if res:
+                        out.append(res)
+                continue
+            p = plan or Plan()
+            trail = lim.my_trail_all if p.trail is None else p.trail
+            partial = (lim.my_partial_all if p.partial is None else p.partial) and not (
+                p.partial_done
+            )
+            if not (trail or partial):
+                continue  # your own position, nothing asked: its stop stays where it is
+            t = await self._track(r)
+            if t is None:
+                continue
+            if partial and (res := await self._partial(r, t, lim)):
+                out.append(res)
+            if trail and (res := await self._move(r, t, lim, mine=True)):
+                out.append(res)
+        return out
 
-    async def _wanted(self, held: dict[str, int]) -> set[str]:
-        """Symbols whose open position you asked to trail. A wish waits for its order to fill
-        (a resting limit), and ends once that position has closed or turned around; one that
+    async def _plans(self, held: dict[str, int]) -> dict[str, Plan]:
+        """Your choices for the positions you hold. A plan waits for its order to fill (a
+        resting limit), and ends once that position has closed or turned around; one that
         never filled is dropped after a week."""
-        out = set()
-        for w in await self.pool.fetch("SELECT * FROM trail_wanted"):
+        out = {}
+        for w in await self.pool.fetch("SELECT * FROM position_plans"):
             sym, side = w["symbol"], int(w["side"])
             if held.get(sym) == side:
-                out.add(sym)
+                out[sym] = Plan(w["trail"], w["partial"], w["partial_done"])
                 if not w["seen_open"]:
                     await self.pool.execute(
-                        "UPDATE trail_wanted SET seen_open = true WHERE symbol = $1", sym
+                        "UPDATE position_plans SET seen_open = true WHERE symbol = $1", sym
                     )
             elif w["seen_open"] or w["set_at"] < datetime.now(UTC) - timedelta(days=7):
-                await self.pool.execute("DELETE FROM trail_wanted WHERE symbol = $1", sym)
+                await self.pool.execute("DELETE FROM position_plans WHERE symbol = $1", sym)
         return out
 
     async def _bot_live(self, symbol: str) -> bool:
@@ -202,7 +233,9 @@ class TrailManager:
             )
         )
 
-    async def _one(self, r: Any, lim: RiskLimits, mine: bool = False) -> dict[str, Any] | None:
+    async def _track(self, r: Any) -> dict[str, Any] | None:
+        """The position's stop order, first stop (1R) and best price since entry (trail_state).
+        None while there is no stop yet, and on first sight (tracking starts then)."""
         sym = r["symbol"]
         long = r["size"] > 0
         stop_row = await self.pool.fetchrow(
@@ -213,7 +246,7 @@ class TrailManager:
         )
         if stop_row is None or r["entry_price"] is None:
             self.stats["skipped"] += 1
-            return None  # no stop to trail yet (the position guard adds one)
+            return None  # no stop yet (the position guard adds one)
         entry, stop = D(r["entry_price"]), D(stop_row["stop_price"])
         side = 1 if long else -1
         st = await self.pool.fetchrow("SELECT * FROM trail_state WHERE symbol = $1", sym)
@@ -236,14 +269,68 @@ class TrailManager:
             best,
             seen,
         )
+        return {
+            "entry": entry, "stop": stop, "stop0": D(st["stop0"]), "best": best,
+            "asked": st["asked"], "stop_id": int(stop_row["id"]), "side": side,
+        }  # fmt: skip
+
+    async def _partial(self, r: Any, t: dict[str, Any], lim: RiskLimits) -> dict[str, Any] | None:
+        """Close order_partial_pct % once the price (mark) is order_partial_r R in profit."""
+        sym, side, entry = r["symbol"], t["side"], t["entry"]
+        risk = abs(entry - t["stop0"])
+        mark = await latest_mark(self.pool, sym, datetime.now(UTC))
+        if risk <= 0 or mark is None or (D(mark.price) - entry) * side < lim.order_partial_r * risk:
+            return None
+        await self.pool.execute(
+            "INSERT INTO position_plans (symbol, side, set_by, seen_open, partial_done)"
+            " VALUES ($1, $2, 'agent:trail', true, true)"
+            " ON CONFLICT (symbol) DO UPDATE SET partial_done = true",
+            sym,
+            side,
+        )  # once per position, whatever happens next
+        pct = lim.order_partial_pct
+        why = split_refusal(int(r["size"]), pct)
+        if why:
+            await self.bus.publish_json(
+                ALERTS,
+                "partial.skip",
+                {"severity": "info", "symbol": sym,
+                 "title": f"{sym} +{lim.order_partial_r}R: part profit skipped ({why})"},
+            )  # fmt: skip
+            return {"symbol": sym, "partial": "too_small", "why": why}
+        intent = OrderIntent.create(
+            "partial",
+            Action.CLOSE_POSITION,
+            sym,
+            idempotency_key=f"partial:{sym}:{side}:{entry}",
+            percent=pct,
+        )
+        await submit_intent(self.pool, self.bus, intent, actor="agent:trail")
+        self.stats["partial"] += 1
+        await self.bus.publish_json(
+            ALERTS,
+            "partial.take",
+            {"severity": "info", "symbol": sym, "percent": str(pct), "price": str(mark.price),
+             "title": f"{sym} +{lim.order_partial_r}R: taking {pct.normalize():f}% profit"
+             f" at ~{mark.price}"},
+        )  # fmt: skip
+        log.info("partial", extra={"symbol": sym, "percent": str(pct)})
+        return {"symbol": sym, "partial": str(pct), "intent_id": str(intent.id)}
+
+    async def _move(
+        self, r: Any, t: dict[str, Any], lim: RiskLimits, mine: bool
+    ) -> dict[str, Any] | None:
+        sym = r["symbol"]
+        long = r["size"] > 0
+        side, entry, stop, best = t["side"], t["entry"], t["stop"], t["best"]
         why = "trail"
         if mine:
             a = await current_atr(self.pool, sym, lim.order_trail_minutes)
-            got = order_trail_stop(long, entry, D(st["stop0"]), best, stop, a, lim)
+            got = order_trail_stop(long, entry, t["stop0"], best, stop, a, lim)
             new, why = got if got else (None, why)
         else:
             a = await current_atr(self.pool, sym, lim.trail_minutes)
-            new = trail_stop(long, entry, D(st["stop0"]), best, stop, a,
+            new = trail_stop(long, entry, t["stop0"], best, stop, a,
                              lim.trail_atr, lim.trail_after_r)  # fmt: skip
         if new is None:
             return None
@@ -256,14 +343,14 @@ class TrailManager:
         mark = await latest_mark(self.pool, sym, datetime.now(UTC))
         if mark is not None and (D(mark.price) - new) * side <= (tick or 0):
             return None  # the price is already back there: Delta would refuse (or fill) it
-        if st["asked"] is not None and (new - D(st["asked"])) * side <= 0:
+        if t["asked"] is not None and (new - D(t["asked"])) * side <= 0:
             return None  # already asked for this stop (or a better one): wait for Delta
         intent = OrderIntent.create(
             "trail",
             Action.MODIFY,
             sym,
-            idempotency_key=f"trail:{sym}:{stop_row['id']}:{new}",
-            order_id=int(stop_row["id"]),
+            idempotency_key=f"trail:{sym}:{t['stop_id']}:{new}",
+            order_id=t["stop_id"],
             stop_price=new,
         )
         await submit_intent(self.pool, self.bus, intent, actor="agent:trail")
@@ -280,7 +367,7 @@ class TrailManager:
                 "from": str(stop),
                 "to": str(new),
                 "best": str(best),
-                "locked_r": str(round((new - entry) * side / abs(entry - D(st["stop0"])), 2)),
+                "locked_r": str(round((new - entry) * side / abs(entry - t["stop0"]), 2)),
             },
         )
         log.info("trail", extra={"symbol": sym, "from": str(stop), "to": str(new)})

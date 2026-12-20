@@ -3,6 +3,7 @@ import type { BotStatus } from "./Bot";
 import { del, patch, post, type AppConfig, type Candle, type Dec, type Order, type Position, type Preview, type IntentResult, type Product, type Quote } from "../api";
 import type { Preset } from "../components/BracketPresets";
 import { leverageChoices, RiskFixes } from "../components/RiskFixes";
+import { BadHourNotice, hourCleared, PlanBoxes } from "../components/PlanBoxes";
 import { Badge, ErrorText, toast } from "../components/ui";
 import { canBreakeven, roundToTick, unrealizedPnl } from "../calc";
 import { fmt, num, outcome, price, signed } from "../format";
@@ -221,7 +222,10 @@ export function OrderSheet({
   const [slPts, setSlPts] = useState(roundToTick(slDefault, tick));
   const [tpPts, setTpPts] = useState(roundToTick(tpDefault, tick));
   const [result, setResult] = useState<string | null>(null);
-  const [trail, setTrail] = useState(false);
+  const [trail, setTrail] = useState<boolean | undefined>(undefined);
+  const [partial, setPartial] = useState<boolean | undefined>(undefined);
+  const [hourOk, setHourOk] = useState(false); // "Trade anyway" in one of your losing hours
+  const limits = useQuery<Record<string, unknown>>(`/risk-limits?symbol=${encodeURIComponent(sym)}`);
   const a = useAction();
   const cv = num(product?.contract_value) ?? 1;
   const entry = kind === "market" ? mark : num(limit);
@@ -239,7 +243,8 @@ export function OrderSheet({
         ...(kind === "limit" ? { limit_price: roundToTick(c.entry, tick) } : {}),
         bracket_stop_loss_price: roundToTick(c.sl, tick),
         bracket_take_profit_price: roundToTick(c.tp, tick),
-        ...(trail ? { trail: true } : {}),
+        ...(trail !== undefined ? { trail } : {}),
+        ...(partial !== undefined ? { partial } : {}),
       }
     : null;
   const key = useDebounced(body ? JSON.stringify(body) : null, 400);
@@ -325,12 +330,7 @@ export function OrderSheet({
           <Stepper label="Stop-loss (points)" value={slPts} onChange={setSlPts} step={tickN * 10} suffix={c ? `${price(c.sl, tick)} · −$${fmt(c.riskUsd)}` : undefined} />
           <Stepper label="Take-profit (points)" value={tpPts} onChange={setTpPts} step={tickN * 10} suffix={c ? `${price(c.tp, tick)} · +$${fmt(c.rewardUsd)}` : undefined} />
         </div>
-        <label
-          className="check trail-box"
-          title="Moves your stop to break-even (plus fees) at +1R, then follows the price from +1.5R. Off: the stop stays where you put it."
-        >
-          <input type="checkbox" checked={trail} onChange={(e) => setTrail(e.target.checked)} /> Trail stop
-        </label>
+        <PlanBoxes limits={limits.data} trail={trail} partial={partial} onTrail={setTrail} onPartial={setPartial} />
         <dl className="qt-sum">
           <dt>Entry</dt>
           <dd>{kind === "market" ? `market ≈ ${price(entry, tick)}` : price(entry, tick)}</dd>
@@ -362,9 +362,10 @@ export function OrderSheet({
         {preview?.step_up_required && !preview.stepped_up && <p className="muted small">Large order: you will be asked for your code.</p>}
         <ErrorText error={a.error ?? (pv && pv.key === key ? pv.err : null)} />
         {result && <p className="qt-result">{result}</p>}
+        <BadHourNotice badHour={preview?.bad_hour} ok={hourOk} onOk={setHourOk} />
         <HoldButton
           side={side}
-          disabled={!body || a.busy || (preview !== null && !preview.risk.approved)}
+          disabled={!body || a.busy || (preview !== null && !preview.risk.approved) || !hourCleared(preview?.bad_hour, hourOk)}
           label={`Hold to ${long ? "LONG" : "SHORT"} ${sizeN} ${sym}`}
           onConfirm={() => void place()}
         />

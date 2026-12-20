@@ -235,53 +235,51 @@ def test_equity_limits_switching_on_or_off_needs_stepup():
     assert _is_loosening("daily_loss_pct", "5", 0) is True
 
 
-async def test_trail_stop_box_on_an_order_and_the_switch_on_a_position(ready):
+async def test_trail_and_part_profit_boxes_on_an_order_and_a_position(ready):
     api = ready
-    # the box needs a stop-loss, on an order that opens / adds
+    # the boxes need a stop-loss, on an order that opens / adds
     r = await api.req("POST", "/orders?wait_s=0", json=order(trail=True), key="t0")
-    assert r.status_code == 422 and r.json()["detail"]["error"] == "trail_needs_stop"
-    r = await api.req("POST", "/orders?wait_s=0",
-                      json=order(trail=True, reduce_only=True, bracket_stop_loss_price="48000"),
-                      key="t1")  # fmt: skip
-    assert r.status_code == 422
-    # with a stop: placed (the flag is not sent to Delta) and the wish remembered
-    sl = order(trail=True, bracket_stop_loss_price="48500")
+    assert r.status_code == 422 and r.json()["detail"]["error"] == "plan_needs_stop"
+    bad = order(partial=True, reduce_only=True, bracket_stop_loss_price="48000")
+    assert (await api.req("POST", "/orders?wait_s=0", json=bad, key="t1")).status_code == 422
+    # with a stop: placed (the boxes are not sent to Delta) and the choice remembered
+    sl = order(trail=True, partial=False, bracket_stop_loss_price="48500")
     r = await api.req("POST", "/orders?wait_s=0", json=sl, key="t2")
-    assert r.status_code == 201 and r.json()["trail"] is True
+    assert r.status_code == 201 and r.json()["plan"] == {"trail": True, "partial": False}
     params = jsonx.loads(await api.pool.fetchval("SELECT params FROM order_intents"))
-    assert "trail" not in params and params["bracket_stop_loss_price"] == "48500"
-    w = await api.pool.fetchrow("SELECT * FROM trail_wanted")
-    assert (w["symbol"], w["side"], w["seen_open"], w["set_by"]) == (
-        "BTCUSD",
-        1,
-        False,
-        "user:vijay",
-    )
-    # an order without the box changes nothing
-    r = await api.req("POST", "/orders?wait_s=0", json=order(), key="t3")
-    assert r.status_code == 201 and "trail" not in r.json()
-    assert await api.pool.fetchval("SELECT count(*) FROM trail_wanted") == 1
-    # the switch on an open position: shown in /positions, off and on again
+    assert "trail" not in params and "partial" not in params
+    w = await api.pool.fetchrow("SELECT * FROM position_plans")
+    assert (w["symbol"], w["side"], w["trail"], w["partial"], w["seen_open"]) == (
+        "BTCUSD", 1, True, False, False,
+    )  # fmt: skip
+    # adding without touching the boxes keeps them; untouched boxes = no plan at all
+    r = await api.req("POST", "/orders?wait_s=0", json=order(partial=True,
+                      bracket_stop_loss_price="48500"), key="t3")  # fmt: skip
+    w = await api.pool.fetchrow("SELECT trail, partial FROM position_plans")
+    assert (w["trail"], w["partial"]) == (True, True)
+    r = await api.req("POST", "/orders?wait_s=0", json=order(), key="t4")
+    assert r.status_code == 201 and "plan" not in r.json()
+    # on an open position: shown in /positions (the Risk page switch fills what is not chosen)
     await api.pool.execute(
         "INSERT INTO positions (symbol, product_id, size, entry_price, raw)"
         " VALUES ('BTCUSD', 84, -500, 50000, '{}')"
     )
     (p,) = (await api.c.get("/positions")).json()
-    assert p["trail"] is False  # the wish was for a long; this is a short
-    r = await api.req("PUT", "/positions/btcusd/trail", json={"on": True})
+    assert (p["trail"], p["partial"]) == (False, False)  # the plan was for a long
+    r = await api.req("PUT", "/positions/btcusd/plan", json={"trail": True})
     assert r.status_code == 200 and r.json() == {"symbol": "BTCUSD", "trail": True}
     (p,) = (await api.c.get("/positions")).json()
-    assert p["trail"] is True
-    assert await api.pool.fetchval("SELECT side FROM trail_wanted") == -1
-    r = await api.req("PUT", "/positions/BTCUSD/trail", json={"on": False})
-    assert (
-        r.json()["trail"] is False
-        and await api.pool.fetchval("SELECT count(*) FROM trail_wanted") == 0
-    )
-    r = await api.req("PUT", "/positions/ETHUSD/trail", json={"on": True})
-    assert r.status_code == 409
+    assert (p["trail"], p["partial"], p["partial_done"]) == (True, False, False)
+    assert await api.pool.fetchval("SELECT side FROM position_plans") == -1
+    await api.req("PUT", "/risk-limits", json={"my_partial_all": True})
+    (p,) = (await api.c.get("/positions")).json()
+    assert p["partial"] is True  # not chosen on this position: the switch decides
+    r = await api.req("PUT", "/positions/BTCUSD/plan", json={"trail": False, "partial": False})
+    (p,) = (await api.c.get("/positions")).json()
+    assert (p["trail"], p["partial"]) == (False, False)
+    assert (await api.req("PUT", "/positions/ETHUSD/plan", json={"trail": True})).status_code == 409
     acts = [x["action"] for x in await api.pool.fetch("SELECT action FROM audit_log ORDER BY id")]
-    assert acts.count("trail.on") == 2 and acts.count("trail.off") == 1
+    assert acts.count("plan.set") == 4
 
 
 def test_your_trail_settings_loosen_only_when_later_or_wider():
@@ -292,3 +290,36 @@ def test_your_trail_settings_loosen_only_when_later_or_wider():
     assert _is_loosening("order_trail_be_r", "0", "1") is False
     assert _is_loosening("order_trail_atr", "2", "3") is True
     assert _is_loosening("order_trail_after_r", "1.5", "1") is False
+    assert _is_loosening("my_trail_all", True, False) is True
+    assert _is_loosening("my_partial_all", False, True) is False
+    assert _is_loosening("order_partial_pct", "50", "30") is False
+
+
+def test_hours_and_edge_guard_loosen_only_when_weaker():
+    from api.routes.trading import _is_loosening
+
+    assert _is_loosening("bad_hours_mode", "warn", "block") is False
+    assert _is_loosening("bad_hours_mode", "block", "warn") is True
+    assert _is_loosening("bad_hours", "22,23", "21-23") is False  # more hours guarded
+    assert _is_loosening("bad_hours", "22,23", "23") is True
+    assert _is_loosening("edge_guard", "alert", "off") is True
+    assert _is_loosening("edge_guard", "alert", "pause") is False
+    assert _is_loosening("edge_guard_skip", "", "ob_retest") is True
+    assert _is_loosening("edge_guard_skip", "ob_retest,pullback", "pullback") is False
+
+
+async def test_losing_hours_warn_in_the_preview_and_block_in_risk(ready):
+    api = ready
+    await api.step_up()
+    r = await api.req("PUT", "/risk-limits", json={"bad_hours": "0-23", "bad_hours_mode": "warn"})
+    assert r.status_code == 200, r.text
+    p = (await api.req("POST", "/orders/preview", json=order())).json()
+    assert p["bad_hour"]["mode"] == "warn"
+    assert "bad_hours" not in [x["check"] for x in p["risk"]["checks"]]  # warn: the ticket asks
+    closing = (await api.req("POST", "/orders/preview", json=order(reduce_only=True))).json()
+    assert closing["bad_hour"] is None
+    await api.req("PUT", "/risk-limits", json={"bad_hours_mode": "block"})
+    p = (await api.req("POST", "/orders/preview", json=order())).json()
+    assert p["bad_hour"]["mode"] == "block" and p["risk"]["approved"] is False
+    (bad,) = [x for x in p["risk"]["checks"] if x["check"] == "bad_hours"]
+    assert bad["ok"] is False and "losing hours" in bad["detail"]

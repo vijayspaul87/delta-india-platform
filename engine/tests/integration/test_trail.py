@@ -55,13 +55,15 @@ async def modifies(pool):
     return [jsonx.loads(r["params"]) for r in rows if r["action"] == "modify"]
 
 
-async def wish(pool, side=1, seen_open=False, age_days=0):
+async def wish(pool, side=1, seen_open=False, age_days=0, trail=True, partial=None):
     await pool.execute(
-        "INSERT INTO trail_wanted (symbol, side, set_by, set_at, seen_open)"
-        " VALUES ('BTCUSD', $1, 'user:vijay', now() - make_interval(days => $2), $3)",
+        "INSERT INTO position_plans (symbol, side, set_by, set_at, seen_open, trail, partial)"
+        " VALUES ('BTCUSD', $1, 'user:vijay', now() - make_interval(days => $2), $3, $4, $5)",
         side,
         age_days,
         seen_open,
+        trail,
+        partial,
     )
 
 
@@ -86,7 +88,7 @@ async def test_your_position_trails_only_when_you_asked(pg_pool, bus):
     (p,) = await modifies(pg_pool)
     assert p["order_id"] == 7 and D(p["stop_price"]) == expected
     assert await tm.check() == []  # same stop: no repeat
-    w = await pg_pool.fetchrow("SELECT * FROM trail_wanted")
+    w = await pg_pool.fetchrow("SELECT * FROM position_plans")
     assert w["seen_open"] is True
 
 
@@ -120,20 +122,20 @@ async def test_a_wish_waits_for_the_fill_and_ends_with_the_position(pg_pool, bus
     await pg_pool.execute("DELETE FROM positions")
     await wish(pg_pool)  # a resting limit order with "Trail stop": not filled yet
     await tm.check()
-    assert await pg_pool.fetchval("SELECT count(*) FROM trail_wanted") == 1
+    assert await pg_pool.fetchval("SELECT count(*) FROM position_plans") == 1
     await pg_pool.execute(
         "INSERT INTO positions (symbol, product_id, size, entry_price, raw)"
         " VALUES ('BTCUSD', 84, 1000, 50000, '{}')"
     )
     await tm.check()  # filled: now it is that position's
-    assert await pg_pool.fetchval("SELECT seen_open FROM trail_wanted") is True
+    assert await pg_pool.fetchval("SELECT seen_open FROM position_plans") is True
     await pg_pool.execute("UPDATE positions SET size = -1000")  # turned around: a new position
     await tm.check()
-    assert await pg_pool.fetchval("SELECT count(*) FROM trail_wanted") == 0
+    assert await pg_pool.fetchval("SELECT count(*) FROM position_plans") == 0
     await wish(pg_pool, side=1, age_days=8)  # never filled in a week: dropped
     await pg_pool.execute("DELETE FROM positions")
     await tm.check()
-    assert await pg_pool.fetchval("SELECT count(*) FROM trail_wanted") == 0
+    assert await pg_pool.fetchval("SELECT count(*) FROM position_plans") == 0
 
 
 async def test_live_bot_trades_keep_the_global_rule(pg_pool, bus):
@@ -173,7 +175,7 @@ async def test_strategy_positions_and_the_switch(pg_pool, bus):
     )
     assert await tm.check() == []
     await pg_pool.execute("DELETE FROM strategy_state")
-    await pg_pool.execute("DELETE FROM trail_wanted")
+    await pg_pool.execute("DELETE FROM position_plans")
     # the global switch off: the bot trade does not trail
     await LimitStore(pg_pool).set("trailing_stop", False, actor="test")
     assert await tm.check() == [] and await modifies(pg_pool) == []
@@ -203,3 +205,70 @@ def test_your_trail_rule() -> None:
     # break-even step off (0): nothing until the trail starts
     no_be = RiskLimits(order_trail_be_r=D(0))
     assert order_trail_stop(True, *args, D(50360), D(49700), D(50), no_be) is None
+
+
+async def closes(pool):
+    rows = await pool.fetch("SELECT origin, action, params FROM order_intents ORDER BY created_at")
+    return [
+        (r["origin"], jsonx.loads(r["params"])) for r in rows if r["action"] == "close_position"
+    ]
+
+
+async def at_mark(pool, price):
+    await pool.execute(
+        "INSERT INTO mark_prices (symbol, ts, price) VALUES ('BTCUSD', now(), $1)", D(price)
+    )
+
+
+async def test_part_profit_once_at_one_r(pg_pool, bus):
+    now = datetime.now(UTC).replace(second=0, microsecond=0)
+    await setup_world(pg_pool, now)
+    await wish(pg_pool, trail=None, partial=True)  # "Part profit" ticked, trail left to Risk page
+    tm = TrailManager(pg_pool, bus)
+    await first_sight(pg_pool, tm, now)
+    await at_mark(pg_pool, 50200)  # +0.67R: not yet
+    assert await tm.check() == [] and await closes(pg_pool) == []
+    await at_mark(pg_pool, 50310)  # +1.03R: half the position, once
+    (res,) = await tm.check()
+    assert res["partial"] == "50"
+    ((origin, params),) = await closes(pg_pool)
+    assert origin == "partial" and D(params["percent"]) == 50
+    assert await pg_pool.fetchval("SELECT partial_done FROM position_plans") is True
+    assert await tm.check() == [] and len(await closes(pg_pool)) == 1
+    assert await modifies(pg_pool) == []  # the trail was not asked for
+
+
+async def test_global_switches_and_the_box_you_unticked(pg_pool, bus):
+    now = datetime.now(UTC).replace(second=0, microsecond=0)
+    await setup_world(pg_pool, now)
+    store = LimitStore(pg_pool)
+    await store.set("my_partial_all", True, actor="test")
+    await store.set("my_trail_all", True, actor="test")
+    await store.set("order_partial_pct", 30, actor="test")
+    tm = TrailManager(pg_pool, bus)
+    await first_sight(pg_pool, tm, now)  # no box anywhere: the switches apply
+    await at_mark(pg_pool, 55000)
+    got = await tm.check()
+    assert {"partial", "to"} <= {k for g in got for k in g}
+    ((_, params),) = await closes(pg_pool)
+    assert D(params["percent"]) == 30
+    # next position: you unticked both boxes on its order, so neither happens
+    await pg_pool.execute("DELETE FROM order_intents")
+    await pg_pool.execute("DELETE FROM position_plans")
+    await pg_pool.execute("DELETE FROM trail_state")
+    await wish(pg_pool, trail=False, partial=False)
+    await first_sight(pg_pool, tm, now)
+    assert await tm.check() == [] and await closes(pg_pool) == [] and await modifies(pg_pool) == []
+
+
+async def test_part_profit_skips_a_position_too_small_to_split(pg_pool, bus):
+    now = datetime.now(UTC).replace(second=0, microsecond=0)
+    await setup_world(pg_pool, now)
+    await pg_pool.execute("UPDATE positions SET size = 1")
+    await wish(pg_pool, trail=None, partial=True)
+    tm = TrailManager(pg_pool, bus)
+    await first_sight(pg_pool, tm, now)
+    await at_mark(pg_pool, 50400)
+    (res,) = await tm.check()
+    assert res["partial"] == "too_small" and await closes(pg_pool) == []
+    assert await tm.check() == []  # told once

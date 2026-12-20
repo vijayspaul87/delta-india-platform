@@ -212,8 +212,13 @@ test("positions update live and close 100%; history shows fills, round trip and 
   await expect(trail).not.toBeChecked();
   await trail.check();
   await expect(page.getByText("BTCUSD: stop-loss will trail")).toBeVisible();
+  const part = page.getByTestId("partial-BTCUSD");
+  await expect(part).not.toBeChecked();
+  await part.check();
+  await expect(page.getByText("BTCUSD: will take part profit")).toBeVisible();
   await page.reload();
   await expect(page.getByTestId("trail-BTCUSD")).toBeChecked({ timeout: 15_000 });
+  await expect(page.getByTestId("partial-BTCUSD")).toBeChecked();
   await row.getByRole("button", { name: "100%" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
   await expect(page.getByText("No open positions.")).toBeVisible({
@@ -239,6 +244,24 @@ test("positions update live and close 100%; history shows fills, round trip and 
   const text = Buffer.concat(csv).toString();
   expect(text.split("\n")[0]).toContain("fee_est");
   expect(text.trim().split("\n")).toHaveLength(3);
+  errs.check();
+});
+
+test("report card: your round trip with fills against the plan; losing-hours settings", async ({
+  page,
+}) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await page.goto("/app/history/report");
+  await expect(page.getByTestId("report-card")).toBeVisible();
+  await expect(page.getByTestId("rc-insights")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId("rc-hours")).toBeVisible();
+  await expect(page.getByTestId("rc-trades").locator("tbody tr").first()).toContainText("BTCUSD");
+  await nav(page, "Risk");
+  await expect(page.getByTestId("risk-partial")).toContainText("Part profit");
+  const hours = page.getByTestId("risk-hours");
+  await expect(hours.locator('select[name="bad_hours_mode"]')).toHaveValue("off");
+  await expect(page.locator('select[name="edge_guard"]')).toHaveValue("alert");
   errs.check();
 });
 
@@ -1235,9 +1258,13 @@ test("manual orders get the default stop-loss and take-profit unless changed", a
   const trail = page.getByLabel("Trail stop");
   await expect(trail).not.toBeChecked();
   await trail.check();
+  const part = page.getByLabel(/Part profit \(50% at \+1R\)/);
+  await expect(part).not.toBeChecked();
+  await part.check();
   // the review shows the bracket
   await page.getByRole("button", { name: "Review sell order" }).click();
   await expect(page.getByRole("dialog")).toContainText("trailing");
+  await expect(page.getByRole("dialog")).toContainText("part profit");
   await expect(page.getByRole("dialog")).toContainText("SL");
   await expect(page.getByRole("dialog")).toContainText("TP");
   await page.getByRole("button", { name: "Cancel" }).click();

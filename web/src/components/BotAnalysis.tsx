@@ -1,3 +1,4 @@
+import { EdgeCheck } from "./EdgeCheck";
 import { useState } from "react";
 import { useQuery } from "../hooks";
 import { Badge, Card, Empty, ErrorText, Tabs } from "./ui";
@@ -303,6 +304,7 @@ export function BotAnalysis() {
           </div>
         </Card>
       )}
+      <EdgeCheck />
     </>
   );
 }

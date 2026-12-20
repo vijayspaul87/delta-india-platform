@@ -89,14 +89,15 @@ describe("canBreakeven", () => {
   });
 });
 
-describe("trail stop", () => {
-  const t = { ...emptyTicket("BTCUSD"), limitPrice: "50000", bracket: true, stopLoss: "49500", trail: true };
-  it("goes with an order that has a stop-loss", () => {
-    expect(buildOrder(t).body?.trail).toBe(true);
+describe("trail stop and part profit", () => {
+  const t = { ...emptyTicket("BTCUSD"), limitPrice: "50000", bracket: true, stopLoss: "49500", trail: true, partial: false };
+  it("go with an order that has a stop-loss, ticked or unticked", () => {
+    expect(buildOrder(t).body).toMatchObject({ trail: true, partial: false });
   });
-  it("is left out without a stop-loss, unticked, or on a reduce-only order", () => {
+  it("are left out when untouched (the Risk page decides), without a stop-loss, or on a reduce-only order", () => {
+    const b = buildOrder({ ...t, trail: undefined, partial: undefined }).body;
+    expect(b && "trail" in b).toBe(false);
     expect(buildOrder({ ...t, stopLoss: "", takeProfit: "51000" }).body?.trail).toBeUndefined();
-    expect(buildOrder({ ...t, trail: false }).body?.trail).toBeUndefined();
     expect(buildOrder({ ...t, reduceOnly: true }).body?.trail).toBeUndefined();
   });
 });

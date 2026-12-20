@@ -133,20 +133,38 @@ class Strategy:
 - Rejects with a reason (stored + shown in UI).
 - **Kill switch**: cancel all orders, close all positions, pause all strategies. Triggerable from UI, chat command (authenticated, not built yet), or automatically (loss limit, reconciliation mismatch, stale data).
 - Limits stored in DB; raising a limit requires re-auth in UI.
-- **Trailing stops** (`engine/common/trading/trail.py`, each reconciliation cycle; the stop
-  order moves by a MODIFY intent, origin `trail`, through Risk -> Execution, only towards
-  profit and never past the mark). Who trails:
-  - *Your own orders / positions: only when you ask.* The "Trail stop" box on an order (Trade
-    page, phone order sheet, chart card; needs a stop-loss, not reduce-only) or the Trail box
-    on a position (Positions page, `PUT /positions/{symbol}/trail`) writes `trail_wanted`
-    (migration 0053, one row per symbol and side). A wish waits for its order to fill and ends
-    when that position closes or turns around (or after 7 days unfilled). Rule (Risk page,
-    "Your orders"): stop to entry plus fees (0.1%) at +`order_trail_be_r` R (1), then
+- **Trailing stops and part profit** (`engine/common/trading/trail.py`, each reconciliation
+  cycle; through Risk -> Execution: the stop by a MODIFY, origin `trail`, only towards profit
+  and never past the mark; part profit by a reduce-only CLOSE_POSITION, origin `partial`).
+  - *Your own positions: by choice.* The "Trail stop" / "Part profit" boxes on an order
+    (Trade page, phone sheet, chart card; need a stop-loss, not reduce-only) or on a position
+    (Positions page, `PUT /positions/{symbol}/plan`) write `position_plans` (migration 0053;
+    one row per symbol and side; NULL = follow the Risk page switches `my_trail_all` /
+    `my_partial_all`, which also make the boxes start ticked). A plan waits for its order to
+    fill and ends when that position closes or turns around (or after 7 days unfilled).
+  - Trail rule: stop to entry plus fees (0.1%) at +`order_trail_be_r` R (1), then
     `order_trail_atr` x ATR(`order_trail_minutes`) (2 x 15m) behind the best price from
-    +`order_trail_after_r` R (1.5), never closer than 0.5R. Works with the global switch off.
+    +`order_trail_after_r` R (1.5), never closer than 0.5R.
+  - Part profit: once the mark is +`order_partial_r` R (1), close `order_partial_pct` % (50),
+    once per position (a size too small to split is skipped and said so). Delta's bracket
+    "closes the entire position" (docs: Place Bracket order), so it keeps covering the rest.
   - *Live bot / Jarvis trades and bot paper trades:* the global rule (`trailing_stop`,
     `trail_atr` x ATR(`trail_minutes`) from +`trail_after_r` R).
   - *Never:* positions a strategy holds (it trails its own stop) and live autopilot trades.
+- **Your report card and losing hours** (`engine/common/trading/report.py`, `GET /stats/mine`,
+  History -> Report card): your round trips (opening order not a bot / autopilot / Jarvis /
+  strategy) by IST hour, weekday, symbol, side, 4h trend (the autopilot's EMA rule) and hold
+  time; net = gross minus estimated maker / taker fees (funding not tracked); per trade the
+  planned entry (limit, else the mark when sent), entry slippage, stop-exit slippage and R
+  (from the order's bracket stop). Hours with 3+ trades and a net loss are suggested as
+  `bad_hours`; `bad_hours_mode`: warn (preview's `bad_hour`; the ticket needs "Trade anyway")
+  or block (Risk check `bad_hours` refuses your new risk in those hours; reduce-only and bots
+  pass).
+- **Edge check** (`engine/common/trading/edge.py`, hourly in the setups agent; Bot page):
+  last 20 closed bot_trades R of each strategy vs the ones before (>= 30): flagged when the
+  recent average is < 0 and more than 1.5 standard errors below the record. `edge_guard`:
+  off / alert / pause (strategies.paused; autopilot and Jarvis alert only); once a week per
+  strategy (`edge_checks`, migration 0054); `edge_guard_skip`.
 - **Stop-loss rule** (`require_stop_loss`): every order that adds risk must carry a bracket stop-loss on the protective side of its price (or a bracket trail). Reduce-only closes and modifies are exempt, and so are strategy-runner entries (the runner places its exchange stop on the fill and closes the position if that stop is refused). Off on testnet by default; switching it off needs re-auth.
 - **Stop-loss / take-profit defaults** (Risk page): `reward_risk` (take-profit distance per 1 of stop distance; entered as "risk : reward", e.g. 2 : 10 = 5), `default_stop_pct` (stop distance from the entry) and `auto_bracket_alerts`: TradingView entries that arrive without a stop-loss / take-profit get them, priced from the limit price or the latest mark; a stop sent in the alert is kept and sets the take-profit distance. The ticket uses the same ratio and offers "stop-loss at the default". Changing the ratio never needs re-auth; widening the stop or switching auto-brackets off does.
 - **Live defaults** (`DELTA_ENV=production`): stricter code defaults apply under any owner overrides: order size 50 contracts, 2,500 USD per order and per position, 5,000 USD total and correlated exposure, leverage 10x, daily loss 50 USD, 10 open orders, price band 2%, mark age 10 s, 10 orders/min, stop-loss required. Raised on the Risk page with re-auth. Go-live plan: `docs/GO_LIVE_PLAN.md`.

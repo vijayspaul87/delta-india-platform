@@ -7,10 +7,10 @@ from __future__ import annotations
 
 import os
 from decimal import Decimal
-from typing import Any
+from typing import Any, Literal
 
 import asyncpg
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from engine.common import jsonx
 from engine.common.trading.audit import audit
@@ -76,6 +76,23 @@ class RiskLimits(BaseModel):
     order_trail_after_r: Decimal = Field(default=Decimal("1.5"), ge=0, le=20)
     order_trail_atr: Decimal = Field(default=Decimal(2), gt=0, le=20)
     order_trail_minutes: int = Field(default=15, ge=1, le=240)
+    # Global switches for your own positions (the order's / position's box overrides them):
+    # trail every one of them, and take part of the profit early on every one of them. When on,
+    # the boxes start ticked; untick one to leave that order out.
+    my_trail_all: bool = False
+    my_partial_all: bool = False
+    # Part profit: at +order_partial_r R (price vs entry, measured on the mark) close
+    # order_partial_pct % of the position; the stop and the target keep the rest.
+    order_partial_r: Decimal = Field(default=Decimal(1), gt=0, le=10)
+    order_partial_pct: Decimal = Field(default=Decimal(50), ge=10, le=90)
+    # Your losing hours (IST hours, "22,23,0"): off, warn (the ticket asks you to confirm each
+    # order) or block (Risk refuses your orders that add risk in those hours).
+    bad_hours: str = Field(default="", max_length=100)
+    bad_hours_mode: Literal["off", "warn", "block"] = "off"
+    # Edge-fading guard (bots and strategies): when a strategy's recent trades do clearly worse
+    # than its own record, alert, or pause it too. edge_guard_skip: strategies it leaves alone.
+    edge_guard: Literal["off", "alert", "pause"] = "alert"
+    edge_guard_skip: str = Field(default="", max_length=500)
     # Automated entries (bot and strategies, paper and live; engine/common/trading/
     # entryguard.py): none from news_blackout_min before to after a high-impact release, and a
     # strategy pauses until tomorrow (UTC) after breaker_losses losses in a row or
@@ -89,6 +106,38 @@ class RiskLimits(BaseModel):
             "crypto_majors": {"symbols": ["BTCUSD", "ETHUSD"], "max_notional": 20_000}
         }
     )
+
+    @field_validator("bad_hours")
+    @classmethod
+    def _hours(cls, v: str) -> str:
+        return ",".join(str(h) for h in sorted(parse_hours(v)))
+
+    def bad_hour_set(self) -> set[int]:
+        return parse_hours(self.bad_hours)
+
+    def edge_skip_set(self) -> set[str]:
+        return {x.strip() for x in self.edge_guard_skip.split(",") if x.strip()}
+
+
+def parse_hours(v: str) -> set[int]:
+    """'22, 23,0' -> {22, 23, 0}; ranges like '22-1' wrap past midnight. Hours 0-23 (IST)."""
+    out: set[int] = set()
+    for part in (v or "").replace(" ", "").split(","):
+        if not part:
+            continue
+        a, _, b = part.partition("-")
+        if not a.isdigit() or (b and not b.isdigit()):
+            raise ValueError(f"not an hour: {part!r}")
+        lo, hi = int(a), int(b or a)
+        if lo > 23 or hi > 23:
+            raise ValueError(f"hours are 0-23: {part!r}")
+        h = lo
+        while True:
+            out.add(h)
+            if h == hi:
+                break
+            h = (h + 1) % 24
+    return out
 
 
 FIELDS = set(RiskLimits.model_fields)

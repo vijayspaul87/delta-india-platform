@@ -2,16 +2,34 @@
 
 ## [Unreleased]
 
-### Added (trailing stop on your live orders, by a tick box)
-- **"Trail stop" box** on the Trade page bracket, the phone order sheet and the chart order
-  card (needs a stop-loss). Ticked, the position that order opens trails its stop-loss on
-  Delta: to break-even plus fees at +1R, then 2 ATR (15m candles) behind the best price from
-  +1.5R, never closer than half the risk and never past the price. Unticked, the stop stays
-  where you put it. Positions also get a **Trail** box (Positions page) to turn it on or off
-  for a position already open. The stop moves through Risk -> Execution like any order.
-- Risk page, Trailing stop: four "Your orders" settings for that rule. The global switch now
-  covers bot and strategy trades only (live bot and Jarvis trades, bot paper trades); your own
-  positions no longer trail unless you tick the box. Migration 0053 (`trail_wanted`).
+### Added (your own trades: trail stop, part profit, report card, losing hours; bots: edge check)
+Each one is a tick box on the order (or the position) and a switch on the Risk page; the box
+wins for that order.
+- **Trail stop** (Trade page bracket, phone order sheet, chart card; needs a stop-loss): the
+  position that order opens trails its stop-loss on Delta: break-even plus fees at +1R, then
+  2 ATR (15m) behind the best price from +1.5R, never closer than half the risk, never past the
+  price. A **Trail** box on each position turns it on / off later. Risk page: "Trail stop on
+  every order of yours" (the box then starts ticked) and the four "Your orders" numbers.
+- **Part profit** (same places, "Part profit (50% at +1R)"): once the price is 1R in profit,
+  50% of the position closes at market (once per position); Delta's bracket keeps the stop and
+  target on the rest. Risk page: on for every order, at how many R, how much (10-90%).
+  Positions show "Part taken ✓" after.
+- **Report card** (History -> Report card): your own closed trades (bots left out) by hour
+  (India time), weekday, symbol, long / short, with / against the 4h trend and how long you
+  held, with win rate, net after fees and R; a few plain-English findings; and **fills against
+  your plan** per trade: planned vs filled entry, stop vs stop-out price (slippage in bps), fees.
+- **Losing hours**: pick them on the Risk page, or press "Warn me" / "Block my orders" under
+  the report card's hour bars. Warn: the ticket shows the warning and needs "Trade anyway"
+  ticked for that order. Block: Risk refuses your orders that add risk in those hours (closing
+  always works; bots are not affected).
+- **Edge check** (Bot -> analysis): every bot / strategy's last 20 trades against its own
+  record; when it is losing lately and clearly worse than before, you get an alert (default),
+  or with "pause" it is paused too (autopilot / Jarvis: alert only, they pause on their own
+  page). Once a week per strategy; a skip list on the Risk page.
+- The global trailing switch now covers bot and strategy trades only (live bot and Jarvis
+  trades, bot paper trades); your own positions trail only by the box or your switch.
+- Migrations 0053 (`position_plans`), 0054 (`edge_checks`). Step-up: switching any of these
+  protections off, fewer guarded hours, block -> warn, alert -> off, or skipping strategies.
 
 ### Fixed / changed (Jarvis screen deaf until a click; wake word "Monkey")
 - **The Jarvis screen only listened after a click** (every other screen was fine): the other

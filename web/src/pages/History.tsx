@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Origin } from "../components/Origin";
+import { ReportCard } from "../components/ReportCard";
 import {
   qs,
   type ClosedPosition,
@@ -17,6 +18,7 @@ const TABS = [
   ["fills", "Fills"],
   ["closed", "Closed positions"],
   ["requests", "Requests"],
+  ["report", "Report card"],
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
@@ -71,50 +73,53 @@ export function History({ tab }: { tab?: string }) {
         value={current}
         onChange={(t) => navigate(`/history/${t}`)}
       />
-      <div className="filters row">
-        <input
-          aria-label="Symbol filter"
-          placeholder="symbol"
-          value={f.symbol}
-          onChange={(e) => set("symbol", e.target.value.toUpperCase())}
-        />
-        {current !== "closed" && current !== "requests" && (
+      {current === "report" && <ReportCard />}
+      {current !== "report" && (
+        <div className="filters row">
           <input
-            aria-label="Origin filter"
-            placeholder="origin / strategy"
-            value={f.origin}
-            onChange={(e) => set("origin", e.target.value)}
+            aria-label="Symbol filter"
+            placeholder="symbol"
+            value={f.symbol}
+            onChange={(e) => set("symbol", e.target.value.toUpperCase())}
           />
-        )}
-        <label className="inline">
-          From{" "}
-          <input
-            type="date"
-            value={f.from}
-            onChange={(e) => set("from", e.target.value)}
-          />
-        </label>
-        <label className="inline">
-          To{" "}
-          <input
-            type="date"
-            value={f.to}
-            onChange={(e) => set("to", e.target.value)}
-          />
-        </label>
-        {current === "orders" && (
-          <select
-            aria-label="State filter"
-            value={f.state}
-            onChange={(e) => set("state", e.target.value)}
-          >
-            <option value="">any state</option>
-            <option value="closed">filled (closed)</option>
-            <option value="cancelled">cancelled</option>
-            <option value="open">open</option>
-          </select>
-        )}
-      </div>
+          {current !== "closed" && current !== "requests" && (
+            <input
+              aria-label="Origin filter"
+              placeholder="origin / strategy"
+              value={f.origin}
+              onChange={(e) => set("origin", e.target.value)}
+            />
+          )}
+          <label className="inline">
+            From{" "}
+            <input
+              type="date"
+              value={f.from}
+              onChange={(e) => set("from", e.target.value)}
+            />
+          </label>
+          <label className="inline">
+            To{" "}
+            <input
+              type="date"
+              value={f.to}
+              onChange={(e) => set("to", e.target.value)}
+            />
+          </label>
+          {current === "orders" && (
+            <select
+              aria-label="State filter"
+              value={f.state}
+              onChange={(e) => set("state", e.target.value)}
+            >
+              <option value="">any state</option>
+              <option value="closed">filled (closed)</option>
+              <option value="cancelled">cancelled</option>
+              <option value="open">open</option>
+            </select>
+          )}
+        </div>
+      )}
       {current === "orders" && <OrdersTable f={f} />}
       {current === "fills" && <FillsTable f={f} />}
       {current === "closed" && <ClosedTable f={f} />}

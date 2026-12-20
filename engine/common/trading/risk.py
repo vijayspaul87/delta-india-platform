@@ -8,6 +8,7 @@ reduce-only closes) are always allowed, including while the kill switch is activ
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -24,6 +25,7 @@ from engine.common.trading.models import (
     Side,
 )
 from engine.common.trading.orders import notional_usd
+from engine.common.trading.report import IST, is_own
 
 RISK_REDUCING = {Action.CANCEL, Action.CANCEL_ALL, Action.CLOSE_POSITION, Action.CLOSE_ALL}
 
@@ -64,6 +66,7 @@ class RiskContext:
     orders_last_minute: int
     limits: RiskLimits
     limits_by_symbol: dict[str, RiskLimits] = field(default_factory=dict)
+    now: datetime | None = None  # for the losing-hours check (tests set it)
 
     def limits_for(self, symbol: str | None) -> RiskLimits:
         return self.limits_by_symbol.get(symbol or "", self.limits)
@@ -122,7 +125,7 @@ def evaluate(intent: OrderIntent, ctx: RiskContext) -> RiskDecision:
             ctx, intent.symbol or "", p.side, p.size, p.kind, p.limit_price, p.stop_price,
             p.reduce_only, exclude_order_id=None, is_new_order=True,
             stop_loss=p.bracket_stop_loss_price, trail=p.bracket_trail_amount,
-            stop_exempt=intent.origin.startswith("strategy:"),
+            stop_exempt=intent.origin.startswith("strategy:"), own=is_own(intent.origin),
         )  # fmt: skip
 
     if intent.action is Action.MODIFY:
@@ -162,6 +165,7 @@ def _evaluate_order(
     stop_loss: Decimal | None = None,
     trail: Decimal | None = None,
     stop_exempt: bool = False,
+    own: bool = False,
 ) -> RiskDecision:
     lim = ctx.limits_for(symbol)
     checks: list[Check] = []
@@ -208,6 +212,11 @@ def _evaluate_order(
         return _decide(checks)
 
     assert mark is not None
+    if own and is_new_order and lim.bad_hours_mode == "block":
+        hour = (ctx.now or datetime.now(UTC)).astimezone(IST).hour
+        bad = hour in lim.bad_hour_set()
+        why = f"{hour:02d}:00 IST is one of your losing hours (Risk page)" if bad else ""
+        add(Check("bad_hours", not bad, why))
     if lim.require_stop_loss and not stop_exempt:
         ref = limit_price or stop_price or mark.price
         if stop_loss is None and trail is None:

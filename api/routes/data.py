@@ -43,11 +43,20 @@ async def positions(c: Ctx = Depends(ctx)) -> list[dict[str, Any]]:  # noqa: B00
         "SELECT p.symbol, p.product_id, p.size, p.entry_price, p.liquidation_price, p.margin,"
         " p.unrealized_pnl, p.realized_pnl, p.updated_at,"
         " (SELECT price FROM mark_prices m WHERE m.symbol = p.symbol ORDER BY ts DESC LIMIT 1)"
-        " AS mark_price, EXISTS (SELECT 1 FROM trail_wanted w WHERE w.symbol = p.symbol"
-        " AND w.side = sign(p.size)) AS trail"
-        " FROM positions p WHERE p.size <> 0 ORDER BY p.symbol"
+        " AS mark_price, w.trail AS plan_trail, w.partial AS plan_partial,"
+        " coalesce(w.partial_done, false) AS partial_done"
+        " FROM positions p LEFT JOIN position_plans w ON w.symbol = p.symbol"
+        " AND w.side = sign(p.size) WHERE p.size <> 0 ORDER BY p.symbol"
     )
-    return _rows(rows)
+    out = []
+    for r in _rows(rows):
+        # what will happen: your box on the order / position, else the Risk page switch
+        lim = await LimitStore(c.st.pool).load(r["symbol"])
+        t, pa = r.pop("plan_trail"), r.pop("plan_partial")
+        r["trail"] = lim.my_trail_all if t is None else t
+        r["partial"] = lim.my_partial_all if pa is None else pa
+        out.append(r)
+    return out
 
 
 @router.get("/orders/open")

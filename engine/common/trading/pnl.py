@@ -25,6 +25,11 @@ class ClosedPosition:
     opened_at: datetime
     closed_at: datetime
     fills: int
+    origin: str | None = None  # the opening fill's origin (manual, bot, strategy:x, ...)
+    open_coid: str | None = None  # the opening order's client_order_id (its intent)
+    exit_order_id: int | None = None  # the order of the closing fill
+    maker_notional: Decimal = Decimal(0)  # USD traded as maker / taker (for fee estimates)
+    taker_notional: Decimal = Decimal(0)
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -38,6 +43,7 @@ class ClosedPosition:
             "closed_at": self.closed_at,
             "duration_s": (self.closed_at - self.opened_at).total_seconds(),
             "fills": self.fills,
+            "origin": self.origin,
         }
 
 
@@ -76,9 +82,16 @@ def closed_positions(
                     "opened": f["ts"],
                     "fills": 0,
                     "pnl": Decimal(0),
+                    "origin": f.get("origin"),
+                    "coid": f.get("client_order_id"),
+                    "maker": Decimal(0),
+                    "taker": Decimal(0),
                 }
                 state[sym] = st
             st["fills"] += 1
+            used = qty_left if sign == st["dir"] else min(qty_left, abs(st["pos"]))
+            traded = used * cv if inverse else used * cv * price
+            st["maker" if f.get("role") == "maker" else "taker"] += traded
             if sign == st["dir"]:  # adding
                 st["pos"] += qty_left * sign
                 st["entry_cost"] += qty_left * price
@@ -106,6 +119,11 @@ def closed_positions(
                         st["opened"],
                         f["ts"],
                         st["fills"],
+                        st["origin"],
+                        st["coid"],
+                        f.get("order_id"),
+                        st["maker"],
+                        st["taker"],
                     )
                 )
                 state.pop(sym)
