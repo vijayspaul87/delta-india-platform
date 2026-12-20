@@ -61,7 +61,7 @@ import {
   type JTask,
 } from "../jarvis";
 import { ErrorText, toast } from "../components/ui";
-import { type Command, commandFrom, confirmByVoice, guessCommand, logScreenCommand, parseCommand, runCommand, type ScreenFields } from "../commands";
+import { askIn, type Command, commandFrom, confirmByVoice, guessCommand, logScreenCommand, parseCommand, runCommand, sayIn, type ScreenFields } from "../commands";
 import { JarvisNeural } from "../components/JarvisNeural";
 import {
   bcpOf,
@@ -960,7 +960,7 @@ export function JarvisPage() {
     setText("");
     setGuess(null);
     setConvoOn(false);
-    toast("ok", c.say);
+    toast("ok", sayIn(c, bcpOf(lang)));
     runCommand(c, { speakIt: byVoice && voiceOn, lang: bcpOf(lang), onBlocked: () => onBlocked() });
   };
   const doCommand = (asked: string, byVoice: boolean): boolean => {
@@ -1480,7 +1480,7 @@ export function JarvisPage() {
       {guess && (
         <div className="jv-guess" data-testid="jv-guess" role="dialog" aria-label="Did you mean">
           <span>
-            Did you mean: <b>{guess.c.say.replace(/^Opening/, "open")}</b>?
+            <b>{askIn(guess.c, bcpOf(lang))}</b>
           </span>
           <button className="primary" data-testid="jv-guess-yes" onClick={() => takeGuess(guess, false)}>
             Yes, open

@@ -899,6 +899,20 @@ test("jarvis: the core, panels, thoughts with answers and the live behind-the-sc
   await expect(page).toHaveURL(/\/app\/trade\/BTCUSD\?res=15m$/);
   expect(await page.evaluate(() => localStorage.getItem("ta.chart.trendlines"))).toBe("1");
   await expect(page.getByLabel("Resolution").first()).toHaveValue("15m");
+  // the same in Kannada and Hindi (as the browser writes them), answered in that language
+  await page.goto("/app/jarvis");
+  await page.getByTestId("jv-lang").selectOption("kn");
+  await page.getByTestId("jv-ask").fill("ಚಿನ್ನದ ಐದು ನಿಮಿಷದ ಚಾರ್ಟ್ ತೆರೆ");
+  await page.getByTestId("jv-ask").press("Enter");
+  await expect(page).toHaveURL(/\/app\/trade\/XAUTUSD\?res=5m$/);
+  await expect(page.getByText("ಚಿನ್ನದ 5m ಚಾರ್ಟ್ ತೆರೆಯುತ್ತಿದ್ದೇನೆ")).toBeVisible();
+  await page.goto("/app/jarvis");
+  await page.getByTestId("jv-lang").selectOption("hi");
+  await page.getByTestId("jv-ask").fill("पोजीशन पेज खोलो");
+  await page.getByTestId("jv-ask").press("Enter");
+  await expect(page).toHaveURL(/\/app\/positions$/);
+  await page.goto("/app/jarvis");
+  await page.getByTestId("jv-lang").selectOption("en");
   errs.check();
 });
 

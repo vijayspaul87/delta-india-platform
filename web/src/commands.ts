@@ -1,11 +1,14 @@
 import { BASE, navigate } from "./router";
 import { post } from "./api";
 import { canSpeak, listen, speak } from "./voice";
+import { isIndic, toEnglish } from "./indic";
 
 // Jarvis screen commands: "open BTC 7 minute chart full screen with trendlines",
 // "go to positions". Read in the browser (no AI, instant), before a question goes to Jarvis.
 // Only clear commands match: a verb (open / show / bring / go to ...) and a target (a chart,
 // a timeframe or a page). Questions ("why no BTC trades today?") are never commands.
+// Hindi and Kannada (in their scripts) are read through indic.ts into the same English words;
+// what Jarvis says back ("Opening …", "Did you mean …?") is in the owner's language (sayIn).
 
 export type Overlays = { trend?: boolean; zones?: boolean; va?: boolean; ob?: boolean };
 
@@ -60,7 +63,8 @@ const VERB =
 const QUESTION =
   /^(why|what|how|when|where|who|should|is|are|can|could|would|do|does|did|will|explain|tell|which|kya|kyun|kaise)\b/;
 /** Polite requests that are commands, not questions: "can I see the gold chart" */
-const POLITE = /^(can|could|would) (you|i|we) (please )?(open|show|see|get|bring|pull up|display|load|draw|plot|go to|take me)\b/;
+const POLITE =
+  /^(can|could|would) (you|i|we) (please )?(open|show|see|get|bring|pull up|display|load|draw|plot|go to|take me)\b|^kya (tum|aap) .*\b(open|show|put|draw)\b/;
 
 const NUM: Record<string, number> = {
   one: 1, a: 1, an: 1, two: 2, three: 3, four: 4, five: 5, seven: 7, ten: 10, fifteen: 15, thirty: 30,
@@ -84,12 +88,11 @@ export function timeframeOf(t: string): string | null {
 function wants(t: string, word: RegExp): boolean | undefined {
   if (!word.test(t)) return undefined;
   const hide = new RegExp(`\\b(hide|remove|without|no|turn off|switch off|hatao|band karo)\\b[\\w\\s]{0,12}${word.source}`);
-  return !hide.test(t) && !new RegExp(`${word.source}[\\w\\s]{0,6}\\b(hatao|band karo|off)\\b`).test(t);
+  return !hide.test(t) && !new RegExp(`${word.source}[\\w\\s]{0,6}\\b(hatao|band karo|off|no)\\b`).test(t);
 }
 
 function normalize(raw: string): string {
-  return raw
-    .toLowerCase()
+  return toEnglish(raw)
     .replace(/[’']/g, "'")
     .replace(/[.,!?।"“”]+/g, " ")
     .replace(/\s+/g, " ")
@@ -133,7 +136,9 @@ function readCommand(raw: string, strict: boolean): Command | null {
   if (!t || t.split(" ").length > (strict ? 16 : 10)) return null;
   const polite = POLITE.test(t);
   const verb = VERB.test(t);
-  const question = QUESTION.test(t) && !polite;
+  // Hindi / Kannada put the question word anywhere ("ಬಿಟ್‌ಕಾಯಿನ್ ಟ್ರೆಂಡ್ ಏನು" = "btc trend what")
+  const question =
+    (QUESTION.test(t) || (isIndic(raw) && !verb && /\b(why|how|how much|when|where|what|kya|kyun|kaise)\b/.test(t))) && !polite;
   let res = timeframeOf(t);
   if (!res && !strict) {
     // a guess may read a bare number as minutes: "gold 15", "the 5 chart"
@@ -196,6 +201,65 @@ export function chartCommand(c: { symbol: string; res: string | null; full: bool
   return { kind: "chart", ...c, say: bits.join(", ") };
 }
 
+const PAGE_SAY: Record<string, { hi: string; kn: string }> = {
+  "/": { hi: "डैशबोर्ड", kn: "ಡ್ಯಾಶ್‌ಬೋರ್ಡ್" },
+  "/positions": { hi: "पोजीशन", kn: "ಪೊಸಿಷನ್" },
+  "/history": { hi: "हिस्ट्री", kn: "ಹಿಸ್ಟರಿ" },
+  "/orders": { hi: "ऑर्डर", kn: "ಆರ್ಡರ್" },
+  "/news": { hi: "न्यूज़", kn: "ನ್ಯೂಸ್" },
+  "/journal": { hi: "जर्नल", kn: "ಜರ್ನಲ್" },
+  "/strategies": { hi: "स्ट्रैटेजी", kn: "ಸ್ಟ್ರಾಟಜಿ" },
+  "/multichart": { hi: "मल्टी चार्ट", kn: "ಮಲ್ಟಿ ಚಾರ್ಟ್" },
+  "/risk": { hi: "रिस्क", kn: "ರಿಸ್ಕ್" },
+  "/settings": { hi: "सेटिंग्स", kn: "ಸೆಟ್ಟಿಂಗ್ಸ್" },
+  "/bot": { hi: "बॉट", kn: "ಬಾಟ್" },
+  "/jarvis": { hi: "जार्विस", kn: "ಜಾರ್ವಿಸ್" },
+  "/audit": { hi: "ऑडिट", kn: "ಆಡಿಟ್" },
+  "/server": { hi: "सर्वर", kn: "ಸರ್ವರ್" },
+  "/trade": { hi: "ट्रेड", kn: "ಟ್ರೇಡ್" },
+};
+const LAYER_SAY: Record<keyof Overlays, { hi: string; kn: string }> = {
+  trend: { hi: "ट्रेंडलाइन", kn: "ಟ್ರೆಂಡ್‌ಲೈನ್" },
+  zones: { hi: "ज़ोन", kn: "ಜೋನ್" },
+  va: { hi: "वैल्यू एरिया", kn: "ವ್ಯಾಲ್ಯೂ ಏರಿಯಾ" },
+  ob: { hi: "ऑर्डर ब्लॉक", kn: "ಆರ್ಡರ್ ಬ್ಲಾಕ್" },
+};
+
+/** "hi" / "kn" for a speech language ("hi-IN"), else "en". */
+export function langOf(bcp: string | undefined): "en" | "hi" | "kn" {
+  const b = (bcp ?? "").slice(0, 2);
+  return b === "hi" || b === "kn" ? b : "en";
+}
+
+/** What the command opens, in Hindi / Kannada ("गोल्ड का 15m चार्ट फुल स्क्रीन में"). */
+function whatIn(c: Command, l: "hi" | "kn"): string {
+  if (c.kind === "page") return `${PAGE_SAY[c.path]?.[l] ?? c.path} ${l === "hi" ? "पेज" : "ಪೇಜ್"}`;
+  const name = c.symbol === "XAUTUSD" ? (l === "hi" ? "गोल्ड" : "ಚಿನ್ನದ") : l === "hi" ? "BTC" : "BTC";
+  const bits = [l === "hi" ? `${name} का${c.res ? ` ${c.res}` : ""} चार्ट` : `${name}${c.res ? ` ${c.res}` : ""} ಚಾರ್ಟ್`];
+  if (c.full) bits.push(l === "hi" ? "फुल स्क्रीन में" : "ಫುಲ್ ಸ್ಕ್ರೀನ್‌ನಲ್ಲಿ");
+  for (const [k, on] of Object.entries(c.overlays) as [keyof Overlays, boolean][]) {
+    const n = LAYER_SAY[k][l];
+    bits.push(l === "hi" ? `${n} ${on ? "के साथ" : "के बिना"}` : `${n} ${on ? "ಜೊತೆ" : "ಇಲ್ಲದೆ"}`);
+  }
+  if (c.draw) bits.push(l === "hi" ? "ट्रेंडलाइन बनाकर" : "ಟ್ರೆಂಡ್‌ಲೈನ್ ಬರೆದು");
+  return bits.join(", ");
+}
+
+/** What Jarvis says when it runs the command, in the owner's language. */
+export function sayIn(c: Command, bcp?: string): string {
+  const l = langOf(bcp);
+  if (l === "en") return c.say;
+  return l === "hi" ? `${whatIn(c, l)} खोल रहा हूँ` : `${whatIn(c, l)} ತೆರೆಯುತ್ತಿದ್ದೇನೆ`;
+}
+
+/** "Did you mean …?" in the owner's language (written; `spoken` adds "say yes or no"). */
+export function askIn(c: Command, bcp?: string, spoken = false): string {
+  const l = langOf(bcp);
+  if (l === "hi") return `क्या ${whatIn(c, l)} खोलूँ?${spoken ? " हाँ या ना बोलिए।" : ""}`;
+  if (l === "kn") return `${whatIn(c, l)} ತೆರೆಯಲೇ?${spoken ? " ಹೌದು ಅಥವಾ ಇಲ್ಲ ಎಂದು ಹೇಳಿ." : ""}`;
+  return `Did you mean: ${c.say.replace(/^Opening/, "open")}?${spoken ? " Say yes or no." : ""}`;
+}
+
 /** A screen command in what was typed or said, or null for a question for Jarvis. */
 export function parseCommand(raw: string): Command | null {
   return readCommand(raw, true);
@@ -208,7 +272,7 @@ export function guessCommand(raw: string): Command | null {
   return readCommand(raw, false);
 }
 
-/** Yes / no to "Did you mean …?" (English and Hindi). */
+/** Yes / no to "Did you mean …?" (English, Hindi and Kannada: ಹೌದು / ಇಲ್ಲ come in as yes / no). */
 export function yesNo(raw: string): "yes" | "no" | null {
   const t = normalize(raw);
   if (/^(yes|yeah|yep|yup|sure|ok|okay|do it|go ahead|open it|correct|right|haan|ha|han|ji|haan ji|theek hai|thik hai)\b/.test(t)) return "yes";
@@ -317,11 +381,11 @@ export function runCommand(
   };
   const talk = opts.speakIt && canSpeak();
   if (talk && full) {
-    speak(c.say, { lang: opts.lang, onEnd: go, onBlocked: opts.onBlocked });
+    speak(sayIn(c, opts.lang), { lang: opts.lang, onEnd: go, onBlocked: opts.onBlocked });
     setTimeout(go, 3000);
     return;
   }
-  if (talk) speak(c.say, { lang: opts.lang, onBlocked: opts.onBlocked });
+  if (talk) speak(sayIn(c, opts.lang), { lang: opts.lang, onBlocked: opts.onBlocked });
   go();
 }
 
@@ -345,7 +409,7 @@ export function confirmByVoice(
     });
     if (!r) finish(null);
   };
-  const q = `Did you mean: ${c.say.replace(/^Opening/, "open")}? Say yes or no.`;
+  const q = askIn(c, opts.lang, true);
   if (!canSpeak() || !speak(q, { lang: opts.lang, onEnd: hear, onBlocked: opts.onBlocked })) hear();
 }
 

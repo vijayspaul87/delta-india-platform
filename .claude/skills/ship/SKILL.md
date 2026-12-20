@@ -28,6 +28,8 @@ description: Finish and deliver any change on this repo - checks, docs, commit, 
       Tests: the tier table in engine/tests/unit/test_jarvis.py, an integration test, a bench
       case in engine/jarvis/bench.py; docs/JARVIS.md table updated. Skip only when there is
       truly nothing to see or do (a pure refactor, a style fix) and say so in the commit.
+      New words for screen commands or quick answers: add their Hindi and Kannada words to
+      engine/jarvis/indic_words.json and copy it to web/src/indicWords.json (docs/JARVIS.md §8a).
 - [ ] New table/column: a new numbered migration in engine/db/migrations (never edit an old one).
 - [ ] New agent: added to the agent lists (engine/agents/metrics, engine/scripts/deployer.py,
       api/routes/server.py, api/routes/stream.py, scripts/server.sh status/down) and

@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+### Added (Jarvis in Hindi and Kannada: screen commands and quick answers)
+- **Screen commands in Kannada and Hindi**: "ಚಿನ್ನದ ಹದಿನೈದು ನಿಮಿಷದ ಚಾರ್ಟ್ ತೆರೆ", "ಬಿಟ್‌ಕಾಯಿನ್
+  ಚಾರ್ಟ್ ಫುಲ್ ಸ್ಕ್ರೀನ್ ತೋರಿಸು", "ಪೊಸಿಷನ್ ಪೇಜ್ ತೆರೆ", "बिटकॉइन का पंद्रह मिनट का चार्ट खोलो" now
+  open the chart or page at once, free, like the English ones (before, Kannada went to the AI,
+  which could only talk). Jarvis says "ಚಿನ್ನದ 15m ಚಾರ್ಟ್ ತೆರೆಯುತ್ತಿದ್ದೇನೆ" / "गोल्ड का 15m चार्ट
+  खोल रहा हूँ"; "Did you mean …?" is asked in your language and hears ಹೌದು / ಇಲ್ಲ, हाँ / नहीं.
+- **Quick answers in Kannada and Hindi**: price, positions, orders, P&L, time, news, trend,
+  levels, kill switch, "why no trades" asked in Kannada / Hindi are answered from the app's data
+  as in English. Time, kill switch, "are you there" and "didn't catch that" are written in both
+  languages (free); the data answers are translated by the small model (about $0.001 each,
+  counted in the day's budget; English if that fails).
+- One word list for both (`engine/jarvis/indic_words.json`, the web app keeps a copy; a test
+  keeps them the same): Kannada endings (ಚಾರ್ಟನ್ನು, ನಿಮಿಷದ) and Kannada / Hindi digits work.
+  Wordings it still misses show in "Commands Jarvis had to guess" as before.
+
 ### Added (your own trades: trail stop, part profit, report card, losing hours; bots: edge check)
 Each one is a tick box on the order (or the position) and a switch on the Risk page; the box
 wins for that order.

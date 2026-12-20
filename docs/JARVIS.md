@@ -267,6 +267,17 @@ minute (`watch.position_flags`): no stop-loss order 2 minutes after it opened
 "Read answers aloud" is on. Jarvis cannot change the owner's positions. JARVIS_POSITIONS=false
 turns this off.
 
+## 8a. Languages (2026-12-20)
+
+English, Hindi and Kannada (the picker on the Jarvis screen sets what the browser listens for).
+Screen commands and quick answers read Hindi / Kannada through one word list
+(`engine/jarvis/indic.py` + `indic_words.json`, the same file in `web/src/indicWords.json` for
+`web/src/indic.ts`): each word becomes its English word, by its start (Kannada endings), then
+the English rules run. Replies come in the picked language: commands ("ತೆರೆಯುತ್ತಿದ್ದೇನೆ"),
+fixed quick answers (written), data quick answers (one small-model translation), AI answers
+(the language rule in the prompt). A new screen word or quick answer gets its Hindi and Kannada
+words in the list in the same change.
+
 ## 9a. Your guards: trail stop, part profit, losing hours, edge check (2026-12-20)
 
 Everything the platform does is wired to Jarvis (CLAUDE.md: every new feature gets a read

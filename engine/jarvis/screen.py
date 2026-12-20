@@ -51,7 +51,8 @@ SCHEMA: dict[str, Any] = {
 }
 
 SYSTEM = """You read one sentence from the owner of a trading app and decide whether it asks to
-SEE something on the screen. Answer only with the JSON the schema allows.
+SEE something on the screen. The sentence may be in English, Hindi or Kannada (any script).
+Answer only with the JSON the schema allows.
 
 kind "chart": open a price chart. symbol BTCUSD (bitcoin, btc) or XAUTUSD (gold, xau, yellow
 metal); res the timeframe (a "quarter hour" is 15m, "hourly" 1h, "daily" 1d; "none" if not said);

@@ -648,3 +648,33 @@ async def test_guard_cards_approve_through_the_owners_own_routes(api):
     assert r.status_code == 200
     q = "SELECT partial FROM position_plans WHERE symbol = 'BTCUSD'"
     assert await pool.fetchval(q) is False
+
+
+async def test_hindi_and_kannada_quick_answers(api, fake_screen):
+    """A question in Kannada / Hindi script gets the same free quick answer; fixed answers come
+    in that language for nothing, data answers through one small-model translation."""
+    await api.create_user()
+    await api.login()
+    pool = api.pool
+    await pool.execute(
+        "INSERT INTO mark_prices (symbol, price, ts) VALUES ('BTCUSD', 61000, now())"
+    )
+    r = await api.req("POST", "/jarvis/ask", json={"text": "ಸಮಯ ಎಷ್ಟು", "lang": "kn"})
+    assert r.json()["quick"] == "time" and not fake_screen.calls
+    t = await pool.fetchrow("SELECT answer, cost_usd FROM jarvis_tasks WHERE id = $1",
+                            r.json()["id"])  # fmt: skip
+    assert t["answer"].startswith("ಭಾರತದಲ್ಲಿ ಈಗ ಸಮಯ") and float(t["cost_usd"]) == 0
+
+    fake_screen.reply = "ಬಿಟ್‌ಕಾಯಿನ್ ಈಗ 61,000.0"
+    r = await api.req("POST", "/jarvis/ask", json={"text": "ಬಿಟ್‌ಕಾಯಿನ್ ಬೆಲೆ ಎಷ್ಟು", "lang": "kn"})
+    assert r.json()["quick"] == "price"
+    [call] = fake_screen.calls
+    assert "Kannada" in call["system"] and "61,000.0" in call["messages"][0]["content"]
+    t = await pool.fetchrow("SELECT answer, cost_usd, model FROM jarvis_tasks WHERE id = $1",
+                            r.json()["id"])  # fmt: skip
+    assert t["answer"] == "ಬಿಟ್‌ಕಾಯಿನ್ ಈಗ 61,000.0" and float(t["cost_usd"]) > 0
+
+    fake_screen.reply = "boom"  # translation down: the English answer still comes
+    r = await api.req("POST", "/jarvis/ask", json={"text": "बिटकॉइन की कीमत", "lang": "hi"})
+    t = await pool.fetchval("SELECT answer FROM jarvis_tasks WHERE id = $1", r.json()["id"])
+    assert r.json()["quick"] == "price" and t.startswith("Bitcoin is at 61,000.0")

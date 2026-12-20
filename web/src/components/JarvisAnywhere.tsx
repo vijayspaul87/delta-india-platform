@@ -5,7 +5,7 @@
 // that the mic is on, with a button to turn it off. Speech stays in the browser.
 import { useEffect, useRef, useState } from "react";
 import { get, post } from "../api";
-import { type Command, commandFrom, confirmByVoice, guessCommand, logScreenCommand, parseCommand, runCommand, type ScreenFields } from "../commands";
+import { askIn, type Command, commandFrom, confirmByVoice, guessCommand, logScreenCommand, parseCommand, runCommand, sayIn, type ScreenFields } from "../commands";
 import type { JState } from "../jarvis";
 import { Link, usePath } from "../router";
 import { toast } from "./ui";
@@ -64,7 +64,7 @@ export function JarvisAnywhere({ path: forced }: { path?: string } = {}) {
   };
 
   const runIt = (c: Command) => {
-    toast("ok", c.say);
+    toast("ok", sayIn(c, bcp));
     setCard(null);
     setBusy("idle");
     setTick((n) => n + 1); // listen again (on the page it opens)
@@ -78,7 +78,7 @@ export function JarvisAnywhere({ path: forced }: { path?: string } = {}) {
     const g = guessed ? null : guessCommand(heard);
     if (g && voiceOn() && canSpeak()) {
       setBusy("speaking");
-      setCard({ q: heard, a: `Did you mean: ${g.say.replace(/^Opening/, "open")}?` });
+      setCard({ q: heard, a: askIn(g, bcp) });
       confirmByVoice(g, {
         lang: bcp,
         onAnswer: (a) => {

@@ -1,0 +1,45 @@
+import { describe, expect, it } from "vitest";
+import { askIn, guessCommand, parseCommand, sayIn, yesNo } from "./commands";
+import { toEnglish } from "./indic";
+
+describe("Hindi and Kannada screen commands", () => {
+  it("reads Kannada script, with endings and joiners", () => {
+    expect(toEnglish("ಬಿಟ್‌ಕಾಯಿನ್ ಹದಿನೈದು ನಿಮಿಷದ ಚಾರ್ಟ್ ತೆರೆ")).toBe("btc 15 minute chart open");
+    expect(toEnglish("ಚಿನ್ನದ ಚಾರ್ಟನ್ನು ಫುಲ್ ಸ್ಕ್ರೀನ್ ತೋರಿಸು")).toBe("gold chart full screen show");
+    expect(toEnglish("एकदम")).toBe("एकदम"); // एक (one) only as a whole word
+    expect(toEnglish("೧೫ ನಿಮಿಷ")).toBe("15 minute");
+  });
+
+  it("opens charts and pages said in Kannada", () => {
+    expect(parseCommand("ಬಿಟ್‌ಕಾಯಿನ್ ಹದಿನೈದು ನಿಮಿಷದ ಚಾರ್ಟ್ ತೆರೆ")).toMatchObject({ kind: "chart", symbol: "BTCUSD", res: "15m", full: false });
+    expect(parseCommand("ಚಿನ್ನದ ಚಾರ್ಟನ್ನು ಫುಲ್ ಸ್ಕ್ರೀನ್ ತೋರಿಸು")).toMatchObject({ kind: "chart", symbol: "XAUTUSD", full: true });
+    expect(parseCommand("ಬಿಟ್‌ಕಾಯಿನ್ ಐದು ನಿಮಿಷದ ಚಾರ್ಟ್ ಟ್ರೆಂಡ್‌ಲೈನ್ ಜೊತೆ ತೆರೆಯಿರಿ")).toMatchObject({ res: "5m", overlays: { trend: true } });
+    expect(parseCommand("ಚಾರ್ಟ್ ತೆರೆ")).toMatchObject({ kind: "chart", symbol: "BTCUSD" });
+    expect(parseCommand("ಪೊಸಿಷನ್ ಪೇಜ್ ತೆರೆ")).toMatchObject({ kind: "page", path: "/positions" });
+    expect(parseCommand("ನ್ಯೂಸ್ ತೋರಿಸು")).toMatchObject({ kind: "page", path: "/news" });
+  });
+
+  it("opens charts and pages said in Hindi", () => {
+    expect(parseCommand("बिटकॉइन का पंद्रह मिनट का चार्ट खोलो")).toMatchObject({ kind: "chart", symbol: "BTCUSD", res: "15m" });
+    expect(parseCommand("गोल्ड का एक घंटे का चार्ट फुल स्क्रीन में दिखाओ")).toMatchObject({ symbol: "XAUTUSD", res: "1h", full: true });
+    expect(parseCommand("पोजीशन पेज खोलो")).toMatchObject({ kind: "page", path: "/positions" });
+  });
+
+  it("leaves questions to Jarvis", () => {
+    expect(parseCommand("ಬಿಟ್‌ಕಾಯಿನ್ ಟ್ರೆಂಡ್ ಏನು")).toBeNull();
+    expect(parseCommand("सोने की कीमत क्या है")).toBeNull();
+    expect(guessCommand("ಯಾಕೆ ಇವತ್ತು ಟ್ರೇಡ್ ಇಲ್ಲ")).toBeNull();
+  });
+
+  it("answers in the owner's language and hears ಹೌದು / ಇಲ್ಲ, हाँ / नहीं", () => {
+    const c = parseCommand("ಚಿನ್ನದ ಹದಿನೈದು ನಿಮಿಷದ ಚಾರ್ಟ್ ತೆರೆ")!;
+    expect(sayIn(c, "kn-IN")).toBe("ಚಿನ್ನದ 15m ಚಾರ್ಟ್ ತೆರೆಯುತ್ತಿದ್ದೇನೆ");
+    expect(sayIn(c, "hi-IN")).toBe("गोल्ड का 15m चार्ट खोल रहा हूँ");
+    expect(sayIn(c, "en-IN")).toBe("Opening the gold 15m chart");
+    expect(askIn(c, "kn-IN", true)).toContain("ಹೌದು ಅಥವಾ ಇಲ್ಲ");
+    expect(yesNo("ಹೌದು")).toBe("yes");
+    expect(yesNo("ಇಲ್ಲ")).toBe("no");
+    expect(yesNo("हाँ")).toBe("yes");
+    expect(yesNo("नहीं")).toBe("no");
+  });
+});

@@ -57,7 +57,7 @@ def test_plain_facts_are_quick(text, want):
         "is it a good time to go long on btc",
         "what is happening",
         "how can we improve the autopilot",
-        "सोने का भाव क्या है",  # Hindi script: the AI answers in Hindi
+        "सोना खरीदूँ क्या",  # Hindi: buying is a view for the AI (it answers in Hindi)
         "hello there, can you check something long for me about the market and tell me"
         " if this is a good idea",
         "",

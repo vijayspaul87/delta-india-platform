@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from engine.jarvis import indic
 from engine.jarvis import tools as T
 
 log = logging.getLogger("jarvis.quick")
@@ -52,6 +53,8 @@ _RULES: list[tuple[str, re.Pattern[str]]] = [
         re.compile(
             r"\bwhy\b.*(\b(no|not|zero|nothing)\b|n't\b).*\b(trades?|orders?|entries|entry|positions?|"
             r"trading|buying|selling)\b|\bno trades\b"
+            # Hindi / Kannada word order: "why today trade no"
+            r"|\bwhy\b.*\b(trades?|trading|orders?)\b.*\b(no|nahi)\b"
         ),
     ),
     ("kill", re.compile(r"\bkill ?switch\b")),
@@ -69,7 +72,13 @@ _RULES: list[tuple[str, re.Pattern[str]]] = [
             r"can you hear me|you there|wake up|good (morning|evening|afternoon|night))$"
         ),
     ),
-    ("time", re.compile(r"\b(what time|time now|current time|what is the time|time is it)\b")),
+    (
+        "time",
+        re.compile(
+            r"\b(what time|time now|current time|what is the time|time is it)\b"
+            r"|^(now )?time( now)?( (how much|kya|what))?( है| hai)?$|\b(kitne|how much) baje\b"
+        ),
+    ),
     ("positions", re.compile(r"\b(positions?|open trades?|holding|holdings|exposure)\b")),
     (
         "orders",
@@ -172,8 +181,7 @@ def _match(text: str) -> Quick | None:
     t = _clean(text)
     if not t or len(t.split()) > MAX_WORDS or _FORCE_AI.match(t):
         return None
-    if re.search(r"[\u0900-\u0DFF]", t):  # Hindi / Kannada script: the AI answers in that language
-        return None
+    t = indic.to_english(t)  # Hindi / Kannada: the same rules on the English words
     sym = symbol_of(t)
     for kind, rule in _RULES:
         if not rule.search(t):
@@ -324,33 +332,66 @@ async def budget(c: T.Ctx, limit: float) -> str:
     )
 
 
-async def answer(c: T.Ctx, q: Quick, *, daily_usd: float = 3.0) -> str:
+# Fixed answers in Hindi and Kannada (free); the other answers are data, translated by the
+# small model when the owner speaks Hindi / Kannada (translate()).
+SAID = {
+    "unclear": {
+        "en": "Sorry, I didn't catch that. Say the whole question again, or start with"
+        ' "think" if a short one needs my view.',
+        "hi": "माफ़ कीजिए, मैं समझ नहीं पाया। पूरा सवाल फिर से बोलिए, या मेरी राय चाहिए तो"
+        ' "सोचो" से शुरू कीजिए।',
+        "kn": "ಕ್ಷಮಿಸಿ, ನನಗೆ ಅರ್ಥವಾಗಲಿಲ್ಲ. ಪೂರ್ತಿ ಪ್ರಶ್ನೆಯನ್ನು ಮತ್ತೆ ಹೇಳಿ, ಅಥವಾ ನನ್ನ ಅಭಿಪ್ರಾಯ ಬೇಕಾದರೆ"
+        ' "ಯೋಚಿಸು" ಎಂದು ಶುರು ಮಾಡಿ.',
+    },
+    "awake": {
+        "en": "Yes, I'm here. Prices, positions, orders, P&L, levels, news and the bots' results"
+        ' come straight from the app\'s data, instantly and free. Start with "think" when'
+        " you want my view.",
+        "hi": "हाँ, मैं यहाँ हूँ। कीमत, पोजीशन, ऑर्डर, P&L, लेवल, न्यूज़ और बॉट्स के नतीजे मैं ऐप के"
+        ' डेटा से तुरंत और मुफ़्त बताता हूँ। मेरी राय चाहिए तो "सोचो" से शुरू कीजिए।',
+        "kn": "ಹೌದು, ನಾನು ಇಲ್ಲಿದ್ದೇನೆ. ಬೆಲೆ, ಪೊಸಿಷನ್, ಆರ್ಡರ್, P&L, ಲೆವೆಲ್, ನ್ಯೂಸ್ ಮತ್ತು ಬಾಟ್‌ಗಳ ಫಲಿತಾಂಶ"
+        ' ಆ್ಯಪ್‌ನ ಡೇಟಾದಿಂದ ತಕ್ಷಣ, ಉಚಿತವಾಗಿ. ನನ್ನ ಅಭಿಪ್ರಾಯ ಬೇಕಾದರೆ "ಯೋಚಿಸು" ಎಂದು ಶುರು ಮಾಡಿ.',
+    },
+    "time": {
+        "en": "It's {ist} in India ({utc} UTC), {day}.",
+        "hi": "भारत में अभी {ist} बजे हैं ({utc} UTC), {day}।",
+        "kn": "ಭಾರತದಲ್ಲಿ ಈಗ ಸಮಯ {ist} ({utc} UTC), {day}.",
+    },
+    "kill_on": {
+        "en": "The kill switch is ON: {reason}.",
+        "hi": "किल स्विच ON है: {reason}।",
+        "kn": "ಕಿಲ್ ಸ್ವಿಚ್ ON ಆಗಿದೆ: {reason}.",
+    },
+    "kill_off": {
+        "en": "The kill switch is off.",
+        "hi": "किल स्विच बंद है।",
+        "kn": "ಕಿಲ್ ಸ್ವಿಚ್ ಆಫ್ ಆಗಿದೆ.",
+    },
+}
+FIXED = ("unclear", "awake", "time", "kill")  # answered in the owner's language for free
+
+
+async def answer(c: T.Ctx, q: Quick, *, daily_usd: float = 3.0, lang: str = "en") -> str:
     syms = [q.symbol] if q.symbol else list(T.SYMBOLS)
     a = {"symbol": q.symbol} if q.symbol else {}
+    lg = lang if lang in ("hi", "kn") else "en"
     if q.kind == "price":
         return "\n".join([await price(c, s) for s in syms])
-    if q.kind == "unclear":
-        return (
-            "Sorry, I didn't catch that. Say the whole question again, or start with"
-            ' "think" if a short one needs my view.'
-        )
-    if q.kind == "awake":
-        return (
-            "Yes, I'm here. Prices, positions, orders, P&L, levels, news and the bots' results"
-            ' come straight from the app\'s data, instantly and free. Start with "think" when'
-            " you want my view."
-        )
+    if q.kind in ("unclear", "awake"):
+        return SAID[q.kind][lg]
     if q.kind == "time":
         now = datetime.now(UTC)
         ist = now + timedelta(hours=5, minutes=30)
-        return f"It's {ist:%H:%M} in India ({now:%H:%M} UTC), {ist:%A %d %B}."
+        return SAID["time"][lg].format(
+            ist=f"{ist:%H:%M}", utc=f"{now:%H:%M}", day=f"{ist:%A %d %B}"
+        )
     if q.kind == "budget":
         return await budget(c, daily_usd)
     if q.kind == "kill":
         from engine.common.trading.killswitch import get_kill_state
 
         k = await get_kill_state(c.pool)
-        return f"The kill switch is {'ON: ' + str(k.reason) if k.active else 'off'}."
+        return SAID["kill_on" if k.active else "kill_off"][lg].format(reason=k.reason)
     if q.kind == "positions":
         return await T.positions(c, {})
     if q.kind == "orders":
@@ -374,7 +415,36 @@ async def answer(c: T.Ctx, q: Quick, *, daily_usd: float = 3.0) -> str:
     raise ValueError(f"unknown quick answer {q.kind}")
 
 
-async def record(pool: Any, *, text: str, q: Quick, answer_text: str, by: str) -> int:
+TRANSLATE = (
+    "Translate this answer from a trading app into simple spoken {lang}, as one would say it"
+    " aloud to the owner. Keep symbols (BTCUSD, XAUTUSD), prices, numbers, R values, times and"
+    " common trading words (stop, target, long, short, P&L) as they are. Keep every fact; add"
+    " nothing. Reply with the translation only."
+)
+LANG_NAME = {"hi": "Hindi (Devanagari script)", "kn": "Kannada (Kannada script)"}
+
+
+async def translate(client: Any, model: str, text: str, lang: str) -> tuple[str, Any]:
+    """A data answer in Hindi / Kannada: one short call to the small model (about $0.001).
+    Returns (text, usage); raises on API errors (the caller keeps the English)."""
+    r = await client.messages.create(
+        model=model,
+        max_tokens=1500,
+        system=TRANSLATE.format(lang=LANG_NAME[lang]),
+        thinking={"type": "disabled"},
+        output_config={"effort": "low"},
+        messages=[{"role": "user", "content": f"<answer>{text[:5000]}</answer>"}],
+    )
+    out = "".join(getattr(b, "text", "") for b in r.content if getattr(b, "type", "") == "text")
+    if r.stop_reason not in ("end_turn", "stop_sequence") or not out.strip():
+        return text, r.usage
+    return out.strip(), r.usage
+
+
+async def record(
+    pool: Any, *, text: str, q: Quick, answer_text: str, by: str, model: str = "none",
+    cost_usd: float = 0.0,
+) -> int:  # fmt: skip
     """Store a quick answer as a finished task (it shows in the feed; never queued, so the AI
     worker never picks it up), with one step saying it was free."""
     from engine.jarvis import engine as E
@@ -382,16 +452,19 @@ async def record(pool: Any, *, text: str, q: Quick, answer_text: str, by: str) -
     tid = int(
         await pool.fetchval(
             "INSERT INTO jarvis_tasks (origin, trigger_kind, title, prompt, model, created_by,"
-            " status, answer, started_at, finished_at)"
-            " VALUES ('owner', 'quick', $1, $2, 'none', $3, 'done', $4, now(), now()) RETURNING id",
+            " status, answer, started_at, finished_at, cost_usd)"
+            " VALUES ('owner', 'quick', $1, $2, $5, $3, 'done', $4, now(), now(), $6) RETURNING id",
             f"You asked: {text[:200]}",
             text,
             by,
             answer_text,
+            model,
+            cost_usd,
         )
     )
+    how = "no AI, $0" if not cost_usd else f"translated by the small model, ${cost_usd:.4f}"
     await E.step(
-        pool, tid, "answer", f"Quick answer from the app's data ({q.kind}): no AI, $0",
+        pool, tid, "answer", f"Quick answer from the app's data ({q.kind}): {how}",
         {"kind": q.kind, "symbol": q.symbol},
     )  # fmt: skip
     return tid

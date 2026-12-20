@@ -29,7 +29,7 @@ from api.deps import Ctx, ctx
 from engine.autopilot.review import readiness
 from engine.common.trading.killswitch import get_kill_state
 from engine.common.trading.state import latest_mark
-from engine.jarvis import book, codeflow, desk, lab, learn, quick, screen, watch
+from engine.jarvis import book, codeflow, desk, indic, lab, learn, quick, screen, watch
 from engine.jarvis import changes as CH
 from engine.jarvis import engine as E
 from engine.jarvis import ideas as IDEAS
@@ -486,12 +486,24 @@ async def ask(body: AskBody, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: 
     if q is not None:
         try:
             text = await quick.answer(
-                T.Ctx(pool=c.st.pool, bus=c.st.bus, actor=c.actor), q, daily_usd=s.jarvis_daily_usd
-            )
+                T.Ctx(pool=c.st.pool, bus=c.st.bus, actor=c.actor), q,
+                daily_usd=s.jarvis_daily_usd, lang=body.lang,
+            )  # fmt: skip
         except Exception:  # a quick answer that fails goes to the AI as before
             log.warning("quick answer %s failed", q.kind, exc_info=True)
         else:
-            tid = await quick.record(c.st.pool, text=asked, q=q, answer_text=text, by=c.actor)
+            model, spent = "none", 0.0
+            if body.lang in quick.LANG_NAME and q.kind not in quick.FIXED and s.anthropic_api_key:
+                # the data in the owner's language: one tiny call (English if it fails)
+                try:
+                    text, usage = await quick.translate(
+                        _screen_client(s.anthropic_api_key), s.jarvis_screen_model, text, body.lang
+                    )
+                    model, spent = s.jarvis_screen_model, E.cost(s.jarvis_screen_model, usage)
+                except Exception:
+                    log.warning("quick answer translation failed", exc_info=True)
+            tid = await quick.record(c.st.pool, text=asked, q=q, answer_text=text, by=c.actor,
+                                     model=model, cost_usd=spent)  # fmt: skip
             await c.audit("jarvis.ask", str(tid), quick=q.kind)
             return {"id": tid, "status": "done", "quick": q.kind}
     if not (s.anthropic_api_key and s.jarvis_enabled):
@@ -507,7 +519,7 @@ async def ask(body: AskBody, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: 
     # odd wording for a screen ("get the yellow metal up on the quarter-hour view"): one tiny
     # call to the small model; a command goes back to the browser to run, anything else on
     spent = 0.0
-    if s.jarvis_screen_ai and screen.looks_like_screen(text):
+    if s.jarvis_screen_ai and screen.looks_like_screen(indic.to_english(text)):
         try:
             cmd, usage = await screen.read(
                 _screen_client(s.anthropic_api_key), s.jarvis_screen_model, text
