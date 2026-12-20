@@ -28,8 +28,11 @@ the autopilot and Jarvis books stay paper until the owner turns each one live.
   closes retried then `close.failed`, step-up to remove a stop, web split by screen), except:
   - **One-minute-late bar decisions: measured, NOT changed.** Live readers drop the newest 1m
     candle as "forming" though stored candles are closed, so live acts a minute after the lab
-    assumes. The owner sees the numbers first (script and output:
-    scratchpad `delay/run.py`, results in the session report / CHANGELOG when decided).
+    assumes. Measured 2026-12-20 (lab idea / club / SMC rows, entry at the bar's close vs
+    one minute later, same stop and target, after fees): no consistent cost. BTC club
+    +0.313R -> +0.317R (53 trades), confluence -0.032 -> -0.012, smc_60m -0.160 -> -0.136;
+    worse only on smc_15m (-0.40 -> -0.43; gold -1.02 -> -1.22) and BTC reversals
+    (-0.024 -> -0.068). Differences are noise-sized; the owner decides whether to change it.
   Smaller findings still open: partial-close retry keys in the web app, useQuery polling
   (no dedupe / visibility pause), order-line drag edge cases, refresh reviving an idle
   session, CF-Connecting-IP trusted from any peer, GitHub Actions pinned by tag.
