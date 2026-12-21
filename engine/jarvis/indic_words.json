@@ -1,6 +1,13 @@
 {
  "_doc": "Hindi and Kannada words (script, and a few spelled in English letters) -> the English word the screen-command reader and the quick answers understand. Indic words match as a stem (the start of a word: ಚಾರ್ಟನ್ನು -> chart); words in English letters, and those written with a leading '=', match only as a whole word (एक, not एकदम). Keep engine/jarvis/indic_words.json and web/src/indicWords.json identical (a test checks).",
  "words": {
+  "=रहा": "happening",
+  "=रही": "happening",
+  "raha": "happening",
+  "rahi": "happening",
+  "ಏನಾಗುತ್ತ": "happening",
+  "ನಡೀತ": "happening",
+  "ನಡೆಯುತ್ತ": "happening",
   "=अब": "now",
   "=एक": "1",
   "=एसएमसी": "smc",

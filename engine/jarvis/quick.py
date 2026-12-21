@@ -26,7 +26,7 @@ MAX_WORDS = 16  # longer questions are rarely a plain fact
 
 KINDS = (
     "why_no_trades", "kill", "budget", "awake", "time", "positions", "orders", "pnl",
-    "trades", "autopilot", "levels", "news", "trend", "health", "price", "unclear",
+    "trades", "autopilot", "levels", "news", "story", "trend", "health", "price", "unclear",
 )  # fmt: skip
 
 
@@ -103,6 +103,15 @@ _RULES: list[tuple[str, re.Pattern[str]]] = [
         ),
     ),
     ("autopilot", re.compile(r"\b(autopilot|auto pilot|bot status|is the bot|bots? running)\b")),
+    (
+        "story",
+        re.compile(
+            r"\bhappening\b|\b(what'?s|what is|whats) going on\b|\bwhat'?s up with\b"
+            r"|\b(chart|market) (story|summary|read)\b"
+            r"|\bsummar(y|ise|ize) (of )?(the |this )?chart\b"
+            r"|\bread (the |this )?chart\b"
+        ),
+    ),
     ("levels", re.compile(r"\b(key levels?|levels?|supports?|resistances?)\b")),
     ("news", re.compile(r"\b(news|headlines?|calendar|events?|cpi|fomc|fed|nfp|data release)\b")),
     ("trend", re.compile(r"\b(trend|regime|bullish|bearish|direction|market mood)\b")),
@@ -406,6 +415,8 @@ async def answer(c: T.Ctx, q: Quick, *, daily_usd: float = 3.0, lang: str = "en"
         return "\n\n".join([await T.key_levels(c, {"symbol": s}) for s in syms])
     if q.kind == "news":
         return await T.news(c, {"hours": 12})
+    if q.kind == "story":
+        return "\n\n".join([await T.chart_story(c, {"symbol": s}) for s in syms])
     if q.kind == "trend":
         return await T.regime(c, a)
     if q.kind == "health":

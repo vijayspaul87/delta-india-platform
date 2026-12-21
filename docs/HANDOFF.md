@@ -22,6 +22,10 @@ the autopilot and Jarvis books stay paper until the owner turns each one live.
 
 ## What is built (pointers, newest first)
 
+- What's happening (engine/analysis/story.py, web/src/components/ChartStory.tsx): the chart's
+  💡 Explain popup, `GET /market/story`, Jarvis `chart_story` and quick answer kind `story`;
+  rules only, free. "Ask Jarvis for more" opens the chart chat (AI) via the `ta:chart-ask`
+  window event.
 - Big orders (engine/analysis/bigflow.py, web/src/bigflow.ts, chart layer "Big orders"):
   walls from the market data agent's full local book every 30 s (`book_walls`, 0062) and big
   trades from `ticks` grouped per second; `GET /market/bigflow`; Jarvis `big_players`.

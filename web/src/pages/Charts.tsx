@@ -120,6 +120,7 @@ import {
 } from "../orderLines";
 import { toast } from "../components/ui";
 import { ChartChat } from "../components/ChartChat";
+import { ChartStory } from "../components/ChartStory";
 import { live } from "../stream";
 
 const LIMIT = 3000; // the indicator needs ~1500 bars of history before it matches TradingView
@@ -2567,6 +2568,7 @@ export function Charts({
         </p>
       </Card>
       {/* one chat per screen: not in each multi-chart panel */}
+      {!onSymbol && <ChartStory symbol={sym} res={res} />}
       {!onSymbol && <ChartChat symbol={sym} res={res} />}
     </div>
   );

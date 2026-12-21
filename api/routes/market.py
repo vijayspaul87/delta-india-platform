@@ -455,6 +455,19 @@ async def bigflow_route(
     return await bigflow(c.st.pool, symbol.upper(), hours=hours)
 
 
+@router.get("/market/story")
+async def story_route(
+    symbol: str = Query("BTCUSD", max_length=20, pattern=r"^[A-Za-z0-9_]+$"),
+    minutes: int = Query(15, ge=1, le=1440),
+    c: Ctx = Depends(ctx),  # noqa: B008
+) -> dict[str, Any]:
+    """What's happening on the chart in plain words, from rules only (no AI, free): trend,
+    momentum, structure, big trades and walls, and a bottom line (engine/analysis/story.py)."""
+    from engine.analysis.story import story
+
+    return await story(c.st.pool, symbol.upper(), minutes)
+
+
 @router.get("/market/smc")
 async def smc_route(
     symbol: str = Query("BTCUSD", max_length=20),

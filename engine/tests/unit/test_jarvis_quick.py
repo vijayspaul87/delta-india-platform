@@ -32,6 +32,12 @@ from engine.jarvis.quick import Quick, match
         ("any news?", Quick("news")),
         ("is there any fed event", Quick("news")),
         ("what's the btc trend", Quick("trend", "BTCUSD")),
+        # the chart's story (engine/analysis/story.py): free, rules only
+        ("what is happening", Quick("story")),
+        ("what's happening on the gold chart", Quick("story", "XAUTUSD")),
+        ("what's going on with bitcoin", Quick("story", "BTCUSD")),
+        ("read the chart", Quick("story")),
+        ("what is happening with my orders", Quick("orders")),
         ("is the kill switch on", Quick("kill")),
         ("how much have you spent today", Quick("budget")),
         ("is everything running", Quick("health")),
@@ -55,7 +61,6 @@ def test_plain_facts_are_quick(text, want):
         "ask ai gold price",
         "suggest a better strategy for gold",
         "is it a good time to go long on btc",
-        "what is happening",
         "how can we improve the autopilot",
         "सोना खरीदूँ क्या",  # Hindi: buying is a view for the AI (it answers in Hindi)
         "hello there, can you check something long for me about the market and tell me"

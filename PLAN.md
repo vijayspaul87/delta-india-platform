@@ -467,6 +467,12 @@ docs/JARVIS.md.
   1.5 % of the price, from its full local book) every 30 s in `book_walls`; big trades come
   from `ticks` grouped per second and side. GET /market/bigflow feeds the chart's Big orders
   layer and Jarvis `big_players` (read only).
+- What's happening: GET /market/story?symbol=&minutes= adds up the trend report (15m / 1h /
+  4h / 1d), 1h RSI, SMC structure on the chart's timeframe, big trades of the last hour and
+  the nearest live walls into a headline, points (each +1 / 0 / -1) and a bottom line, by
+  fixed rules (engine/analysis/story.py; no AI, free). The chart's 💡 Explain popup and Jarvis
+  `chart_story` (also the free quick answer for "what's happening", in Hindi and Kannada too)
+  read it. Ideas only: it places nothing.
 - Chart chat: POST /jarvis/ask takes an optional `chart: {symbol, res}` (the floating 💬 Ask
   window on the chart). Free answers use that symbol; the AI prompt says which chart is open
   and asks for BUY / SELL / WAIT with entry, stop, target and reasons. It places nothing.

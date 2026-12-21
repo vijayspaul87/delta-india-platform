@@ -1059,6 +1059,15 @@ async def big_players(c: Ctx, a: dict[str, Any]) -> str:
     return bigflow.bigflow_text(await bigflow.bigflow(c.pool, _sym(a), hours=hours))
 
 
+async def chart_story(c: Ctx, a: dict[str, Any]) -> str:
+    """The chart's "What's happening" popup as words: trend, momentum, structure, big trades,
+    walls and a bottom line, from rules only (free)."""
+    from engine.analysis import story
+
+    minutes = int(a.get("minutes") or 15)
+    return story.story_text(await story.story(c.pool, _sym(a), minutes))
+
+
 async def club(c: Ctx, a: dict[str, Any]) -> str:
     """The clubbed strategy (a confluence idea with the 4h trend after the 4h structure broke
     against it): where its two inputs stand now, and its backtest and paper record."""
@@ -1510,6 +1519,14 @@ TOOLS: tuple[Tool, ...] = (
          " trades are fact.",
          _obj({"symbol": SYM, "hours": {"type": "number", "minimum": 1, "maximum": 72}},
               ["symbol"]), big_players),
+    Tool("chart_story", "read", "What's happening on the chart in plain words, as the chart's"
+         " \"What's happening\" popup shows it: the trend on 15m / 1h / 4h / 1d, 1h RSI"
+         " (stretched or not), the smart money structure on that timeframe and its latest"
+         " signal, big trades of the last hour (buyers vs sellers), the nearest walls, the"
+         " day's range and a bottom line (who is in control, what fits, where the view is"
+         " wrong). Rules only, free; a first read before the deeper tools.",
+         _obj({"symbol": SYM, "minutes": {"type": "integer", "minimum": 1, "maximum": 240}},
+              ["symbol"]), chart_story),
     Tool("club", "read", "The clubbed strategy (club_pullback): the one combination of the"
          " platform's own signals that held up when all of them were tested together. A 30m"
          " confluence idea counts only with the 4h trend (close vs EMA 50) and after the 4h"

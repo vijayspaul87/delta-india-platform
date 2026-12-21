@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Added (what's happening on the chart, in plain words, free)
+- New **💡 Explain** button on the chart (next to 💬 Ask): a popup that says what is happening
+  in plain words: the trend on 15m / 1h / 4h / 1d, whether the 1h RSI is stretched, the smart
+  money structure on the chart's timeframe and its latest signal, big buys vs big sells of the
+  last hour, the nearest buy and sell walls, the day's range, and a **bottom line** (who is in
+  control, what fits, where the view is wrong, and a warning when big players push against the
+  trend). It refreshes every 30 s while open. Fixed rules, no AI: it costs nothing.
+  "Ask Jarvis for more (uses AI)" hands over to the chart chat for a deeper read.
+- Jarvis read tool `chart_story` (the same summary); "what's happening", "what's going on with
+  gold", "read the chart" (and क्या हो रहा है / ಏನಾಗುತ್ತಿದೆ) are now answered free from it.
+  `GET /market/story`. Ideas only: nothing is placed.
+
 ### Fixed (boxes in a row now share one height)
 - A scan of every screen (wide and phone, five themes) found controls side by side at different
   heights; all fixed:

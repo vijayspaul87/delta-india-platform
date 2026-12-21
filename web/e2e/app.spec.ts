@@ -1926,3 +1926,30 @@ test("big orders: walls and big trades on the chart, from the order book and the
   ).toHaveAttribute("aria-pressed", "true");
   errs.check();
 });
+
+test("chart: What's happening popup explains the chart in plain words, for free", async ({
+  page,
+}) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await page.setViewportSize({ width: 1400, height: 860 });
+  await page.goto("/app/chart/BTCUSD?res=15m");
+  const answered = page.waitForResponse(/\/market\/story\?/);
+  await page.getByRole("button", { name: "What's happening on this chart" }).click();
+  const r = await answered;
+  expect(r.status()).toBe(200);
+  const j = await r.json();
+  expect(j.symbol).toBe("BTCUSD");
+  expect(j.minutes).toBe(15);
+  const box = page.getByTestId("chart-story");
+  await expect(box.locator(".chart-story-head")).toHaveText(j.headline);
+  await expect(box).toContainText("Big trades:");
+  await expect(box).toContainText("Bottom line:");
+  await expect(box).toContainText("free");
+  // the launcher does not sit on the chat's launcher
+  await page.keyboard.press("Escape");
+  const a = await page.getByRole("button", { name: "What's happening on this chart" }).boundingBox();
+  const b = await page.getByRole("button", { name: "Ask Jarvis about this chart" }).boundingBox();
+  expect(a && b && a.x + a.width <= b.x).toBeTruthy();
+  errs.check();
+});

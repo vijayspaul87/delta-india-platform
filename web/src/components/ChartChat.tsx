@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, get, post } from "../api";
 import { langOfText } from "../indic";
 import { bcpOf, canSpeak, speak, speakable } from "../voice";
+import { CHART_ASK_EVENT } from "./ChartStory";
 
 type Msg = {
   who: "me" | "jv";
@@ -242,6 +243,21 @@ export function ChartChat({ symbol, res }: { symbol: string; res: string }) {
       );
     }
   };
+
+  // "Ask Jarvis for more" in the What's happening popup: open the chat and ask
+  const askRef = useRef(ask);
+  askRef.current = ask;
+  useEffect(() => {
+    const on = (e: Event) => {
+      const q = (e as CustomEvent<string>).detail;
+      setOpen(true);
+      localStorage.setItem(OPEN_KEY, "1");
+      setSmall(false);
+      void askRef.current(q);
+    };
+    window.addEventListener(CHART_ASK_EVENT, on);
+    return () => window.removeEventListener(CHART_ASK_EVENT, on);
+  }, []);
 
   const readAloud = (a: string) => {
     if (canSpeak()) speak(speakable(a), { lang: bcpOf(langOfText(a)) });

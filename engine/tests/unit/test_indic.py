@@ -36,6 +36,10 @@ def test_quick_answers_in_hindi_and_kannada():
         "ಕಿಲ್ ಸ್ವಿಚ್ ಸ್ಥಿತಿ": ("kill", None),
         "ನಮಸ್ಕಾರ": ("awake", None),
         "ಚಿನ್ನದ ಟ್ರೆಂಡ್ ಏನು": ("trend", "XAUTUSD"),
+        "चार्ट पर क्या हो रहा है": ("story", None),
+        "बिटकॉइन में क्या चल रहा है": ("story", "BTCUSD"),
+        "ಚಾರ್ಟ್ ನಲ್ಲಿ ಏನಾಗುತ್ತಿದೆ": ("story", None),
+        "ಚಿನ್ನದಲ್ಲಿ ಏನು ನಡೆಯುತ್ತಿದೆ": ("story", "XAUTUSD"),
     }
     for text, (kind, sym) in cases.items():
         q = quick.match(text)

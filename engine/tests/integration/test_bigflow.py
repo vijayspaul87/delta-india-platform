@@ -100,6 +100,9 @@ async def test_bigflow_reads_walls_and_ticks(pg_pool, bus):
     assert "1 big sells" in text
     _, said, ok = await T.run_tool(T.Ctx(pg_pool, bus, 0), "big_players", {"symbol": "BTCUSD"})
     assert ok and "BUY wall" in said
+    # the chart's "What's happening" read uses the same big trades (no candles here yet)
+    _, said, ok = await T.run_tool(T.Ctx(pg_pool, bus, 0), "chart_story", {"symbol": "BTCUSD"})
+    assert ok and said.startswith("What's happening on BTCUSD") and "big sellers lead" in said
     # nothing recorded for gold
     e = bigflow_text(await bigflow(pg_pool, "XAUTUSD"))
     assert "No walls" in e and "No big trades" in e

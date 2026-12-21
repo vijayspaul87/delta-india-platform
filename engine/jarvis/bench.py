@@ -83,6 +83,10 @@ CASES: tuple[Case, ...] = (
         "key_levels",
     ),
     C("Where are the big buyers and sellers on BTC? Any walls in the order book?", "big_players"),
+    C(
+        "Give me a plain read of the gold chart: who is in control and what fits now?",
+        "chart_story",
+    ),
     C("Is any of our strategies losing its edge?", "edge_check"),
     C("How many of my questions did you answer for free this week?", "learned_answers"),
     C("Is my P&L showing on my phone's lock screen?", "lock_screen_pnl"),
