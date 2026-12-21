@@ -1,5 +1,5 @@
-// Controls side by side share one height (buttons, link-buttons, pickers, text boxes, the clock):
-// every screen, on a wide screen and a phone, in the HUD look and the default one.
+// Controls side by side share one height and one line (buttons, link-buttons, pickers, text
+// boxes, the clock; none sits lower than the others): every screen, on a wide screen and a phone, in the HUD look and the default one.
 import { expect, test } from "@playwright/test";
 import { login } from "./helpers";
 
@@ -21,15 +21,17 @@ const PAGES = [
   "/app/audit",
   "/app/settings",
   "/app/chart/BTCUSD?res=7m",
+  "/app/chart/BTCUSD?res=1m&full=1",
   "/app/multichart/full",
 ];
 const RUNS: [string, number, number, string][] = [
   ["wide, HUD", 1400, 860, "astral-nebula"],
   ["phone, default", 412, 860, "black"],
+  ["phone, light", 412, 860, "paper"],
 ];
 
 for (const [name, w, h, theme] of RUNS)
-  test(`layout: controls in a row share one height (${name})`, async ({
+  test(`layout: controls in a row share one height and line (${name})`, async ({
     page,
   }) => {
     test.setTimeout(180_000);
@@ -62,24 +64,35 @@ for (const [name, w, h, theme] of RUNS)
         const bad: string[] = [];
         for (const [par, list] of groups) {
           if (list.length < 2) continue;
-          const rows = new Map<number, HTMLElement[]>();
-          for (const e of list) {
+          // a row: boxes that overlap each other top to bottom (a box a little lower is
+          // still in the row, so it is compared)
+          const rows: HTMLElement[][] = [];
+          let bottom = -Infinity;
+          const byTop = [...list].sort(
+            (a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top,
+          );
+          for (const e of byTop) {
             const r = e.getBoundingClientRect();
-            const k = Math.round((r.top + r.height / 2) / 6);
-            (rows.get(k) ?? rows.set(k, []).get(k)!).push(e);
+            if (r.top >= bottom - 4 || rows.length === 0) rows.push([]);
+            rows[rows.length - 1]!.push(e);
+            bottom = Math.max(r.top >= bottom - 4 ? r.bottom : bottom, r.bottom);
           }
-          for (const row of rows.values()) {
+          for (const row of rows) {
             if (row.length < 2) continue;
             const hs = row.map((e) =>
               Math.round(e.getBoundingClientRect().height),
             );
-            if (Math.max(...hs) - Math.min(...hs) > 2)
+            const tops = row.map((e) => e.getBoundingClientRect().top);
+            if (
+              Math.max(...hs) - Math.min(...hs) > 2 ||
+              Math.max(...tops) - Math.min(...tops) > 1
+            )
               bad.push(
                 `${(par as HTMLElement).className || par.tagName}: ` +
                   row
                     .map(
                       (e, i) =>
-                        `${(e.textContent || (e as HTMLInputElement).placeholder || e.getAttribute("aria-label") || e.tagName).trim().slice(0, 14)}=${hs[i]}`,
+                        `${(e.textContent || (e as HTMLInputElement).placeholder || e.getAttribute("aria-label") || e.tagName).trim().slice(0, 14)}=${hs[i]}@${Math.round(tops[i]!)}`,
                     )
                     .join(" | "),
               );

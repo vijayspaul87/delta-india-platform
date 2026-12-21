@@ -24,7 +24,9 @@
   - Strategies: each strategy's state picker matches its Settings / Pause buttons;
   - phones: text boxes match the buttons next to them (Jarvis Steer, Risk Add, Audit Refresh);
     Soft and Compact themes included; Journal: a trade's "Ask about this…" box and its Ask button.
-- New browser test (web/e2e/layout.spec.ts) scans every screen for uneven control rows.
+- New browser test (web/e2e/layout.spec.ts) scans every screen for uneven control rows: same
+  height and same line (a box 2 px lower fails, as the ← next to ☰ on the phone's full-screen
+  chart did), on a wide screen, a phone and a phone in the light theme.
 
 ### Added (where the big buyers and sellers are)
 - New chart layer **Big orders** (rail "BG", in Show, or say "show big orders / whales on the
