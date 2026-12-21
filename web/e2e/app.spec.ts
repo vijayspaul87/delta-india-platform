@@ -1404,7 +1404,7 @@ test("full-screen chart: symbol switches in place, chat window asks about the ch
   await page.getByRole("button", { name: "Symbol menu" }).click();
   await page.getByRole("menu", { name: "Symbols" }).getByRole("menuitem", { name: "XAUTUSD" }).click();
   await expect(page).toHaveURL(/\/app\/chart\/XAUTUSD\?res=7m$/);
-  await expect(page.locator(".full-sym")).toHaveText("XAUTUSD");
+  await expect(page.locator(".full-sym-long")).toHaveText("XAUTUSD");
   expect(await page.evaluate(() => (window as unknown as { kept?: number }).kept)).toBe(1);
   // the floating chat: opens, asks about this chart, closes
   await page.getByRole("button", { name: "Ask Jarvis about this chart" }).click();

@@ -3014,8 +3014,72 @@ span.inr.inline,
 .chart-full.bare .full-extra {
   display: none;
 }
+.full-sym-short {
+  display: none;
+}
+/* phones: one tidy row: logo, ☰, ←, symbol + price + change, KILL SWITCH (nothing wraps) */
 @media (max-width: 600px) {
   .full-strip .full-extra,
+  .full-strip .full-back-text,
+  .full-strip .full-sym-long {
+    display: none;
+  }
+  .full-strip .full-sym-short {
+    display: inline;
+  }
+  .full-strip,
+  .chart-full.bare .full-strip {
+    flex-wrap: nowrap;
+    gap: 6px;
+    min-height: 40px;
+    margin: 0 0 4px;
+    padding: 2px 2px 4px;
+    overflow: hidden;
+    border-bottom: 1px solid var(--line);
+  }
+  .full-strip > * {
+    flex: none;
+  }
+  .full-strip > .spacer {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  :root .full-strip button,
+  :root .full-strip .button {
+    min-height: 34px;
+    height: 34px;
+    min-width: 34px;
+    padding: 0 9px;
+    font-size: 15px;
+    line-height: 1;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  :root .full-strip button.kill {
+    padding: 0 10px;
+    font-size: 11px;
+    letter-spacing: 0.03em;
+  }
+  .full-strip .full-sym {
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .full-strip .full-price {
+    font-size: 16px;
+  }
+  .full-strip .full-stat {
+    font-size: 12px;
+  }
+}
+/* very narrow phones (or large text): the change % goes first, then the symbol */
+@media (max-width: 380px) {
+  .full-strip .full-stat {
+    display: none;
+  }
+}
+@media (max-width: 340px) {
   .full-strip .full-sym {
     display: none;
   }

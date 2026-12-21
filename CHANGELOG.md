@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Changed (full-screen chart top line on phones)
+- On a phone the full-screen chart's top line wrapped and cut off (a two-line "← Trade", no
+  symbol, KILL SWITCH split and clipped). It is now one tidy row: logo, ☰, ←, the symbol
+  (BTC / XAUT), price and change, and a compact KILL SWITCH that always fits; on very narrow
+  screens the change % and then the symbol make room first.
+
 ### Fixed (no more full-app reloads; chat button visible)
 - Moving between the chart's own tab, the multi-chart window and the app (← Trade, the logo,
   ▦ Multi-chart, a symbol link in Ideas) reloaded the whole app and booted it again. It is now

@@ -406,11 +406,14 @@ function FullStrip({
         to={`/trade/${encodeURIComponent(sym)}`}
         aria-label="Back to Trade"
       >
-        ← Trade
+        ←<span className="full-back-text"> Trade</span>
       </Link>
       {pnl}
       <span className="spacer" />
-      <span className="full-sym">{sym}</span>
+      <span className="full-sym">
+        <span className="full-sym-long">{sym}</span>
+        <span className="full-sym-short">{sym.replace(/USDT?$/, "")}</span>
+      </span>
       <span className={`full-price ${dir}`} data-testid="full-price">
         {price(mark ?? undefined, tick)}
       </span>
