@@ -24,6 +24,8 @@ from engine.analysis.trend import Report
 FLOW_S = 3600  # big trades of the last hour count as "now"
 FLOW_LEAN = 1.5  # one side's big-trade dollars this many times the other's: that side leads
 SIGNAL_FRESH_S = 3 * 3600  # an SMC signal newer than this is mentioned
+NEAR_PCT = 0.15  # price this close (%) to a wall is "at" it
+STOP_PAD_PCT = 0.1  # a stop goes this far (%) beyond the wall it hides behind
 
 
 def _px(x: float) -> str:
@@ -140,8 +142,89 @@ def _flow(d: dict[str, Any], now: float, price: float | None) -> tuple[int, list
             bits.append(f"sell wall (resistance) {_px(w['price'])} ({size})")
         if bits:
             out.append(_point("Walls", 0, "Nearest " + "; ".join(bits)
-                              + ". Walls can be pulled, so treat them as hints."))  # fmt: skip
+                              + ". A buy wall is buyers waiting (a floor: buy near it, stop"
+                              " under it); a sell wall is sellers waiting (a ceiling: sell near"
+                              " it, stop above it). Walls can be pulled, so treat them as"
+                              " hints."))  # fmt: skip
     return tone, out
+
+
+def _nearest(flow: dict[str, Any] | None, price: float | None) -> tuple[float | None, float | None]:
+    """The nearest live buy wall at or below the price and sell wall at or above it."""
+    live = [w for w in (flow or {}).get("walls") or [] if w.get("live")]
+    if price is None:
+        return None, None
+    below = [w["price"] for w in live if w["side"] == "buy" and w["price"] <= price]
+    above = [w["price"] for w in live if w["side"] == "sell" and w["price"] >= price]
+    return (max(below) if below else None), (min(above) if above else None)
+
+
+def _call(
+    tone: int,
+    price: float | None,
+    hot: bool,
+    cold: bool,
+    walls: tuple[float | None, float | None],
+    sup: float | None,
+    res: float | None,
+) -> dict[str, Any]:
+    """BUY, SELL or WAIT, with where to get in, the stop and the target: from who is in control
+    and where the walls (else the day's range) are. A reading, never an order."""
+    if price is None:
+        return {"side": "WAIT", "text": "Not enough data for a call."}
+    bw, sw = walls
+    floor = bw if bw is not None else sup
+    ceil = sw if sw is not None else res
+    near = price * NEAR_PCT / 100
+    pad = price * STOP_PAD_PCT / 100
+    fl = " (buy wall)" if bw is not None else ""
+    cl = " (sell wall)" if sw is not None else ""
+    if tone < 0:
+        at_floor = floor is not None and price - floor <= near
+        if cold or at_floor:
+            why = "oversold" if cold or floor is None else f"sitting on support at {_px(floor)}{fl}"
+            text = f"Sellers lead, but price is {why}: don't sell here."
+            if ceil is not None:
+                text += f" Sell a bounce to {_px(ceil)}{cl}, stop {_px(ceil + pad)}."
+            if floor is not None:
+                text += f" Or sell if a candle closes below {_px(floor)}."
+            return {"side": "WAIT", "text": text}
+        text = f"SELL near {_px(price)}" + (
+            f" or on a bounce to {_px(ceil)}{cl}" if ceil is not None else ""
+        )
+        if ceil is not None:
+            text += f"; stop {_px(ceil + pad)}"
+        if floor is not None:
+            text += f"; target {_px(floor)}{fl}"
+        return {"side": "SELL", "text": text + "."}
+    if tone > 0:
+        at_ceil = ceil is not None and ceil - price <= near
+        if hot or at_ceil:
+            why = (
+                "overbought"
+                if hot or ceil is None
+                else f"right under resistance at {_px(ceil)}{cl}"
+            )
+            text = f"Buyers lead, but price is {why}: don't buy here."
+            if floor is not None:
+                text += f" Buy a pullback to {_px(floor)}{fl}, stop {_px(floor - pad)}."
+            if ceil is not None:
+                text += f" Or buy if a candle closes above {_px(ceil)}."
+            return {"side": "WAIT", "text": text}
+        text = f"BUY near {_px(price)}" + (
+            f" or on a pullback to {_px(floor)}{fl}" if floor else ""
+        )
+        if floor is not None:
+            text += f"; stop {_px(floor - pad)}"
+        if ceil is not None:
+            text += f"; target {_px(ceil)}{cl}"
+        return {"side": "BUY", "text": text + "."}
+    text = "No side has control: nothing in the middle."
+    if floor is not None:
+        text += f" Buy near {_px(floor)}{fl} if it holds, stop {_px(floor - pad)}."
+    if ceil is not None:
+        text += f" Sell near {_px(ceil)}{cl} if it holds, stop {_px(ceil + pad)}."
+    return {"side": "WAIT", "text": text}
 
 
 def compose(
@@ -212,6 +295,7 @@ def compose(
     if f_tone and t_tone and f_tone != t_tone:
         who = "buyers" if f_tone > 0 else "sellers"
         bottom += f" Watch out: big {who} are pushing against the trend, a turn may be near."
+    call = _call(tone, price, hot, cold, _nearest(flow, price), sup, res)
     return {
         "symbol": symbol,
         "price": price,
@@ -219,6 +303,7 @@ def compose(
         "headline": headline,
         "points": points,
         "bottom_line": bottom,
+        "call": call,
         "ts": int(now),
     }
 
@@ -239,6 +324,8 @@ async def story(pool: Any, symbol: str, minutes: int = 15) -> dict[str, Any]:
 def story_text(d: dict[str, Any]) -> str:
     """The summary as text for Jarvis and the chat."""
     lines = [f"What's happening on {d['symbol']}: {d['headline']}."]
+    if d.get("call"):
+        lines.append(f"Call: {d['call']['side']}. {d['call']['text']}")
     lines += [f"- {p['topic']}: {p['text']}" for p in d["points"]]
     lines.append(f"Bottom line: {d['bottom_line']} (A reading of the data, not advice.)")
     return "\n".join(lines)

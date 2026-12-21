@@ -5815,3 +5815,28 @@ header.top .clock,
     bottom: 84px;
   }
 }
+.chart-story-call {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  font-size: 13px;
+}
+.chart-story-call b {
+  display: inline-block;
+  margin-right: 4px;
+  padding: 1px 8px;
+  border-radius: 6px;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  color: #fff;
+}
+.chart-story-call .call-buy {
+  background: var(--pos);
+}
+.chart-story-call .call-sell {
+  background: var(--neg);
+}
+.chart-story-call .call-wait {
+  background: var(--muted);
+}

@@ -1945,6 +1945,8 @@ test("chart: What's happening popup explains the chart in plain words, for free"
   await expect(box.locator(".chart-story-head")).toHaveText(j.headline);
   await expect(box).toContainText("Big trades:");
   await expect(box).toContainText("Bottom line:");
+  // a clear call: BUY, SELL or WAIT
+  await expect(box.getByTestId("chart-story-call")).toHaveText(/^(BUY|SELL|WAIT) /);
   await expect(box).toContainText("free");
   // the launcher does not sit on the chat's launcher
   await page.keyboard.press("Escape");

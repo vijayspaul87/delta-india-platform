@@ -1523,8 +1523,9 @@ TOOLS: tuple[Tool, ...] = (
          " \"What's happening\" popup shows it: the trend on 15m / 1h / 4h / 1d, 1h RSI"
          " (stretched or not), the smart money structure on that timeframe and its latest"
          " signal, big trades of the last hour (buyers vs sellers), the nearest walls, the"
-         " day's range and a bottom line (who is in control, what fits, where the view is"
-         " wrong). Rules only, free; a first read before the deeper tools.",
+         " day's range, a bottom line (who is in control, what fits, where the view is"
+         " wrong) and a BUY / SELL / WAIT call with entry, stop and target from the walls."
+         " Rules only, free; a first read before the deeper tools.",
          _obj({"symbol": SYM, "minutes": {"type": "integer", "minimum": 1, "maximum": 240}},
               ["symbol"]), chart_story),
     Tool("club", "read", "The clubbed strategy (club_pullback): the one combination of the"

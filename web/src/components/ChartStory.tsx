@@ -21,6 +21,8 @@ export interface Story {
   headline: string;
   points: StoryPoint[];
   bottom_line: string;
+  /** BUY / SELL / WAIT with where to get in, the stop and the target: a reading, not an order */
+  call?: { side: "BUY" | "SELL" | "WAIT"; text: string };
   ts: number;
   minutes?: number;
 }
@@ -98,6 +100,12 @@ export function ChartStory({ symbol, res }: { symbol: string; res: string }) {
         {d && (
           <>
             <h3 className={`chart-story-head ${toneClass(d.tone)}`}>{d.headline}</h3>
+            {d.call && (
+              <p className="chart-story-call" data-testid="chart-story-call">
+                <b className={`call-${d.call.side.toLowerCase()}`}>{d.call.side}</b>{" "}
+                {d.call.text}
+              </p>
+            )}
             <ul className="chart-story-points">
               {d.points.map((p) => (
                 <li key={p.topic} className={toneClass(p.tone)}>

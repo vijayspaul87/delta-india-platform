@@ -91,3 +91,44 @@ def test_text_for_jarvis():
     t = story_text(d)
     assert t.startswith("What's happening on BTCUSD: Sellers in control.")
     assert "- Structure:" in t and "Bottom line:" in t and "not advice" in t
+
+
+def test_the_call_buy_sell_or_wait_with_prices_from_the_walls():
+    # sellers lead, oversold: wait; sell a bounce to the sell wall or a break of the buy wall
+    d = compose("BTCUSD", report("strong down", -1, 28.0), smc("down"), flow(4e5, 2.1e6), now=NOW)
+    assert d["call"] == {
+        "side": "WAIT",
+        "text": (
+            "Sellers lead, but price is oversold: don't sell here. Sell a bounce to 45,600.0"
+            " (sell wall), stop 45,645.0. Or sell if a candle closes below 44,800.0."
+        ),
+    }
+    # sellers lead, room to the floor: sell, stop above the sell wall, target the buy wall
+    d = compose("BTCUSD", report("down", -1, 45.0), smc("down"), flow(1e5, 9e5), now=NOW)
+    assert d["call"]["side"] == "SELL"
+    assert d["call"]["text"] == (
+        "SELL near 45,000.0 or on a bounce to 45,600.0 (sell wall); stop 45,645.0;"
+        " target 44,800.0 (buy wall)."
+    )
+    # sellers lead but price sits on a buy wall: wait
+    f = flow(1e5, 9e5)
+    f["walls"][0]["price"] = 44_980.0
+    d = compose("BTCUSD", report("down", -1, 45.0), smc("down"), f, now=NOW)
+    assert d["call"]["side"] == "WAIT" and "sitting on support at 44,980.0" in d["call"]["text"]
+    # buyers lead: buy, stop under the buy wall, target the sell wall
+    d = compose("BTCUSD", report("up", 1, 55.0), smc("up"), flow(3e6, 1e5), now=NOW)
+    assert d["call"] == {
+        "side": "BUY",
+        "text": (
+            "BUY near 45,000.0 or on a pullback to 44,800.0 (buy wall); stop 44,755.0;"
+            " target 45,600.0 (sell wall)."
+        ),
+    }
+    # nobody leads: wait, buy at the floor / sell at the ceiling if they hold
+    d = compose("BTCUSD", report("neutral", 0, 50.0), smc("up"), flow(0, 0), now=NOW)
+    assert d["call"]["side"] == "WAIT" and "Buy near 44,800.0" in d["call"]["text"]
+    assert "Sell near 45,600.0" in d["call"]["text"]
+    # no walls: the day's range stands in
+    d = compose("BTCUSD", report("down", -1, 45.0), smc("down"), flow(0, 0, walls=False), now=NOW)
+    assert d["call"]["text"].endswith("stop 47,345.0; target 44,800.0.")
+    assert "Call: SELL." in story_text(d)

@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Added (a clear call in the What's happening popup)
+- 💡 Explain now opens with **BUY, SELL or WAIT** and where to get in, the stop and the
+  target, from who is in control and the nearest walls (the day's range when there are none):
+  WAIT when price sits on a wall or is stretched (with the bounce to sell / pullback to buy and
+  the break that would change it); stops go 0.1 % beyond the wall. The walls line now says
+  what each is for: buy near a buy wall (stop under it), sell near a sell wall (stop above it).
+  Jarvis `chart_story` gives the same call. Free, rules only; a reading, never an order.
+
 ### Added (today's AI spend on the chart)
 - The Jarvis budget pill ("$1.27 of $3": today's AI spend of the daily budget, Jarvis and the
   chart chat) is on the chart: in the top line on very wide screens, otherwise next to the
