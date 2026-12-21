@@ -3,7 +3,7 @@
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal as D
 
-from engine.analysis.bigflow import big_trades, bigflow, bigflow_text, find_walls
+from engine.analysis.bigflow import _walls_view, big_trades, bigflow, bigflow_text, find_walls
 from engine.common.marketdata.orderbook import OrderBook
 from engine.jarvis import tools as T
 
@@ -121,3 +121,25 @@ async def test_market_data_agent_records_walls_from_its_book(pg_pool, bus):
     await agent._record_walls()
     r = await pg_pool.fetchrow("SELECT side, price, size FROM book_walls WHERE symbol = 'BTCUSD'")
     assert (r["side"], r["price"], r["size"]) == ("buy", D(49_800), D(9_400))
+
+
+def test_a_wall_keeps_its_age_while_the_bucket_grid_drifts():
+    # the grid is 0.05 % of the price, so the same wall's bucket edge moves a little each time
+    t0 = datetime(2026, 12, 21, 10, tzinfo=UTC)
+    rows = [
+        {"ts": t0 + timedelta(seconds=30 * k), "side": "buy", "price": 45_002.0,
+         "bucket": 44_990.0 + (k % 3) * 4.5, "size": 900.0 + k, "mult": 6.0}
+        for k in range(21)
+    ]  # fmt: skip
+    # another buy wall far below, and a sell wall at the same price level
+    rows += [{"ts": t0 + timedelta(seconds=30 * k), "side": "buy", "price": 44_750.0,
+              "bucket": 44_740.0, "size": 2_000.0, "mult": 9.0} for k in range(5, 21)]  # fmt: skip
+    rows.append({"ts": t0 + timedelta(seconds=600), "side": "sell", "price": 45_002.0,
+                 "bucket": 45_010.0, "size": 500.0, "mult": 4.5})  # fmt: skip
+    newest = t0 + timedelta(seconds=600)
+    w = _walls_view(rows, newest)
+    near = next(x for x in w if x["side"] == "buy" and x["price"] == 45_002.0)
+    assert near["seen"] == 21 and near["minutes"] == 10.0 and near["live"]
+    far = next(x for x in w if x["price"] == 44_750.0)
+    assert far["seen"] == 16 and far["minutes"] == 7.5
+    assert len(w) == 3

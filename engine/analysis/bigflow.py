@@ -114,17 +114,22 @@ def big_trades(
 def _walls_view(rows: list[Any], newest: datetime | None) -> list[dict[str, Any]]:
     """book_walls rows (ts, side, price, bucket, size, mult) -> one entry per wall: where, how
     big now and at most, since when, and whether it is still in the book."""
-    walls: dict[tuple[str, float], dict[str, Any]] = {}
-    for r in rows:
-        key = (r["side"], float(r["bucket"]))
-        w = walls.get(key)
+    # The bucket grid is a % of the price, so it shifts a little whenever the price moves: a
+    # sighting within one bucket width of a wall on the same side is that wall again.
+    walls: list[dict[str, Any]] = []
+    for r in sorted(rows, key=lambda r: r["ts"]):
+        bucket = float(r["bucket"])
+        near = float(r["price"]) * BUCKET_PCT / 100
+        same = [x for x in walls if x["side"] == r["side"] and abs(x["bucket"] - bucket) <= near]
+        w = min(same, key=lambda x: abs(x["bucket"] - bucket)) if same else None
         if w is None:
-            w = walls[key] = {
-                "side": r["side"],
-                "first": r["ts"],
-                "seen": 0,
-                "max_size": 0.0,
-            }
+            w = {"side": r["side"], "first": r["ts"], "seen": 0, "max_size": 0.0}
+            walls.append(w)
+        if w.get("last") == r["ts"]:  # two buckets of one snapshot: keep the bigger
+            if float(r["size"]) <= w["size"]:
+                continue
+            w["seen"] -= 1
+        w["bucket"] = bucket
         w["seen"] += 1
         w["last"] = r["ts"]
         w["price"] = float(r["price"])
@@ -132,7 +137,7 @@ def _walls_view(rows: list[Any], newest: datetime | None) -> list[dict[str, Any]
         w["mult"] = float(r["mult"])
         w["max_size"] = max(w["max_size"], float(r["size"]))
     out = []
-    for w in walls.values():
+    for w in walls:
         w["live"] = newest is not None and w["last"] >= newest
         w["minutes"] = round((w["last"] - w["first"]).total_seconds() / 60, 1)
         out.append(w)

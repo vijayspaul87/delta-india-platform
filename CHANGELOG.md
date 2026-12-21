@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Fixed (big orders: how long a wall has stood)
+- Every wall showed "· 0m": walls are pooled in buckets 0.05 % of the price wide, so the
+  bucket edges move a little with the price and each 30 s sighting looked like a new wall. A
+  sighting within one bucket of a wall on the same side is now that wall again, so its age
+  (and Jarvis's "standing N min") is right, also for walls already recorded.
+
 ### Added (what's happening on the chart, in plain words, free)
 - New **💡 Explain** button on the chart (next to 💬 Ask): a popup that says what is happening
   in plain words: the trend on 15m / 1h / 4h / 1d, whether the 1h RSI is stretched, the smart
