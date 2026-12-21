@@ -5752,3 +5752,66 @@ header.top .clock,
   margin: 0 0 8px;
   font-size: 11px;
 }
+
+/* today's AI spend on the chart's top line (components/AiSpend.tsx) */
+.ai-spend {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  overflow: hidden;
+  font-size: 13px;
+  white-space: nowrap;
+  color: var(--text);
+  text-decoration: none;
+}
+.ai-spend i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--jv-dim, rgba(168, 85, 247, 0.25));
+}
+.ai-spend span {
+  position: relative;
+}
+.ai-spend.hot {
+  border-color: var(--neg);
+}
+@media (max-width: 600px) {
+  .ai-spend {
+    height: 26px;
+    padding: 0 7px;
+    font-size: 11px;
+  }
+}
+/* the top line has room for it on wide screens only (KILL SWITCH must never be pushed off);
+   elsewhere it sits on the Explain / Ask row */
+.ai-spend.floating {
+  position: fixed;
+  right: 196px;
+  bottom: 6px;
+  height: 38px;
+  padding: 0 12px;
+  z-index: 60;
+  background: var(--panel);
+}
+@media (min-width: 1500px) {
+  .ai-spend.floating {
+    display: none;
+  }
+}
+@media (max-width: 1499px) {
+  .full-strip .ai-spend {
+    display: none;
+  }
+}
+@media (max-width: 899px) {
+  .ai-spend.floating {
+    right: auto;
+    left: 12px;
+    bottom: 84px;
+  }
+}

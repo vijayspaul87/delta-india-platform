@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Added (today's AI spend on the chart)
+- The Jarvis budget pill ("$1.27 of $3": today's AI spend of the daily budget, Jarvis and the
+  chart chat) is on the chart: in the top line on very wide screens, otherwise next to the
+  💡 Explain / 💬 Ask buttons (bottom left on phones). Tap it for the Jarvis screen; it turns red
+  at 90 %. New light `GET /jarvis/budget` (polled every 30 s); "how much have you spent today"
+  still answers it for free.
+
 ### Fixed (big orders: how long a wall has stood)
 - Every wall showed "· 0m": walls are pooled in buckets 0.05 % of the price wide, so the
   bucket edges move a little with the price and each 30 s sighting looked like a new wall. A

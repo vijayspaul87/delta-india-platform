@@ -1951,5 +1951,10 @@ test("chart: What's happening popup explains the chart in plain words, for free"
   const a = await page.getByRole("button", { name: "What's happening on this chart" }).boundingBox();
   const b = await page.getByRole("button", { name: "Ask Jarvis about this chart" }).boundingBox();
   expect(a && b && a.x + a.width <= b.x).toBeTruthy();
+  // today's AI spend sits by them (the top line has room for it only on very wide screens)
+  const spend = page.getByTestId("ai-spend-floating");
+  await expect(spend).toHaveText(/^\$\d+\.\d\d of \$\d/);
+  await spend.click();
+  await expect(page).toHaveURL(/\/app\/jarvis$/);
   errs.check();
 });

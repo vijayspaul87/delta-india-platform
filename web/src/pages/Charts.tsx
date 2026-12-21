@@ -121,6 +121,7 @@ import {
 import { toast } from "../components/ui";
 import { ChartChat } from "../components/ChartChat";
 import { ChartStory } from "../components/ChartStory";
+import { AiSpend } from "../components/AiSpend";
 import { live } from "../stream";
 
 const LIMIT = 3000; // the indicator needs ~1500 bars of history before it matches TradingView
@@ -414,6 +415,7 @@ function FullStrip({
         ←<span className="full-back-text"> Trade</span>
       </Link>
       {pnl}
+      <AiSpend />
       <span className="spacer" />
       <span className="full-sym">
         <span className="full-sym-long">{sym}</span>
@@ -2568,6 +2570,7 @@ export function Charts({
         </p>
       </Card>
       {/* one chat per screen: not in each multi-chart panel */}
+      {!onSymbol && <AiSpend floating />}
       {!onSymbol && <ChartStory symbol={sym} res={res} />}
       {!onSymbol && <ChartChat symbol={sym} res={res} />}
     </div>

@@ -191,6 +191,16 @@ def _task(r: Any, full: bool = False) -> dict[str, Any]:
     return out
 
 
+@router.get("/jarvis/budget")
+async def jarvis_budget(c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
+    """Today's AI spend against the daily budget, for the pill on the chart's top line (the same
+    numbers as the Jarvis screen's)."""
+    return {
+        "spent": round(await E.spent_today(c.st.pool), 4),
+        "limit": c.st.settings.jarvis_daily_usd,
+    }
+
+
 @router.get("/jarvis")
 async def jarvis(c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
     """Everything the Jarvis page shows except the feed."""

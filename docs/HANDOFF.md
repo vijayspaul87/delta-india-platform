@@ -22,6 +22,8 @@ the autopilot and Jarvis books stay paper until the owner turns each one live.
 
 ## What is built (pointers, newest first)
 
+- AI spend pill (web/src/components/AiSpend.tsx, `GET /jarvis/budget`): on the chart's top
+  line at 1500 px and wider, otherwise floating by the Explain / Ask buttons.
 - What's happening (engine/analysis/story.py, web/src/components/ChartStory.tsx): the chart's
   💡 Explain popup, `GET /market/story`, Jarvis `chart_story` and quick answer kind `story`;
   rules only, free. "Ask Jarvis for more" opens the chart chat (AI) via the `ta:chart-ask`
