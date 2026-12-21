@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+### Added (chat with Jarvis on the chart)
+- **💬 Ask** on the chart (the Charts screen and the chart's own full-screen tab): a floating
+  chat window you drag by its title bar anywhere on the screen, resize from its corner, shrink
+  to its title bar or close; it remembers where you left it. Ask anything about the chart you
+  are on (symbol and timeframe go with the question) or tap a chip: "Analyse this chart",
+  "Buy or sell now?", key levels, smart money, trend. Jarvis reads the chart with its tools
+  and answers with a clear call (BUY / SELL / WAIT, shown as a badge) with entry, stop-loss,
+  target, R:R, its reasons and what would prove it wrong. 🔊 reads an answer aloud. It is a
+  suggestion: the chat places no order. Price and other data questions answer free and at
+  once; the rest uses the AI like the Jarvis screen.
+- API: `POST /jarvis/ask` takes an optional `chart: {symbol, res}`.
+
+### Fixed (switching symbol on the full-screen chart)
+- In the chart's own tab, picking another symbol reloaded the whole page (the app booted
+  again: the space loading screen, then an empty chart until the data came back). It now
+  switches in place, at once, like the Charts screen.
+
 ### Added (what the app would have done with your trade)
 - Jarvis tool `what_if_app` (engine/common/trading/whatif.py): takes your own last closed
   trades, also ones placed by hand on Delta itself (the platform records their fills), and

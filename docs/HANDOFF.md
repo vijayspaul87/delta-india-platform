@@ -22,6 +22,10 @@ the autopilot and Jarvis books stay paper until the owner turns each one live.
 
 ## What is built (pointers, newest first)
 
+- Chart chat (web/src/components/ChartChat.tsx, on Charts and the full-screen chart tab,
+  not on multi-chart panels): floating, draggable window; `POST /jarvis/ask` with
+  `chart: {symbol, res}` (api/routes/jarvis.py `ChartAt`, `CHART_RULE`, `chart_text`).
+  The full-screen tab now switches symbol in place (it used to reload the page).
 - `what_if_app` (Jarvis read tool, engine/common/trading/whatif.py): the owner's own closed
   trades, also placed on Delta itself, replayed under the app's rules (guard stop / target,
   trailing, part profit) against what happened. The owner asked for it to judge a manual

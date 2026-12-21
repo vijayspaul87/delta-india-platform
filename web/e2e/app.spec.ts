@@ -1391,6 +1391,33 @@ test("multi-chart: 2 then 4 charts, each with its own symbol", async ({
   errs.check();
 });
 
+test("full-screen chart: symbol switches in place, chat window asks about the chart", async ({
+  page,
+}) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await page.goto("/app/chart/BTCUSD?res=7m");
+  await expect(page.getByTestId("full-price")).toHaveText(/\d/);
+  // a marker on the window: a page reload (the old way) would wipe it
+  await page.evaluate(() => ((window as unknown as { kept: number }).kept = 1));
+  await page.getByRole("button", { name: "Symbol menu" }).click();
+  await page.getByRole("menu", { name: "Symbols" }).getByRole("menuitem", { name: "XAUTUSD" }).click();
+  await expect(page).toHaveURL(/\/app\/chart\/XAUTUSD\?res=7m$/);
+  await expect(page.locator(".full-sym")).toHaveText("XAUTUSD");
+  expect(await page.evaluate(() => (window as unknown as { kept?: number }).kept)).toBe(1);
+  // the floating chat: opens, asks about this chart, closes
+  await page.getByRole("button", { name: "Ask Jarvis about this chart" }).click();
+  const chat = page.getByTestId("chart-chat");
+  await expect(chat).toContainText("XAUTUSD");
+  await chat.getByLabel("Your question about the chart").fill("What is the price?");
+  await chat.getByRole("button", { name: "Send" }).click();
+  await expect(chat.locator(".chart-chat-msg.me")).toContainText("What is the price?");
+  await expect(chat.locator(".chart-chat-msg.jv")).toContainText(/\d/);
+  await chat.getByRole("button", { name: "Close the chat" }).click();
+  await expect(chat).toHaveCount(0);
+  errs.check();
+});
+
 test("commands page: every slash command, searchable", async ({ page }) => {
   const errs = watchErrors(page);
   await login(page);

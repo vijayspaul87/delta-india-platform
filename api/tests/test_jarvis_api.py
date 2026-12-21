@@ -875,3 +875,32 @@ async def test_free_brain_learns_from_questions_and_answers_them_without_ai(api,
     assert r.json()["status"] == "queued"
     await api.req("POST", "/jarvis/learned/train")
     assert not (await api.req("GET", "/jarvis/learned")).json()["items"][0]["enabled"]
+
+
+async def test_ask_from_the_chart_chat_knows_the_chart(api):
+    from api.routes.jarvis import ChartAt, chart_text
+
+    await api.create_user()
+    await api.login()
+    gold = {"symbol": "XAUTUSD", "res": "15m"}
+    r = await api.req(
+        "POST", "/jarvis/ask", json={"text": "Should I buy or sell this right now?", "chart": gold}
+    )
+    assert r.status_code == 200 and r.json()["status"] == "queued", r.text
+    prompt = await api.pool.fetchval(
+        "SELECT prompt FROM jarvis_tasks WHERE id = $1", r.json()["id"]
+    )
+    assert "XAUTUSD chart (15m candles)" in prompt and "BUY, SELL or WAIT" in prompt
+    assert "you place nothing" in prompt
+    # the free answers read the chart's symbol when the question names none
+    at = ChartAt(**gold)
+    assert chart_text("what is the trend", at) == "what is the trend XAUTUSD"
+    assert chart_text("bitcoin trend?", at) == "bitcoin trend?"
+    assert chart_text("what is the trend", None) == "what is the trend"
+    # a short question typed in the chart's chat goes to the AI, not "say that again"
+    r = await api.req("POST", "/jarvis/ask", json={"text": "Analyse", "chart": gold})
+    assert r.json()["status"] == "queued", r.text
+    # an asked-from chart is checked: no odd symbols or timeframes
+    bad = {"symbol": "BTC USD;", "res": "15m"}
+    r = await api.req("POST", "/jarvis/ask", json={"text": "trend?", "chart": bad})
+    assert r.status_code == 422

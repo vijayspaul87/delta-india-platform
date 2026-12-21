@@ -77,6 +77,11 @@ CASES: tuple[Case, ...] = (
         "I traded by hand on Delta and a spike caught me. What would the app have done?",
         "what_if_app",
     ),
+    C(
+        "From the gold 15m chart chat: buy or sell now? Give entry, stop and target",
+        "market",
+        "key_levels",
+    ),
     C("Is any of our strategies losing its edge?", "edge_check"),
     C("How many of my questions did you answer for free this week?", "learned_answers"),
     C("Is my P&L showing on my phone's lock screen?", "lock_screen_pnl"),

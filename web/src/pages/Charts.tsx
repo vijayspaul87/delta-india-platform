@@ -117,6 +117,7 @@ import {
   type OrderWithBracket,
 } from "../orderLines";
 import { toast } from "../components/ui";
+import { ChartChat } from "../components/ChartChat";
 import { live } from "../stream";
 
 const LIMIT = 3000; // the indicator needs ~1500 bars of history before it matches TradingView
@@ -636,7 +637,9 @@ export function Charts({
   /** a multi-chart panel: the icon rail on the left instead of the control rows */
   rail?: boolean;
 }) {
-  const sym = symbol ?? cfg.symbols[0] ?? "BTCUSD";
+  // the chart's own tab switches symbol in place (no page reload: that rebooted the whole app)
+  const [tabSym, setTabSym] = useState(symbol);
+  const sym = (standalone ? tabSym : symbol) ?? cfg.symbols[0] ?? "BTCUSD";
   // "⤢ Full screen" opens the chart in its own browser tab (standalone)
   const full = standalone;
   const narrow = useIsPhone(1000);
@@ -658,6 +661,10 @@ export function Charts({
   const setRes = (r: string) => {
     setResState(r);
     if (standalone) window.history.replaceState(null, "", chartTabUrl(sym, r));
+  };
+  const pickTabSymbol = (s: string) => {
+    setTabSym(s);
+    window.history.replaceState(null, "", chartTabUrl(s, res));
   };
   const [mark, setMark] = useState(false);
   const [showInd, setShowInd] = useState(true);
@@ -1847,7 +1854,9 @@ export function Charts({
                   onClick={() =>
                     onSymbol
                       ? onSymbol(s2)
-                      : window.location.assign(chartTabUrl(s2, res))
+                      : standalone
+                        ? pickTabSymbol(s2)
+                        : navigate(`/charts/${encodeURIComponent(s2)}`)
                   }
                 >
                   {s2}
@@ -2067,8 +2076,7 @@ export function Charts({
                   onChange={(e) => {
                     const s = e.target.value;
                     if (onSymbol) onSymbol(s);
-                    else if (standalone)
-                      window.location.assign(chartTabUrl(s, res));
+                    else if (standalone) pickTabSymbol(s);
                     else navigate(`/charts/${encodeURIComponent(s)}`);
                   }}
                 >
@@ -2514,6 +2522,8 @@ export function Charts({
           </a>
         </p>
       </Card>
+      {/* one chat per screen: not in each multi-chart panel */}
+      {!onSymbol && <ChartChat symbol={sym} res={res} />}
     </div>
   );
 }

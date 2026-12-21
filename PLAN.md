@@ -463,6 +463,9 @@ docs/JARVIS.md.
 - Tables (migration 0041): jarvis_tasks, jarvis_steps (the feed), jarvis_memory. API: GET
   /jarvis, /jarvis/steps?after=, /jarvis/tasks/{id}; POST /jarvis/ask (audited, budget),
   /jarvis/tasks/{id}/steer|finish|cancel. Screen: Jarvis (left rail).
+- Chart chat: POST /jarvis/ask takes an optional `chart: {symbol, res}` (the floating 💬 Ask
+  window on the chart). Free answers use that symbol; the AI prompt says which chart is open
+  and asks for BUY / SELL / WAIT with entry, stop, target and reasons. It places nothing.
 - Phase 2 (built): engine/jarvis/learn.py. `remember` a pattern with a `check` (strategy,
   symbol, setup, side, UTC hours; expect loses / wins); nightly `update_all` counts closed
   bot_trades since the pattern was saved: confidence = (agree+1)/(samples+2); rule at 0.7 with

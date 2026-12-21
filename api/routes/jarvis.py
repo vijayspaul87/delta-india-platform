@@ -51,6 +51,33 @@ log = logging.getLogger("api.jarvis")
 router = APIRouter(tags=["jarvis"])
 
 
+class ChartAt(BaseModel):
+    """The chart a question is asked from (the chart's floating chat)."""
+
+    model_config = ConfigDict(extra="forbid")
+    symbol: str = Field(min_length=3, max_length=20, pattern=r"^[A-Za-z0-9_]+$")
+    res: str = Field(min_length=1, max_length=8, pattern=r"^[0-9]+[mhdwMHDW]?$")
+
+
+CHART_RULE = (
+    "\nThe owner asks from the {sym} chart ({res} candles) in the app: 'this chart', 'here',"
+    " 'now', 'the price', 'buy or sell' are about {sym} unless they name another symbol. Read"
+    " the chart with your tools before answering (market, key_levels, smc, club, odds, regime;"
+    " pre_trade_check for a trade they describe). When they ask whether to buy or sell, give a"
+    " clear call: BUY, SELL or WAIT, with an entry, a stop-loss and a target (and the R:R), the"
+    " reasons, and what would prove it wrong. It is a suggestion for the owner to decide on:"
+    " you place nothing. Keep it short enough to read in a small chat window."
+)
+
+
+def chart_text(text: str, chart: ChartAt | None) -> str:
+    """The question as the quick answers and the free brain read it: a question from the chart
+    that names no symbol is about the chart's symbol."""
+    if chart is None or quick.symbol_of(indic.to_english(text.lower())):
+        return text
+    return f"{text} {chart.symbol.upper()}"
+
+
 class AskBody(BaseModel):
     text: str = Field(min_length=2, max_length=2000)
     # The language picked for the microphone. Jarvis answers in the language the question is
@@ -58,6 +85,8 @@ class AskBody(BaseModel):
     lang: Literal["en", "hi", "kn"] = "en"
     # spoken or typed: the free brain learns from both (engine/jarvis/brain.py)
     via: Literal["text", "voice"] = "text"
+    # asked from the chart's chat window: the chart the owner is looking at
+    chart: ChartAt | None = None
 
 
 class DebateBody(BaseModel):
@@ -525,10 +554,13 @@ async def ask(body: AskBody, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: 
     s = c.st.settings
     asked = body.text.strip()
     lang = indic.reply_lang(asked)
-    q = quick.match(asked)
+    seen = chart_text(asked, body.chart)  # what the free answers read (+ the chart's symbol)
+    q = quick.match(seen)
+    if q is not None and q.kind == "unclear" and body.chart is not None:
+        q = None  # a short question typed in the chart's chat is meant: the AI reads it
     if q is None or q.kind == "unclear":
         # the free brain: Time Machine, built-in rules, answers learned from the AI's
-        hit = await brain.match(c.st.pool, asked)
+        hit = await brain.match(c.st.pool, seen)
         if hit is not None:
             try:
                 text = await brain.answer(
@@ -573,7 +605,12 @@ async def ask(body: AskBody, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: 
     # odd wording for a screen ("get the yellow metal up on the quarter-hour view"): one tiny
     # call to the small model; a command goes back to the browser to run, anything else on
     spent = 0.0
-    if s.jarvis_screen_ai and screen.looks_like_screen(indic.to_english(text)):
+    # (a question typed in the chart's chat is about that chart, never a screen command)
+    if (
+        s.jarvis_screen_ai
+        and body.chart is None
+        and screen.looks_like_screen(indic.to_english(text))
+    ):
         try:
             cmd, usage = await screen.read(
                 _screen_client(s.anthropic_api_key), s.jarvis_screen_model, text
@@ -595,6 +632,11 @@ async def ask(body: AskBody, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: 
         trigger_kind="ask",
         title=f"You asked: {text[:200]}",
         prompt=f"The owner asks:\n<question>\n{text}\n</question>"
+        + (
+            CHART_RULE.format(sym=body.chart.symbol.upper(), res=body.chart.res)
+            if body.chart
+            else ""
+        )
         + (f"\n{LANG_RULE[lang]}{LANG_KEEP}" if lang in LANG_RULE else ""),
         model=s.jarvis_ask_model or s.jarvis_deep_model,
         by=c.actor,
