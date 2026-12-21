@@ -143,5 +143,6 @@ async def test_timescale_hypertables_when_required(pg_pool):
             "SELECT count(*) FROM timescaledb_information.jobs "
             "WHERE proc_name IN ('policy_compression', 'policy_retention')"
         )
-    assert {"ticks", "orderbook_snapshots", "mark_prices", "candles", "funding_rates"} <= hyper
-    assert jobs == 6
+    assert {"ticks", "orderbook_snapshots", "mark_prices", "candles", "funding_rates",
+            "book_walls"} <= hyper  # fmt: skip
+    assert jobs == 7  # 3 compression + 3 retention (0001) + book_walls retention (0062)
