@@ -424,6 +424,13 @@ test("trade chart: taller on phones, full screen and back", async ({
   // the full screen shows the live price and has a way back to Trade (no clock on phones)
   await expect(tab.getByTestId("full-price")).toHaveText(/\d/);
   await expect(tab.getByTestId("clock")).toBeHidden();
+  // the timeframe is in the top line (controls hidden on a phone), with KILL SWITCH on screen
+  const tf = tab.getByTestId("full-res");
+  await tf.selectOption("1h");
+  await expect(tf).toHaveValue("1h");
+  expect(tab.url()).toMatch(/\?res=1h$/);
+  const kill = (await tab.getByRole("button", { name: /kill switch/i }).boundingBox())!;
+  expect(kill.x + kill.width).toBeLessThanOrEqual(tab.viewportSize()!.width);
   await tab.getByRole("link", { name: "Back to Trade" }).click();
   await expect(tab).toHaveURL(/\/app\/trade\/BTCUSD$/);
   await expect(tab.getByRole("navigation").first()).toBeVisible();

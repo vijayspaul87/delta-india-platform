@@ -5840,3 +5840,25 @@ header.top .clock,
 .chart-story-call .call-wait {
   background: var(--muted);
 }
+/* the full screen's timeframe picker (1m, 5m, 1h, ...) in the top line, next to ← */
+:root .full-strip select.full-res {
+  box-sizing: border-box;
+  height: 34px;
+  min-height: 34px;
+  width: auto;
+  min-width: 0;
+  padding: 0 22px 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+@media (max-width: 600px) {
+  :root .full-strip select.full-res {
+    width: 56px;
+    font-size: 14px;
+    padding: 0 2px 0 6px;
+  }
+  /* the timeframe takes the logo's place on a phone (the logo is only a link home) */
+  .chart-full .full-strip .window-brand {
+    display: none;
+  }
+}

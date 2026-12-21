@@ -388,10 +388,13 @@ function FullStrip({
   sym,
   tick,
   pnl,
+  timeframe,
   children,
 }: {
   sym: string;
   tick?: Dec;
+  /** the timeframe picker (1m, 5m, 1h, ...), while the chart's controls are hidden */
+  timeframe?: ReactNode;
   /** today's PnL (wide screens), between "← Trade" and the price */
   pnl?: ReactNode;
   children?: ReactNode;
@@ -414,6 +417,7 @@ function FullStrip({
       >
         ←<span className="full-back-text"> Trade</span>
       </Link>
+      {timeframe}
       {pnl}
       <AiSpend />
       <span className="spacer" />
@@ -1864,6 +1868,21 @@ export function Charts({
             sym={sym}
             tick={product?.tick_size}
             pnl={orderCard ? <TodayPnl sym={sym} product={product} /> : null}
+            timeframe={
+              railMode || !bare ? null : (
+                <select
+                  className="full-res"
+                  aria-label="Resolution"
+                  data-testid="full-res"
+                  value={res}
+                  onChange={(e) => setRes(e.target.value)}
+                >
+                  {cfg.resolutions.map((r) => (
+                    <option key={r}>{r}</option>
+                  ))}
+                </select>
+              )
+            }
           >
             <button
               type="button"
@@ -2126,7 +2145,8 @@ export function Charts({
                   ))}
                 </select>
               )}
-              {!railMode && (
+              {/* full screen with the controls hidden: the timeframe is in the top line */}
+              {!railMode && !(standalone && bare) && (
                 <select
                   aria-label="Resolution"
                   value={res}

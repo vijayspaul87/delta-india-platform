@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Added (timeframe box on the full-screen chart)
+- The full-screen chart has a timeframe box (1m, 5m, 7m, 1h, ...) in its top line, next to ←,
+  while the controls are hidden (how phones open it), so the timeframe changes without
+  opening ☰. On a phone it takes the logo's place, so KILL SWITCH stays on screen. With the
+  controls showing, the box is among them as before.
+
 ### Added (the dip FRVP stays a day after it breaks, faded)
 - An automatic FRVP whose swing price has just run through (a dip broken by a new low, a top
   by a new high) no longer vanishes at once: it stays for 24 hours, drawn faded and named
