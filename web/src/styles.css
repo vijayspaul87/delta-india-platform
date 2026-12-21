@@ -3073,8 +3073,9 @@ span.inr.inline,
     font-size: 12px;
   }
 }
-/* very narrow phones (or large text): the change % goes first, then the symbol */
-@media (max-width: 380px) {
+/* narrow phones (or large text): the change % goes first (the price keeps its red / green),
+   then the symbol */
+@media (max-width: 420px) {
   .full-strip .full-stat {
     display: none;
   }
