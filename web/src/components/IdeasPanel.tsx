@@ -2,7 +2,7 @@ import { useState } from "react";
 import { put, type Dec } from "../api";
 import { fmt, price, time, signedUsd } from "../format";
 import { useAction, useQuery } from "../hooks";
-import { BASE } from "../router";
+import { Link } from "../router";
 import { Badge, Card, Empty, ErrorText, toast } from "./ui";
 
 /** GET /bot/ideas (api/routes/bot.py). */
@@ -284,11 +284,9 @@ export function IdeasPanel({
                         <b className={i.side === "buy" ? "pos" : "neg"}>
                           {i.side === "buy" ? "BUY" : "SELL"}
                         </b>{" "}
-                        <a
-                          href={`${BASE}/chart/${encodeURIComponent(i.symbol)}`}
-                        >
+                        <Link to={`/chart/${encodeURIComponent(i.symbol)}`}>
                           {i.symbol}
-                        </a>
+                        </Link>
                         {i.trend && i.trend !== "none" && (
                           <span className="muted small"> · 4h {i.trend}</span>
                         )}

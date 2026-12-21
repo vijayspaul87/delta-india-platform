@@ -5376,6 +5376,14 @@ label:has(> input[type="radio"]:first-child) {
   font-weight: 600;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
 }
+@media (min-width: 900px) {
+  /* wide screens: the empty corner under the price scale, off the RSI pane's labels */
+  .chart-chat-launch {
+    bottom: 6px;
+    right: 6px;
+    padding: 6px 12px;
+  }
+}
 .chart-chat {
   position: fixed;
   z-index: 60;

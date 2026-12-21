@@ -401,13 +401,13 @@ function FullStrip({
     <div className="full-strip" data-testid="full-strip">
       <WindowBrand />
       {children}
-      <a
+      <Link
         className="button small full-back"
-        href={`${BASE}/trade/${encodeURIComponent(sym)}`}
+        to={`/trade/${encodeURIComponent(sym)}`}
         aria-label="Back to Trade"
       >
         ← Trade
-      </a>
+      </Link>
       {pnl}
       <span className="spacer" />
       <span className="full-sym">{sym}</span>
@@ -638,9 +638,7 @@ export function Charts({
   /** a multi-chart panel: the icon rail on the left instead of the control rows */
   rail?: boolean;
 }) {
-  // the chart's own tab switches symbol in place (no page reload: that rebooted the whole app)
-  const [tabSym, setTabSym] = useState(symbol);
-  const sym = (standalone ? tabSym : symbol) ?? cfg.symbols[0] ?? "BTCUSD";
+  const sym = symbol ?? cfg.symbols[0] ?? "BTCUSD";
   // "⤢ Full screen" opens the chart in its own browser tab (standalone)
   const full = standalone;
   const narrow = useIsPhone(1000);
@@ -663,10 +661,9 @@ export function Charts({
     setResState(r);
     if (standalone) window.history.replaceState(null, "", chartTabUrl(sym, r));
   };
-  const pickTabSymbol = (s: string) => {
-    setTabSym(s);
-    window.history.replaceState(null, "", chartTabUrl(s, res));
-  };
+  // the chart's own tab switches symbol in place (a page reload rebooted the whole app)
+  const pickTabSymbol = (s: string) =>
+    navigate(`/chart/${encodeURIComponent(s)}?res=${encodeURIComponent(res)}`, true);
   const [mark, setMark] = useState(false);
   const [showInd, setShowInd] = useState(true);
   // value area (VAH / POC / VAL) and OB zones buy / sell ideas on 7m candles
@@ -2001,14 +1998,14 @@ export function Charts({
               ))}
             </RailFly>
             {standalone ? (
-              <a
+              <Link
                 className="rail-btn"
-                href={MULTI_TAB_URL}
+                to="/multichart/full"
                 aria-label="Multi-chart"
                 data-tip="Multi-chart"
               >
                 ▦
-              </a>
+              </Link>
             ) : (
               <a
                 className="rail-btn"
@@ -2048,13 +2045,13 @@ export function Charts({
                 </Link>
               )}
               {standalone && !railMode && (
-                <a
+                <Link
                   className="button small"
-                  href={MULTI_TAB_URL}
+                  to="/multichart/full"
                   aria-label="Multi-chart"
                 >
                   ▦ Multi-chart
-                </a>
+                </Link>
               )}
               {standalone && !railMode && (
                 // full screen has no app menu: the theme is picked here (same setting as the app)

@@ -251,7 +251,7 @@ export function ChartChat({ symbol, res }: { symbol: string; res: string }) {
     return (
       <button
         type="button"
-        className="chart-chat-launch"
+        className="primary chart-chat-launch"
         aria-label="Ask Jarvis about this chart"
         onClick={() => show(true)}
       >

@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Fixed (no more full-app reloads; chat button visible)
+- Moving between the chart's own tab, the multi-chart window and the app (← Trade, the logo,
+  ▦ Multi-chart, a symbol link in Ideas) reloaded the whole app and booted it again. It is now
+  a switch in place, as between the app's own screens. The app also fetches every screen's
+  file in the background after sign-in, so the first visit to a screen no longer shows
+  "Loading…".
+- The chart's 💬 Ask button was see-through in the HUD themes (they make plain buttons glass);
+  it is now a solid accent button, in the empty corner under the price scale on wide screens.
+
 ### Changed (trend box on the chart shows both sides)
 - The chart's trend box showed only "Probability of up trend". It now also shows
   "Probability of down trend" (the sell side; up and down add to 100%), the stronger side

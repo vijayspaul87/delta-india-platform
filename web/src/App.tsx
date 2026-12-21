@@ -22,7 +22,7 @@ import { Login } from "./pages/Login";
 import { Orders } from "./pages/Orders";
 import { Positions } from "./pages/Positions";
 import { Trade } from "./pages/Trade";
-import { BASE, match, usePath } from "./router";
+import { match, usePath } from "./router";
 import { JarvisAnywhere } from "./components/JarvisAnywhere";
 import { Charts } from "./pages/Charts";
 import { live } from "./stream";
@@ -30,7 +30,22 @@ import { live } from "./stream";
 /** A screen that is downloaded when first opened (the charts and trading screens load with
  * the app). After a deploy the old file is gone from the server: reload once to get the new
  * app instead of showing an error. */
+const pageLoaders: (() => Promise<unknown>)[] = [];
+
+/** After sign-in, fetch every screen's file in the background (one at a time, when the browser
+ * is idle), so opening any screen later is instant. */
+function preloadPages(): void {
+  const idle = (cb: () => void) =>
+    "requestIdleCallback" in window ? window.requestIdleCallback(cb) : setTimeout(cb, 300);
+  const next = (i: number) => {
+    const load = pageLoaders[i];
+    if (load) idle(() => void load().catch(() => undefined).then(() => next(i + 1)));
+  };
+  next(0);
+}
+
 function lazyPage<P>(load: () => Promise<ComponentType<P>>) {
+  pageLoaders.push(load);
   return lazy(async () => {
     try {
       const page = await load();
@@ -64,6 +79,9 @@ type Boot =
 
 export function App() {
   const [boot, setBoot] = useState<Boot>({ state: "loading" });
+  // the window's path: moving between the chart tab, the multi-chart window and the app is a
+  // client-side switch (no page reload, no second boot of the app)
+  const path = usePath();
 
   const load = useCallback(
     () =>
@@ -106,6 +124,10 @@ export function App() {
   useEffect(() => {
     if (locked) live.stop();
   }, [locked]);
+  const signedIn = boot.state === "in";
+  useEffect(() => {
+    if (signedIn) preloadPages();
+  }, [signedIn]);
 
   if (boot.state === "loading")
     return <div className="center muted">Loading…</div>;
@@ -131,7 +153,7 @@ export function App() {
         <Toasts />
       </>
     );
-  if (pathNow() === "/multichart/full")
+  if (path === "/multichart/full")
     // the multi-chart in its own tab: the whole window, no app menu
     return (
       <>
@@ -141,7 +163,7 @@ export function App() {
         <Toasts />
       </>
     );
-  const tab = match("/chart/:symbol", pathNow());
+  const tab = match("/chart/:symbol", path);
   if (tab)
     // the chart in its own browser tab ("⤢ Full screen"): the whole window, no app menu
     return (
@@ -220,9 +242,3 @@ function OrderSounds() {
   return null;
 }
 
-/** The app path now (without /app), for the top-level choice of the chart tab. */
-function pathNow(): string {
-  const p = window.location.pathname;
-  const rest = p.startsWith(BASE) ? p.slice(BASE.length) : p;
-  return rest.replace(/\/+$/, "") || "/";
-}

@@ -1416,6 +1416,11 @@ test("full-screen chart: symbol switches in place, chat window asks about the ch
   await expect(chat.locator(".chart-chat-msg.jv")).toContainText(/\d/);
   await chat.getByRole("button", { name: "Close the chat" }).click();
   await expect(chat).toHaveCount(0);
+  // back to the app and home: switched in place too (no second boot of the app)
+  await page.getByRole("link", { name: "Back to Trade" }).click();
+  await expect(page).toHaveURL(/\/app\/trade\/XAUTUSD$/);
+  await expect(page.getByRole("navigation", { name: "Main" }).first()).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { kept?: number }).kept)).toBe(1);
   errs.check();
 });
 

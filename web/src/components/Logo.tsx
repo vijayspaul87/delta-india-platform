@@ -1,4 +1,4 @@
-import { BASE } from "../router";
+import { Link } from "../router";
 // TradeArena logo: an "A" drawn as a rising chart, candles for its crossbar, over arena tiers.
 export function LogoMark({ size = 28 }: { size?: number }) {
   return (
@@ -88,9 +88,9 @@ export function Wordmark() {
  * a link home to the dashboard, as on most websites. */
 export function WindowBrand() {
   return (
-    <a
+    <Link
       className="window-brand"
-      href={`${BASE}/`}
+      to="/"
       aria-label="TradeArena home"
       title="Home: the dashboard"
     >
@@ -98,6 +98,6 @@ export function WindowBrand() {
       <span className="window-brand-name">
         <Wordmark />
       </span>
-    </a>
+    </Link>
   );
 }
