@@ -175,6 +175,14 @@ type Shown = Drawing & {
 const DAY = (t: number) =>
   new Date(t * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 
+/** Text at full strength on a faded (broken) FRVP, so its name and prices stay readable. */
+function solid(ctx: CanvasRenderingContext2D, text: string, x: number, y: number): void {
+  const a = ctx.globalAlpha;
+  ctx.globalAlpha = 1;
+  ctx.fillText(text, x, y);
+  ctx.globalAlpha = a;
+}
+
 const alpha = (hex: string, a: number) => {
   const n = parseInt(hex.slice(1), 16);
   return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
@@ -395,7 +403,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
         const sel = d.owner === this.selected || isDraft;
         if (d.kind === "frvp") {
           if (!b) continue;
-          ctx.globalAlpha = d.broken && !sel ? 0.4 : 1;
+          ctx.globalAlpha = d.broken && !sel ? 0.55 : 1;
           this.paintProfile(ctx, d, a, b, hr, vr, W, sel);
           ctx.globalAlpha = 1;
           continue;
@@ -505,7 +513,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
         ctx.font = `bold ${Math.round(10 * vr)}px system-ui, sans-serif`;
         const tw = ctx.measureText(d.name).width;
         ctx.fillStyle = "rgba(161, 98, 7, 1)";
-        ctx.fillText(d.name, Math.max(x1 + 4 * hr, W - tw - 96 * hr), (gy1 + gy2) / 2 + 4 * vr);
+        solid(ctx, d.name, Math.max(x1 + 4 * hr, W - tw - 96 * hr), (gy1 + gy2) / 2 + 4 * vr);
       }
     }
     // the histogram: up volume (teal) then down volume (red), up to 35 % of the range
@@ -538,18 +546,18 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
       if (!this.labels) return;
       ctx.font = `${Math.round(10 * vr)}px system-ui, sans-serif`;
       ctx.fillStyle = ctx.strokeStyle;
-      ctx.fillText(label, x2 + 4 * hr, y + 3 * vr);
+      solid(ctx, label, x2 + 4 * hr, y + 3 * vr);
     };
     line(pr.poc, 2, [], `${d.name ? d.name + " " : ""}POC ${pr.poc.toFixed(1)}`);
     if ((d.name || d.note) && this.labels) {
       ctx.font = `${Math.round(10 * vr)}px system-ui, sans-serif`;
       ctx.fillStyle = d.color;
       const head = [d.name, d.note].filter(Boolean).join(" · ");
-      ctx.fillText(head, x1 + 4 * hr, yTop - 16 * vr);
+      solid(ctx, head, x1 + 4 * hr, yTop - 16 * vr);
     }
     if (!pr.byVolume) {
       ctx.fillStyle = d.color;
-      ctx.fillText(
+      solid(ctx, 
         "time profile (no volume in these candles)",
         x1 + 4 * hr,
         yTop - 4 * vr,
