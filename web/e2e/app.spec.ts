@@ -460,6 +460,7 @@ test("chart indicator: built timeframes, probability table, settings saved on th
   await expect(page.getByTestId("indicator-table")).toContainText(
     "Probability of up trend",
   );
+  await expect(page.getByTestId("indicator-table")).toContainText("Probability of down trend");
   await page.getByTestId("indicators-menu").click();
   for (const label of ["EMA 13", "EMA 20", "EMA 50", "EMA 150", "RSI 14"])
     await expect(page.getByLabel(label)).toBeChecked();

@@ -103,6 +103,7 @@ import {
   cleanSettings,
   computeBayes,
   STRATEGY_NAME,
+  upDown,
   type BayesBar,
   warmupBars,
   type BayesResult,
@@ -2474,8 +2475,14 @@ export function Charts({
             <div className="indicator-table" data-testid="indicator-table">
               <div>
                 Probability of up trend:{" "}
-                <b className={t.posterior > 0.5 ? "pos" : "neg"}>
+                <b className={t.posterior > 0.5 ? "pos" : "muted"}>
                   {(t.posterior * 100).toFixed(1)}%
+                </b>
+              </div>
+              <div>
+                Probability of down trend:{" "}
+                <b className={t.posterior < 0.5 ? "neg" : "muted"}>
+                  {((1 - t.posterior) * 100).toFixed(1)}%
                 </b>
               </div>
               {showTable && (
@@ -2483,16 +2490,16 @@ export function Charts({
                   <thead>
                     <tr>
                       <th>MA</th>
-                      <th>Slow</th>
-                      <th>Fast</th>
+                      <th title="Chance of up / down on the slow average">Slow ↑ / ↓</th>
+                      <th title="Chance of up / down on the fast average">Fast ↑ / ↓</th>
                     </tr>
                   </thead>
                   <tbody>
                     {t.rows.map(([name, s, f]) => (
                       <tr key={name}>
                         <td>{name}</td>
-                        <td>{Number.isFinite(s) ? s.toFixed(2) : "—"}</td>
-                        <td>{Number.isFinite(f) ? f.toFixed(2) : "—"}</td>
+                        <td>{upDown(s)}</td>
+                        <td>{upDown(f)}</td>
                       </tr>
                     ))}
                   </tbody>

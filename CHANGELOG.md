@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Changed (trend box on the chart shows both sides)
+- The chart's trend box showed only "Probability of up trend". It now also shows
+  "Probability of down trend" (the sell side; up and down add to 100%), the stronger side
+  coloured. The table's Slow / Fast columns show each average's up / down chance
+  ("0.04 / 0.96").
+
 ### Added (chat with Jarvis on the chart)
 - **💬 Ask** on the chart (the Charts screen and the chart's own full-screen tab): a floating
   chat window you drag by its title bar anywhere on the screen, resize from its corner, shrink

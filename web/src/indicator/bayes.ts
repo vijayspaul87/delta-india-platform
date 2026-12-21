@@ -734,3 +734,8 @@ export function computeBayes(
     table,
   };
 }
+
+/** An MA's chance of an up trend and of a down trend: "0.04 / 0.96". */
+export function upDown(p: number): string {
+  return Number.isFinite(p) ? `${p.toFixed(2)} / ${(1 - p).toFixed(2)}` : "—";
+}

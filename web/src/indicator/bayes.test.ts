@@ -3,6 +3,7 @@ import {
   DEFAULTS,
   cleanSettings,
   computeBayes,
+  upDown,
   warmupBars,
   type BayesBar,
   type BayesSettings,
@@ -232,5 +233,12 @@ describe("Bayesian + OB indicator", () => {
     const n =
       r.longEntry.filter(Boolean).length + r.shortEntry.filter(Boolean).length;
     expect(n).toBeGreaterThan(0);
+  });
+});
+
+describe("trend box", () => {
+  it("shows the chance of an up trend and of a down trend", () => {
+    expect(upDown(0.04)).toBe("0.04 / 0.96");
+    expect(upDown(Number.NaN)).toBe("—");
   });
 });
