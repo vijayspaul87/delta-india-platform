@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Fixed (boxes in a row now share one height)
+- A scan of every screen (wide and phone, five themes) found controls side by side at different
+  heights; all fixed:
+  - the full-screen chart's top line (▴ Hide, ← Trade, the clock, KILL SWITCH) and the app's
+    top bar (clock, theme picker, KILL SWITCH): one 34 px height;
+  - small link-buttons (← Trade, ⤢ Full screen…) now match small buttons (they kept the big
+    size); on the chart's control row they match the pickers;
+  - Strategies: each strategy's state picker matches its Settings / Pause buttons;
+  - phones: text boxes match the buttons next to them (Jarvis Steer, Risk Add, Audit Refresh);
+    Soft and Compact themes included; Journal: a trade's "Ask about this…" box and its Ask button.
+- New browser test (web/e2e/layout.spec.ts) scans every screen for uneven control rows.
+
 ### Added (where the big buyers and sellers are)
 - New chart layer **Big orders** (rail "BG", in Show, or say "show big orders / whales on the
   BTC chart", also in Hindi and Kannada), the two views pro tools use (liquidity heatmaps such

@@ -177,6 +177,7 @@ export function Strategies({ name }: { name?: string } = {}) {
                       </div>
                       <div className="row">
                         <select
+                          className="small"
                           aria-label={`State of ${s.name}`}
                           value={s.state}
                           onChange={(e) =>
