@@ -59,6 +59,11 @@ describe("parseCommand", () => {
     expect(parseCommand("open btc chart without smc")).toMatchObject({ overlays: { smc: false } });
     expect(sayIn(parseCommand("show smart money on btc chart")!)).toContain("with smart money");
     expect(parseCommand("show my boss the btc chart")).not.toMatchObject({ overlays: { smc: true } });
+    // big orders layer: walls and big trades
+    expect(parseCommand("show big orders on the btc chart")).toMatchObject({ kind: "chart", overlays: { big: true } });
+    expect(parseCommand("show whales on gold chart")).toMatchObject({ symbol: "XAUTUSD", overlays: { big: true } });
+    expect(parseCommand("show buy walls on btc chart")).toMatchObject({ overlays: { big: true } });
+    expect(sayIn(parseCommand("show big orders on btc chart")!)).toContain("with big orders");
     expect(parseCommand("open multi chart")).toMatchObject({ kind: "page", path: "/multichart" });
   });
   it("leaves questions to Jarvis", () => {

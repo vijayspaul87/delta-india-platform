@@ -1904,3 +1904,25 @@ test("smart money: the real read on seeded candles answers without errors", asyn
   expect(Array.isArray(j.events) && Array.isArray(j.gaps) && Array.isArray(j.signals)).toBe(true);
   errs.check();
 });
+
+test("big orders: walls and big trades on the chart, from the order book and the trades", async ({
+  page,
+}) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await page.setViewportSize({ width: 1400, height: 860 });
+  await page.goto("/app/chart/BTCUSD?res=1m");
+  const answered = page.waitForResponse(/\/market\/bigflow\?/);
+  await page.getByTestId("chart-rail").getByRole("button", { name: "Show Big orders" }).click();
+  const r = await answered;
+  expect(r.status()).toBe(200);
+  const j = await r.json();
+  expect(j.walls.filter((w: { live: boolean }) => w.live).map((w: { side: string }) => w.side).sort()).toEqual(["buy", "sell"]);
+  expect(j.trades.map((t: { side: string }) => t.side)).toEqual(["buy", "sell"]);
+  // the switch stays on after a reload
+  await page.reload();
+  await expect(
+    page.getByTestId("chart-rail").getByRole("button", { name: "Show Big orders" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  errs.check();
+});

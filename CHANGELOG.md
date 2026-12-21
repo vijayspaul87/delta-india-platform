@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+### Added (where the big buyers and sellers are)
+- New chart layer **Big orders** (rail "BG", in Show, or say "show big orders / whales on the
+  BTC chart", also in Hindi and Kannada), the two views pro tools use (liquidity heatmaps such
+  as Bookmap / CoinGlass, and "big trades" bubbles):
+  - **Walls** (solid lines): big resting limit orders in the order book now, within 1.5 % of
+    the price: green buy walls (support) below, red sell walls (resistance) above, named with
+    their $ size and how long they have stood. The market data agent finds them in its full
+    local order book every 30 s (levels pooled in 0.05 % buckets; a wall is at least 4x the
+    side's usual bucket) and stores them (`book_walls`, migration 0062, kept 30 days). Walls
+    are intent: they can be pulled.
+  - **Big trades** (bubbles): market orders that filled, grouped per second and side (one
+    order sweeping several levels is one trade), at least 10x the usual size (and the top 1 %
+    once there are enough trades); green under the bar = big buy, red over it = big sell,
+    bigger bubble = bigger trade, the biggest six labelled with their $ size.
+- API `GET /market/bigflow?symbol=&hours=`; engine/analysis/bigflow.py.
+- Jarvis read tool `big_players` (walls now, walls pulled recently, big trades buys vs sells,
+  and how to read them); the chart chat uses it when you ask about the chart.
+
 ### Changed (full-screen chart top line on phones)
 - On a phone the full-screen chart's top line wrapped and cut off (a two-line "← Trade", no
   symbol, KILL SWITCH split and clipped). It is now one tidy row: logo, ☰, ←, the symbol

@@ -463,6 +463,10 @@ docs/JARVIS.md.
 - Tables (migration 0041): jarvis_tasks, jarvis_steps (the feed), jarvis_memory. API: GET
   /jarvis, /jarvis/steps?after=, /jarvis/tasks/{id}; POST /jarvis/ask (audited, budget),
   /jarvis/tasks/{id}/steer|finish|cancel. Screen: Jarvis (left rail).
+- Big orders: the market data agent records order book walls (big resting orders within
+  1.5 % of the price, from its full local book) every 30 s in `book_walls`; big trades come
+  from `ticks` grouped per second and side. GET /market/bigflow feeds the chart's Big orders
+  layer and Jarvis `big_players` (read only).
 - Chart chat: POST /jarvis/ask takes an optional `chart: {symbol, res}` (the floating 💬 Ask
   window on the chart). Free answers use that symbol; the AI prompt says which chart is open
   and asks for BUY / SELL / WAIT with entry, stop, target and reasons. It places nothing.

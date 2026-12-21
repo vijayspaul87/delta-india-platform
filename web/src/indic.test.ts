@@ -18,6 +18,8 @@ describe("Hindi and Kannada screen commands", () => {
     expect(parseCommand("ಚಾರ್ಟ್ ತೆರೆ")).toMatchObject({ kind: "chart", symbol: "BTCUSD" });
     expect(parseCommand("ಚಿನ್ನದ ಚಾರ್ಟ್ ಸ್ಮಾರ್ಟ್ ಮನಿ ತೋರಿಸು")).toMatchObject({ symbol: "XAUTUSD", overlays: { smc: true } });
     expect(parseCommand("गोल्ड चार्ट पर स्मार्ट मनी दिखाओ")).toMatchObject({ symbol: "XAUTUSD", overlays: { smc: true } });
+    expect(parseCommand("बिटकॉइन चार्ट पर बड़े ऑर्डर दिखाओ")).toMatchObject({ symbol: "BTCUSD", overlays: { big: true } });
+    expect(parseCommand("ಗೋಲ್ಡ್ ಚಾರ್ಟ್ ನಲ್ಲಿ ದೊಡ್ಡ ಆರ್ಡರ್ ತೋರಿಸು")).toMatchObject({ symbol: "XAUTUSD", overlays: { big: true } });
     expect(parseCommand("ಪೊಸಿಷನ್ ಪೇಜ್ ತೆರೆ")).toMatchObject({ kind: "page", path: "/positions" });
     expect(parseCommand("ನ್ಯೂಸ್ ತೋರಿಸು")).toMatchObject({ kind: "page", path: "/news" });
   });

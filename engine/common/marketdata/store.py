@@ -148,6 +148,21 @@ class MarketDataStore:
                 jsonx.dumps(s.bids).decode(), jsonx.dumps(s.asks).decode(),
             )  # fmt: skip
 
+    async def add_walls(self, symbol: str, ts: datetime, walls: list[dict[str, Any]]) -> None:
+        """Order book walls found in the full local book (engine/analysis/bigflow.py)."""
+        if not walls:
+            return
+        async with self.pool.acquire() as conn:
+            await conn.executemany(
+                "INSERT INTO book_walls (ts, symbol, side, price, bucket, size, mult) "
+                "VALUES ($1, $2, $3, $4, $5, $6, $7)",
+                [
+                    (ts, symbol, w["side"], Decimal(str(w["price"])),
+                     Decimal(str(w["bucket"])), Decimal(str(w["size"])), w["mult"])
+                    for w in walls
+                ],
+            )  # fmt: skip
+
     async def add_funding(self, f: FundingRate) -> None:
         nxt = us_to_dt(f.next_funding_us) if f.next_funding_us else None
         async with self.pool.acquire() as conn:

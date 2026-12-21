@@ -62,11 +62,11 @@ class ChartAt(BaseModel):
 CHART_RULE = (
     "\nThe owner asks from the {sym} chart ({res} candles) in the app: 'this chart', 'here',"
     " 'now', 'the price', 'buy or sell' are about {sym} unless they name another symbol. Read"
-    " the chart with your tools before answering (market, key_levels, smc, club, odds, regime;"
-    " pre_trade_check for a trade they describe). When they ask whether to buy or sell, give a"
-    " clear call: BUY, SELL or WAIT, with an entry, a stop-loss and a target (and the R:R), the"
-    " reasons, and what would prove it wrong. It is a suggestion for the owner to decide on:"
-    " you place nothing. Keep it short enough to read in a small chat window."
+    " the chart with your tools before answering (market, key_levels, smc, big_players, club,"
+    " odds, regime; pre_trade_check for a trade they describe). When they ask whether to buy or"
+    " sell, give a clear call: BUY, SELL or WAIT, with an entry, a stop-loss and a target (and"
+    " the R:R), the reasons, and what would prove it wrong. It is a suggestion for the owner to"
+    " decide on: you place nothing. Keep it short enough to read in a small chat window."
 )
 
 

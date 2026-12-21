@@ -85,6 +85,13 @@ class OrderBook:
         top = heapq.nlargest(n, self._bids.items(), key=lambda kv: kv[1][0])
         return [(p, v[1]) for p, v in top]
 
+    def levels(self) -> tuple[list[tuple[Decimal, Decimal]], list[tuple[Decimal, Decimal]]]:
+        """The whole book (bids, asks) as (price, size), for the wall finder."""
+        return (
+            [(p, Decimal(s)) for p, s in self._bids.values()],
+            [(p, Decimal(s)) for p, s in self._asks.values()],
+        )
+
     def checksum(self) -> int:
         a = ",".join(f"{p}:{s}" for p, s in self.asks(10))
         b = ",".join(f"{p}:{s}" for p, s in self.bids(10))

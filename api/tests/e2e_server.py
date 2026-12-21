@@ -161,10 +161,31 @@ async def market_feed(pool: asyncpg.Pool, bus: RedisBus, fake: FeedFake) -> None
                     jsonx.dumps(bids).decode(),
                     jsonx.dumps(asks).decode(),
                 )
+            # walls in the BTC book (the chart's Big orders layer): a buy wall under the price,
+            # a sell wall over it
+            m = fake.marks["BTCUSD"]
+            await pool.executemany(
+                "INSERT INTO book_walls (ts, symbol, side, price, bucket, size, mult)"
+                " VALUES ($1, 'BTCUSD', $2, $3, $3, $4, $5)",
+                [(now, "buy", (m - 150).quantize(Decimal(50)), Decimal(42_000), 12.0),
+                 (now, "sell", (m + 200).quantize(Decimal(50)), Decimal(30_000), 9.0)],
+            )  # fmt: skip
         await asyncio.sleep(0.5)
 
 
 async def seed(pool: asyncpg.Pool) -> str:
+    # an hour of small BTC trades and two big ones (the chart's Big orders bubbles)
+    now = datetime.now(UTC)
+    btc = Decimal(49_850)
+    small = [(now - timedelta(seconds=90 * i), "BTCUSD", btc, Decimal(5 + i % 20),
+              "taker" if i % 2 else "maker") for i in range(1, 40)]  # fmt: skip
+    big = [(now - timedelta(minutes=25), "BTCUSD", btc + 20, Decimal(6_000), "taker"),
+           (now - timedelta(minutes=12), "BTCUSD", btc - 30, Decimal(9_000), "maker")]  # fmt: skip
+    await pool.executemany(
+        "INSERT INTO ticks (ts, symbol, price, size, buyer_role) VALUES ($1, $2, $3, $4, $5)"
+        " ON CONFLICT DO NOTHING",
+        small + big,
+    )
     for p in PRODUCTS:
         raw = {**p, **EXTRA}
         await pool.execute(

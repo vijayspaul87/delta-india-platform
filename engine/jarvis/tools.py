@@ -1050,6 +1050,15 @@ async def smc(c: Ctx, a: dict[str, Any]) -> str:
     return text + " " + lab.record_text(await lab.smc_record(c.pool, sym, minutes))
 
 
+async def big_players(c: Ctx, a: dict[str, Any]) -> str:
+    """The chart's "Big orders" layer as words: order book walls (live and pulled) and the big
+    trades (market orders that filled), with what they usually mean."""
+    from engine.analysis import bigflow
+
+    hours = max(1.0, min(float(a.get("hours") or 24), 72.0))
+    return bigflow.bigflow_text(await bigflow.bigflow(c.pool, _sym(a), hours=hours))
+
+
 async def club(c: Ctx, a: dict[str, Any]) -> str:
     """The clubbed strategy (a confluence idea with the 4h trend after the 4h structure broke
     against it): where its two inputs stand now, and its backtest and paper record."""
@@ -1493,6 +1502,14 @@ TOOLS: tuple[Tool, ...] = (
          " Ideas only: it places nothing.",
          _obj({"symbol": SYM, "minutes": {"type": "integer", "minimum": 1, "maximum": 240},
                "days": {"type": "number", "minimum": 1, "maximum": 30}}, ["symbol"]), smc),
+    Tool("big_players", "read", "Where the big buyers and sellers are, as the chart's Big orders"
+         " layer shows: walls in the order book now (big resting limit orders within 1.5% of the"
+         " price: buy walls below, sell walls above, size in $, how long they have stood) and"
+         " walls pulled recently, plus the big trades (market orders that filled, far above the"
+         " usual size) of the last hours, buys vs sells. Walls are intent and can vanish; big"
+         " trades are fact.",
+         _obj({"symbol": SYM, "hours": {"type": "number", "minimum": 1, "maximum": 72}},
+              ["symbol"]), big_players),
     Tool("club", "read", "The clubbed strategy (club_pullback): the one combination of the"
          " platform's own signals that held up when all of them were tested together. A 30m"
          " confluence idea counts only with the 4h trend (close vs EMA 50) and after the 4h"

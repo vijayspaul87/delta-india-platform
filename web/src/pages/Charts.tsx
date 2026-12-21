@@ -72,6 +72,7 @@ import {
   saveStudies,
   type StudyPrefs,
 } from "../indicator/studies";
+import { bigMarkers, wallLines, type BigFlow } from "../bigflow";
 import { obLines, obMarkers, type ObSignals } from "../obSignals";
 import {
   SMC_GUIDE,
@@ -151,6 +152,7 @@ const TOOL_GLYPH: Record<Tool, string> = {
 const VA_KEY = "ta.chart.va";
 const OB_KEY = "ta.chart.ob";
 const SMC_KEY = "ta.chart.smc"; // smart money concepts on the chart's own timeframe
+const BIG_KEY = "ta.chart.big"; // big buyers / sellers: order book walls and big trades
 const LIVE_FRVP_KEY = "ta.chart.livefrvp";
 const TL_KEY = "ta.chart.trendlines";
 const ZONES_KEY = "ta.chart.zones"; // supply / demand order-block zones
@@ -249,6 +251,8 @@ export const LAYER_NOTE: Record<string, string> = {
   "Auto trend":
     "Blue dashed: the 30m trend lines (from the 5-day high through the latest lower high = LH, from the 5-day low through the latest higher low = HL). Every timeframe draws its own: below 30m cyan minor lines too (e.g. LH 5m), above 30m its own blue lines (e.g. LH 4h). Down trend: sell near LH; up trend: buy near HL. A close through a line: the trend may be turning.",
   SMC: "Smart money on this timeframe: CHoCH ↑/↓ (purple) = structure changed side, BOS = it broke on; $ = a wick took the highs / lows and closed back; dotted teal / pink lines = open bullish / bearish fair value gaps; grey dotted = the range middle (buy in the discount half, sell in premium). Teal ▲ BUY / pink ▼ SELL (score /3) = price came back into a gap on the side of the structure: entry, stop and 2R lines, and Use in the order card. Only the newest marks carry words; older ones stay as bare marks. Ideas only: you confirm every order. Every word explained: ? Guide.",
+  "Big orders":
+    "Where the big players are. Solid lines = walls in the order book now: big resting limit orders (green buy wall below = support, red sell wall above = resistance), with their $ size and how long they have stood. Walls are intent: they can be pulled. Bubbles = big trades that filled (green under the bar = a big market buy, red over it = a big market sell), bigger bubble = bigger trade. A wall the price stalls at is real; one that vanishes as price nears was bait.",
   Drawings: "Your own lines, levels and boxes (Draw menu).",
   Table: "The Bayesian indicator's moving-average table.",
   Labels:
@@ -674,6 +678,7 @@ export function Charts({
   const [showOB, setShowOB] = useState(() => loadFlag(OB_KEY));
   const [showSig, setShowSig] = useState(() => loadFlag(SIG_KEY, false));
   const [showSmc, setShowSmc] = useState(() => loadFlag(SMC_KEY, false));
+  const [showBig, setShowBig] = useState(() => loadFlag(BIG_KEY, false));
   const [showZones, setShowZones] = useState(() => loadFlag(ZONES_KEY));
   const [showDrawn, setShowDrawn] = useState(() => loadFlag(DRAWN_KEY));
   const [showTable, setShowTable] = useState(() => loadFlag(TABLE_KEY, false));
@@ -696,6 +701,11 @@ export function Charts({
   );
   const smcData =
     showSmc && smcq.data?.minutes === smcM ? smcq.data : undefined;
+  const bigq = useQuery<BigFlow>(
+    showBig ? `/market/bigflow${qs({ symbol: sym, hours: 24 })}` : null,
+    { pollMs: 30_000 },
+  );
+  const bigData = showBig && bigq.data?.symbol === sym ? bigq.data : undefined;
   const [own, setOwnState] = useState<OwnMode>(loadOwnMode);
   const setOwn = (m: OwnMode) => {
     setOwnState(m);
@@ -1081,6 +1091,7 @@ export function Charts({
       ...indMarks,
       ...obMarks,
       ...smcMarkers(smcData, minutes),
+      ...bigMarkers(bigData, minutes),
     ]
       .sort((a, b) => (a.time as number) - (b.time as number))
       .map((m) => (wide ? { ...m, text: "" } : m));
@@ -1097,6 +1108,7 @@ export function Charts({
     showSig,
     obq.data,
     smcData,
+    bigData,
     wide,
   ]);
 
@@ -1135,6 +1147,24 @@ export function Charts({
       }),
     );
   }, [smcData, sym, showLabels]);
+
+  // big buyers / sellers: the walls in the order book now, as solid lines
+  const bigPx = useRef<IPriceLine[]>([]);
+  useEffect(() => {
+    const s = series.current;
+    if (!s) return;
+    bigPx.current.forEach((l) => s.removePriceLine(l));
+    bigPx.current = wallLines(bigData).map((l) =>
+      s.createPriceLine({
+        price: l.price,
+        color: l.color,
+        title: showLabels ? l.title : "",
+        lineWidth: 2,
+        lineStyle: LineStyle.Solid,
+        axisLabelVisible: showLabels,
+      }),
+    );
+  }, [bigData, sym, showLabels]);
 
   // the "Labels" chip: EMA names and the drawings' text (lines stay)
   useEffect(() => {
@@ -1464,6 +1494,7 @@ export function Charts({
       if (o.va !== undefined) flag(VA_KEY, setShowVA, o.va);
       if (o.ob !== undefined) flag(OB_KEY, setShowOB, o.ob);
       if (o.smc !== undefined) flag(SMC_KEY, setShowSmc, o.smc);
+      if (o.big !== undefined) flag(BIG_KEY, setShowBig, o.big);
       if (c.draw) setDrawWant(r);
     };
     onDraw.current = () => {
@@ -1678,6 +1709,12 @@ export function Charts({
     ["Signals", "Sg", showSig, (on: boolean) => flag(SIG_KEY, setShowSig, on)],
     ["Ideas", "I", showOB, (on: boolean) => flag(OB_KEY, setShowOB, on)],
     ["SMC", "SM", showSmc, (on: boolean) => flag(SMC_KEY, setShowSmc, on)],
+    [
+      "Big orders",
+      "BG",
+      showBig,
+      (on: boolean) => flag(BIG_KEY, setShowBig, on),
+    ],
     [
       "Zones",
       "Z",

@@ -441,6 +441,20 @@ async def recent_trades(
     ]
 
 
+@router.get("/market/bigflow")
+async def bigflow_route(
+    symbol: str = Query("BTCUSD", max_length=20, pattern=r"^[A-Za-z0-9_]+$"),
+    hours: float = Query(24, gt=0, le=72),
+    c: Ctx = Depends(ctx),  # noqa: B008
+) -> dict[str, Any]:
+    """Big buyers and sellers (engine/analysis/bigflow.py): order book walls (big resting
+    orders, live and recently pulled) and big trades (market orders far above the usual size),
+    for the chart's "Big orders" layer."""
+    from engine.analysis.bigflow import bigflow
+
+    return await bigflow(c.st.pool, symbol.upper(), hours=hours)
+
+
 @router.get("/market/smc")
 async def smc_route(
     symbol: str = Query("BTCUSD", max_length=20),

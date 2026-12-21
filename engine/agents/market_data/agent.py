@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
+from engine.analysis.bigflow import find_walls
 from engine.common.bus import RedisBus
 from engine.common.clock import Clock, SystemClock
 from engine.common.delta.client import DeltaClient
@@ -63,6 +64,8 @@ class MarketDataConfig:
     mark_candles: bool = True
     book_snapshot_interval_s: float = 10.0
     book_snapshot_depth: int = 20
+    # big resting orders in the full book, for the chart's "Big orders" layer (bigflow.py)
+    walls_interval_s: float = 30.0
     candle_verify_interval_s: float = 60.0
     product_refresh_interval_s: float = 3600.0
     health_interval_s: float = 5.0
@@ -186,6 +189,7 @@ class MarketDataAgent:
         cfg = self.cfg
         periodic = [
             (cfg.book_snapshot_interval_s, self._snapshot_books),
+            (cfg.walls_interval_s, self._record_walls),
             (cfg.candle_verify_interval_s, self._verify_candles),
             (cfg.product_refresh_interval_s, self._refresh_products),
             (cfg.health_interval_s, self._publish_health),
@@ -555,6 +559,15 @@ class MarketDataAgent:
             )
             await self.store.add_book_snapshot(snap)
             await self._publish([snap])
+
+    async def _record_walls(self) -> None:
+        for book in self.books.values():
+            if not book.ready or book.ts_us is None:
+                continue
+            bids, asks = book.levels()
+            walls = find_walls(bids, asks)
+            if walls:
+                await self.store.add_walls(book.symbol, _now_dt(self.clock), walls)
 
     async def _publish(self, events: list[Event]) -> None:
         if not events:

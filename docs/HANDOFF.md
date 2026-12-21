@@ -22,6 +22,9 @@ the autopilot and Jarvis books stay paper until the owner turns each one live.
 
 ## What is built (pointers, newest first)
 
+- Big orders (engine/analysis/bigflow.py, web/src/bigflow.ts, chart layer "Big orders"):
+  walls from the market data agent's full local book every 30 s (`book_walls`, 0062) and big
+  trades from `ticks` grouped per second; `GET /market/bigflow`; Jarvis `big_players`.
 - Chart chat (web/src/components/ChartChat.tsx, on Charts and the full-screen chart tab,
   not on multi-chart panels): floating, draggable window; `POST /jarvis/ask` with
   `chart: {symbol, res}` (api/routes/jarvis.py `ChartAt`, `CHART_RULE`, `chart_text`).
