@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  brokenSwings,
   computeProfile,
   swingChain,
   swingLeg,
@@ -168,5 +169,31 @@ describe("swing chain (an FRVP from every swing broken)", () => {
     expect(chain.some((p) => Math.round(p.price) === 300)).toBe(false);
     // the lows 150 and 120 are broken by the 100 low; 200 and 180 stand
     expect(chain.map((p) => Math.round(p.price))).toEqual([200, 180]);
+  });
+
+  it("a dip price just ran through keeps its FRVP (faded) for a day, while price is near", () => {
+    // legs of 2 days: 200, 250, a 150 dip, 220, then down through the dip to 148.5
+    const bars = path([200, 250, 150, 220, 148.5], 96);
+    const last = bars[bars.length - 1]!;
+    expect(swingChain(bars).some((p) => Math.round(p.price) === 150)).toBe(false);
+    const br = brokenSwings(bars);
+    expect(br.map((p) => [p.kind, Math.round(p.price)])).toEqual([["low", 150]]);
+    expect(last.time - br[0]!.brokeAt).toBeLessThan(3 * 3600); // broken in the last hours
+    // a day and more later (price still there): gone
+    const flat = (n: number, p: number) =>
+      Array.from({ length: n }, (_, i) => ({
+        time: last.time + (i + 1) * 1800,
+        open: p,
+        close: p,
+        high: p + 0.2,
+        low: p - 0.2,
+        volume: 1,
+      }));
+    expect(brokenSwings([...bars, ...flat(10, 148.5)]).length).toBe(1);
+    expect(brokenSwings([...bars, ...flat(50, 148.5)])).toEqual([]);
+    // price ran on, more than 1.5 % away: gone
+    expect(brokenSwings([...bars, ...flat(2, 145)])).toEqual([]);
+    expect(brokenSwings(bars, 0)).toEqual([]);
+    expect(brokenSwings([])).toEqual([]);
   });
 });

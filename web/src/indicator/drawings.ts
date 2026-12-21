@@ -13,6 +13,7 @@ import type {
 } from "lightweight-charts";
 import {
   computeProfile,
+  brokenSwings,
   swingChain,
   swingLeg,
   type OHLCV,
@@ -167,6 +168,8 @@ type Shown = Drawing & {
   name?: string;
   /** what the automatic FRVP is anchored at */
   note?: string;
+  /** an automatic FRVP from a swing price went past lately: drawn faded */
+  broken?: boolean;
 };
 
 const DAY = (t: number) =>
@@ -283,10 +286,21 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
           b: { t: last.time, p: p.price },
           note: `swing ${p.kind} ${DAY(p.time)} (auto, live)`,
         });
+      // the dips / tops price ran through in the last day, faded (newest first)
+      for (const p of brokenSwings(this.swingSource()).reverse())
+        autos.push({
+          ...d,
+          id: `${item.id}~${p.time}`,
+          owner: item.id,
+          a: { t: p.time, p: p.price },
+          b: { t: last.time, p: p.price },
+          note: `swing ${p.kind} ${DAY(p.time)}, broken ${DAY(p.brokeAt)} (auto, faded)`,
+          broken: true,
+        });
     }
     let n = 0;
     return [...autos, ...rest].map((d) =>
-      d.kind === "frvp" ? { ...d, name: `FRVP ${++n}` } : d,
+      d.kind === "frvp" ? { ...d, name: `FRVP ${++n}${d.broken ? " (broken)" : ""}` } : d,
     );
   }
 
@@ -380,7 +394,10 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
         const isDraft = !!this.draft && d.owner === this.draft.id;
         const sel = d.owner === this.selected || isDraft;
         if (d.kind === "frvp") {
-          if (b) this.paintProfile(ctx, d, a, b, hr, vr, W, sel);
+          if (!b) continue;
+          ctx.globalAlpha = d.broken && !sel ? 0.4 : 1;
+          this.paintProfile(ctx, d, a, b, hr, vr, W, sel);
+          ctx.globalAlpha = 1;
           continue;
         }
         ctx.strokeStyle = d.color;

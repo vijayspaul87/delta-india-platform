@@ -219,10 +219,47 @@ function turn(bars: OHLCV[], i: number, kind: Pivot["kind"]): boolean {
  * A swing price has gone past since (a lower low after a low, a higher high after a high) is
  * dropped: its profile only repeats the others. */
 export function swingChain(bars: OHLCV[], max = SWING_CHAIN): Pivot[] {
-  const live = swingLeg(bars);
-  if (!live || max <= 0) return [];
-  const out: Pivot[] = [];
+  if (max <= 0 || !bars.length) return [];
   const last = bars[bars.length - 1]!.time;
+  return walkChain(bars)
+    .filter((p) => !broken(bars, p, last))
+    .slice(-max);
+}
+
+/** How long (hours) a broken swing keeps its FRVP, drawn faded, after price went past it. */
+export const BROKEN_HOURS = 24;
+/** ... and only while price is within this % of the swing (further away it says nothing). */
+export const BROKEN_NEAR_PCT = 1.5;
+/** At most this many broken swings are kept. */
+export const BROKEN_MAX = 2;
+
+/** A swing price went past in the last BROKEN_HOURS: its profile (the dip or the top the move
+ * just ran through) is still worth seeing, faded. */
+export interface BrokenPivot extends Pivot {
+  /** when price first went past it */
+  brokeAt: number;
+}
+
+/** The swings of the chain broken in the last BROKEN_HOURS with price still within
+ * BROKEN_NEAR_PCT of them, newest last, at most `max` (BROKEN_MAX). */
+export function brokenSwings(bars: OHLCV[], max = BROKEN_MAX): BrokenPivot[] {
+  if (max <= 0 || !bars.length) return [];
+  const lastBar = bars[bars.length - 1]!;
+  const out: BrokenPivot[] = [];
+  for (const p of walkChain(bars)) {
+    const at = breakTime(bars, p, lastBar.time);
+    if (at === null || lastBar.time - at > BROKEN_HOURS * 3600) continue;
+    if ((Math.abs(lastBar.close - p.price) / p.price) * 100 > BROKEN_NEAR_PCT) continue;
+    out.push({ ...p, brokeAt: at });
+  }
+  return out.slice(-max);
+}
+
+/** Every earlier swing the chain walks back through, oldest first (broken ones included). */
+function walkChain(bars: OHLCV[]): Pivot[] {
+  const live = swingLeg(bars);
+  if (!live) return [];
+  const out: Pivot[] = [];
   // the last big swing starts at its low (an up leg) or its high (a down leg)
   let at = live.from;
   let kind: Pivot["kind"] = live.dir === "up" ? "low" : "high";
@@ -244,15 +281,22 @@ export function swingChain(bars: OHLCV[], max = SWING_CHAIN): Pivot[] {
     });
     [at, kind] = [best.time, want];
   }
-  return out.filter((p) => !broken(bars, p, last)).slice(-max);
+  return out;
 }
 
 /** Price has gone past a swing since it formed (up to `until`). */
 function broken(bars: OHLCV[], p: Pivot, until: number): boolean {
-  return bars.some(
-    (b) =>
+  return breakTime(bars, p, until) !== null;
+}
+
+/** The first candle (up to `until`) that went past a swing, or null. */
+function breakTime(bars: OHLCV[], p: Pivot, until: number): number | null {
+  for (const b of bars)
+    if (
       b.time > p.time &&
       b.time <= until &&
-      (p.kind === "high" ? b.high > p.price : b.low < p.price),
-  );
+      (p.kind === "high" ? b.high > p.price : b.low < p.price)
+    )
+      return b.time;
+  return null;
 }

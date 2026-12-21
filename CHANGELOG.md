@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Added (the dip FRVP stays a day after it breaks, faded)
+- An automatic FRVP whose swing price has just run through (a dip broken by a new low, a top
+  by a new high) no longer vanishes at once: it stays for 24 hours, drawn faded and named
+  "FRVP N (broken)", with its POC and yellow gaps (and in the trading panel's levels), while
+  price is within 1.5 % of it; at most the 2 newest. Old support often turns into resistance on
+  the way back, and that is where these levels sit.
+
 ### Added (a clear call in the What's happening popup)
 - 💡 Explain now opens with **BUY, SELL or WAIT** and where to get in, the stop and the
   target, from who is in control and the nearest walls (the day's range when there are none):
