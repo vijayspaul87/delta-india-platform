@@ -155,6 +155,30 @@ export function TodayPnl({ sym, product }: { sym: string; product?: Product }) {
   );
 }
 
+/** The open position on this symbol for the full-screen chart's top line, under the price:
+ * "+$38.20" (live, at the live mark), green in profit, red in loss; side, size and entry on
+ * hover (the size is on the chart's entry line). Nothing when flat. For screens without the order card (phones), so the PnL is always in sight. */
+export function PositionPnl({ sym, product }: { sym: string; product?: Product }) {
+  const mark = useMark(sym);
+  const positions = useQuery<Position[]>("/positions", {
+    topics: ["positions"],
+    pollMs: 15_000,
+  });
+  const pos = positions.data?.find((x) => x.symbol === sym && (num(x.size) ?? 0) !== 0);
+  if (!pos) return null;
+  const size = num(pos.size) ?? 0;
+  const v = unrealizedPnl(pos.size, pos.entry_price, mark ?? pos.mark_price, product);
+  return (
+    <span
+      className={`full-pos ${cls(v)}`}
+      data-testid="full-pos"
+      title={`Open ${size > 0 ? "long" : "short"} ${Math.abs(size)} from ${String(pos.entry_price)}: live PnL (before fees)`}
+    >
+      {usd(v)}
+    </span>
+  );
+}
+
 /**
  * The full-screen chart's order card (top right): the open position with its
  * live PnL, stop-loss / take-profit and Close buttons, and LONG / SHORT. LONG / SHORT open the

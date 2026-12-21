@@ -5863,3 +5863,15 @@ header.top .clock,
     display: none;
   }
 }
+/* the full screen's price with the open position's live PnL under it (phones: no order card) */
+.full-quote {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.1;
+}
+.full-pos {
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}

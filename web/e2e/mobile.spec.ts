@@ -402,6 +402,26 @@ test("trade chart: taller on phones, full screen and back", async ({
   await page.evaluate(() => localStorage.setItem("ta.trade.view", "advanced"));
   await page.goto("/app/trade/BTCUSD");
   await page.getByRole("tab", { name: "Chart" }).click();
+  // an open long (whatever earlier tests did to the seeded one), for the PnL under the price
+  await page.context().route("**/positions", (r) =>
+    r.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify([
+        {
+          symbol: "BTCUSD",
+          product_id: 27,
+          size: "10",
+          entry_price: "49000",
+          liquidation_price: "40000",
+          margin: "5",
+          unrealized_pnl: "1",
+          realized_pnl: "0",
+          mark_price: "49100",
+          updated_at: new Date().toISOString(),
+        },
+      ]),
+    }),
+  );
   const vh = page.viewportSize()!.height;
   const chart = page.getByTestId("chart");
   await expect(chart).toBeVisible();
@@ -424,6 +444,10 @@ test("trade chart: taller on phones, full screen and back", async ({
   // the full screen shows the live price and has a way back to Trade (no clock on phones)
   await expect(tab.getByTestId("full-price")).toHaveText(/\d/);
   await expect(tab.getByTestId("clock")).toBeHidden();
+  // the open position's live PnL sits under the price (no order card on a phone)
+  await expect(tab.getByTestId("full-pos")).toHaveText(/^[+−-]?\$[\d.,]+$/);
+  await expect(tab.getByTestId("full-pos")).toHaveClass(/pos|neg|muted/);
+  await expect(tab.getByTestId("full-pos")).toHaveAttribute("title", /^Open long 10 from 49000/);
   // the timeframe is in the top line (controls hidden on a phone), with KILL SWITCH on screen
   const tf = tab.getByTestId("full-res");
   await tf.selectOption("1h");

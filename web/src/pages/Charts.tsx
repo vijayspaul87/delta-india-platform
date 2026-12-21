@@ -95,7 +95,7 @@ import { decimalsOf, num, pct, price } from "../format";
 import { KillSwitch } from "../components/KillSwitch";
 import { useMark, useQuery } from "../hooks";
 import { Clock } from "../components/Clock";
-import { ChartOrderCard, TodayPnl } from "../components/ChartOrderCard";
+import { ChartOrderCard, PositionPnl, TodayPnl } from "../components/ChartOrderCard";
 import { useIsPhone } from "./QuickTrade";
 import { collectLevels, type Level } from "../levels";
 import { ChartRail, RailFly } from "../components/ChartRail";
@@ -389,12 +389,15 @@ function FullStrip({
   tick,
   pnl,
   timeframe,
+  position,
   children,
 }: {
   sym: string;
   tick?: Dec;
   /** the timeframe picker (1m, 5m, 1h, ...), while the chart's controls are hidden */
   timeframe?: ReactNode;
+  /** the open position's live PnL, under the price (screens without the order card) */
+  position?: ReactNode;
   /** today's PnL (wide screens), between "← Trade" and the price */
   pnl?: ReactNode;
   children?: ReactNode;
@@ -425,8 +428,11 @@ function FullStrip({
         <span className="full-sym-long">{sym}</span>
         <span className="full-sym-short">{sym.replace(/USDT?$/, "")}</span>
       </span>
-      <span className={`full-price ${dir}`} data-testid="full-price">
-        {price(mark ?? undefined, tick)}
+      <span className="full-quote">
+        <span className={`full-price ${dir}`} data-testid="full-price">
+          {price(mark ?? undefined, tick)}
+        </span>
+        {position}
       </span>
       <span className={`full-stat ${dir}`}>{pct(q?.change_24h_pct)}</span>
       <span className="full-stat full-extra muted">
@@ -1868,6 +1874,7 @@ export function Charts({
             sym={sym}
             tick={product?.tick_size}
             pnl={orderCard ? <TodayPnl sym={sym} product={product} /> : null}
+            position={orderCard ? null : <PositionPnl sym={sym} product={product} />}
             timeframe={
               railMode || !bare ? null : (
                 <select

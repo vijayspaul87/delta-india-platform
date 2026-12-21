@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Added (live PnL on the full-screen chart on phones)
+- With a position open, the full-screen chart shows its live PnL under the price in the top
+  line ("+$38.20", green in profit, red in loss, at the live mark, before fees), on every
+  screen without the order card (phones, and wide screens with the controls hidden). Hold or
+  hover it for the side, size and entry. Wide screens keep Realized / Open / Total.
+
 ### Added (timeframe box on the full-screen chart)
 - The full-screen chart has a timeframe box (1m, 5m, 7m, 1h, ...) in its top line, next to ←,
   while the controls are hidden (how phones open it), so the timeframe changes without
