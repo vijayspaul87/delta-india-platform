@@ -189,9 +189,13 @@ async def test_guard_protects_position_opened_outside(platform, pg_pool, bus):
     (body,) = [b for _, p, b in fake.calls if p == "/v2/orders/bracket"]
     assert body["product_id"] == 84 and body["stop_loss_order"]["stop_price"] == "49750.00"
     assert body["take_profit_order"]["stop_price"] == "50500.00"
-    row = await pg_pool.fetchrow(
-        "SELECT origin, status FROM order_intents WHERE action = 'set_position_bracket'"
-    )
+    for _ in range(50):  # the intent turns "done" just after the exchange call (slow CI)
+        row = await pg_pool.fetchrow(
+            "SELECT origin, status FROM order_intents WHERE action = 'set_position_bracket'"
+        )
+        if row and row["status"] == "done":
+            break
+        await asyncio.sleep(0.1)
     assert row["origin"] == "guard" and row["status"] == "done"
     for _ in range(40):  # reconciliation syncs the bracket orders
         n = await pg_pool.fetchval(
