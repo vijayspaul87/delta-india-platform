@@ -289,3 +289,19 @@ def test_new_risk_rules_only_tighten_through_jarvis():
     assert not T._tightens("daily_loss_at_stops", True, False)
     assert {"min_stop_pct", "min_rr", "daily_loss_at_stops"} <= set(T.GUARD_KEYS)
     assert T.BY_NAME["odds"].tier == "read"
+
+
+def test_signal_records_are_free_brain_rules():
+    """The conviction score, Claude's signals, research and tune-up answer without the AI."""
+    from engine.jarvis import brain
+
+    for q, tool in (
+        ("show me the conviction board", "conviction_board"),
+        ("any strong buy signals today?", "conviction_board"),
+        ("what are claude's signals", "claude_signals"),
+        ("which strategy of the week", "claude_signals"),
+        ("what did the nightly research find", "research_notes"),
+        ("show the weekly tune-up", "strategy_tuneup"),
+    ):
+        hit = asyncio.run(brain.match(None, q))
+        assert hit is not None and hit.calls[0]["tool"] == tool, q

@@ -42,3 +42,24 @@ async def test_claude_side_read_from_market_calls(pg_pool):
         " 'SELL', 'sell', 100, 101, 98, 0, 0, 0, 'high', '', '')"
     )  # fmt: skip
     assert await C.latest_claude(pg_pool, "BTCUSD") == "sell"
+
+
+async def test_conviction_runs_without_the_subscription(pg_pool, bus, monkeypatch):
+    """No subscription and no key: the reviewer is off, but the conviction alerts keep firing."""
+    from engine.agents.reviewer import ReviewerAgent
+    from engine.analysis import trend
+
+    async def fake_report(_pool, sym):
+        return rep(sym, {"daily": 1, "4h": 1, "1h": 1, "15m": 1})
+
+    monkeypatch.setattr(trend, "load_report", fake_report)
+    from datetime import UTC, datetime
+
+    from engine.common.config import Settings
+
+    no_ai = Settings(anthropic_api_key="", claude_code_oauth_token="", ai_checkin_symbols="BTCUSD")
+    agent = ReviewerAgent(no_ai, pg_pool, bus, client=None)
+    assert agent.on is False  # no AI at all
+    await agent.convictions(datetime.now(UTC))
+    alerts = [d for _, k, d in await bus.read(ALERTS) if k == C.SOURCE]
+    assert len(alerts) == 1 and alerts[0]["symbol"] == "BTCUSD"

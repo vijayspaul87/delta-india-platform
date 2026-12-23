@@ -329,6 +329,12 @@ class ReviewerAgent:
                 except Exception:
                     self.stats["errors"] = self.stats.get("errors", 0) + 1
                     log.exception("reviewer cycle failed")
+            else:
+                try:  # no subscription / key: the alerts that need no AI keep firing
+                    await self.convictions(datetime.now(UTC))
+                except Exception:
+                    self.stats["errors"] = self.stats.get("errors", 0) + 1
+                    log.exception("conviction failed")
             await self.bus.heartbeat(
                 AGENT,
                 {"agent": AGENT, "ts": time.time(), "on": self.on, **self.stats},

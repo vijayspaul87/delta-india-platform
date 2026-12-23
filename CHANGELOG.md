@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Changed (alerts and Jarvis without the subscription)
+- The conviction score (STRONG alerts, paper trades) runs with or without the Claude subscription;
+  before, the whole reviewer loop was off without AI.
+- Jarvis's free brain answers the signal records without AI: conviction board, Claude's signals
+  and the strategy of the week, nightly research, weekly tune-up.
+- Still AI-only, so they pause without the subscription: Claude's own 10-minute signals and the
+  nightly research session.
+
 ### Changed (AI on the subscription only)
 - When the Claude subscription is on (CLAUDE_CODE_OAUTH_TOKEN), a failed call is now an error,
   not a silent retry on the API key. The retry is opt-in: AI_CLI_FALLBACK_API=true.

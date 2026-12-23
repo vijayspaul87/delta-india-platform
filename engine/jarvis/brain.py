@@ -67,6 +67,14 @@ SEEDS: list[tuple[str, re.Pattern[str]]] = [
     ("backtest_results", re.compile(r"\bbacktest (results?|found|say)\b|\bbest strategy\b|"
                                     r"\bwhat did the backtest\b")),
     ("my_book", re.compile(r"\byour (own )?(paper )?(book|trades|record)\b|\bjarvis'?s? book\b")),
+    # the signal records: free, whatever the subscription says
+    ("conviction_board", re.compile(r"\bconviction\b|\bstrong (buy|sell)s?\b|"
+                                    r"\bscore\b.*\b(trade|signal)s?\b")),
+    ("claude_signals", re.compile(r"\bclaude'?s? (signals?|calls?|buy|sell)\b|\bbuy or sell\b|"
+                                  r"\bstrategy of the week\b")),
+    ("research_notes", re.compile(r"\bresearch\b.*\b(ideas?|notes?|find|found|held)\b|"
+                                  r"\bresearch\b$")),
+    ("strategy_tuneup", re.compile(r"\btune[- ]?up\b|\bweekly (tune|test|backtest)\b")),
 ]  # fmt: skip
 
 _NUM = r"(\d+(?:\.\d+)?)"
