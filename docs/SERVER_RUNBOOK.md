@@ -242,7 +242,12 @@ Access application**: Mattermost's own login protects it (turn on MFA, no open s
      (Claude Code, installed in the image; engine/common/claudecli.py), and so does Jarvis
      (its tools served to claude -p by engine/jarvis/mcpserver.py). The token lasts a year:
      make a new one before it runs out.
-     No Mac at hand (a phone works): over SSH (e.g. Termius) run, as `tradearena`,
+     Easiest, from the app (a phone is enough, no SSH): Settings -> Claude plan -> Connect
+     Claude plan (passkey/TOTP check), open the sign-in link it shows, sign in, paste the code
+     back. The deployer runs Claude Code's sign-in on the server and writes the token into
+     `.env` itself, then restarts the AI services (about a minute). Do it again before the
+     year is up (the tab and Jarvis's health check show the date).
+     Or over SSH (e.g. Termius) run, as `tradearena`,
      `bash scripts/server.sh claude-token`. It runs the same sign-in in the server's image:
      open the link it prints in the phone's browser, sign in, paste the code back, then paste
      the token it prints (hidden); it is saved to `.env` and the AI services restart.

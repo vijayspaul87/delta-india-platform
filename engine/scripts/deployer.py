@@ -33,6 +33,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
 
+from engine.scripts import claudeconnect
+
 AGENTS = [
     "market_data",
     "risk",
@@ -153,6 +155,8 @@ class Deployer:
     health_timeout_s: float = 240
     sleep: Callable[[float], None] = time.sleep
     log: list[str] = field(default_factory=list)
+    env_path: Path = Path(".env")
+    term: Callable[[list[str]], claudeconnect.Term] = claudeconnect.PtyTerm
 
     # ------------------------------------------------------------------ helpers
     def sql(self, query: str, **params: Any) -> str:
@@ -380,11 +384,72 @@ class Deployer:
     def flat(self) -> bool:
         return self.sql("SELECT count(*) FROM positions WHERE size <> 0").strip() == "0"
 
+    # ------------------------------------------------------------------ Claude plan
+    def next_pending(self) -> int | None:
+        out = self.sql(
+            "UPDATE claude_connect SET status = 'failed', message = 'stopped (deployer restart)',"
+            " finished_at = now() WHERE status IN ('starting', 'link', 'code', 'saving');"
+            " SELECT id FROM claude_connect WHERE status = 'pending' ORDER BY id LIMIT 1"
+        ).strip()
+        return int(out.splitlines()[-1]) if out else None
+
+    def update(self, rid: int, status: str, url: str = "", message: str = "") -> None:
+        self.sql(
+            "UPDATE claude_connect SET status = :'st', url = NULLIF(:'url', ''),"
+            " message = :'msg', code = NULL, updated_at = now(), finished_at = CASE WHEN"
+            " :'st' IN ('done', 'failed', 'cancelled') THEN now() END WHERE id = :'id'",
+            st=status,
+            url=url,
+            msg=message[:500],
+            id=rid,
+        )
+
+    def poll(self, rid: int) -> tuple[str, str]:
+        out = self.sql(
+            "SELECT status || chr(31) || coalesce(code, '') FROM claude_connect WHERE id = :'id'",
+            id=rid,
+        ).strip()
+        status, _, code = out.partition(SEP)
+        return status, code
+
+    def claude_connect(self) -> str | None:
+        """Settings -> Claude plan: one waiting sign-in (engine/scripts/claudeconnect.py)."""
+        rid = self.next_pending()
+        if rid is None:
+            return None
+        args = [*self.compose, "--profile", "control", "run", "--rm", "--no-deps",
+                "-e", "HOME=/tmp", "-e", "TERM=xterm", "-e", "DISABLE_TELEMETRY=1",
+                "--entrypoint", "claude", "api", "setup-token"]  # fmt: skip
+
+        def restart() -> bool:
+            return self.step(
+                "restart the AI services with the Claude plan",
+                [*self.compose, *self.profiles, "up", "-d", "--no-build", *claudeconnect.SERVICES],
+                timeout=600,
+            )
+
+        try:
+            status = claudeconnect.connect(
+                self, rid, lambda: self.term(args), self.env_path, restart, sleep=self.sleep
+            )
+        except Exception as e:  # never leave the row hanging
+            self.update(rid, "failed", message=claudeconnect.redact(f"sign-in failed: {e}"))
+            status = "failed"
+        if status == "done":
+            self.alert("claude.connected", {"severity": "info",
+                       "title": "Claude plan connected: the AI runs on it now"})  # fmt: skip
+        return f"claude {status}"
+
     def tick(self) -> str:
+        try:  # never in the way of a deploy (e.g. before the table's migration has run)
+            connected = self.claude_connect()
+        except RuntimeError as e:
+            print(f"deployer: claude plan: {e}", file=sys.stderr)
+            connected = None
         state = self.refresh_state()
         req = self.open_request()
         if req is None:
-            return "idle"
+            return connected or "idle"
         rid, kind, target = int(req["id"]), req["kind"], req["target"]
         short = target[:7]
         if req["status"] == "running":
@@ -476,7 +541,10 @@ def main(argv: list[str]) -> int:
     req_ci = os.environ.get("DEPLOY_REQUIRE_CI", "true" if token else "false").lower() == "true"
     compose, profiles = compose_cmd(repo)
     _, remote = run(["git", "remote", "get-url", "origin"])
-    d = Deployer(run, compose, profiles, token=token, require_ci=req_ci, slug=repo_slug(remote))
+    d = Deployer(
+        run, compose, profiles, token=token, require_ci=req_ci, slug=repo_slug(remote),
+        env_path=repo / ".env",
+    )  # fmt: skip
     try:
         print(d.tick())
     except RuntimeError as e:  # e.g. the database is not up or not migrated yet

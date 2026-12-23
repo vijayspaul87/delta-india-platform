@@ -393,7 +393,15 @@ The platform's loop is run -> analyse -> get better -> build -> run. The reviewe
   result; "answer now", the round limit and a cancel stop the thought (a cancel kills the run).
   The MCP config holds the database address, so it is written 0600 in /tmp and removed after.
   The model benchmark (bench.py) stays on the API key. Jarvis's health tool says which is in
-  use.
+  use, and when the plan was connected and must be reconnected (a year).
+- Connecting the plan from the app (Settings -> Claude plan, no SSH): POST /claude-plan/connect
+  (step-up) inserts a claude_connect row (migration 0063); the host-side deployer runs
+  `claude setup-token` in the engine image in a pseudo-terminal (engine/scripts/claudeconnect.py),
+  puts the sign-in link in the row, waits up to 10 min for the code the owner posts
+  (POST /claude-plan/{id}/code, step-up), types it in, writes the token straight into .env
+  (600) and restarts api, reviewer and jarvis. The token never reaches the database, a log, an
+  argv or the app; the one-time code is cleared as soon as it is used. GET /claude-plan for
+  the state; cancel any time.
 
 ### 4.11 Market journal: ask every 15 minutes, check, learn (2026-12-18)
 The reviewer agent also keeps a journal of the market itself (engine/analysis/marketjournal.py).

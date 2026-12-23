@@ -127,6 +127,7 @@ def create_app(
         bot,
         brackets,
         checkins,
+        claudeplan,
         data,
         deploy,
         jarvis,
@@ -158,6 +159,7 @@ def create_app(
     app.include_router(webhooks.router)
     app.include_router(backtests.router)
     app.include_router(journal.router)
+    app.include_router(claudeplan.router)
     app.include_router(deploy.router)
     app.include_router(brackets.router)
     app.include_router(bot.router)

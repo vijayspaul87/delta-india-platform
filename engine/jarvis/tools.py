@@ -359,6 +359,14 @@ async def health(c: Ctx, a: dict[str, Any]) -> str:
             "AI (Jarvis, reviews, the analyst, the market journal): "
             + claudecli.backend_text(c.settings)
         )
+        done = await c.pool.fetchval(
+            "SELECT max(finished_at) FROM claude_connect WHERE status = 'done'"
+        )
+        if done is not None:
+            out.append(
+                f"Claude plan connected from the app {done:%d %b %Y}; the token lasts a year:"
+                f" reconnect (Settings -> Claude plan) before {done + timedelta(days=365):%d %b %Y}"
+            )
     if k.active and k.flatten_wanted:
         out[0] += " - flatten asked for, NOT finished yet (Execution retries it)"
     age = await c.pool.fetchval("SELECT extract(epoch FROM now() - max(ts)) FROM wallet_snapshots")

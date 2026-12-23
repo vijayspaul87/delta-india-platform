@@ -10,6 +10,7 @@ import {
   type Passkey,
   type SessionRow,
 } from "../api";
+import { ClaudePlan } from "../components/ClaudePlan";
 import { RupeeSettings } from "../components/RupeeSettings";
 import { SoundSettings } from "../components/SoundSettings";
 import {
@@ -45,6 +46,7 @@ const TABS = [
   ["alerts", "Alerts"],
   ["webhooks", "TradingView webhooks"],
   ["deploy", "Deployments"],
+  ["ai", "Claude plan"],
 ] as const;
 
 export function Settings({
@@ -69,6 +71,7 @@ export function Settings({
       {current === "alerts" && <Alerts cfg={cfg} />}
       {current === "webhooks" && <Webhooks />}
       {current === "deploy" && <Deployments />}
+      {current === "ai" && <ClaudePlan />}
     </>
   );
 }

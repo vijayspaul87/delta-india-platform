@@ -542,6 +542,7 @@ const PHONE_PAGES = [
   "settings/alerts",
   "settings/webhooks",
   "settings/deploy",
+  "settings/ai",
 ];
 
 test("every page fits the phone screen (wide tables become cards)", async ({
@@ -714,5 +715,47 @@ test("time machine odds on a phone: in the order sheet and the opened chart band
   const box = (await odds.boundingBox())!;
   expect(box.x + box.width).toBeLessThanOrEqual(vp.width + 1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(vp.width + 1);
+  errs.check();
+});
+
+test("claude plan: connect from the phone (sign-in link, code, cancel)", async ({ page }) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await page.goto("/app/settings/ai");
+  await expect(page.getByTestId("plan-backend")).toContainText("The AI runs on:");
+  await page.getByRole("button", { name: "Connect Claude plan" }).click();
+  const stepUp = page.getByRole("dialog", { name: "Confirm it's you" });
+  if (await stepUp.isVisible({ timeout: 3000 }).catch(() => false)) await answerStepUp(page);
+  // the real request waits for the server's deployer (not running here)
+  await expect(page.getByTestId("plan-wait")).toContainText("Waiting for the server");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("button", { name: "Connect Claude plan" })).toBeVisible();
+  // the deployer put the sign-in link in: open it, paste the code
+  const link = "https://claude.ai/oauth/authorize?test123";
+  let sent = "";
+  await page.route("**/claude-plan", (r) =>
+    r.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({
+        backend: "API key", plan_on: false, api_key: true, connected_at: null,
+        renew_by: null, deployer_alive: true,
+        request: { id: 5, status: "link", url: link, message: "Open the link, sign in, paste the code",
+                   requested_at: new Date().toISOString(), finished_at: null },
+      }),
+    }),
+  );
+  await page.route("**/claude-plan/5/code", (r) => {
+    sent = JSON.parse(r.request().postData() ?? "{}").code;
+    return r.fulfill({ contentType: "application/json", body: '{"id":5,"status":"code"}' });
+  });
+  await page.reload();
+  const open = page.getByRole("link", { name: "Open the Claude sign-in" });
+  await expect(open).toHaveAttribute("href", link);
+  await expect(open).toHaveAttribute("target", "_blank");
+  const connect = page.getByRole("button", { name: "Connect", exact: true });
+  await expect(connect).toBeDisabled();
+  await page.getByLabel("Sign-in code").fill("  abc123#def456 ");
+  await connect.click();
+  await expect.poll(() => sent).toBe("abc123#def456");
   errs.check();
 });
