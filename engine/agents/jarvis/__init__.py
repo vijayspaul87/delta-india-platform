@@ -31,6 +31,7 @@ import time
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from engine.analysis import research
 from engine.common import claudecli
 from engine.common.bus import RedisBus
 from engine.common.config import Settings
@@ -90,6 +91,7 @@ class JarvisAgent:
         self._booked = 0.0
         self._lab: tuple[int, Any] | None = None  # (run id, its process)
         self._lab_checked = 0.0
+        self._research: asyncio.Task[None] | None = None
 
     @property
     def on(self) -> bool:
@@ -190,9 +192,15 @@ class JarvisAgent:
                 await E.step(self.pool, None, "skip", f"Over today's budget: no {title.lower()}")
                 continue
             check = "\n".join(c.line() for c in changes) or "No pattern had new trades to check."
+            extra = ""
+            if name == "plan":  # last night's research: mention what held, in plain words
+                extra = (
+                    "\n\nLast night's research (tested ideas):\n"
+                    + research.text(await research.latest(self.pool))[:3000]
+                )
             return await E.create_task(
                 self.pool, origin="schedule", trigger_kind=name, title=title,
-                prompt=f"{prompt}\n\nLearning check tonight:\n{check}",
+                prompt=f"{prompt}\n\nLearning check tonight:\n{check}{extra}",
                 model=self.s.jarvis_deep_model,
             )  # fmt: skip
         return None
@@ -263,6 +271,33 @@ class JarvisAgent:
         await E.step(self.pool, None, "act", f"Backtesting every strategy (run #{rid})",
                      {"backtest": rid})  # fmt: skip
         return None
+
+    async def keep_research(self, now: datetime | None = None) -> None:
+        """The nightly research session on spare plan usage (engine/analysis/research.py), in
+        the background: two AI rounds take minutes and Jarvis must keep answering."""
+        if not self.on or (self._research is not None and not self._research.done()):
+            return
+        now = now or datetime.now(UTC)
+        if not research.due(now):
+            return
+
+        async def go() -> None:
+            try:
+                run = await research.maybe_run(self.s, self.pool, self.bus.redis, self.bus.prefix,
+                                               self.client, now)  # fmt: skip
+                if run is None or run["status"] != "done":
+                    return
+                full = research.text(await research.latest(self.pool))
+                await E.step(self.pool, None, "learn", full.split("\n")[0][:300],
+                             {"research": run["id"]})  # fmt: skip
+                await self.bus.publish_json(ALERTS, "jarvis.research", {
+                    "severity": "info", "agent": f"jarvis:research:{run['id']}",
+                    "title": f"JARVIS · research: {run['note']}", "note": full,
+                })  # fmt: skip
+            except Exception:
+                log.exception("jarvis research failed")
+
+        self._research = asyncio.create_task(go())
 
     async def lab_done(self, rid: int) -> None:
         r = await lab.latest(self.pool, rid)
@@ -357,6 +392,10 @@ class JarvisAgent:
             await self.keep_lab()
         except Exception:
             log.exception("jarvis lab failed")
+        try:
+            await self.keep_research()
+        except Exception:
+            log.exception("jarvis research failed")
         tid = await E.next_task(self.pool)
         if tid is None:
             return

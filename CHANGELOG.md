@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Added (nightly research on spare Claude usage)
+- Every night from 01:30 IST, while the Claude plan has room (5-hour window under 50 %, weekly
+  under 70 %), Claude reads the graded alerts and closed trades and suggests ideas (e.g. "skip
+  reversal alerts in Asian hours"). Code tests each one on our own records, older and newer half
+  separately; only ideas better in both "hold". Two rounds a night: the second sharpens what was
+  close. Results go to Mattermost, the morning plan and Jarvis (`research_notes`). Nothing
+  changes or trades on its own. Migration 0066.
+
 ### Changed (full-screen chart)
 - The indicators & settings column (ƒx) closes itself once used: a plain click on the chart
   hides it (not while drawing or picking a drawing); ƒx opens it again.

@@ -362,6 +362,19 @@ async def strategy_tuneup(c: Ctx, a: dict[str, Any]) -> str:
     return head + "\n" + tuneup.latest_text(rows, await verdict.doubts(c.pool))
 
 
+async def research_notes(c: Ctx, a: dict[str, Any]) -> str:
+    """The nightly research session (engine/analysis/research.py): last night's ideas, tested."""
+    from engine.analysis import research
+
+    return (
+        "Nightly research (on spare Claude plan usage only): ideas written by AI, each tested by"
+        " code on the graded alert calls and closed trades; 'holds' = better after the filter"
+        " in BOTH the older and the newer half. Evidence, not orders: an alert kind that keeps"
+        " failing can be doubted (doubt_alert_kind); anything looser is the owner's call.\n"
+        + research.text(await research.latest(c.pool))
+    )
+
+
 async def doubt_alert_kind(c: Ctx, a: dict[str, Any]) -> str:
     """Make one alert kind's calls say WAIT (less risk; undo on the Jarvis screen)."""
     src = str(a.get("kind") or "").strip()
@@ -1554,6 +1567,10 @@ TOOLS: tuple[Tool, ...] = (
          " days one setting at a time (kept, proposed change with before / after R, too few"
          " trades) and which alert kinds are doubted (their calls say WAIT).", _obj(),
          strategy_tuneup),
+    Tool("research_notes", "read", "Last night's research session: AI ideas to improve the alerts"
+         " and strategies (skip / keep only a session, side, timeframe agreement...), each tested"
+         " by code on the graded calls and closed trades, older and newer half: holds / weak /"
+         " fails / too few, with before / after R.", _obj(), research_notes),
     Tool("reviews", "read", "The latest AI reviews of trades (grade, verdict, what to improve).",
          _obj(), reviews),
     Tool("health", "read", "Kill switch state and which platform agents are running.", _obj(),

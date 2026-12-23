@@ -179,6 +179,18 @@ class Strategy:
   is doubted at once (`alert_trust`; its calls say WAIT; undo on the Jarvis screen); a doubted
   kind whose ideas reached 2R in >= 45 % of >= 10 graded calls since is proposed for trust again
   (`alert_trust` card). Jarvis: `strategy_tuneup` (read), `doubt_alert_kind` (safe).
+- **Nightly research** (`engine/analysis/research.py`, Jarvis agent, from 20:00 UTC = 01:30 IST,
+  retried hourly for 6 h; migration 0066 `research_runs`): turns the plan's spare Claude usage
+  into tested ideas. Runs only while the 5-hour window is < 50 % and every weekly window < 70 %.
+  Claude gets a summary of the graded alert calls (`market_calls`, 2R target = +2R, stop = -1R)
+  and closed trades (`bot_trades.r_mult`) of the last 120 days and writes up to 5 ideas per
+  round (2 rounds; round 2 sees round 1's results), each a filter in a fixed vocabulary (alert
+  kind / strategy, symbol, side, UTC hours, weekdays, call, timeframes agreeing / against,
+  confidence) with skip / only. Code tests each: it HOLDS only with >= 20 records kept, >= 10
+  left out and >= +0.10R per trade better than the baseline in both the older and the newer
+  half. Nothing is applied: the result goes to Mattermost (`jarvis.research`), the morning plan
+  and Jarvis's `research_notes` (read); acting on it uses the existing safe `doubt_alert_kind`
+  or a card for the owner.
 - **Jarvis's free brain** (`engine/jarvis/brain.py`, docs/JARVIS.md §8b, migration 0056): after
   the quick answers, the Time Machine, built-in rules for read tools and answers learned every
   night (code only) from the owner's AI-answered questions (typed or spoken): a wording asked
