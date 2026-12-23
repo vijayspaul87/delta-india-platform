@@ -242,6 +242,10 @@ Access application**: Mattermost's own login protects it (turn on MFA, no open s
      (Claude Code, installed in the image; engine/common/claudecli.py), and so does Jarvis
      (its tools served to claude -p by engine/jarvis/mcpserver.py). The token lasts a year:
      make a new one before it runs out.
+     No Mac at hand (a phone works): over SSH (e.g. Termius) run, as `tradearena`,
+     `bash scripts/server.sh claude-token`. It runs the same sign-in in the server's image:
+     open the link it prints in the phone's browser, sign in, paste the code back, then paste
+     the token it prints (hidden); it is saved to `.env` and the AI services restart.
    - API key: create one at console.anthropic.com (billed per use) and add it as
      `ANTHROPIC_API_KEY=...`. With both, the plan is used and the key is the backup.
    Then `bash scripts/server.sh up`. One more

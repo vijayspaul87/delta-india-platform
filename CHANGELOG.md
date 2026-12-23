@@ -14,6 +14,9 @@
   Jarvis's own (served to it as an MCP server, same safety table, never an order). Steps,
   your notes while it works, "answer now", the round and time limits and cancel all still work.
   Jarvis's health check says which AI is in use.
+- `bash scripts/server.sh claude-token` sets the plan up from the server itself, so a phone
+  over SSH is enough: sign in through the link it prints, paste the token, and it goes into
+  .env and the AI services restart.
 
 ### Fixed (the trade journal saw no stop on live trades)
 - The AI review of a live trade was never told about its stop-loss or take-profit, so every

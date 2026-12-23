@@ -29,6 +29,8 @@
 #   bash scripts/server.sh backup        run the nightly backup now
 #   bash scripts/server.sh down          stop the trading agents and the API (data keeps running)
 #   bash scripts/server.sh add-user NAME create a login (prints the TOTP secret once)
+#   bash scripts/server.sh claude-token  the app's AI on your Claude plan: sign in (works from a
+#                                        phone over SSH), token saved to .env, AI services restarted
 #   New server after a loss: infra/vps/recover.sh (runbook §11).
 #
 # Live trading needs, in .env: DELTA_ENV=production and DELTA_ALLOW_PRODUCTION=true. When they
@@ -244,8 +246,27 @@ case "${1:-}" in
     [[ -n "${2:-}" ]] || { echo "usage: server.sh add-user NAME"; exit 1; }
     "${COMPOSE[@]}" --profile control run --rm --no-deps api python -m api.admin add-user "$2"
     ;;
+  claude-token)
+    # Claude Code's sign-in, run in the engine image (no Mac needed): it prints a link, you open
+    # it in any browser (the phone's), sign in with the account that has the Pro/Max plan, and
+    # paste the code it shows back here. Then paste the token it prints; it goes into .env
+    # (hidden as you type, never shown again) and the AI services restart with it.
+    "${COMPOSE[@]}" --profile control run --rm --no-deps -e HOME=/tmp -e DISABLE_TELEMETRY=1 \
+      --entrypoint claude api setup-token
+    read -r -s -p "Paste the token it printed (hidden), then Enter: " tok; echo
+    tok="${tok//[[:space:]]/}"
+    [[ ${#tok} -ge 40 && "$tok" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "That is not a token: .env not changed."; exit 1; }
+    if grep -q '^CLAUDE_CODE_OAUTH_TOKEN=' .env; then
+      sed -i "s|^CLAUDE_CODE_OAUTH_TOKEN=.*|CLAUDE_CODE_OAUTH_TOKEN=${tok}|" .env
+    else
+      printf 'CLAUDE_CODE_OAUTH_TOKEN=%s\n' "$tok" >> .env
+    fi
+    chmod 600 .env
+    "${COMPOSE[@]}" --profile control up -d api reviewer jarvis
+    echo "Saved. Jarvis's health check (Jarvis screen: \"health\") should now say: Claude subscription."
+    ;;
   *)
-    sed -n '2,32p' "$0"
+    sed -n '2,34p' "$0"
     exit 1
     ;;
 esac
