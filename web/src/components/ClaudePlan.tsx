@@ -132,7 +132,7 @@ export function ClaudePlan() {
             <Badge kind="ok">connected</Badge> {req.message}
           </p>
         )}
-        {!open && req?.status === "failed" && (
+        {!open && req?.status === "failed" && !st?.plan_on && (
           <p className="error" data-testid="plan-failed">
             Last try failed: {req.message}
           </p>

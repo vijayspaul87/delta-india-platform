@@ -263,6 +263,10 @@ case "${1:-}" in
     fi
     chmod 600 .env
     "${COMPOSE[@]}" --profile control up -d api reviewer jarvis
+    # so Settings -> Claude plan and Jarvis show when it was connected (and when to renew)
+    "${COMPOSE[@]}" exec -T postgres psql -q -U delta -d delta -c "INSERT INTO claude_connect \
+      (status, message, requested_by, finished_at) VALUES ('done', 'Connected over SSH \
+      (server.sh claude-token)', 'server.sh', now())" >/dev/null 2>&1 || true
     echo "Saved. Jarvis's health check (Jarvis screen: \"health\") should now say: Claude subscription."
     ;;
   *)

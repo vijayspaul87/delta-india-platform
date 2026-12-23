@@ -757,5 +757,23 @@ test("claude plan: connect from the phone (sign-in link, code, cancel)", async (
   await page.getByLabel("Sign-in code").fill("  abc123#def456 ");
   await connect.click();
   await expect.poll(() => sent).toBe("abc123#def456");
+  // connected another way (server.sh over SSH) after a failed try: no stale failure shown
+  await page.unroute("**/claude-plan");
+  await page.route("**/claude-plan", (r) =>
+    r.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({
+        backend: "Claude subscription (claude -p), API key as backup", plan_on: true,
+        api_key: true, connected_at: new Date().toISOString(), renew_by: null,
+        deployer_alive: true,
+        request: { id: 6, status: "failed", url: null, message: "No token came back: try again",
+                   requested_at: new Date().toISOString(), finished_at: null },
+      }),
+    }),
+  );
+  await page.reload();
+  await expect(page.getByTestId("plan-backend")).toContainText("Claude subscription");
+  await expect(page.getByTestId("plan-failed")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Connect again" })).toBeVisible();
   errs.check();
 });

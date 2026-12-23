@@ -29,6 +29,9 @@
   that copy (with the API's health check but nothing serving) counted as the API. The deployer
   now removes each sign-in container when it ends, clears leftover ones, and the health check
   skips `compose run` copies.
+- Settings -> Claude plan: once the plan is on, an old failed try is no longer shown in red;
+  `server.sh claude-token` records the connection too, so the tab and Jarvis show the date
+  and when to connect again.
 
 ### Fixed (the trade journal saw no stop on live trades)
 - The AI review of a live trade was never told about its stop-loss or take-profit, so every

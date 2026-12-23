@@ -136,7 +136,7 @@ and rebuilds it. Every step's output is in the deploy's **Log**; the result is a
 Roll back goes to an earlier commit the same way (database migrations are not undone).
 
 - Optional CI state: put a fine-grained GitHub token (this repository only; Actions,
-  Commit statuses and Contents: read) in `/etc/tradearena/deployer.env` as root
+  Checks, Commit statuses and Contents: read) in `/etc/tradearena/deployer.env` as root
   (`GITHUB_TOKEN=...`). With it, only commits whose CI passed can be deployed.
 - What it did: `bash scripts/server.sh deployer` (as root: `journalctl -u tradearena-deployer`).
 - Pause it: `systemctl stop tradearena-deployer.timer` (as root).
