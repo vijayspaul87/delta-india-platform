@@ -24,6 +24,7 @@ import anthropic
 from anthropic.types.beta import BetaOutputConfigParam, BetaTextBlock, BetaUserMessageParam
 
 from engine.analysis import ai, usage
+from engine.common import claudecli
 from engine.common.config import Settings
 
 log = logging.getLogger("tradereview")
@@ -382,6 +383,8 @@ async def _call(
         raise ReviewError(f"API error {e.status_code}") from e
     except anthropic.APIConnectionError as e:
         raise ReviewError("could not reach the API") from e
+    except claudecli.CliError as e:
+        raise ReviewError(str(e)) from e
     await usage.record(pool, purpose or "review", str(msg.model), getattr(msg, "usage", None))
     if msg.stop_reason == "refusal":
         raise ReviewError("declined")
@@ -397,8 +400,8 @@ class ReviewError(Exception):
     pass
 
 
-def make_client(settings: Settings) -> anthropic.AsyncAnthropic:
-    return anthropic.AsyncAnthropic(api_key=settings.anthropic_api_key, timeout=120.0)
+def make_client(settings: Settings) -> Any:
+    return claudecli.client(settings, timeout=120.0)
 
 
 def _parse(text: str, model: str) -> Review:

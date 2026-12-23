@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 from api.deps import Ctx, ctx, jload
 from engine.analysis import ai
 from engine.analysis import tradereview as tr
+from engine.common import claudecli
 
 router = APIRouter(tags=["reviews"])
 
@@ -47,10 +48,13 @@ def _row(r: Any) -> dict[str, Any]:
 
 
 def _off(c: Ctx) -> None:
-    if not c.st.settings.anthropic_api_key:
+    if not claudecli.ai_on(c.st.settings):
         raise HTTPException(
             503,
-            {"error": "ai_off", "detail": "The AI analyst is off: ANTHROPIC_API_KEY is not set."},
+            {
+                "error": "ai_off",
+                "detail": "The AI analyst is off: no CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY.",
+            },
         )
 
 
@@ -101,7 +105,7 @@ async def feed(
     t = await tr.tally(c.st.pool, days)
     t.pop("notes", None)
     return {
-        "ai_on": bool(c.st.settings.anthropic_api_key),
+        "ai_on": claudecli.ai_on(c.st.settings),
         "digests": [
             {
                 "id": d["id"],

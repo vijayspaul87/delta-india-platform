@@ -352,6 +352,13 @@ async def health(c: Ctx, a: dict[str, Any]) -> str:
 
     k = await get_kill_state(c.pool)
     out = [f"Kill switch: {'ON (' + str(k.reason) + ')' if k.active else 'off'}"]
+    if c.settings is not None:
+        from engine.common import claudecli
+
+        out.append(
+            "AI (Jarvis, reviews, the analyst, the market journal): "
+            + claudecli.backend_text(c.settings)
+        )
     if k.active and k.flatten_wanted:
         out[0] += " - flatten asked for, NOT finished yet (Execution retries it)"
     age = await c.pool.fetchval("SELECT extract(epoch FROM now() - max(ts)) FROM wallet_snapshots")

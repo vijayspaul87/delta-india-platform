@@ -27,6 +27,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from api.deps import Ctx, ctx
 from engine.autopilot.review import readiness
+from engine.common import claudecli
 from engine.common.trading.killswitch import get_kill_state
 from engine.common.trading.state import latest_mark
 from engine.jarvis import (
@@ -111,12 +112,12 @@ class ScreenLogBody(BaseModel):
 _screen: dict[str, Any] = {}
 
 
-def _screen_client(api_key: str) -> Any:
-    """One shared client for the screen-command reader (tests swap this function)."""
-    if _screen.get("key") != api_key:
-        import anthropic
-
-        _screen.update(key=api_key, client=anthropic.AsyncAnthropic(api_key=api_key, timeout=20.0))
+def _screen_client(s: Any) -> Any:
+    """One shared client for the screen-command reader and translations: the Claude plan
+    (claude -p) when it is on, else the API key (tests swap this function)."""
+    key = (claudecli.cli_on(s), s.anthropic_api_key)
+    if _screen.get("key") != key:
+        _screen.update(key=key, client=claudecli.client(s, timeout=20.0))
     return _screen["client"]
 
 
@@ -261,7 +262,7 @@ async def jarvis(c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
     agents = [{"name": a, "up": bool(await c.st.bus.health(a))} for a in T.AGENTS]
     kill = await get_kill_state(pool)
     return {
-        "on": bool(s.anthropic_api_key) and s.jarvis_enabled,
+        "on": claudecli.ai_on(s) and s.jarvis_enabled,
         "running": hb is not None,
         "now": {k: hb.get(k) for k in ("state", "task", "title", "tool", "round")} if hb else None,
         "budget": {"spent": _f(today["usd"]), "limit": s.jarvis_daily_usd},
@@ -545,12 +546,10 @@ async def task(tid: int, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
 async def _in_lang(s: Any, text: str, lang: str) -> tuple[str, str, float]:
     """A data answer in the owner's language: one tiny call (English if that fails or there is
     no key). Returns (text, model, cost)."""
-    if lang not in quick.LANG_NAME or not s.anthropic_api_key:
+    if lang not in quick.LANG_NAME or not claudecli.ai_on(s):
         return text, "none", 0.0
     try:
-        out, usage = await quick.translate(
-            _screen_client(s.anthropic_api_key), s.jarvis_screen_model, text, lang
-        )
+        out, usage = await quick.translate(_screen_client(s), s.jarvis_screen_model, text, lang)
     except Exception:
         log.warning("answer translation failed", exc_info=True)
         return text, "none", 0.0
@@ -603,7 +602,7 @@ async def ask(body: AskBody, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: 
             await c.st.pool.execute("UPDATE jarvis_tasks SET via = $2 WHERE id = $1", tid, body.via)
             await c.audit("jarvis.ask", str(tid), quick=q.kind)
             return {"id": tid, "status": "done", "quick": q.kind}
-    if not (s.anthropic_api_key and s.jarvis_enabled):
+    if not (claudecli.ai_on(s) and s.jarvis_enabled):
         raise HTTPException(
             503, {"error": "jarvis_off", "detail": "Jarvis is off: ANTHROPIC_API_KEY is not set."}
         )
@@ -623,9 +622,7 @@ async def ask(body: AskBody, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: 
         and screen.looks_like_screen(indic.to_english(text))
     ):
         try:
-            cmd, usage = await screen.read(
-                _screen_client(s.anthropic_api_key), s.jarvis_screen_model, text
-            )
+            cmd, usage = await screen.read(_screen_client(s), s.jarvis_screen_model, text)
             spent = E.cost(s.jarvis_screen_model, usage)
         except Exception:
             log.warning("screen reader failed", exc_info=True)
@@ -678,7 +675,7 @@ async def debate(body: DebateBody, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # 
             422,
             {"error": "debate", "detail": "the target must be on the winning side of the entry"},
         )
-    if not (s.anthropic_api_key and s.jarvis_enabled):
+    if not (claudecli.ai_on(s) and s.jarvis_enabled):
         raise HTTPException(
             503, {"error": "jarvis_off", "detail": "Jarvis is off: ANTHROPIC_API_KEY is not set."}
         )

@@ -66,7 +66,7 @@ outside text (the `news` tool or a news trigger) the acting tools (`kill_switch`
 
 ## 4. How it runs efficiently
 
-- **One container** `jarvis` (`engine/agents/jarvis`), no Delta keys, only ANTHROPIC_API_KEY.
+- **One container** `jarvis` (`engine/agents/jarvis`), no Delta keys, only ANTHROPIC_API_KEY and/or CLAUDE_CODE_OAUTH_TOKEN (the Claude plan: each thought runs as `claude -p` with Jarvis's tools served by engine/jarvis/mcpserver.py; PLAN.md §4.10).
 - **Event-driven.** A rules layer (no AI) reads the ALERTS stream and the DB and decides if
   something is worth a thought: trade opened/closed, trend flip, loss streak, kill switch,
   big move (> 2 ATR in 15 m), market journal miss streak, agent down, failed order. Most

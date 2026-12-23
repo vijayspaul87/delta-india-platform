@@ -31,6 +31,7 @@ import time
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from engine.common import claudecli
 from engine.common.bus import RedisBus
 from engine.common.config import Settings
 from engine.common.trading.streams import ALERTS
@@ -92,7 +93,7 @@ class JarvisAgent:
 
     @property
     def on(self) -> bool:
-        return self.s.jarvis_enabled and bool(self.s.anthropic_api_key or self.client)
+        return self.s.jarvis_enabled and bool(claudecli.ai_on(self.s) or self.client)
 
     async def _beat(self, now: dict[str, Any] | None = None) -> None:
         if now is not None:

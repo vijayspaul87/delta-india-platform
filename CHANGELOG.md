@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### Changed (the app's AI can run on your Claude plan)
+- With `CLAUDE_CODE_OAUTH_TOKEN` in the server's .env (from `claude setup-token` on the Mac),
+  the trade reviews, the analyst (/ask, Ask the analyst), the market journal, screen commands
+  and translations run through Claude Code (`claude -p`, JSON output, structured answers with
+  `--json-schema`) on your Pro/Max plan instead of the API key. No per-use bill: these calls
+  count as $0 in the AI spend; the plan's own usage limits apply. Each call runs with no tools
+  and only the token in its environment. With the API key set too, a failed call falls back to
+  the API. `AI_BACKEND=api` goes back to the key. Claude Code is now in the server image.
+- Jarvis runs on the plan too: each thought is one `claude -p` run whose only tools are
+  Jarvis's own (served to it as an MCP server, same safety table, never an order). Steps,
+  your notes while it works, "answer now", the round and time limits and cancel all still work.
+  Jarvis's health check says which AI is in use.
+
 ### Fixed (the trade journal saw no stop on live trades)
 - The AI review of a live trade was never told about its stop-loss or take-profit, so every
   live trade read as "no stop" (and was graded down for it), even with a bracket stop working

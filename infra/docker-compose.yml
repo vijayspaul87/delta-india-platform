@@ -39,6 +39,7 @@ x-engine-env: &engine-env
   MATTERMOST_DB_PASSWORD: ""
   MATTERMOST_COMMAND_TOKEN: ""
   ANTHROPIC_API_KEY: ""
+  CLAUDE_CODE_OAUTH_TOKEN: ""   # Claude plan via claude -p: API, reviewer, jarvis only
   JARVIS_GITHUB_TOKEN: ""   # deploy flow: the API service only
 
 services:
@@ -162,6 +163,7 @@ services:
       DELTA_TRADE_API_SECRET: ""
       MATTERMOST_COMMAND_TOKEN: ${MATTERMOST_COMMAND_TOKEN:-}   # slash commands
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}   # /ask analyst (read-only; empty = off)
+      CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}   # or the Claude plan (claude -p)
       JARVIS_GITHUB_TOKEN: ${JARVIS_GITHUB_TOKEN:-}   # deploy flow (this repo only); API only
       JARVIS_GITHUB_REPO: ${JARVIS_GITHUB_REPO:-}
       MATTERMOST_TRADER: ${MATTERMOST_TRADER:-}   # whose authenticator code confirms orders
@@ -229,6 +231,7 @@ services:
       DELTA_TRADE_API_KEY: ""
       DELTA_TRADE_API_SECRET: ""
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}   # same key as /ask; empty = reviews off
+      CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}   # or the Claude plan (claude -p)
 
   jarvis:
     <<: *engine
@@ -242,6 +245,7 @@ services:
       DELTA_TRADE_API_KEY: ""
       DELTA_TRADE_API_SECRET: ""
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}   # same key as /ask; empty = Jarvis off
+      CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}   # or the Claude plan (claude -p)
 
   news:
     <<: *engine

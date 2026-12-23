@@ -9,6 +9,7 @@ import httpx
 
 from engine.agents.alerts.agent import AlertAgent
 from engine.agents.alerts.channels import Healthchecks, Mattermost, Ntfy, WebPush
+from engine.common import claudecli
 from engine.common.bus import RedisBus
 from engine.common.config import AgentRole, get_settings
 from engine.common.db import connect_pool, migrate
@@ -37,7 +38,7 @@ async def main() -> None:
             daily_summary_utc=s.alert_daily_summary_utc,
             weekly_report_day=s.alert_weekly_report_day,
             # Jarvis comments on some alerts: wait for its view only while it is on
-            jarvis_wait_s=s.alert_jarvis_wait_s if s.jarvis_enabled and s.anthropic_api_key else 0,
+            jarvis_wait_s=s.alert_jarvis_wait_s if s.jarvis_enabled and claudecli.ai_on(s) else 0,
         )
         loop = asyncio.get_running_loop()
         for sig in (signal.SIGINT, signal.SIGTERM):

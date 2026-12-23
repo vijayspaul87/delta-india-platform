@@ -43,6 +43,7 @@ from engine.agents.setups.bot import Bot
 from engine.analysis import ai, tradereview
 from engine.analysis.entry import load_setup
 from engine.analysis.trend import load_report
+from engine.common import claudecli
 from engine.common.mmactions import action_key, button, sign, verify
 from engine.common.mmformat import alert_message, setup_message, trend_message
 from engine.common.trading.audit import audit
@@ -357,9 +358,10 @@ def _response_url(st: AppState, url: str) -> str | None:
 
 
 async def _ask_command(st: AppState, question: str, who: str, response_url: str) -> dict[str, Any]:
-    if not st.settings.anthropic_api_key:
+    if not claudecli.ai_on(st.settings):
         return _private(
-            "The AI analyst is off: put ANTHROPIC_API_KEY in the server's .env and run"
+            "The AI analyst is off: put CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`) or"
+            " ANTHROPIC_API_KEY in the server's .env and run"
             " `bash scripts/server.sh up`."
         )
     if question.strip().lower() in ("paper", "bot", "results", "review"):
@@ -471,7 +473,7 @@ async def _jarvis_command(st: AppState, text: str, who: str) -> dict[str, Any]:
                 "text": f":robot_face: **{who} asked Jarvis:** {text[:300]}\n{ans}"
                 "\n_(from the app's data, no AI)_",
             }
-    if not (s.anthropic_api_key and s.jarvis_enabled):
+    if not (claudecli.ai_on(s) and s.jarvis_enabled):
         return _private("Jarvis is off: put ANTHROPIC_API_KEY in the server's .env.")
     if await jarvis_engine.spent_today(st.pool) >= s.jarvis_daily_usd:
         return _private(f"Jarvis has used today's ${s.jarvis_daily_usd:g}; ask again tomorrow.")

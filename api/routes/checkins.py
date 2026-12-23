@@ -15,6 +15,7 @@ from api.deps import Ctx, ctx
 from api.routes.reviews import _count, _off
 from engine.analysis import marketjournal as mj
 from engine.analysis import tradereview as tr
+from engine.common import claudecli
 
 router = APIRouter(tags=["checkins"])
 
@@ -42,7 +43,7 @@ async def checkins(
         limit,
     )
     return {
-        "on": bool(s.anthropic_api_key) and s.ai_checkin_enabled,
+        "on": claudecli.ai_on(s) and s.ai_checkin_enabled,
         "every_min": s.ai_checkin_minutes,
         "symbols": syms,
         "questions": [{"key": k, "q": q} for k, q in mj.QUESTIONS],

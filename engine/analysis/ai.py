@@ -22,6 +22,7 @@ from anthropic.types.beta import BetaOutputConfigParam, BetaTextBlock, BetaUserM
 
 from engine.analysis import paper, usage
 from engine.analysis.trend import load_report
+from engine.common import claudecli
 from engine.common.config import Settings
 from engine.common.trading.limits import LimitStore
 from engine.strategies.bayes import BayesSettings, compute_bayes
@@ -282,8 +283,8 @@ class Answer:
     model: str = ""
 
 
-def make_client(settings: Settings) -> anthropic.AsyncAnthropic:
-    return anthropic.AsyncAnthropic(api_key=settings.anthropic_api_key, timeout=90.0)
+def make_client(settings: Settings) -> Any:
+    return claudecli.client(settings, timeout=90.0)
 
 
 async def ask(
@@ -295,8 +296,11 @@ async def ask(
     now: datetime | None = None,
 ) -> Answer:
     """Answer one question about the market / account. Never raises: failures are text."""
-    if not settings.anthropic_api_key and client is None:
-        return Answer("The AI analyst is off: ANTHROPIC_API_KEY is not set on the server.", False)
+    if not claudecli.ai_on(settings) and client is None:
+        return Answer(
+            "The AI analyst is off: neither CLAUDE_CODE_OAUTH_TOKEN nor ANTHROPIC_API_KEY is set.",
+            False,
+        )
     symbol = symbol_in(question)
     try:
         context = await build_context(pool, symbol, now)
@@ -328,6 +332,9 @@ async def ask(
         return Answer(f"The AI analyst failed (API {e.status_code}); try again later.", False)
     except anthropic.APIConnectionError:
         return Answer("The AI analyst could not reach the API; try again later.", False)
+    except claudecli.CliError as e:
+        log.warning("claude -p failed: %s", e)
+        return Answer(f"The AI analyst failed ({e}); try again later.", False)
     await usage.record(pool, "analyst", str(msg.model), getattr(msg, "usage", None))
     if msg.stop_reason == "refusal":
         return Answer("The AI analyst declined this question.", False, msg.model)

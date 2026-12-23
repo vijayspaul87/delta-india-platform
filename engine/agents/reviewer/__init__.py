@@ -31,6 +31,7 @@ from engine.analysis import marketjournal as mj
 from engine.analysis import tradereview as tr
 from engine.autopilot.data import product_info
 from engine.autopilot.profiles import PROFILES
+from engine.common import claudecli
 from engine.common.bus import RedisBus
 from engine.common.config import Settings
 from engine.common.trading.journal import group_trades
@@ -65,7 +66,7 @@ class ReviewerAgent:
 
     @property
     def on(self) -> bool:
-        return self.s.ai_review_enabled and bool(self.s.anthropic_api_key or self.client)
+        return self.s.ai_review_enabled and bool(claudecli.ai_on(self.s) or self.client)
 
     async def used_today(self, now: datetime) -> int:
         day = now.replace(hour=0, minute=0, second=0, microsecond=0)

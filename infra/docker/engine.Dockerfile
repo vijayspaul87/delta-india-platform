@@ -7,6 +7,15 @@ RUN npm ci --no-audit --no-fund
 COPY web/ ./
 RUN npm run build
 
+# Claude Code (the `claude` command): the one-shot AI calls can run on the owner's Claude plan
+# with `claude -p` (engine/common/claudecli.py). One self-contained binary; no Node at runtime.
+FROM debian:bookworm-slim AS claude
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates bash \
+    && rm -rf /var/lib/apt/lists/*
+RUN curl -fsSL https://claude.ai/install.sh | bash \
+    && cp -L /root/.local/bin/claude /usr/local/bin/claude \
+    && /usr/local/bin/claude --version
+
 FROM python:3.12-slim AS base
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -25,6 +34,7 @@ COPY api ./api
 RUN uv sync --locked --no-dev
 # Served by the control API under /app (api/routes/web.py looks in /app/web/dist).
 COPY --from=web /web/dist ./web/dist
+COPY --from=claude /usr/local/bin/claude /usr/local/bin/claude
 
 RUN useradd --system --uid 10001 --home /nonexistent --shell /usr/sbin/nologin engine
 USER 10001

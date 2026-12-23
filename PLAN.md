@@ -377,7 +377,23 @@ The platform's loop is run -> analyse -> get better -> build -> run. The reviewe
   improvement_digests (migration 0037). API: GET /reviews, GET /reviews/feed,
   POST /reviews/{key}/analyze, /reviews/{key}/ask, /reviews/ask, /reviews/digest (shared
   daily limit with /ask, audited, no step-up: nothing here can place an order).
-- Read-only: the reviewer container holds no Delta keys, only ANTHROPIC_API_KEY. Off without it.
+- Read-only: the reviewer container holds no Delta keys, only ANTHROPIC_API_KEY and/or
+  CLAUDE_CODE_OAUTH_TOKEN. Off without both.
+- Which Claude (2026-12-23, owner's choice, personal use): the one-shot calls (reviews,
+  analyst, market journal, screen reader, translations) go through the owner's Claude plan
+  with `claude -p --output-format json [--json-schema]` when CLAUDE_CODE_OAUTH_TOKEN is set
+  (AI_BACKEND auto|cli|api; engine/common/claudecli.py). Each call runs with no tools, in an
+  empty folder, with only the plan's token in its environment (never the API key or a Delta
+  key); its cost counts as $0. A failed call goes to the API when a key is set.
+- Jarvis on the plan too (owner, same day): a thought is ONE `claude -p` run whose only tools
+  are Jarvis's own, served by engine/jarvis/mcpserver.py (MCP over stdio, started by claude for
+  that task) and allowed by name (`--allowedTools mcp__jarvis`, `--tools ""`,
+  `--strict-mcp-config`). The server runs them through the same `run_tool` (tier table, news
+  rule, never an order) and logs each as a step; the owner's note comes back with the next tool
+  result; "answer now", the round limit and a cancel stop the thought (a cancel kills the run).
+  The MCP config holds the database address, so it is written 0600 in /tmp and removed after.
+  The model benchmark (bench.py) stays on the API key. Jarvis's health tool says which is in
+  use.
 
 ### 4.11 Market journal: ask every 15 minutes, check, learn (2026-12-18)
 The reviewer agent also keeps a journal of the market itself (engine/analysis/marketjournal.py).

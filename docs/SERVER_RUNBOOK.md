@@ -154,8 +154,8 @@ the Jarvis screen, panel 13 (docs/JARVIS.md §11). One-time setup:
      have to match the GitHub or server email), and paste the token it prints into GitHub.
      Runs count against the plan's usage limits; no per-use bill.
    - or `ANTHROPIC_API_KEY` (console.anthropic.com), billed per use.
-   The plan token covers Claude Code on GitHub only: Jarvis, /ask and the reviewer in the app
-   still use the server's ANTHROPIC_API_KEY.
+   This GitHub secret covers Claude Code on GitHub only. The app can use your plan too: see
+   step 11 (CLAUDE_CODE_OAUTH_TOKEN in the server's .env).
 2. **Token for the server:** GitHub -> Settings -> Developer settings -> Fine-grained tokens:
    only this repository; permissions Issues, Pull requests and Contents: Read and write;
    Actions, Checks and Commit statuses: Read. Put it in the server's `.env`:
@@ -234,9 +234,17 @@ Access application**: Mattermost's own login protects it (turn on MFA, no open s
    `/bot live` (authenticator code) switches it to real orders; `/bot off` stops it.
    `/bot week` shows the weekly performance report now; it is also posted every Sunday at the
    daily summary's time (`ALERT_WEEKLY_REPORT_DAY`, empty = off).
-11. `/ask` (AI analyst, read-only): create an API key at console.anthropic.com (billed per
-   use by Anthropic, separate from a Claude plan). As `tradearena`, add it to `.env` as
-   `ANTHROPIC_API_KEY=...` (never paste it in chat), then `bash scripts/server.sh up`. One more
+11. `/ask` (AI analyst, read-only): either your Claude Pro/Max plan or an API key.
+   - Plan (no per-use bill; counts against the plan's limits): on the Mac run
+     `claude setup-token`, then as `tradearena` add the token to `.env` as
+     `CLAUDE_CODE_OAUTH_TOKEN=...` (never paste it in chat). The analyst, the trade reviews,
+     the market journal, screen commands and translations then run through `claude -p`
+     (Claude Code, installed in the image; engine/common/claudecli.py), and so does Jarvis
+     (its tools served to claude -p by engine/jarvis/mcpserver.py). The token lasts a year:
+     make a new one before it runs out.
+   - API key: create one at console.anthropic.com (billed per use) and add it as
+     `ANTHROPIC_API_KEY=...`. With both, the plan is used and the key is the backup.
+   Then `bash scripts/server.sh up`. One more
    slash command, trigger `ask`, same Request URL, autocomplete hint `<question>`; add its token
    to `MATTERMOST_COMMAND_TOKEN`. Ask anything: `/ask is my BTC long safe?`, `/ask eth setup?`,
    `/ask` alone for a market read. It sees prices, the 4h trend, 30m zones, your positions,

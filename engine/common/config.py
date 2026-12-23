@@ -165,6 +165,15 @@ class Settings(BaseSettings):
     # AI analyst (Mattermost /ask): read-only market and account analysis by Claude. The key
     # lives only in the API container; empty = off. Daily cap guards the API bill.
     anthropic_api_key: str = ""
+    # Or the owner's Claude subscription through `claude -p` (engine/common/claudecli.py) for
+    # the one-shot calls (reviews, analyst, market journal, screen reader, translations):
+    # "auto" = the subscription when CLAUDE_CODE_OAUTH_TOKEN is set (from `claude setup-token`),
+    # else the API key; "cli" / "api" to force one. With both, a failed claude -p call goes to
+    # the API. Jarvis runs on it too (its tools served by engine/jarvis/mcpserver.py).
+    ai_backend: Literal["auto", "cli", "api"] = "auto"
+    claude_code_oauth_token: str = ""
+    claude_cli_path: str = "claude"
+    claude_cli_timeout_s: float = Field(default=180.0, gt=0, le=900)
     ai_model: str = "claude-opus-5-5"
     ai_effort: str = "medium"
     ai_daily_limit: int = 40
