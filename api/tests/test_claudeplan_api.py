@@ -35,6 +35,7 @@ async def test_connect_flow(ready):
     )
     s = (await api.req("GET", "/claude-plan")).json()
     assert s["request"]["status"] == "link" and s["request"]["url"] == link
+    assert s["deployer_alive"]  # busy running the sign-in, not gone
     r = await api.req("POST", f"/claude-plan/{rid}/code", json={"code": "bad code!"})
     assert r.status_code == 422
     r = await api.req("POST", f"/claude-plan/{rid}/code", json={"code": " abc123#def456 "})

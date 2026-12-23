@@ -20,6 +20,10 @@
   and restarts the AI services. The tab and Jarvis's health check show when it was connected
   and when to connect again (a year).
 - `bash scripts/server.sh claude-token` does the same over SSH.
+- Claude plan: the server now reads the token when Claude Code's screen wraps it onto two lines
+  (the first tries ended "No token came back"); it never saves a cut-off token, a failure says
+  what Claude Code printed (token hidden), and the tab no longer warns "deployer not reporting"
+  while the deployer is busy running the sign-in.
 
 ### Fixed (the trade journal saw no stop on live trades)
 - The AI review of a live trade was never told about its stop-loss or take-profit, so every

@@ -29,7 +29,6 @@ from pathlib import Path
 from typing import Protocol
 
 LINK = re.compile(r"https://claude\.ai/oauth/authorize\?[^\s\x07\x1b]+")
-TOKEN = re.compile(r"sk-ant-oat\d*-[A-Za-z0-9_\-]{20,}")
 ESC = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b[()][0-9A-Za-z]")
 FAILED = re.compile(r"(?i)(invalid|expired|error|failed)[^\r\n]{0,120}")
 KEY = "CLAUDE_CODE_OAUTH_TOKEN"
@@ -42,7 +41,38 @@ def clean(text: str) -> str:
 
 
 def redact(text: str) -> str:
-    return TOKEN.sub("sk-ant-oat…(hidden)", text)
+    text = re.sub(r"sk-ant-oat\S*", "sk-ant-oat…(hidden)", text)
+    return re.sub(r"[A-Za-z0-9_\-]{40,}", "…(hidden)", text)  # a wrapped token's other half
+
+
+TOKEN_CHARS = re.compile(r"[A-Za-z0-9_\-]+")
+FULL_TOKEN = re.compile(r"sk-ant-oat\d+-[A-Za-z0-9_\-]{90,}")  # Claude's own: 95+ after
+
+
+def find_token(raw: str) -> str | None:
+    """The whole token from Claude Code's screen, also when it wrapped onto the next lines
+    (the container's terminal can be 80 wide; the token is ~108). Never a cut-off one."""
+    lines = clean(raw).replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    found = None
+    for i, line in enumerate(lines):
+        at = line.find("sk-ant-oat")
+        if at < 0:
+            continue
+        m = TOKEN_CHARS.match(line, at + len("sk-ant-oat"))
+        tok = "sk-ant-oat" + (m.group(0) if m else "")
+        for nxt in lines[i + 1 :]:
+            part = nxt.strip().strip("│|").strip()
+            if not part or not TOKEN_CHARS.fullmatch(part):
+                break
+            tok += part
+        if FULL_TOKEN.fullmatch(tok):
+            found = tok  # the last full one (the screen redraws)
+    return found
+
+
+def tail(raw: str, n: int = 240) -> str:
+    """What Claude Code last said, token hidden, for a failure message."""
+    return redact(" ".join(clean(raw).split()))[-n:]
 
 
 class Term(Protocol):
@@ -176,10 +206,18 @@ def connect(
             return "failed"
         store.update(rid, "saving", message="Checking the code")  # also clears the code
         term.write(code.strip() + "\r")
-        token, out = wait_for(term, TOKEN, 120, now)
+        token, raw = None, ""
+        end = now() + 120
+        while now() < end and token is None:
+            try:
+                raw += term.read(1.0)
+            except EOFError:
+                break
+            token = find_token(raw)
         if token is None:
-            why = FAILED.search(out)
-            msg = "No token came back" + (f" ({why.group(0)})" if why else "") + ": try again"
+            why = FAILED.search(clean(raw))
+            said = why.group(0) if why else tail(raw)
+            msg = "No token came back: try again" + (f". Claude Code said: {said}" if said else "")
             store.update(rid, "failed", message=redact(msg))
             return "failed"
         set_env(env_path, KEY, token)

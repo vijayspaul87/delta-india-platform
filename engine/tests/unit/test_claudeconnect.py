@@ -13,7 +13,7 @@ from engine.scripts import claudeconnect as cc
 from engine.scripts import deployer as dp
 
 LINK = "https://claude.ai/oauth/authorize?IDRxqUCoWElQFt6oSwJw4Xv01E2faMdKziHP2x5rKkU8"
-TOKEN = "sk-ant-oat01-" + "Ab3_x-" * 12
+TOKEN = "sk-ant-oat01-" + "Ab3_x-Q9zK" * 9 + "w7AA"  # 108 long, like the real ones
 
 
 class FakeTerm:
@@ -187,3 +187,28 @@ def test_the_real_pseudo_terminal(tmp_path: Path) -> None:
                      lambda: True, sleep=lambda x: None)  # fmt: skip
     assert out == "done" and s.updates[1][1] == LINK
     assert env.read_text() == f"CLAUDE_CODE_OAUTH_TOKEN={TOKEN}\n"
+
+
+def test_a_token_wrapped_by_a_narrow_terminal_is_joined_and_a_cut_one_never_saved(
+    tmp_path: Path,
+) -> None:
+    # the container's terminal was 80 wide: the token ran onto the next line, inside a box
+    wrapped = (
+        "\x1b[32m✓\x1b[39m Long-lived authentication token created successfully!\r\n\r\n"
+        f"│ Your OAuth token (valid for 1 year):\r\n│\r\n│ {TOKEN[:70]}\r\n│ {TOKEN[70:]}\r\n│\r\n"
+        "│ Store this token securely. You won't be able to see it again.\r\n"
+    )
+    assert cc.find_token(wrapped) == TOKEN
+    env = tmp_path / ".env"
+    s = FakeStore([("code", "abc123#def456")])
+    assert run(s, FakeTerm(wrapped), env) == "done"
+    assert env.read_text() == f"CLAUDE_CODE_OAUTH_TOKEN={TOKEN}\n"
+    # only half of it showed: nothing saved, and the message says what came back, hidden
+    half = f"Your OAuth token (valid for 1 year):\r\n{TOKEN[:70]}\r\n"
+    assert cc.find_token(half) is None
+    env.write_text("")
+    s = FakeStore([("code", "abc123#def456")])
+    assert run(s, FakeTerm(half), env) == "failed" and env.read_text() == ""
+    msg = s.updates[-1][2]
+    assert "Claude Code said:" in msg and "valid for 1 year" in msg
+    assert TOKEN[:30] not in msg and TOKEN[13:60] not in msg

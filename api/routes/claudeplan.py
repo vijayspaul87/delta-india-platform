@@ -57,7 +57,11 @@ async def plan_state(pool: Any, s: Any) -> dict[str, Any]:
         "api_key": bool(s.anthropic_api_key),
         "connected_at": done,
         "renew_by": done + timedelta(days=TOKEN_DAYS) if done else None,
-        "deployer_alive": bool(seen and datetime.now(UTC) - seen < DEPLOYER_STALE),
+        # while it runs a sign-in the deployer is busy and stops reporting: that is fine
+        "deployer_alive": bool(seen and datetime.now(UTC) - seen < DEPLOYER_STALE)
+        or bool(
+            last and last["status"] in OPEN[1:] and datetime.now(UTC) - last["updated_at"] < STALE
+        ),
         "request": _row(last) if last else None,
     }
 
