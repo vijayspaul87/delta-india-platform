@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from engine.common import models, modelswitch
 from engine.jarvis import indic
 from engine.jarvis import tools as T
 
@@ -435,21 +436,28 @@ TRANSLATE = (
 LANG_NAME = {"hi": "Hindi (Devanagari script)", "kn": "Kannada (Kannada script)"}
 
 
-async def translate(client: Any, model: str, text: str, lang: str) -> tuple[str, Any]:
+async def translate(
+    client: Any, model: str, text: str, lang: str, pool: Any = None
+) -> tuple[str, Any, str]:
     """A data answer in Hindi / Kannada: one short call to the small model (about $0.001).
-    Returns (text, usage); raises on API errors (the caller keeps the English)."""
-    r = await client.messages.create(
-        model=model,
-        max_tokens=1500,
-        system=TRANSLATE.format(lang=LANG_NAME[lang]),
-        thinking={"type": "disabled"},
-        output_config={"effort": "low"},
-        messages=[{"role": "user", "content": f"<answer>{text[:5000]}</answer>"}],
+    Returns (text, usage, the model that answered); raises on API errors (the caller keeps the
+    English)."""
+    r, used = await modelswitch.send(
+        model,
+        lambda m: client.messages.create(
+            model=m,
+            system=TRANSLATE.format(lang=LANG_NAME[lang]),
+            output_config={"effort": "low"},
+            messages=[{"role": "user", "content": f"<answer>{text[:5000]}</answer>"}],
+            **models.short_answer(m, 1500),
+        ),
+        task="translate",
+        pool=pool,
     )
     out = "".join(getattr(b, "text", "") for b in r.content if getattr(b, "type", "") == "text")
     if r.stop_reason not in ("end_turn", "stop_sequence") or not out.strip():
-        return text, r.usage
-    return out.strip(), r.usage
+        return text, r.usage, used
+    return out.strip(), r.usage, used
 
 
 async def record(

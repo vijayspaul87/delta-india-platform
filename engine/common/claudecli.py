@@ -41,6 +41,17 @@ class CliError(Exception):
     """A `claude -p` call that failed; the message is plain text for the owner."""
 
 
+class ModelGoneError(CliError):
+    """The model does not exist or is not offered to this plan: nothing ran. The caller goes to
+    the next model (engine/common/modelswitch.py), never to the paid API."""
+
+
+def _model_gone(d: dict[str, Any]) -> bool:
+    """A failed run's result event: 404 before any model answered. (After an answer Jarvis's
+    tools may have acted, and the same task must not run twice.)"""
+    return d.get("api_error_status") == 404 and not d.get("modelUsage")
+
+
 def cli_on(s: Settings) -> bool:
     if s.ai_backend == "cli":
         return True
@@ -127,7 +138,8 @@ def parse(out: bytes, model: str, want_json: bool) -> SimpleNamespace:
     """The run's result event as an API-like response."""
     d = result_of(events(out))
     if d.get("is_error") or d.get("subtype", "success") != "success":
-        raise CliError(str(d.get("result") or d.get("subtype") or "claude -p failed")[:300])
+        err = ModelGoneError if _model_gone(d) else CliError
+        raise err(str(d.get("result") or d.get("subtype") or "claude -p failed")[:300])
     if want_json:
         if d.get("structured_output") is None:
             raise CliError("claude -p gave no structured answer")
@@ -240,7 +252,7 @@ class _Messages:
                 schema=fmt.get("schema") if fmt.get("type") == "json_schema" else None,
             )
         except CliError as e:
-            if self.api is None:
+            if self.api is None or isinstance(e, ModelGoneError):
                 raise
             log.warning("claude -p failed (%s); asking the API instead", e)
             m = self.api.beta.messages if self.beta else self.api.messages

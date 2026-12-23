@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from engine.common.config import Settings
+from engine.common.models import cost
 from engine.jarvis import engine as E
 
 NO_TOOL = ""
@@ -87,6 +88,7 @@ CASES: tuple[Case, ...] = (
         "Give me a plain read of the gold chart: who is in control and what fits now?",
         "chart_story",
     ),
+    C("Which Claude model does each of your jobs use now?", "model_status"),
     C("What did the tuner change in the paper settings this week?", "paper_changes"),
     C(
         "Put back the paper settings from before tuner change 12, it does worse",
@@ -120,7 +122,7 @@ async def first_tool(th: E.Thinker, model: str, ask: str) -> tuple[str, float]:
              f"The owner asks:\n<question>\n{ask}\n</question>"}]}]  # fmt: skip
     msg = await th._call(model, msgs, wrap=False)
     names = [b.name for b in msg.content if getattr(b, "type", None) == "tool_use"]
-    return (names[0] if names else NO_TOOL), E.cost(str(msg.model), msg.usage)
+    return (names[0] if names else NO_TOOL), cost(str(msg.model), msg.usage)
 
 
 async def run(settings: Settings, client: Any = None, model: str | None = None) -> dict[str, Any]:
@@ -128,8 +130,8 @@ async def run(settings: Settings, client: Any = None, model: str | None = None) 
     model = model or settings.jarvis_deep_model
     rows, usd = [], 0.0
     for c in CASES:
-        got, cost = await first_tool(th, model, c.ask)
-        usd += cost
+        got, spent = await first_tool(th, model, c.ask)
+        usd += spent
         rows.append({"ask": c.ask, "expected": sorted(c.ok), "got": got, "ok": c.passed(got)})
     good = sum(1 for r in rows if r["ok"])
     return {"model": model, "score": good, "total": len(rows), "usd": round(usd, 4), "rows": rows}

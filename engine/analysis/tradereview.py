@@ -24,7 +24,7 @@ import anthropic
 from anthropic.types.beta import BetaOutputConfigParam, BetaTextBlock, BetaUserMessageParam
 
 from engine.analysis import ai, usage
-from engine.common import claudecli
+from engine.common import claudecli, modelswitch
 from engine.common.config import Settings
 
 log = logging.getLogger("tradereview")
@@ -366,14 +366,19 @@ async def _call(
         cfg["format"] = {"type": "json_schema", "schema": schema}
     user: BetaUserMessageParam = {"role": "user", "content": content}
     try:
-        msg = await c.beta.messages.create(
-            model=model or settings.ai_model,
-            max_tokens=8000,
-            system=system,
-            output_config=cast(BetaOutputConfigParam, cfg),
-            betas=["server-side-fallback-2026-07-01"],
-            fallbacks="default",  # on a safety decline the API retries on a fallback model
-            messages=[user],
+        msg, _ = await modelswitch.send(
+            model or settings.ai_model,
+            lambda m: c.beta.messages.create(
+                model=m,
+                max_tokens=8000,
+                system=system,
+                output_config=cast(BetaOutputConfigParam, cfg),
+                betas=["server-side-fallback-2026-07-01"],
+                fallbacks="default",  # on a safety decline the API retries on a fallback model
+                messages=[user],
+            ),
+            task=purpose or "review",
+            pool=pool,
         )
     except anthropic.AuthenticationError as e:
         raise ReviewError("the API key was refused (ANTHROPIC_API_KEY)") from e
@@ -390,6 +395,8 @@ async def _call(
         raise ReviewError("declined")
     if msg.stop_reason == "max_tokens":
         raise ReviewError("answer cut short")
+    if msg.stop_reason == "schema_enforcement_failed":  # the newer models can stop on this
+        raise ReviewError("the answer did not match the format")
     text = "\n".join(b.text for b in msg.content if isinstance(b, BetaTextBlock)).strip()
     if not text:
         raise ReviewError("empty answer")

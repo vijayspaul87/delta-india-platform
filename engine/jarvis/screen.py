@@ -12,6 +12,8 @@ import json
 import re
 from typing import Any
 
+from engine.common import models, modelswitch
+
 PAGES = [
     "/",
     "/positions",
@@ -128,24 +130,31 @@ def command(fields: dict[str, Any]) -> dict[str, Any] | None:
     }
 
 
-async def read(client: Any, model: str, text: str) -> tuple[dict[str, Any] | None, Any]:
-    """One structured call. Returns (command or None, usage). Raises on API errors."""
-    r = await client.messages.create(
-        model=model,
-        max_tokens=200,
-        system=SYSTEM,
-        thinking={"type": "disabled"},
-        output_config={"effort": "low", "format": {"type": "json_schema", "schema": SCHEMA}},
-        messages=[{"role": "user", "content": f"<sentence>{text[:300]}</sentence>"}],
+async def read(
+    client: Any, model: str, text: str, pool: Any = None
+) -> tuple[dict[str, Any] | None, Any, str]:
+    """One structured call. Returns (command or None, usage, the model that answered). Raises on
+    API errors."""
+    r, used = await modelswitch.send(
+        model,
+        lambda m: client.messages.create(
+            model=m,
+            system=SYSTEM,
+            output_config={"effort": "low", "format": {"type": "json_schema", "schema": SCHEMA}},
+            messages=[{"role": "user", "content": f"<sentence>{text[:300]}</sentence>"}],
+            **models.short_answer(m, 200),
+        ),
+        task="screen",
+        pool=pool,
     )
     if r.stop_reason not in ("end_turn", "stop_sequence"):
-        return None, r.usage
+        return None, r.usage, used
     raw = "".join(getattr(b, "text", "") for b in r.content if getattr(b, "type", "") == "text")
     try:
         fields = json.loads(raw)
     except ValueError:
-        return None, r.usage
-    return (command(fields) if isinstance(fields, dict) else None), r.usage
+        return None, r.usage, used
+    return (command(fields) if isinstance(fields, dict) else None), r.usage, used
 
 
 def describe(c: dict[str, Any]) -> str:

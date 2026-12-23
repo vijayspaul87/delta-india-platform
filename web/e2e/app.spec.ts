@@ -271,6 +271,7 @@ test("weekly review: the tuner's paper changes with evidence and an undo", async
   await expect(row).toContainText("MTF trend: trailing stop (ATR) 12 -> 10");
   await expect(row.getByRole("button", { name: "Undo" })).toBeVisible();
   await expect(page.getByTestId("live-suggestions")).toContainText("Nothing to decide");
+  await expect(page.getByTestId("models")).toContainText("Analyst and trade reviews: Opus 5.5");
   errs.check();
 });
 

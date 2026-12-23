@@ -28,6 +28,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from api.deps import Ctx, ctx
 from engine.autopilot.review import readiness
 from engine.common import claudecli, claudeusage
+from engine.common.models import cost
 from engine.common.trading.killswitch import get_kill_state
 from engine.common.trading.state import latest_mark
 from engine.jarvis import (
@@ -551,17 +552,19 @@ async def task(tid: int, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
     return {**_task(r, full=True), "steps": [_step(x) for x in rows]}
 
 
-async def _in_lang(s: Any, text: str, lang: str) -> tuple[str, str, float]:
+async def _in_lang(s: Any, pool: Any, text: str, lang: str) -> tuple[str, str, float]:
     """A data answer in the owner's language: one tiny call (English if that fails or there is
     no key). Returns (text, model, cost)."""
     if lang not in quick.LANG_NAME or not claudecli.ai_on(s):
         return text, "none", 0.0
     try:
-        out, usage = await quick.translate(_screen_client(s), s.jarvis_screen_model, text, lang)
+        out, usage, model = await quick.translate(
+            _screen_client(s), s.jarvis_screen_model, text, lang, pool
+        )
     except Exception:
         log.warning("answer translation failed", exc_info=True)
         return text, "none", 0.0
-    return out, s.jarvis_screen_model, E.cost(s.jarvis_screen_model, usage)
+    return out, model, cost(model, usage)
 
 
 @router.post("/jarvis/ask")
@@ -587,7 +590,7 @@ async def ask(body: AskBody, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: 
             except Exception:  # a free answer that fails goes on as before
                 log.warning("free answer %s failed", hit.how, exc_info=True)
             else:
-                text, model, spent = await _in_lang(s, text, lang)
+                text, model, spent = await _in_lang(s, c.st.pool, text, lang)
                 tid = await brain.record(c.st.pool, text=asked, hit=hit, answer_text=text,
                                          by=c.actor, via=body.via, model=model,
                                          cost_usd=spent)  # fmt: skip
@@ -604,7 +607,7 @@ async def ask(body: AskBody, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: 
         else:
             model, spent = "none", 0.0
             if q.kind not in quick.FIXED:
-                text, model, spent = await _in_lang(s, text, lang)
+                text, model, spent = await _in_lang(s, c.st.pool, text, lang)
             tid = await quick.record(c.st.pool, text=asked, q=q, answer_text=text, by=c.actor,
                                      model=model, cost_usd=spent)  # fmt: skip
             await c.st.pool.execute("UPDATE jarvis_tasks SET via = $2 WHERE id = $1", tid, body.via)
@@ -630,15 +633,17 @@ async def ask(body: AskBody, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: 
         and screen.looks_like_screen(indic.to_english(text))
     ):
         try:
-            cmd, usage = await screen.read(_screen_client(s), s.jarvis_screen_model, text)
-            spent = E.cost(s.jarvis_screen_model, usage)
+            cmd, usage, used = await screen.read(
+                _screen_client(s), s.jarvis_screen_model, text, c.st.pool
+            )
+            spent = cost(used, usage)
         except Exception:
             log.warning("screen reader failed", exc_info=True)
             cmd = None
         if cmd is not None:
             tid = await screen.record(
                 c.st.pool, text=text, said=screen.describe(cmd), how="model", by=c.actor,
-                model=s.jarvis_screen_model, cost_usd=spent,
+                model=used, cost_usd=spent,
             )  # fmt: skip
             await c.audit("jarvis.ask", str(tid), screen=cmd["kind"])
             return {"id": tid, "status": "done", "screen": cmd}

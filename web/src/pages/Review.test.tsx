@@ -1,10 +1,18 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { approveEffect, Review, type WeeklyReview } from "./Review";
+import { approveEffect, type ModelStatus, Review, type WeeklyReview } from "./Review";
 
 const base = { strategy: "mtf_trend", name: "MTF trend", ts: "2026-12-20T20:31:00Z", undone_by: null };
+const models: ModelStatus = {
+  tasks: [{ task: "Jarvis: your questions", model: "claude-sonnet-5-5" }],
+  chain: ["claude-opus-5-5", "claude-sonnet-5-5"],
+  switches: [{ ts: "2026-12-20T20:31:00Z", task: "checkin", from_model: "claude-sonnet-5-5", to_model: "claude-haiku-5-5" }],
+  check: { ts: "2026-12-20T19:30:00Z", text: "- Newer model available: Opus X.\n- Second line." },
+};
+
 const data: WeeklyReview = {
+  models,
   days: 7,
   changes: [
     { ...base, id: 3, evidence: { title: "trail 10 -> 8", why: "+0.35R vs +0.20R" }, undone: false, can_undo: true },
@@ -61,10 +69,21 @@ describe("weekly review", () => {
     expect(calls).toContain("POST /jarvis/proposals/9/approve");
   });
 
+  it("shows the Claude models, with nothing to press", async () => {
+    await show(data);
+    const m = screen.getByTestId("models");
+    expect(m.textContent).toContain("Jarvis: your questions: Sonnet 5.5");
+    expect(m.textContent).toContain("Opus 5.5, then Sonnet 5.5");
+    expect(m.textContent).toContain("checkin: Sonnet 5.5 was gone, Haiku 5.5 answered");
+    expect(m.textContent).toContain("Newer model available: Opus X.");
+    expect(m.querySelectorAll("button, input, select")).toHaveLength(0);
+  });
+
   it("says so when there is nothing", async () => {
-    await show({ days: 7, changes: [], last_run: null, suggestions: [] });
+    await show({ days: 7, changes: [], last_run: null, suggestions: [], models: { ...models, switches: [], check: null } });
     expect(screen.getByText("Nothing to decide.")).toBeTruthy();
     expect(screen.getByText("No paper changes in this period.")).toBeTruthy();
+    expect(screen.getByText("None: every model answered.")).toBeTruthy();
     expect(approveEffect({ state: "paper" })).toContain("not live now");
   });
 });

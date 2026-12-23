@@ -376,6 +376,15 @@ async def paper_changes(c: Ctx, a: dict[str, Any]) -> str:
     )
 
 
+async def model_status(c: Ctx, a: dict[str, Any]) -> str:
+    """The Claude models (engine/analysis/modelcheck.py). Read-only: the owner changes them."""
+    from engine.analysis import modelcheck
+
+    if c.settings is None:
+        return "The settings are not available here."
+    return modelcheck.status_text(await modelcheck.status(c.pool, c.settings))
+
+
 async def paper_undo(c: Ctx, a: dict[str, Any]) -> str:
     """Put back the paper settings from before one of the tuner's changes (paper only)."""
     from engine.analysis import papertuner
@@ -1681,6 +1690,9 @@ TOOLS: tuple[Tool, ...] = (
          " settings only; each change's id, before / after R in both halves, undone or not;"
          " and the live suggestions waiting for the owner (the Weekly review page).",
          _obj({"days": {"type": "integer", "minimum": 1, "maximum": 90}}), paper_changes),
+    Tool("model_status", "read", "Which Claude model each AI task uses now, the fallback order when"
+         " a model is gone, recent switches and the weekly model check. Read-only: only the"
+         " owner changes a model (.env).", _obj(), model_status),
     Tool("claude_signals", "read", "Claude's BUY / SELL signals every 10 min on BTCUSD and"
          " XAUTUSD by the strategy of the week: which strategy and why, the last signals and"
          " how many reached 2R.", _obj(), claude_signals),

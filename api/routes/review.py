@@ -1,5 +1,5 @@
 """The weekly review page: what the daily paper tuner changed (with Undo) and the live settings
-changes waiting for the owner.
+changes waiting for the owner, and which Claude models the app uses.
 
 Undo touches a strategy's PAPER settings only, so it needs no step-up. Nothing here changes a live
 setting: a suggestion is approved with POST /jarvis/proposals/{id}/approve, which saves it through
@@ -13,7 +13,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from api.deps import Ctx, ctx
-from engine.analysis import papertuner
+from engine.analysis import modelcheck, papertuner
 
 router = APIRouter(tags=["review"])
 
@@ -24,12 +24,14 @@ async def weekly_review(
     c: Ctx = Depends(ctx),  # noqa: B008
 ) -> dict[str, Any]:
     """The paper changes of the last `days` with their evidence, the tuner's last pass, and the
-    suggested changes to live settings that wait for the owner."""
+    suggested changes to live settings that wait for the owner, and the Claude models (read-only:
+    a model is changed in .env)."""
     return {
         "days": days,
         "changes": await papertuner.changes(c.st.pool, days),
         "last_run": await papertuner.last_run(c.st.pool),
         "suggestions": await papertuner.suggestions(c.st.pool),
+        "models": await modelcheck.status(c.st.pool, c.st.settings),
     }
 
 

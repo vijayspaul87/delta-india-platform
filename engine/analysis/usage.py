@@ -6,6 +6,8 @@ import logging
 from decimal import Decimal
 from typing import Any
 
+from engine.common.models import cost  # one price table for all AI calls
+
 log = logging.getLogger(__name__)
 
 
@@ -14,7 +16,6 @@ async def record(pool: Any, purpose: str, model: str, usage: Any) -> None:
     if pool is None or usage is None:
         return
     try:
-        from engine.jarvis.engine import cost  # one price table for all AI calls
 
         def g(name: str) -> int:
             return int(getattr(usage, name, 0) or 0)

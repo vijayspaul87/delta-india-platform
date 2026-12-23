@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Added (Claude models: the app copes when one is gone)
+- If a Claude model is retired, renamed or not on your plan, the same request goes to the next one:
+  Opus 5.5, then Sonnet 5.5, then Haiku 5.5 (the last one tries upwards: Sonnet, then Opus). This
+  covers reviews, the analyst, the market journal, Jarvis, screen commands and translations, on the
+  Claude plan and on the API key. Only for "this model is not available": a rate limit or any other
+  error behaves as before. Each switch is logged and stored (at most one row a day per task).
+- Your model settings are never changed: each new request tries your model first.
+- Every Sunday at 01:00 IST a check says which models you use are gone or being retired, and which
+  newer ones exist: one alert, and a "Claude models" card on the Weekly review page. Looking up the
+  list needs ANTHROPIC_API_KEY (free call); on the Claude plan alone the check reports only the
+  models that failed as gone in the last 7 days, and says so.
+- Jarvis: ask "model status" or "which model" (free answer, `model_status`). Migration 0070.
+- Screen commands and translations now also work on Opus or Sonnet (they refused the request).
+
 ### Added (paper settings apart, the challenge)
 - Paper and live settings are separate: strategies.paper_params (migration 0067). A strategy in
   the paper state trades with paper_params; live is unchanged.

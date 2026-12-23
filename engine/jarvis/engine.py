@@ -28,9 +28,10 @@ from typing import Any
 
 import anthropic
 
-from engine.common import claudecli
+from engine.common import claudecli, models, modelswitch
 from engine.common.bus import RedisBus
 from engine.common.config import Settings
+from engine.common.models import cost
 from engine.jarvis import tools as T
 
 log = logging.getLogger("jarvis")
@@ -38,12 +39,6 @@ MAX_ATTEMPTS = 3
 MAX_TOKENS = 6000
 # the repository root, so `python -m engine.jarvis.mcpserver` imports from any folder
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-# USD per million tokens: input, output, cache read (cache write = 1.25 x input).
-PRICES: dict[str, tuple[float, float, float]] = {
-    "claude-opus-5-5": (4.0, 20.0, 0.20),
-    "claude-sonnet-5-5": (2.0, 10.0, 0.10),
-    "claude-haiku-5-5": (0.10, 0.50, 0.01),
-}
 WRAP_UP = (
     "Stop using tools now ({why}). Write your answer from what you have gathered, in the"
     " format from your instructions."
@@ -121,30 +116,6 @@ Answer format (plain English, no jargon, short; the way a sharp trading partner 
 **What it means:** the judgement, with the numbers that support it.
 **What I did:** the actions taken, or "Nothing" and why.
 **For you:** what the owner should decide or watch, if anything."""
-
-
-def price(model: str) -> tuple[float, float, float]:
-    for k, v in PRICES.items():
-        if model.startswith(k):
-            return v
-    return PRICES["claude-opus-5-5"]
-
-
-def cost(model: str, usage: Any) -> float:
-    """USD for one response from its usage block ($0 for a call paid by the Claude plan)."""
-    if getattr(usage, "subscription", False):
-        return 0.0
-    inp, out, cr = price(model)
-
-    def g(name: str) -> int:
-        return int(getattr(usage, name, 0) or 0)
-
-    return (
-        g("input_tokens") * inp
-        + g("output_tokens") * out
-        + g("cache_read_input_tokens") * cr
-        + g("cache_creation_input_tokens") * inp * 1.25
-    ) / 1_000_000
 
 
 def block_json(b: Any) -> dict[str, Any]:
@@ -258,7 +229,7 @@ class Thinker:
             tool_choice={"type": "none"} if wrap else {"type": "auto"},
             messages=messages,
             cache_control={"type": "ephemeral"},  # system + tools + history are reused each round
-            output_config={"effort": "low" if model.startswith("claude-sonnet") else "medium"},
+            output_config={"effort": models.effort(model)},
             betas=["server-side-fallback-2026-07-01"],
             fallbacks="default",
         )
@@ -344,11 +315,19 @@ class Thinker:
                 await step(self.pool, tid, "think", f"Wrapping up: {why}")
             await self._state(state="thinking", task=tid, title=t["title"], round=rounds + 1)
             try:
-                msg = await self._call(model, messages, wrapped)
+                msg, used = await modelswitch.send(
+                    model,
+                    lambda m: self._call(m, messages, wrapped),  # noqa: B023 (awaited here)
+                    task="jarvis",
+                    pool=self.pool,
+                )
             except anthropic.APIStatusError as e:
                 return await self._fail(tid, f"API error {e.status_code}")
             except anthropic.APIConnectionError:
                 return await self._fail(tid, "could not reach the API")
+            if used != model:
+                await self._switched(tid, model, used)
+                model = used  # the rest of this thought stays on it
             usd = cost(str(getattr(msg, "model", model)), msg.usage)
             rounds += 1
             blocks = [block_json(b) for b in msg.content]
@@ -444,14 +423,19 @@ class Thinker:
             json.dump(cfg, f)
         await self._state(state="thinking", task=tid, title=t["title"], round=1)
         run = asyncio.create_task(
-            claudecli.run(
-                self.s,
-                model=model,
-                system=SYSTEM,
-                prompt=prompt,
-                effort="low" if model.startswith("claude-sonnet") else "medium",
-                extra=["--mcp-config", path, "--allowedTools", "mcp__jarvis"],
-                limit_s=self.s.jarvis_max_minutes * 60 + 60,
+            modelswitch.send(
+                model,
+                lambda m: claudecli.run(
+                    self.s,
+                    model=m,
+                    system=SYSTEM,
+                    prompt=prompt,
+                    effort=models.effort(m),
+                    extra=["--mcp-config", path, "--allowedTools", "mcp__jarvis"],
+                    limit_s=self.s.jarvis_max_minutes * 60 + 60,
+                ),
+                task="jarvis",
+                pool=self.pool,
             )
         )
         try:
@@ -464,12 +448,14 @@ class Thinker:
                     await step(self.pool, tid, "skip", "Cancelled by the owner")
                     await self._state(state="watching")
                     return "cancelled"
-            msg = run.result()
+            msg, used = run.result()
         except claudecli.CliError as e:
             return await self._fail(tid, str(e))
         finally:
             with contextlib.suppress(FileNotFoundError):
                 os.remove(path)
+        if used != model:
+            await self._switched(tid, model, used)
         u = msg.usage
         await self.pool.execute(
             "UPDATE jarvis_tasks SET input_tokens = input_tokens + $2,"
@@ -486,6 +472,11 @@ class Thinker:
         await self._finish(tid, "done", answer)
         await self._state(state="watching")
         return "done"
+
+    async def _switched(self, tid: int, old: str, new: str) -> None:
+        """The task's model was gone and another one answered: say so on the task."""
+        await self.pool.execute("UPDATE jarvis_tasks SET model = $2 WHERE id = $1", tid, new)
+        await step(self.pool, tid, "think", f"{old} is not available: using {new}")
 
     async def _fail(self, tid: int, why: str) -> str:
         await step(self.pool, tid, "error", f"Stopped: {why}")

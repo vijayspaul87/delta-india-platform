@@ -15,6 +15,8 @@ calls are graded when their window ends (no AI), within AI_CHECKIN_DAILY_LIMIT. 
 skipped while its market is shut. A change of view (bias) at medium / high confidence is
 posted.
 
+Once a week it checks the Claude models in use (engine/analysis/modelcheck.py): a report only.
+
 No Delta keys, read-only: it cannot place, change or cancel anything. Off without
 ANTHROPIC_API_KEY.
 """
@@ -28,6 +30,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from engine.analysis import marketjournal as mj
+from engine.analysis import modelcheck
 from engine.analysis import tradereview as tr
 from engine.autopilot.data import product_info
 from engine.autopilot.profiles import PROFILES
@@ -319,6 +322,15 @@ class ReviewerAgent:
         )
         return d
 
+    async def maybe_modelcheck(self, now: datetime) -> dict[str, Any] | None:
+        """The weekly model check (engine/analysis/modelcheck.py), once a week, also after a
+        restart. A report only. When the model list cannot be read: again in an hour."""
+        if not claudecli.ai_on(self.s) or not await modelcheck.due(self.pool, now):
+            return None
+        if not await self.bus.redis.set(f"{self.bus.prefix}reviewer:models", "1", nx=True, ex=3600):
+            return None
+        return await modelcheck.weekly(self.pool, self.bus, self.s)
+
     async def run(self) -> None:
         if not self.on:
             log.warning("AI trade reviews are off (no ANTHROPIC_API_KEY or AI_REVIEW_ENABLED=0)")
@@ -335,6 +347,11 @@ class ReviewerAgent:
                 except Exception:
                     self.stats["errors"] = self.stats.get("errors", 0) + 1
                     log.exception("conviction failed")
+            try:
+                await self.maybe_modelcheck(datetime.now(UTC))
+            except Exception:
+                self.stats["errors"] = self.stats.get("errors", 0) + 1
+                log.exception("model check failed")
             await self.bus.heartbeat(
                 AGENT,
                 {"agent": AGENT, "ts": time.time(), "on": self.on, **self.stats},

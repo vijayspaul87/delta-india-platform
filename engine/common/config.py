@@ -14,6 +14,8 @@ from typing import Literal
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from engine.common import models
+
 # Candle resolutions Delta India serves (REST history and WebSocket candlestick_<res>).
 DELTA_CANDLE_RESOLUTIONS = ("1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h", "6h", "1d", "1w")
 
@@ -179,7 +181,9 @@ class Settings(BaseSettings):
     claude_cli_timeout_s: float = Field(default=180.0, gt=0, le=900)
     # off (default): a failed subscription call is an error, never a silent API bill
     ai_cli_fallback_api: bool = False
-    ai_model: str = "claude-opus-5-5"
+    # The models: each task's setting. The names, prices and what stands in for a model that is
+    # gone: engine/common/models.py.
+    ai_model: str = models.OPUS
     ai_effort: str = "medium"
     ai_daily_limit: int = 40
     # AI trade review (engine/agents/reviewer): every trade analysed at open and close, kept
@@ -195,17 +199,17 @@ class Settings(BaseSettings):
     ai_checkin_symbols: str = "BTCUSD,XAUTUSD"
     ai_checkin_daily_limit: int = Field(default=300, ge=0)
     ai_checkin_effort: str = "low"
-    ai_checkin_model: str = "claude-sonnet-5-5"  # owner chose Sonnet; "" = AI_MODEL
+    ai_checkin_model: str = models.SONNET  # owner chose Sonnet; "" = AI_MODEL
     # Jarvis (engine/jarvis, docs/JARVIS.md): the operator agent. Wakes on events, thinks with
     # Claude + tools inside a tier table (read / safe), never places orders. Budget in USD a day.
     jarvis_enabled: bool = True
-    jarvis_model: str = "claude-sonnet-5-5"  # routine thoughts
-    jarvis_deep_model: str = "claude-opus-5-5"  # live money, daily plan and report
+    jarvis_model: str = models.SONNET  # routine thoughts
+    jarvis_deep_model: str = models.OPUS  # live money, daily plan and report
     # The owner's questions (app, Mattermost): Sonnet answers them at about half Opus's price,
     # nearly as well (owner's choice); "" = JARVIS_DEEP_MODEL.
-    jarvis_ask_model: str = "claude-sonnet-5-5"
+    jarvis_ask_model: str = models.SONNET
     jarvis_screen_ai: bool = True  # odd wording for a screen: one tiny call to read it
-    jarvis_screen_model: str = "claude-haiku-5-5"
+    jarvis_screen_model: str = models.HAIKU
     jarvis_daily_usd: float = Field(default=3.0, ge=0)
     jarvis_max_rounds: int = Field(default=12, ge=1, le=40)
     jarvis_max_minutes: float = Field(default=3.0, gt=0, le=30)

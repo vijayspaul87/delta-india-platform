@@ -22,7 +22,7 @@ from anthropic.types.beta import BetaOutputConfigParam, BetaTextBlock, BetaUserM
 
 from engine.analysis import paper, usage
 from engine.analysis.trend import load_report
-from engine.common import claudecli
+from engine.common import claudecli, modelswitch
 from engine.common.config import Settings
 from engine.common.trading.limits import LimitStore
 from engine.strategies.bayes import BayesSettings, compute_bayes
@@ -314,14 +314,19 @@ async def ask(
     }
     effort = cast(BetaOutputConfigParam, {"effort": settings.ai_effort})
     try:
-        msg = await c.beta.messages.create(
-            model=settings.ai_model,
-            max_tokens=4000,
-            system=SYSTEM,
-            output_config=effort,
-            betas=["server-side-fallback-2026-07-01"],
-            fallbacks="default",  # on a safety decline, the API retries on a fallback model
-            messages=[user],
+        msg, _ = await modelswitch.send(
+            settings.ai_model,
+            lambda m: c.beta.messages.create(
+                model=m,
+                max_tokens=4000,
+                system=SYSTEM,
+                output_config=effort,
+                betas=["server-side-fallback-2026-07-01"],
+                fallbacks="default",  # on a safety decline, the API retries on a fallback model
+                messages=[user],
+            ),
+            task="analyst",
+            pool=pool,
         )
     except anthropic.AuthenticationError:
         return Answer("The AI analyst's API key was refused: check ANTHROPIC_API_KEY.", False)

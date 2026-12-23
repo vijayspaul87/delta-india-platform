@@ -53,6 +53,8 @@ async def test_weekly_review(api, monkeypatch):
     (c,) = d["changes"]
     assert c["evidence"]["title"] == "MTF trend: trailing stop (ATR) 12 -> 8" and c["can_undo"]
     assert d["last_run"]["results"][0]["verdict"] == "changed"
+    m = d["models"]  # the Claude models: shown, with no way to change them here
+    assert len(m["tasks"]) == 6 and m["switches"] == [] and m["check"] is None
     (s,) = [x for x in d["suggestions"] if x["strategy"] == "mtf_trend"]
     assert s["args"] == {"trail_atr": 8.0} and s["state"] == "paper"
     assert await both(pool) == (LIVE, {"trail_atr": 8.0})  # suggested, not applied

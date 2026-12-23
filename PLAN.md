@@ -188,7 +188,7 @@ class Strategy:
   again for 30 days. `paper_tuning_runs`: one row per pass. Jarvis: `paper_changes` (read),
   `paper_undo` (paper tier).
 - **Weekly review page** (`/review`, api/routes/review.py): `GET /review/weekly` (paper changes with
-  evidence, the last pass, pending `strategy_params` cards), `POST /review/paper/{id}/undo` (paper
+  evidence, the last pass, pending `strategy_params` cards, the Claude models in use), `POST /review/paper/{id}/undo` (paper
   settings only: no step-up, audited). A live suggestion is approved through
   `POST /jarvis/proposals/{id}/approve` -> PUT /strategies/{name}/params (step-up when the strategy
   trades); the page has no other way to change a live setting.
@@ -460,6 +460,17 @@ The platform's loop is run -> analyse -> get better -> build -> run. The reviewe
   (AI_BACKEND auto|cli|api; engine/common/claudecli.py). Each call runs with no tools, in an
   empty folder, with only the plan's token in its environment (never the API key or a Delta
   key); its cost counts as $0. A failed call goes to the API when a key is set.
+- Model choice and fallback (2026-12-23): each AI task's model is a setting (config.py, `.env`);
+  names, prices and the chain live only in `engine/common/models.py` (a test keeps names out of
+  the rest). `engine/common/modelswitch.py` sends the same request to the next model of the chain
+  (Opus -> Sonnet -> Haiku; from the last one upwards) only when a model is gone: the API's 404
+  `not_found_error`, or a `claude -p` run that ended with 404 before any model answered. Never on
+  rate limits, bad requests or refusals, never outside the chain, never from the plan to the paid
+  API. Stored in `model_switches` (migration 0070). The weekly check
+  (`engine/analysis/modelcheck.py`, Sundays 01:00 IST) lists the Models API and reports gone,
+  retiring and newer models (`model_checks`, one `models.weekly` alert, a card on `/review`). It
+  runs in the reviewer because the setups container holds no Claude key. Nothing changes a model
+  setting except the owner. Jarvis: `model_status` (read).
 - Jarvis on the plan too (owner, same day): a thought is ONE `claude -p` run whose only tools
   are Jarvis's own, served by engine/jarvis/mcpserver.py (MCP over stdio, started by claude for
   that task) and allowed by name (`--allowedTools mcp__jarvis`, `--tools ""`,

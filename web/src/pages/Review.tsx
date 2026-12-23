@@ -3,6 +3,7 @@ import { post } from "../api";
 import { Badge, Card, Empty, ErrorText, toast } from "../components/ui";
 import { time } from "../format";
 import { useAction, useQuery } from "../hooks";
+import { modelName } from "../jarvis";
 import { strategyLabel } from "../strategyNames";
 
 export interface PaperChange {
@@ -31,6 +32,14 @@ export interface WeeklyReview {
   changes: PaperChange[];
   last_run: { ts: string; status: string; results: { strategy: string; verdict: string; note: string }[] } | null;
   suggestions: Suggestion[];
+  models: ModelStatus;
+}
+
+export interface ModelStatus {
+  tasks: { task: string; model: string }[];
+  chain: string[];
+  switches: { ts: string; task: string; from_model: string; to_model: string }[];
+  check: { ts: string; text: string } | null;
 }
 
 const LIVE = ["live", "live_small"];
@@ -40,6 +49,46 @@ export function approveEffect(s: Pick<Suggestion, "state">): string {
   return s.state && LIVE.includes(s.state)
     ? "This strategy trades live: approving changes real trades and asks for your code."
     : "This strategy is not live now: approving saves the settings it will use when it goes live.";
+}
+
+/** Which Claude model each AI task uses, and the weekly check. Shows only: a model is changed in .env. */
+function ModelsCard({ m }: { m: ModelStatus }) {
+  return (
+    <Card title="Claude models">
+      <div data-testid="models">
+        <p className="muted small">
+          Only you change these (.env on the server). If a model is gone, the next one answers:{" "}
+          {m.chain.map(modelName).join(", then ")}.
+        </p>
+        <ul className="small">
+          {m.tasks.map((t) => (
+            <li key={t.task}>
+              {t.task}: <b>{modelName(t.model)}</b>
+            </li>
+          ))}
+        </ul>
+        <h4>Switches in the last 30 days</h4>
+        {m.switches.length === 0 && <p className="muted small">None: every model answered.</p>}
+        <ul className="small">
+          {m.switches.map((s) => (
+            <li key={`${s.ts}${s.task}`}>
+              {time(s.ts)} {s.task}: {modelName(s.from_model)} was gone, {modelName(s.to_model)} answered
+            </li>
+          ))}
+        </ul>
+        <h4>Weekly check{m.check ? ` · ${time(m.check.ts)}` : ""}</h4>
+        {m.check ? (
+          <ul className="small">
+            {m.check.text.split("\n").map((l) => (
+              <li key={l}>{l.replace(/^- /, "")}</li>
+            ))}
+          </ul>
+        ) : (
+          <p className="muted small">Not run yet: Sundays at 01:00 IST.</p>
+        )}
+      </div>
+    </Card>
+  );
 }
 
 /** Once a week: what the app changed in its paper settings, and what it suggests for live. */
@@ -132,6 +181,7 @@ export function Review() {
           </div>
         )}
       </Card>
+      {d && <ModelsCard m={d.models} />}
     </>
   );
 }
