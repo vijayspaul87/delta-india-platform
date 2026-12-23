@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed (full-screen chart)
+- The indicators & settings column (ƒx) closes itself once used: a plain click on the chart
+  hides it (not while drawing or picking a drawing); ƒx opens it again.
+
 ### Changed (Claude usage on every page)
 - The Claude plan pill ("Claude 5h 6%") now sits in every page's top bar on tablets and
   computers, not only on the full-screen chart. On phones the top line has no room next to

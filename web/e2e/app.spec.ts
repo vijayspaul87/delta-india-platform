@@ -1726,6 +1726,17 @@ test("full-screen chart: icon rail, trading band, risk-$ sizing, daily limits, p
     .poll(async () => (await page.getByTestId("chart").boundingBox())!.width)
     .toBeLessThan(chart.width - 100);
   await rail.getByRole("button", { name: "Indicators and settings" }).click();
+  await expect(page.getByTestId("indicators-menu")).toBeHidden();
+  // once used it gets out of the way: a plain click on the chart closes it (owner, 2026-12-23)
+  await rail.getByRole("button", { name: "Indicators and settings" }).click();
+  await expect(page.getByTestId("indicators-menu")).toBeVisible();
+  const cb = (await page.getByTestId("chart").boundingBox())!;
+  await page.mouse.click(cb.x + cb.width / 2, cb.y + cb.height / 3);
+  await expect(page.getByTestId("indicators-menu")).toBeHidden();
+  await expect(rail.getByRole("button", { name: "Indicators and settings" })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
   // size by risk: $ to risk -> lots from the stop-loss distance
   await card.getByRole("button", { name: "Risk $" }).click();
   await card.getByLabel("Risk in dollars").fill("25");

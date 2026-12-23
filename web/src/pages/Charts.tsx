@@ -1711,6 +1711,20 @@ export function Charts({
     setCtlOpenState(on);
     saveFlag(rail ? CTL_PANEL_KEY : CTL_KEY, on);
   };
+  // once used, it gets out of the way: a plain click on the chart (cursor tool, no drawing
+  // picked by that click) closes it; ƒx opens it again. Not while drawing: the chart would
+  // resize under the pointer.
+  const autoHide = useRef({ tool, selected });
+  useEffect(() => {
+    autoHide.current = { tool, selected };
+  }, [tool, selected]);
+  const hideOnChartClick = () => {
+    if (!ctlOpen || autoHide.current.tool !== "cursor") return;
+    window.setTimeout(() => {
+      const a = autoHide.current;
+      if (a.tool === "cursor" && a.selected === null) setCtlOpen(false);
+    }, 60);
+  };
   // the "Show" layers: name, short form (the full screen's icon rail), on, set
   const layers = [
     [
@@ -2524,7 +2538,12 @@ export function Charts({
               </button>
             </div>
           )}
-          <div className="chart" ref={box} data-testid="chart" />
+          <div
+            className="chart"
+            ref={box}
+            data-testid="chart"
+            onClick={railMode ? hideOnChartClick : undefined}
+          />
           <button
             type="button"
             className="small-btn chart-fit-btn"
