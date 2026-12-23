@@ -5788,6 +5788,17 @@ header.top .clock,
     font-size: 11px;
   }
 }
+/* every page's top bar; on phones it gives way: it pushed KILL SWITCH onto a second line
+   (the full-screen chart keeps its own copy on the Explain / Ask row) */
+.ai-spend.top {
+  height: 26px;
+  font-size: 12px;
+}
+@media (max-width: 600px) {
+  .ai-spend.top {
+    display: none;
+  }
+}
 /* the top line has room for it on wide screens only (KILL SWITCH must never be pushed off);
    elsewhere it sits on the Explain / Ask row */
 .ai-spend.floating {

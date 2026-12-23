@@ -1972,6 +1972,10 @@ test("chart: What's happening popup explains the chart in plain words, for free"
       }),
     }),
   );
+  // every page's top bar shows it too, and it leads to Jarvis
+  const topPill = page.getByTestId("ai-spend-top");
+  await page.reload();
+  await expect(topPill).toHaveText("Claude 5h 23%");
   await page.goBack();
   await expect(spend).toHaveText("Claude 5h 23%");
   errs.check();

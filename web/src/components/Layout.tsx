@@ -5,6 +5,7 @@ import { Link, usePath } from "../router";
 import { watchTables } from "../stackTables";
 import { useLive } from "../stream";
 import { THEMES, setTheme, useTheme, type Theme } from "../theme";
+import { AiSpend } from "./AiSpend";
 import { Clock } from "./Clock";
 import { JarvisHeadsUp } from "./JarvisHeadsUp";
 import { JarvisAnywhere } from "./JarvisAnywhere";
@@ -102,6 +103,7 @@ export function Layout({
           aria-label={connected ? "live" : "offline"}
         />
         <span className="spacer" />
+        <AiSpend top />
         <Clock className="top-clock" />
         <Link
           to="/"

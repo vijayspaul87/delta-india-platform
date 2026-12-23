@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Changed (Claude usage on every page)
+- The Claude plan pill ("Claude 5h 6%") now sits in every page's top bar on tablets and
+  computers, not only on the full-screen chart. On phones the top line has no room next to
+  KILL SWITCH, so there it stays on the full-screen chart's Explain / Ask row.
+
 ### Changed (faster CI)
 - CI runs its slow parts side by side: the Python tests in two halves, the browser tests
   in two (desktop, phones), so a normal run takes about 4 minutes instead of 7.

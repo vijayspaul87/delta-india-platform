@@ -38,28 +38,53 @@ function resets(at: number | null): string {
 }
 
 /** The pill's words and the hover text for the plan. */
-export function planText(p: PlanUsage): { label: string; pct: number; title: string } {
+export function planText(p: PlanUsage): {
+  label: string;
+  pct: number;
+  title: string;
+} {
   const top = p.top;
-  const label = top ? `Claude ${top.name} ${Math.round(top.used)}%` : "Claude plan";
-  const lines = p.windows.map((w) => `${w.name}: ${Math.round(w.used)}% used${resets(w.resets_at)}`);
+  const label = top
+    ? `Claude ${top.name} ${Math.round(top.used)}%`
+    : "Claude plan";
+  const lines = p.windows.map(
+    (w) => `${w.name}: ${Math.round(w.used)}% used${resets(w.resets_at)}`,
+  );
   const t = p.today;
   if (t)
     lines.push(
       `Today: ${t.calls} calls, ${Math.round((t.input + t.output) / 1000)}k tokens ` +
         `(about $${t.api_usd.toFixed(2)} if it were the API)`,
     );
-  if (!p.windows.length) lines.unshift("Claude plan: no usage reported yet (the next AI call fills it)");
-  return { label, pct: top ? Math.min(100, top.used) : 0, title: lines.join("\n") };
+  if (!p.windows.length)
+    lines.unshift(
+      "Claude plan: no usage reported yet (the next AI call fills it)",
+    );
+  return {
+    label,
+    pct: top ? Math.min(100, top.used) : 0,
+    title: lines.join("\n"),
+  };
 }
 
 /** `floating`: the phone copy, at the bottom left by the Explain / Ask buttons (the top line
- * has no room for it there). */
-export function AiSpend({ floating = false }: { floating?: boolean }) {
+ * has no room for it there). `top`: in every page's top bar (Layout). */
+export function AiSpend({
+  floating = false,
+  top = false,
+}: {
+  floating?: boolean;
+  top?: boolean;
+}) {
   const q = useQuery<Budget>("/jarvis/budget", { pollMs: 30_000 });
   const b = q.data;
   if (!b) return null;
-  const cls = `ai-spend${floating ? " floating" : ""}`;
-  const testid = floating ? "ai-spend-floating" : "ai-spend";
+  const cls = `ai-spend${floating ? " floating" : ""}${top ? " top" : ""}`;
+  const testid = floating
+    ? "ai-spend-floating"
+    : top
+      ? "ai-spend-top"
+      : "ai-spend";
   if (b.plan) {
     const p = planText(b.plan);
     return (
