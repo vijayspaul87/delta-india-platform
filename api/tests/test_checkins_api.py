@@ -38,7 +38,7 @@ async def test_market_journal_feed_and_ask_now(api, monkeypatch):
         jsonx.dumps({"now": "buyers in control"}).decode(),
     )
     d = (await api.c.get("/checkins")).json()
-    assert d["on"] and d["every_min"] == 15 and d["symbols"] == ["BTCUSD", "XAUTUSD"]
+    assert d["on"] and d["every_min"] == 10 and d["symbols"] == ["BTCUSD", "XAUTUSD"]
     assert d["questions"][0]["key"] == "now"
     [it] = d["items"]
     assert it["outcome"] == "hit" and it["answers"][0]["a"] == "buyers in control"

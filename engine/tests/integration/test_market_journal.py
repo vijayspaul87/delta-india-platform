@@ -1,4 +1,4 @@
-"""The market journal on a real database: every 15 minutes per symbol the analyst answers the
+"""The market journal on a real database: every 10 minutes per symbol the analyst answers the
 same questions and makes one call; the call is graded from the candles when its window ends;
 the scorecard and the last calls go into the next check-in, the digest and /ask; a change of
 view is posted; a closed gold market is skipped; levels on the wrong side are marked."""
@@ -46,7 +46,7 @@ async def test_checkins_graded_and_learned_from(pg_pool, bus):
     assert "What could go wrong" in sent and "this is the first check-in" in sent
     assert "4h trend:" in sent and "No open trades on this symbol." in sent
     assert fake.calls[0]["output_config"]["effort"] == "low"
-    # not due again for 15 minutes
+    # not due again for 10 minutes
     assert await agent.checkins(NOW + timedelta(minutes=5)) == []
     # price runs up through the target: graded "hit" once the hour is over
     await candles(pg_pool, NOW, 30, px=50_000, step=15)
@@ -114,3 +114,85 @@ async def test_gold_closed_daily_cap_and_failures(pg_pool, bus):
     # off: no check-ins
     off = ReviewerAgent(settings(ai_checkin_enabled=False), pg_pool, bus, client=fake)
     assert await off.checkins(sat + timedelta(hours=2)) == []
+
+
+def sig(signal="BUY", entry=50_000.0, stop=49_800.0, why="back into a fresh demand zone"):
+    return {**call(), "signal": signal, "entry": entry, "stop": stop, "signal_why": why}
+
+
+async def test_claude_signal_by_the_strategy_of_the_week(pg_pool, bus):
+    await candles(pg_pool, NOW - timedelta(minutes=300), 300)
+    fake = FakeClaude(sig())
+    agent = ReviewerAgent(settings(ai_checkin_symbols="BTCUSD"), pg_pool, bus, client=fake)
+    [r] = await agent.checkins(NOW)
+    sent = fake.calls[0]["messages"][0]["content"]
+    assert "Strategy of the week: OB zones (3m, trailing)" in sent and "Its rules:" in sent
+    assert "default until the weekly tune-up" in sent
+    msgs = [d for _, k, d in await bus.read(ALERTS) if k == "signal.claude"]
+    assert len(msgs) == 1
+    p = msgs[0]
+    assert p["side"] == "buy" and p["entry"] == 50_000 and p["stop"] == 49_800
+    assert p["target_2r"] == 50_400 and p["target_4r"] == 50_800
+    assert p["title"].endswith("Claude BUY BTCUSD at 50,000.0 (ob_zones_7m)")
+    assert "back into a fresh demand zone" in p["why"]
+    call_row = await pg_pool.fetchrow("SELECT * FROM market_calls WHERE source = 'signal.claude'")
+    assert call_row["alert_id"] == f"checkin:{r['id']}" and float(call_row["target"]) == 50_400
+    # ten minutes later the same BUY again: not sent twice
+    await candles(pg_pool, NOW, 12)
+    [_] = await agent.checkins(NOW + timedelta(minutes=10))
+    assert len([d for _, k, d in await bus.read(ALERTS) if k == "signal.claude"]) == 1
+    # a stop on the wrong side or an entry far from the price never goes out
+    for bad in (sig(stop=50_200.0), sig(entry=51_000.0, stop=50_800.0), sig("NO_TRADE", 0, 0)):
+        c = mj._parse(jsonx.dumps(bad).decode(), "m")
+        assert mj.check_signal(c, 50_000.0)
+    assert mj.check_signal(mj._parse(jsonx.dumps(sig()).decode(), "m"), 50_000.0) == ""
+
+
+async def test_claude_signal_doubted_is_graded_but_quiet(pg_pool, bus):
+    await candles(pg_pool, NOW - timedelta(minutes=300), 300)
+    await pg_pool.execute(
+        "INSERT INTO alert_trust (source, trusted, why) VALUES ('signal.claude', false, 'missing')"
+    )
+    agent = ReviewerAgent(settings(ai_checkin_symbols="BTCUSD"), pg_pool, bus,
+                          client=FakeClaude(sig("SELL", 50_000.0, 50_200.0)))  # fmt: skip
+    await agent.checkins(NOW)
+    assert not [d for _, k, d in await bus.read(ALERTS) if k == "signal.claude"]
+    assert (
+        await pg_pool.fetchval("SELECT call FROM market_calls WHERE source = 'signal.claude'")
+        == "WAIT"
+    )
+
+
+async def test_strategy_of_the_week_from_the_tuneup(pg_pool):
+    for name, h1, h2, n in (
+        ("mtf_trend", 0.30, 0.05, 80),
+        ("ob_zones_tp", 0.12, 0.15, 60),
+        ("ob_bands", 0.5, -0.2, 90),
+        ("ob_zones_7m", 0.4, 0.4, 10),
+    ):
+        await pg_pool.execute(
+            "INSERT INTO strategy_tuneups (strategy, days, base, verdict)"
+            " VALUES ($1, 180, $2, 'keep')",
+            name, jsonx.dumps({"all": {"trades": n, "avg_r": (h1 + h2) / 2}, "first": h1,
+                               "second": h2}).decode(),
+        )  # fmt: skip
+    name, label, why = await mj.strategy_of_week(pg_pool)
+    assert name == "ob_zones_tp"  # best in its worse half; ob_bands lost in one, ob_zones_7m few
+    assert "+0.12R / +0.15R" in why and label.startswith("OB zones")
+
+
+async def test_checkins_slow_down_on_a_busy_plan(pg_pool, bus, monkeypatch):
+    from engine.agents import reviewer
+
+    usage = {"windows": [{"name": "5h", "used": 20.0}]}
+
+    async def read(_r):
+        return usage
+
+    monkeypatch.setattr(reviewer.claudeusage, "read", read)
+    agent = ReviewerAgent(settings(), pg_pool, bus, client=FakeClaude(call()))
+    assert await agent.checkin_minutes() == 10
+    usage["windows"] = [{"name": "5h", "used": 75.0}]
+    assert await agent.checkin_minutes() == 30
+    usage["windows"] = [{"name": "5h", "used": 5.0}, {"name": "week", "used": 90.0}]
+    assert await agent.checkin_minutes() == 30

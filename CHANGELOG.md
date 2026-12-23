@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Added (Claude's BUY / SELL signals every 10 minutes, BTCUSD and gold)
+- The market journal now asks Claude every 10 minutes (was 15) per symbol, and with the usual
+  questions it applies ONE strategy, the strategy of the week: the one whose latest weekly
+  tune-up is best in both halves (OB zones 3m until the tune-up has results). When that
+  strategy's rules are met it says BUY or SELL with entry and stop; the card goes to Mattermost
+  (🧠, the timeframe table, 2R / 4R targets, a warning when the timeframe rules would wait),
+  once per idea per hour, and is graded passed / failed like every alert. Mostly NO TRADE, which
+  stays quiet. A doubted kind is recorded and graded but does not ping the phone.
+- Usage: ~288 check-ins a day (cap 300). Every 30 minutes instead while the plan's 5-hour window
+  is over 70 % or a weekly one over 85 %. Jarvis: `claude_signals` (read); doubt_alert_kind
+  works on `signal.claude`. Signals only: nothing places orders.
+
 ### Added (nightly research on spare Claude usage)
 - Every night from 01:30 IST, while the Claude plan has room (5-hour window under 50 %, weekly
   under 70 %), Claude reads the graded alerts and closed trades and suggests ideas (e.g. "skip

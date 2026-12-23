@@ -31,7 +31,7 @@ from engine.analysis import marketjournal as mj
 from engine.analysis import tradereview as tr
 from engine.autopilot.data import product_info
 from engine.autopilot.profiles import PROFILES
-from engine.common import claudecli
+from engine.common import claudecli, claudeusage
 from engine.common.bus import RedisBus
 from engine.common.config import Settings
 from engine.common.trading.journal import group_trades
@@ -39,6 +39,7 @@ from engine.common.trading.streams import ALERTS
 
 log = logging.getLogger("reviewer")
 AGENT = "reviewer"
+BUSY_5H, BUSY_WEEK, BUSY_MINUTES = 70.0, 85.0, 30  # the check-ins slow down on a busy plan
 PER_CYCLE = 4  # reviews per minute at most
 RETRY_S = 1800  # after a failure, try the same trade again in 30 min
 POSTED = ("live", "autopilot")  # reviews posted to Mattermost (the rest: journal only)
@@ -200,6 +201,7 @@ class ReviewerAgent:
             )
         )
         done = []
+        minutes = await self.checkin_minutes()
         for sym in self.checkin_symbols():
             if left <= 0:
                 break
@@ -211,7 +213,7 @@ class ReviewerAgent:
                 " ORDER BY created_at DESC LIMIT 1",
                 sym,
             )
-            due = timedelta(minutes=self.s.ai_checkin_minutes) - timedelta(seconds=30)
+            due = timedelta(minutes=minutes) - timedelta(seconds=30)
             if last is not None and now - last["created_at"] < due:
                 continue
             fail = f"{self.bus.prefix}reviewer:checkin-fail:{sym}"
@@ -228,6 +230,11 @@ class ReviewerAgent:
                 continue
             f, c = got
             r = await mj.save(self.pool, f, c)
+            try:  # a BUY / SELL by the strategy of the week goes to the phone (graded)
+                if await mj.send_signal(self.pool, self.bus, f, c, int(r["id"]), ALERTS):
+                    self.stats["signals"] = self.stats.get("signals", 0) + 1
+            except Exception:
+                log.exception("claude signal failed")
             left -= 1
             self.stats["checkins"] += 1
             done.append(r)
@@ -246,6 +253,19 @@ class ReviewerAgent:
                     },
                 )
         return done
+
+    async def checkin_minutes(self) -> int:
+        """AI_CHECKIN_MINUTES while the Claude plan has room; every BUSY_MINUTES while the
+        5-hour window is over BUSY_5H % or a weekly one over BUSY_WEEK % (the owner's own chats
+        and Jarvis come first)."""
+        u = await claudeusage.read(self.bus.redis)
+        for w in u.get("windows") or []:
+            name, used = str(w.get("name", "")), float(w.get("used") or 0)
+            if (name == "5h" and used >= BUSY_5H) or (
+                name.startswith("week") and used >= BUSY_WEEK
+            ):
+                return max(self.s.ai_checkin_minutes, BUSY_MINUTES)
+        return self.s.ai_checkin_minutes
 
     async def maybe_digest(self, now: datetime) -> dict[str, Any] | None:
         at = self.s.ai_review_digest_utc.strip()

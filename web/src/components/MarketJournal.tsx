@@ -1,4 +1,4 @@
-// Journal -> Market: the AI analyst's check-ins every 15 minutes per symbol. The same questions
+// Journal -> Market: the AI analyst's check-ins every 10 minutes per symbol. The same questions
 // are answered each time, with one call that is checked against the price afterwards (hit /
 // missed / ran out of time); the scorecard shows what the calls are worth and feeds the next
 // check-ins and the daily digest. Read-only: nothing here places or changes an order.

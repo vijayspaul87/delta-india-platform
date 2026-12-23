@@ -189,9 +189,9 @@ class Settings(BaseSettings):
     # its calls are graded afterwards (engine/analysis/marketjournal.py). The API bill: ~96
     # check-ins a day per symbol at 15 min; raise the minutes or set a cheaper model to cut it.
     ai_checkin_enabled: bool = True
-    ai_checkin_minutes: int = Field(default=15, ge=5, le=240)
+    ai_checkin_minutes: int = Field(default=10, ge=5, le=240)  # owner, 2026-12-23
     ai_checkin_symbols: str = "BTCUSD,XAUTUSD"
-    ai_checkin_daily_limit: int = Field(default=200, ge=0)
+    ai_checkin_daily_limit: int = Field(default=300, ge=0)
     ai_checkin_effort: str = "low"
     ai_checkin_model: str = "claude-sonnet-5-5"  # owner chose Sonnet; "" = AI_MODEL
     # Jarvis (engine/jarvis, docs/JARVIS.md): the operator agent. Wakes on events, thinks with

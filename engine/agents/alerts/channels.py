@@ -29,6 +29,7 @@ IDEA_KINDS = (
     "signal.failed",
     "signal.confluence",
     "signal.frvp",
+    "signal.claude",  # Claude's BUY / SELL by the strategy of the week (marketjournal.py)
     "signal.result",  # how a call turned out: passed / failed and why
 )
 

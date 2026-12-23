@@ -362,6 +362,32 @@ async def strategy_tuneup(c: Ctx, a: dict[str, Any]) -> str:
     return head + "\n" + tuneup.latest_text(rows, await verdict.doubts(c.pool))
 
 
+async def claude_signals(c: Ctx, a: dict[str, Any]) -> str:
+    """Claude's 10-minute BUY / SELL signals (engine/analysis/marketjournal.py) and how they did."""
+    from engine.analysis import marketjournal as mj
+
+    _, label, why = await mj.strategy_of_week(c.pool)
+    rows = await c.pool.fetch(
+        "SELECT created_at, symbol, call, entry, stop, outcome, note FROM market_calls"
+        " WHERE source = 'signal.claude' ORDER BY created_at DESC LIMIT 12"
+    )
+    graded = [r for r in rows if r["outcome"] in ("target", "stop", "time")]
+    wins = sum(r["outcome"] == "target" for r in graded)
+    lines = [
+        f"Strategy of the week: {label} ({why}). Claude is asked every 10 min (30 when the plan"
+        " is busy) about BTCUSD and XAUTUSD; a BUY / SELL goes to the phone and is graded"
+        " (2R before the stop). Signals only, never orders.",
+        f"Last {len(rows)} signals: {wins} of {len(graded)} graded reached 2R.",
+    ]
+    lines += [
+        f"- {r['created_at']:%d %b %H:%M} {r['symbol']} {r['call']} at {float(r['entry']):,.1f}"
+        f" stop {float(r['stop']):,.1f}: {r['outcome'] or 'open'}"
+        + (f" ({r['note']})" if r["note"] else "")
+        for r in rows
+    ]
+    return "\n".join(lines)
+
+
 async def research_notes(c: Ctx, a: dict[str, Any]) -> str:
     """The nightly research session (engine/analysis/research.py): last night's ideas, tested."""
     from engine.analysis import research
@@ -1567,6 +1593,9 @@ TOOLS: tuple[Tool, ...] = (
          " days one setting at a time (kept, proposed change with before / after R, too few"
          " trades) and which alert kinds are doubted (their calls say WAIT).", _obj(),
          strategy_tuneup),
+    Tool("claude_signals", "read", "Claude's BUY / SELL signals every 10 min on BTCUSD and"
+         " XAUTUSD by the strategy of the week: which strategy and why, the last signals and"
+         " how many reached 2R.", _obj(), claude_signals),
     Tool("research_notes", "read", "Last night's research session: AI ideas to improve the alerts"
          " and strategies (skip / keep only a session, side, timeframe agreement...), each tested"
          " by code on the graded calls and closed trades, older and newer half: holds / weak /"

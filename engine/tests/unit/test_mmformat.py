@@ -195,3 +195,19 @@ def test_jarvis_view_rides_in_the_same_card() -> None:
     assert att["text"].endswith("**Jarvis:** a bounce") and att["title"].endswith("Gold at 3,656")
     plain = alert_message("info", "chart.level", "Gold at 3,656", "price: 3656", {})
     assert "Jarvis" not in str(plain)
+
+
+def test_claude_signal_card():
+    v = {"call": "BUY", "idea_side": "buy", "agree": 3, "against": 1, "frames_n": 4,
+         "confidence": "medium", "why": "", "frames": []}  # fmt: skip
+    p = {"severity": "important", "title": "🟢 BUY 3/4 · Claude BUY BTCUSD at 50,000.0",
+         "verdict": v, "verdict_card": "### 🟢 **BUY** 🟢", "side": "buy", "entry": 50_000,
+         "stop": 49_800, "target_2r": 50_400, "target_4r": 50_800, "trend": "up",
+         "why": "back into a fresh demand zone", "strategy": "ob_zones_7m",
+         "rules_say": "1h RSI 72: overbought"}  # fmt: skip
+    m = alert_message("important", "signal.claude", p["title"], "", p)
+    att = m["attachments"][0]
+    assert att["color"] == GREEN and att["title"].startswith(":brain:")
+    assert "**Claude's BUY** by ob_zones_7m: back into a fresh demand zone." in att["text"]
+    assert "timeframe rules would wait: 1h RSI 72" in att["text"]
+    assert "50,400.0" in att["text"] and "strategy of the week" in att["text"]

@@ -53,6 +53,7 @@ ICON = {
     "signal.ob": ":dart:",
     "signal.near": ":warning:",
     "signal.reversal": ":arrows_counterclockwise:",
+    "signal.claude": ":brain:",
     "signal.retest": ":rotating_light:",
     "signal.zone": ":construction:",
     "signal.failed": ":leftwards_arrow_with_hook:",
@@ -315,6 +316,7 @@ def alert_message(
         "signal.failed",
         "signal.confluence",
         "signal.frvp",
+        "signal.claude",
     ):
         att["title"] = f"{icon} {title}"
         e, sl = num(payload.get("entry")), num(payload.get("stop"))
@@ -365,6 +367,14 @@ def alert_message(
                 f":rotating_light: **Probable {side}**: the {payload.get('after', 'missed idea')}"
                 f" was retested and held: {payload.get('why', '')}."
             )
+        elif kind == "signal.claude":
+            side = "BUY" if payload.get("side") == "buy" else "SELL"
+            story = (
+                f":brain: **Claude's {side}** by {payload.get('strategy', '?')}:"
+                f" {payload.get('why', '')}."
+            )
+            if payload.get("rules_say"):
+                story += f"\n:warning: The timeframe rules would wait: {payload['rules_say']}."
         elif kind == "signal.reversal":
             story = (
                 f":arrows_counterclockwise: **Possible trend reversal**: {payload.get('why', '')}."
@@ -387,6 +397,7 @@ def alert_message(
             "signal.failed": "30m market structure (swing highs / lows)",
             "signal.zone": "30m supply / demand zones",
             "signal.retest": f"the retest of a {payload.get('after') or 'missed idea'}",
+            "signal.claude": "Claude, every 10 min, by the strategy of the week only",
             "signal.frvp": "the chart's FRVP 1 (volume profile of the last big swing)",
             "signal.confluence": "the chart's indicators on 30m (trend, EMAs, structure,"
             " zones / trend lines / value area, candle, RSI)",

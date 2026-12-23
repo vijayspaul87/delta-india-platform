@@ -179,6 +179,15 @@ class Strategy:
   is doubted at once (`alert_trust`; its calls say WAIT; undo on the Jarvis screen); a doubted
   kind whose ideas reached 2R in >= 45 % of >= 10 graded calls since is proposed for trust again
   (`alert_trust` card). Jarvis: `strategy_tuneup` (read), `doubt_alert_kind` (safe).
+- **Claude's signals** (`engine/analysis/marketjournal.py`, reviewer agent): every check-in
+  (10 min per symbol, BTCUSD and XAUTUSD; 30 min while the plan's 5-hour window is >= 70 % or a
+  weekly one >= 85 %; cap AI_CHECKIN_DAILY_LIMIT 300) also returns signal BUY / SELL / NO_TRADE
+  with entry and stop, by the strategy of the week only (`strategy_of_week`: best worse-half avg
+  R in the last tune-up, >= 30 trades, positive in both halves; default ob_zones_7m). A BUY /
+  SELL with the stop on the right side and the entry within 0.5 % of the price, not the same side
+  within an hour and 0.3 %, is saved as a `market_calls` row (source `signal.claude`, target 2R,
+  graded like every alert) and published as `signal.claude` (ideas channel). A doubted kind
+  (`alert_trust`) is saved as WAIT and not sent. Jarvis: `claude_signals` (read).
 - **Nightly research** (`engine/analysis/research.py`, Jarvis agent, from 20:00 UTC = 01:30 IST,
   retried hourly for 6 h; migration 0066 `research_runs`): turns the plan's spare Claude usage
   into tested ideas. Runs only while the 5-hour window is < 50 % and every weekly window < 70 %.
