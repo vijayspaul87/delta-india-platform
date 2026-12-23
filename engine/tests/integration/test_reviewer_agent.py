@@ -150,3 +150,36 @@ async def test_cap_retry_later_and_daily_digest(pg_pool, bus):
 async def test_off_without_key(pg_pool, bus):
     agent = ReviewerAgent(Settings(anthropic_api_key=""), pg_pool, bus)
     assert not agent.on
+
+
+async def test_a_live_trade_review_sees_the_stop_and_target_on_delta(pg_pool, bus):
+    """A stop-loss set on Delta (a bracket, the guard's position bracket, or by hand) reaches the
+    reviewer: the stop, the target, the risk; an old stop of an earlier trade does not."""
+    await trades(pg_pool)
+    fake = FakeClaude()
+    agent = ReviewerAgent(settings(), pg_pool, bus, client=fake)
+    # without any: the reviewer is told there was none
+    (f, *_) = [f for _, _, f in await agent.todo(NOW) if f["key"] == "L1"]
+    assert f["stop_orders"] == ["none: no stop-loss or take-profit order on Delta during the trade"]
+    assert "stop_loss" not in f
+    for oid, kind, px, state, made, upd in (
+        (1, "stop_loss_order", 49_000, "cancelled", 200, 180),  # an earlier trade's: not this one
+        (2, "stop_loss_order", 49_800, "cancelled", 85, 30),  # cancelled when the TP filled
+        (3, "take_profit_order", 50_400, "closed", 85, 30),
+    ):
+        await pg_pool.execute(
+            "INSERT INTO orders (id, origin, symbol, side, order_type, stop_order_type, size,"
+            " stop_price, state, bracket_order, raw, created_at, updated_at)"
+            " VALUES ($1, 'manual', 'BTCUSD', 'sell', 'market_order', $2, 2, $3, $4, true, '{}',"
+            " $5, $6)",
+            oid, kind, px, state, NOW - timedelta(minutes=made), NOW - timedelta(minutes=upd),
+        )  # fmt: skip
+    (f, *_) = [f for _, _, f in await agent.todo(NOW) if f["key"] == "L1"]
+    assert f["stop_loss"] == 49_800 and f["take_profit"] == 50_400
+    assert f["risk_points"] == 200 and float(f["risk_usd"]) == 0.4  # 200 pts x 2 x 0.001 BTC
+    assert [s.split(" (")[0] for s in f["stop_orders"]] == ["SL 49800 for 2", "TP 50400 for 2"]
+    text = tr.facts_text(f)
+    assert "Stop 49,800, target 50,400, risk 0.4 USD (200 points)" in text
+    assert "stop-loss / take-profit orders on Delta: SL 49800 for 2 (cancelled" in text
+    # the journal's facts for the same key (Ask about this trade) see it too
+    assert (await tr.facts_for_key(pg_pool, "L1"))["stop_loss"] == 49_800

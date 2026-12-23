@@ -448,6 +448,22 @@ test("trade chart: taller on phones, full screen and back", async ({
   await expect(tab.getByTestId("full-pos")).toHaveText(/^[+−-]?\$[\d.,]+$/);
   await expect(tab.getByTestId("full-pos")).toHaveClass(/pos|neg|muted/);
   await expect(tab.getByTestId("full-pos")).toHaveAttribute("title", /^Open long 10 from 49000/);
+  // flat: today's realized PnL instead, KILL SWITCH still on screen
+  await tab.context().unroute("**/positions");
+  await tab.context().route("**/positions", (r) =>
+    r.fulfill({ contentType: "application/json", body: "[]" }),
+  );
+  await tab.context().route("**/pnl?period=day*", (r) =>
+    r.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({ realized_pnl_gross: "12116.84" }),
+    }),
+  );
+  await tab.reload();
+  await expect(tab.getByTestId("full-pos")).toHaveText("today +$12,117");
+  await expect(tab.getByTestId("full-pos")).toHaveClass(/pos/);
+  const k2 = (await tab.getByRole("button", { name: /kill switch/i }).boundingBox())!;
+  expect(k2.x + k2.width).toBeLessThanOrEqual(tab.viewportSize()!.width);
   // the timeframe is in the top line (controls hidden on a phone), with KILL SWITCH on screen
   const tf = tab.getByTestId("full-res");
   await tf.selectOption("1h");

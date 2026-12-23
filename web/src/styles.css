@@ -5875,3 +5875,9 @@ header.top .clock,
   font-weight: 700;
   white-space: nowrap;
 }
+@media (max-width: 420px) {
+  /* a PnL line under the price takes the symbol's room (the price axis and ☰ name it) */
+  .full-strip:has(.full-pos) .full-sym {
+    display: none;
+  }
+}

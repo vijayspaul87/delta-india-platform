@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### Fixed (the trade journal saw no stop on live trades)
+- The AI review of a live trade was never told about its stop-loss or take-profit, so every
+  live trade read as "no stop" (and was graded down for it), even with a bracket stop working
+  on Delta. It now gets the stop-loss / take-profit orders on Delta that guarded the trade
+  (an entry's bracket, the guard's position bracket, or a stop set by hand), the stop, target
+  and risk from them, and says plainly when there was none. Reviews already written stay as
+  they were.
+
+### Added (today's PnL on the phone chart when flat)
+- With no position open, the full-screen chart's top line shows today's realized PnL under the
+  price ("today +$12,117", whole dollars from $1,000) instead of nothing. On phones the small
+  symbol name makes room for the PnL line, so KILL SWITCH stays on screen.
+
 ### Added (live PnL on the full-screen chart on phones)
 - With a position open, the full-screen chart shows its live PnL under the price in the top
   line ("+$38.20", green in profit, red in loss, at the live mark, before fees), on every

@@ -292,6 +292,8 @@ def facts_text(f: dict[str, Any]) -> str:
             lines.append(f"{k}: {json.dumps(f[k], default=str)[:700]}")
     if f.get("events"):
         lines.append(f"stop moves: {json.dumps(f['events'], default=str)[:500]}")
+    if f.get("stop_orders"):
+        lines.append("stop-loss / take-profit orders on Delta: " + "; ".join(f["stop_orders"][:8]))
     if f.get("legs"):
         lines.append("fills: " + "; ".join(f["legs"][:12]))
     if f.get("exit_reasons"):
@@ -590,6 +592,48 @@ async def save_question(
     )
 
 
+async def live_brackets(pool: Any, f: dict[str, Any], cv: Any = 1) -> dict[str, Any]:
+    """The stop-loss / take-profit orders on Delta that guarded a live trade (bracket orders,
+    the guard's position bracket, a stop set by hand): any on the exit side that were working
+    at some point between the open and the close. Adds stop_loss / take_profit (the latest
+    ones), risk in points and USD, and a line per order for the reviewer ("none" says so)."""
+    exit_side = "sell" if f["side"] == "buy" else "buy"
+    end = f.get("closed_at") or datetime.now(UTC)
+    rows = await pool.fetch(
+        "SELECT stop_order_type, stop_price, size, state, created_at FROM orders"
+        " WHERE symbol = $1 AND side = $2"
+        " AND stop_order_type IN ('stop_loss_order', 'take_profit_order')"
+        " AND created_at <= $4::timestamptz + interval '1 minute'"
+        " AND (state IN ('open', 'pending') OR updated_at >= $3::timestamptz - interval '1 minute')"
+        " ORDER BY created_at",
+        f["symbol"],
+        exit_side,
+        f["opened_at"],
+        end,
+    )
+    sl = [r for r in rows if r["stop_order_type"] == "stop_loss_order" and r["stop_price"]]
+    tp = [r for r in rows if r["stop_order_type"] == "take_profit_order" and r["stop_price"]]
+    out: dict[str, Any] = {
+        "stop_orders": [
+            f"{'SL' if r['stop_order_type'] == 'stop_loss_order' else 'TP'} {r['stop_price']}"
+            f" for {r['size']} ({r['state']}, set {r['created_at']:%Y-%m-%d %H:%M} UTC)"
+            for r in rows
+            if r["stop_price"]
+        ]
+        or ["none: no stop-loss or take-profit order on Delta during the trade"]
+    }
+    if sl:
+        stop = Decimal(str(sl[-1]["stop_price"]))
+        out["stop_loss"] = stop
+        if f.get("entry") is not None:
+            pts = abs(Decimal(str(f["entry"])) - stop)
+            out["risk_points"] = pts
+            out["risk_usd"] = pts * Decimal(str(f.get("size") or 0)) * Decimal(str(cv or 1))
+    if tp:
+        out["take_profit"] = Decimal(str(tp[-1]["stop_price"]))
+    return out
+
+
 async def facts_for_key(pool: Any, key: str) -> dict[str, Any] | None:
     """Facts for a journal key: 'paper:<id>' (bot_trades) or a live trade's opening fill id."""
     if key.startswith("paper:"):
@@ -614,5 +658,7 @@ async def facts_for_key(pool: Any, key: str) -> dict[str, Any] | None:
     for t in group_trades([dict(r) for r in fills]):
         if t.key == key:
             hi, lo = await _path(pool, t.symbol, t.opened_at, t.closed_at)
-            return live_facts(t, await product_info(pool, t.symbol), hi, lo)
+            prod = await product_info(pool, t.symbol)
+            f = live_facts(t, prod, hi, lo)
+            return {**f, **await live_brackets(pool, f, prod.get("cv"))}
     return None

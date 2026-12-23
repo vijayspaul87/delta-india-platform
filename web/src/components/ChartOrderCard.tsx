@@ -155,17 +155,39 @@ export function TodayPnl({ sym, product }: { sym: string; product?: Product }) {
   );
 }
 
-/** The open position on this symbol for the full-screen chart's top line, under the price:
- * "+$38.20" (live, at the live mark), green in profit, red in loss; side, size and entry on
- * hover (the size is on the chart's entry line). Nothing when flat. For screens without the order card (phones), so the PnL is always in sight. */
+/** The full-screen chart's top line, under the price (screens without the order card: phones):
+ * the open position's live PnL on this symbol ("+$38.20", at the live mark, before fees; side,
+ * size and entry on hover), or when flat today's realized PnL ("today +$12,117": whole dollars
+ * from $1,000, so it fits a phone). Green in
+ * profit, red in loss; nothing when flat with nothing realized today. */
+/** "+$12,117" / "−$1,234": whole dollars. */
+const wholeUsd = (v: number) =>
+  `${v < 0 ? "−" : "+"}$${Math.round(Math.abs(v)).toLocaleString("en-US")}`;
+
 export function PositionPnl({ sym, product }: { sym: string; product?: Product }) {
   const mark = useMark(sym);
   const positions = useQuery<Position[]>("/positions", {
     topics: ["positions"],
     pollMs: 15_000,
   });
+  const day = useQuery<Pnl>("/pnl?period=day", {
+    topics: ["fills", "positions"],
+    pollMs: 30_000,
+  });
   const pos = positions.data?.find((x) => x.symbol === sym && (num(x.size) ?? 0) !== 0);
-  if (!pos) return null;
+  if (!pos) {
+    const realized = num(day.data?.realized_pnl_gross);
+    if (realized === null || Math.abs(realized) < 0.005) return null;
+    return (
+      <span
+        className={`full-pos ${cls(realized)}`}
+        data-testid="full-pos"
+        title="Realized today (all symbols, before fees)"
+      >
+        today {Math.abs(realized) >= 1000 ? wholeUsd(realized) : usd(realized)}
+      </span>
+    );
+  }
   const size = num(pos.size) ?? 0;
   const v = unrealizedPnl(pos.size, pos.entry_price, mark ?? pos.mark_price, product);
   return (

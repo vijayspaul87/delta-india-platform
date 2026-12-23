@@ -109,7 +109,9 @@ class ReviewerAgent:
                 continue
             prod = await product_info(self.pool, t.symbol)
             hi, lo = await tr._path(self.pool, t.symbol, t.opened_at, t.closed_at)
-            out.append((0 if t.closed else 2, phase, tr.live_facts(t, prod, hi, lo)))
+            f = tr.live_facts(t, prod, hi, lo)
+            f |= await tr.live_brackets(self.pool, f, prod.get("cv"))
+            out.append((0 if t.closed else 2, phase, f))
         # paper trades: strategies and autopilot (live bot trades are covered by the fills)
         rows = await self.pool.fetch(
             "SELECT * FROM bot_trades WHERE mode = 'paper' AND filled_at IS NOT NULL"
