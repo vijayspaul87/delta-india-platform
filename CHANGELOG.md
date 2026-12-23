@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Added (paper settings apart, the challenge)
+- Paper and live settings are separate: strategies.paper_params (migration 0067). A strategy in
+  the paper state trades with paper_params; live is unchanged.
+- The challenge: your closed trades against the app's graded calls on the same symbol and side,
+  in R before Delta's fees (engine/analysis/challenge.py). Each closed trade of yours gets one
+  duel alert (challenge.duel) saying who won; Jarvis reads it with challenge_board.
+
 ### Changed (alerts and Jarvis without the subscription)
 - The conviction score (STRONG alerts, paper trades) runs with or without the Claude subscription;
   before, the whole reviewer loop was off without AI.
