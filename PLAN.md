@@ -824,7 +824,12 @@ judged by those numbers and its paper record before anything else.
 - `ci.yml`: ruff + mypy, shellcheck, pytest (unit + integration against real Postgres and
   Redis; testnet tests behind a flag), pip-audit; eslint + tsc + vitest, npm audit, Playwright
   e2e (desktop, Android, iPhone viewports) against the real API and agents with a fake
-  exchange; the engine image build; gitleaks. Not yet: Trivy, Semgrep.
+  exchange; the engine image build; gitleaks. Not yet: Trivy, Semgrep. The slow parts run
+  side by side (2026-12-23): pytest in two jobs (engine/tests, api/tests), e2e in two (desktop,
+  the phones), lint and unit tests apart; every job has a time limit (a stuck one fails, it
+  does not run for hours); Chromium's system libraries come with the runner image and are
+  installed only when the browser does not start (`--with-deps` every run once spent 13 min
+  fetching fonts from a slow apt mirror). About 4 minutes end to end.
 - Deploys are pull-based, no inbound ports: the app's **Settings → Deployments** (step-up +
   typing DEPLOY; optional "deploy when flat"; roll back) inserts a row into `deploy_requests`;
   a systemd timer on the VPS (`engine/scripts/deployer.py`, as `tradearena`, read-only deploy

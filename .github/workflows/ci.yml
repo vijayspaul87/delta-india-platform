@@ -10,8 +10,15 @@ permissions:
   contents: read
 
 jobs:
+  # the Python tests in two halves side by side (engine ~2 min, api ~3 min); lint, types and
+  # the audits run once, in the engine half
   python:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [engine/tests, api/tests]
     services:
       postgres:
         image: timescale/timescaledb:2.17.2-pg16
@@ -40,17 +47,48 @@ jobs:
           python-version: "3.12"
           enable-cache: true
       - run: uv sync --locked
-      - run: uv run ruff check .
-      - run: uv run ruff format --check .
-      - run: uv run mypy
+      - if: matrix.suite == 'engine/tests'
+        run: uv run ruff check .
+      - if: matrix.suite == 'engine/tests'
+        run: uv run ruff format --check .
+      - if: matrix.suite == 'engine/tests'
+        run: uv run mypy
       - name: shellcheck
+        if: matrix.suite == 'engine/tests'
         run: uvx --from shellcheck-py shellcheck scripts/*.sh infra/vps/*.sh
-      - run: uv run pytest -q
+      - run: uv run pytest -q ${{ matrix.suite }}
       - name: pip-audit
+        if: matrix.suite == 'engine/tests'
         run: uv export --format requirements-txt --no-hashes --no-emit-project > /tmp/req.txt && uv run pip-audit -r /tmp/req.txt
 
   web:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm audit --audit-level=moderate
+      - run: npx vite build  # typecheck ran above (npm run build would run tsc again)
+
+  # browser tests in two halves side by side: desktop, and the two phones
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        projects: ["--project=desktop", "--project=android --project=iphone"]
     services:
       postgres:
         image: timescale/timescaledb:2.17.2-pg16
@@ -71,6 +109,7 @@ jobs:
     env:
       DELTA_TEST_PG_DSN: postgresql://delta:ci-only@localhost:5432/postgres
       DELTA_TEST_REDIS_URL: redis://localhost:6379/15
+      DELTA_TEST_REQUIRE_TIMESCALE: "1"
     defaults:
       run:
         working-directory: web
@@ -86,29 +125,31 @@ jobs:
           python-version: "3.12"
           enable-cache: true
       - run: npm ci
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm audit --audit-level=moderate
-      - run: npx vite build  # typecheck ran above (npm run build would run tsc again)
+      - run: npx vite build
       - uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}
+      - name: browser (the runner image has Chromium's libraries; install them only if missing)
+        # --with-deps every run pulled extra fonts from a slow apt mirror (13 min on 2026-12-23)
+        run: |
+          npx playwright install chromium
+          node -e "require('@playwright/test').chromium.launch().then(b => b.close())" \
+            || npx playwright install-deps chromium
       - name: e2e (Playwright against the real API, real agents, fake exchange)
         run: |
           uv sync --locked
-          npx playwright install --with-deps chromium
-          npm run e2e
+          npx playwright test --trace off ${{ matrix.projects }}
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-results
+          name: playwright-results-${{ strategy.job-index }}
           path: web/test-results
           retention-days: 7
 
   image:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - run: docker build -f infra/docker/engine.Dockerfile -t delta-engine:ci .
@@ -117,6 +158,7 @@ jobs:
 
   gitleaks:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
         with:
@@ -129,6 +171,7 @@ jobs:
   testnet:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v4

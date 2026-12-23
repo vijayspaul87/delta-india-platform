@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Changed (faster CI)
+- CI runs its slow parts side by side: the Python tests in two halves, the browser tests
+  in two (desktop, phones), so a normal run takes about 4 minutes instead of 7.
+- Every CI job has a time limit, so a stuck run fails in minutes instead of hanging for hours.
+- The browser tests no longer install system fonts on every run. On 2026-12-23 that took
+  13 minutes on a slow mirror; the runner already has what Chromium needs, and the libraries
+  are installed only if the browser does not start.
+
 ### Added (the strategies learn every week; you decide)
 - A weekly tune-up (Sunday 00:30 IST): every strategy is re-tested on the last 180 days, one
   setting at a time (trail, break-even, target, value-area filter, strong close). A change is
