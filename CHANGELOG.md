@@ -9,6 +9,14 @@
   in R before Delta's fees (engine/analysis/challenge.py). Each closed trade of yours gets one
   duel alert (challenge.duel) saying who won; Jarvis reads it with challenge_board.
 
+### Added (Weekly review page)
+- Weekly review (left menu, or say "open the weekly review"): the paper settings the app changed
+  in the last 7, 30 or 90 days, each with its numbers and an Undo, what the last nightly test
+  said, and the suggestions for your live settings. A suggestion changes nothing until you tap
+  Approve; it is then saved through the Strategies route, with your code when the strategy trades.
+- The weekly tune-up message says how many paper settings changed and points to this page.
+- Jarvis's `paper_changes` also lists the live suggestions waiting for you.
+
 ### Added (paper tuner: paper settings improve themselves)
 - Every night at 02:00 IST each strategy in the paper state is re-tested on the last 180 days, one
   setting at a time, and the winner is saved to its PAPER settings: only when it is better after

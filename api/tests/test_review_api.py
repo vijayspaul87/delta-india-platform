@@ -1,0 +1,79 @@
+"""The weekly review page's API: paper changes with an undo (paper settings only, no step-up) and
+the live suggestions, which change nothing until approved through the Strategies route."""
+
+import json
+from datetime import UTC, datetime, timedelta
+
+from engine.analysis import papertuner, tuneup
+from engine.strategies.ta import Bar
+
+LIVE = {"trail_atr": 10.0}
+PAPER = {"trail_atr": 12.0}
+
+
+async def both(pool):
+    r = await pool.fetchrow("SELECT params, paper_params FROM strategies WHERE name = 'mtf_trend'")
+    return json.loads(r["params"]), json.loads(r["paper_params"])
+
+
+async def test_weekly_review(api, monkeypatch):
+    pool = api.pool
+    now = datetime.now(UTC)
+
+    async def history(pool, symbol, since, *, mark):
+        t = int((now - timedelta(days=250)).timestamp())
+        return [Bar(t, 1, 1, 1, 1, 1), Bar(int(now.timestamp()) - 60, 1, 1, 1, 1, 1)]
+
+    def tuned(one_min, p, start):
+        base = {"all": {"trades": 40, "avg_r": 0.2, "max_dd_pct": 4.0}, "first": 0.1,
+                "second": 0.3}  # fmt: skip
+        row = {"knob": "trail_atr", "from": p.trail_atr, "to": 8.0, "gain": 0.15, "ok": True,
+               "trades": 42, "avg_r": 0.35, "first": 0.2, "second": 0.5,
+               "max_dd_pct": 4.5}  # fmt: skip
+        return {"base": base, "tried": [row], "best": row}
+
+    monkeypatch.setattr(tuneup, "load_1m", history)
+    monkeypatch.setattr(tuneup, "tune", tuned)
+    await pool.execute("UPDATE strategies SET state = 'research'")
+    await pool.execute(
+        "UPDATE strategies SET state = 'paper', paused = false, params = $1::jsonb,"
+        " paper_params = $2::jsonb WHERE name = 'mtf_trend'",
+        json.dumps(LIVE), json.dumps(PAPER),
+    )  # fmt: skip
+    assert (await api.c.get("/review/weekly")).status_code == 401
+    assert (await api.req("POST", "/review/paper/1/undo")).status_code == 401
+    await papertuner.daily(pool)
+    text = await tuneup.weekly(pool)
+    assert "**Paper settings changed this week:** 1." in text
+    await api.create_user()
+    await api.login()
+    await api.expire_stepup()
+
+    d = (await api.c.get("/review/weekly")).json()
+    (c,) = d["changes"]
+    assert c["evidence"]["title"] == "MTF trend: trailing stop (ATR) 12 -> 8" and c["can_undo"]
+    assert d["last_run"]["results"][0]["verdict"] == "changed"
+    (s,) = [x for x in d["suggestions"] if x["strategy"] == "mtf_trend"]
+    assert s["args"] == {"trail_atr": 8.0} and s["state"] == "paper"
+    assert await both(pool) == (LIVE, {"trail_atr": 8.0})  # suggested, not applied
+
+    # undo: the paper settings only, no code asked, once, audited
+    r = await api.req("POST", f"/review/paper/{c['id']}/undo")
+    assert r.status_code == 200, r.text
+    assert await both(pool) == (LIVE, PAPER)
+    r = await api.req("POST", f"/review/paper/{c['id']}/undo")
+    assert r.status_code == 409 and "Already undone" in r.text
+    assert (await api.req("POST", "/review/paper/999/undo")).status_code == 404
+    assert await pool.fetchval(
+        "SELECT count(*) FROM audit_log WHERE action = 'review.paper_undo'"
+    ) == 1  # fmt: skip
+
+    # the live settings: the Strategies route asks for the code, then changes params only
+    r = await api.req("POST", f"/jarvis/proposals/{s['id']}/approve")
+    assert r.status_code == 403 and await both(pool) == (LIVE, PAPER)
+    await api.step_up()
+    r = await api.req("POST", f"/jarvis/proposals/{s['id']}/approve")
+    assert r.status_code == 200, r.text
+    assert await both(pool) == ({"trail_atr": 8.0}, PAPER)
+    left = (await api.c.get("/review/weekly")).json()["suggestions"]
+    assert s["id"] not in [x["id"] for x in left]

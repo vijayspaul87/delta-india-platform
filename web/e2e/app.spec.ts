@@ -261,6 +261,19 @@ test("positions update live and close 100%; history shows fills, round trip and 
   errs.check();
 });
 
+test("weekly review: the tuner's paper changes with evidence and an undo", async ({
+  page,
+}) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await page.goto("/app/review");
+  const row = page.getByTestId("paper-change").first();
+  await expect(row).toContainText("MTF trend: trailing stop (ATR) 12 -> 10");
+  await expect(row.getByRole("button", { name: "Undo" })).toBeVisible();
+  await expect(page.getByTestId("live-suggestions")).toContainText("Nothing to decide");
+  errs.check();
+});
+
 test("report card: your round trip with fills against the plan; losing-hours settings", async ({
   page,
 }) => {

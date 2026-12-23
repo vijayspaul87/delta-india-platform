@@ -187,6 +187,11 @@ class Strategy:
   restores the settings from before if nothing changed them since; an undone change is not made
   again for 30 days. `paper_tuning_runs`: one row per pass. Jarvis: `paper_changes` (read),
   `paper_undo` (paper tier).
+- **Weekly review page** (`/review`, api/routes/review.py): `GET /review/weekly` (paper changes with
+  evidence, the last pass, pending `strategy_params` cards), `POST /review/paper/{id}/undo` (paper
+  settings only: no step-up, audited). A live suggestion is approved through
+  `POST /jarvis/proposals/{id}/approve` -> PUT /strategies/{name}/params (step-up when the strategy
+  trades); the page has no other way to change a live setting.
 - **The challenge** (`engine/analysis/challenge.py`, migration 0068): the app's graded BUY / SELL
   calls (2R target, -1R stop, 0 when neither within 48 h; WAIT is not a trade) against the
   owner's own closed trades that had a planned stop, both in R before fees. A leader is named

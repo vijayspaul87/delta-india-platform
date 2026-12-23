@@ -516,6 +516,7 @@ async def seed(pool: asyncpg.Pool) -> str:
             conf, tgt, inv, out, note,
         )  # fmt: skip
     await seed_jarvis(pool)
+    await seed_review(pool)
     settings = Settings()
     _, secret = await AuthStore(pool, settings).create_user(USER)
     return secret
@@ -528,6 +529,23 @@ JARVIS_ANSWER = (
     "**What I did:** paused the BTC autopilot for 6 hours and remembered the pattern.\n"
     "**For you:** consider skipping pullbacks at a third test of a level."
 )
+
+
+async def seed_review(pool: asyncpg.Pool) -> None:
+    """One change of the paper tuner for the Weekly review page."""
+    evidence = {
+        "title": "MTF trend: trailing stop (ATR) 12 -> 10",
+        "why": "Last 180 days: +0.31R per trade vs +0.22R now (44 vs 41 trades); better in both"
+        " halves (+0.25 / +0.37 vs +0.18 / +0.26); drawdown 4.8% vs 5.1%."
+        " Past results, after fees; one setting at a time.",
+        "best": {"knob": "trail_atr", "from": 12.0, "to": 10.0},
+    }
+    await pool.execute(
+        "INSERT INTO paper_tuning_log (strategy, ts, before, after, evidence)"
+        " SELECT name, now() - interval '1 day', paper_params || '{\"trail_atr\": 12}'::jsonb,"
+        " paper_params, $1::jsonb FROM strategies WHERE name = 'mtf_trend'",
+        jsonx.dumps(evidence).decode(),
+    )
 
 
 async def seed_jarvis(pool: asyncpg.Pool) -> None:

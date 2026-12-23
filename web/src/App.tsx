@@ -69,6 +69,7 @@ const Journal = lazyPage(() => import("./pages/Journal").then((m) => m.Journal))
 const Commands = lazyPage(() => import("./pages/Commands").then((m) => m.Commands));
 const History = lazyPage(() => import("./pages/History").then((m) => m.History));
 const Risk = lazyPage(() => import("./pages/Risk").then((m) => m.Risk));
+const Review = lazyPage(() => import("./pages/Review").then((m) => m.Review));
 const Settings = lazyPage(() => import("./pages/Settings").then((m) => m.Settings));
 const Strategies = lazyPage(() => import("./pages/Strategies").then((m) => m.Strategies));
 
@@ -229,6 +230,7 @@ function Routes({
     return <Trade cfg={cfg} symbol={m.symbol} />;
   if ((m = match("/strategies/:name?", path)))
     return <Strategies name={m.name} />;
+  if (path === "/review") return <Review />;
   if (path === "/risk") return <Risk />;
   if (path === "/audit") return <Audit />;
   if ((m = match("/settings/:tab?", path)))

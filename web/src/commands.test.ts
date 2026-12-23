@@ -51,6 +51,7 @@ describe("parseCommand", () => {
   });
   it("opens pages", () => {
     expect(parseCommand("go to positions")).toEqual({ kind: "page", path: "/positions", say: "Opening positions" });
+    expect(parseCommand("open the weekly review")).toMatchObject({ path: "/review" });
     expect(parseCommand("open news")).toMatchObject({ path: "/news" });
     expect(parseCommand("show order blocks")).toMatchObject({ kind: "chart", overlays: { ob: true } });
     // smart money layer

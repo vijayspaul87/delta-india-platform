@@ -29,7 +29,7 @@ AT_UTC = (20, 30)  # 02:00 IST, after the weekly tune-up has started on its nigh
 BAN_DAYS = 30  # an undone change is not made again for this long
 
 
-def _load(v: Any) -> Any:
+def load(v: Any) -> Any:
     return json.loads(v) if isinstance(v, str | bytes) else v
 
 
@@ -57,7 +57,7 @@ async def _banned(pool: Any, name: str, now: datetime) -> set[tuple[str, Any]]:
         " AND undone_at > $2::timestamptz - make_interval(days => $3)",
         name, now, BAN_DAYS,
     )  # fmt: skip
-    return {(e["best"]["knob"], e["best"]["to"]) for e in (_load(r["evidence"]) for r in rows)}
+    return {(e["best"]["knob"], e["best"]["to"]) for e in (load(r["evidence"]) for r in rows)}
 
 
 async def _apply(pool: Any, name: str, before: dict[str, Any], after: dict[str, Any],
@@ -96,8 +96,8 @@ async def tune_one(pool: Any, name: str, now: datetime) -> dict[str, Any]:
     ):  # fmt: skip
         return out | {"note": "already changed today"}
     row = await pool.fetchrow("SELECT params, paper_params FROM strategies WHERE name = $1", name)
-    before = _load(row["paper_params"]) or {}
-    current = before or _load(row["params"]) or {}  # empty: the runner uses `params` too
+    before = load(row["paper_params"]) or {}
+    current = before or load(row["params"]) or {}  # empty: the runner uses `params` too
     p = tuneup._saved_params(name, current)
     one_min, span, start = await tuneup.load_window(pool, p.symbol, now, tuneup.DAYS)
     if span < tuneup.MIN_DAYS:
@@ -154,7 +154,7 @@ async def _swap(pool: Any, log_id: int, actor: str, *, undone: bool) -> tuple[bo
         r = await con.fetchrow("SELECT * FROM paper_tuning_log WHERE id = $1 FOR UPDATE", log_id)
         if r is None:
             return False, f"No paper change #{log_id}."
-        title = _load(r["evidence"]).get("title", r["strategy"])
+        title = load(r["evidence"]).get("title", r["strategy"])
         if r["undone"] is undone:
             return False, f"Already undone: {title}." if undone else f"Already in place: {title}."
         now_, to = (r["after"], r["before"]) if undone else (r["before"], r["after"])
@@ -196,7 +196,7 @@ async def changes(pool: Any, days: int = 7, limit: int = 100) -> list[dict[str, 
         days, limit,
     )  # fmt: skip
     return [
-        dict(r) | {k: _load(r[k]) for k in ("before", "after", "evidence")}
+        dict(r) | {k: load(r[k]) for k in ("before", "after", "evidence")}
         | {"name": strategy_name(r["strategy"]), "can_undo": bool(r["current"]) and not r["undone"]}
         for r in rows
     ]  # fmt: skip
@@ -204,11 +204,26 @@ async def changes(pool: Any, days: int = 7, limit: int = 100) -> list[dict[str, 
 
 async def last_run(pool: Any) -> dict[str, Any] | None:
     r = await pool.fetchrow("SELECT * FROM paper_tuning_runs ORDER BY day DESC LIMIT 1")
-    return dict(r) | {"results": _load(r["results"])} if r else None
+    return dict(r) | {"results": load(r["results"])} if r else None
 
 
-def changes_text(rows: list[dict[str, Any]], run: dict[str, Any] | None) -> str:
-    """For Jarvis: the changes with their numbers, and what the last pass said."""
+async def suggestions(pool: Any) -> list[dict[str, Any]]:
+    """The weekly tune-up's cards for LIVE settings that wait for the owner. Read-only: approving
+    one goes through the Strategies route (POST /jarvis/proposals/{id}/approve)."""
+    rows = await pool.fetch(
+        "SELECT p.id, p.ts, p.symbol AS strategy, p.title, p.why, p.args, p.expires_at, s.state"
+        " FROM jarvis_proposals p LEFT JOIN strategies s ON s.name = p.symbol"
+        " WHERE p.kind = 'strategy_params' AND p.status = 'pending' AND p.expires_at > now()"
+        " ORDER BY p.id DESC"
+    )
+    return [dict(r) | {"args": load(r["args"]), "name": strategy_name(r["strategy"])} for r in rows]
+
+
+def changes_text(
+    rows: list[dict[str, Any]], run: dict[str, Any] | None, waiting: list[dict[str, Any]]
+) -> str:
+    """For Jarvis: the changes with their numbers, what the last pass said, and the live
+    suggestions waiting for the owner."""
     lines = [
         f"- #{r['id']} {r['ts']:%d %b} {r['evidence']['title']}"
         f"{' (UNDONE)' if r['undone'] else ''}: {r['evidence']['why']}"
@@ -222,4 +237,6 @@ def changes_text(rows: list[dict[str, Any]], run: dict[str, Any] | None) -> str:
         )  # fmt: skip
         lines.append(f"Last pass {run['ts']:%d %b} ({run['status']}): "
                      f"{kept or 'no strategy is in the paper state'}.")  # fmt: skip
+    cards = "; ".join(f"card #{w['id']} {w['title']}" for w in waiting) or "none"
+    lines.append(f"Live suggestions waiting for the owner (Weekly review page): {cards}")
     return "\n".join(lines)

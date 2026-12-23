@@ -17,6 +17,7 @@ const PAGES = [
   "/app/commands",
   "/app/multichart",
   "/app/strategies",
+  "/app/review",
   "/app/risk",
   "/app/audit",
   "/app/settings",

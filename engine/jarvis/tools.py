@@ -371,7 +371,9 @@ async def paper_changes(c: Ctx, a: dict[str, Any]) -> str:
     return (
         f"Paper settings changed by the daily tuner, last {days} days (paper only; the live"
         " settings change only when the owner approves):\n"
-    ) + papertuner.changes_text(rows, await papertuner.last_run(c.pool))
+    ) + papertuner.changes_text(
+        rows, await papertuner.last_run(c.pool), await papertuner.suggestions(c.pool)
+    )
 
 
 async def paper_undo(c: Ctx, a: dict[str, Any]) -> str:
@@ -1676,7 +1678,8 @@ TOOLS: tuple[Tool, ...] = (
          strategy_tuneup),
     Tool("paper_changes", "read", "What the daily paper tuner changed: each strategy in the paper"
          " state re-tested every night, one setting at a time, the winner saved to its PAPER"
-         " settings only; each change's id, before / after R in both halves, undone or not.",
+         " settings only; each change's id, before / after R in both halves, undone or not;"
+         " and the live suggestions waiting for the owner (the Weekly review page).",
          _obj({"days": {"type": "integer", "minimum": 1, "maximum": 90}}), paper_changes),
     Tool("claude_signals", "read", "Claude's BUY / SELL signals every 10 min on BTCUSD and"
          " XAUTUSD by the strategy of the week: which strategy and why, the last signals and"

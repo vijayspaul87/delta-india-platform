@@ -20,6 +20,7 @@ PAGES = [
     "/news",
     "/journal",
     "/strategies",
+    "/review",
     "/multichart",
     "/risk",
     "/settings",
@@ -74,7 +75,8 @@ full true for full screen / maximised; draw true when the owner asks to draw or 
 supply-demand zones, value area / volume profile, order blocks, smart money (SMC, fair value
 gaps, BOS / CHoCH, liquidity sweeps), else "unchanged".
 kind "page": go to a page: / dashboard or home, /positions, /history (closed trades, P&L),
-/orders, /news (and calendar), /journal, /strategies, /multichart, /risk, /settings,
+/orders, /news (and calendar), /journal, /strategies, /review (weekly review),
+/multichart, /risk, /settings,
 /bot (bots, autopilot), /jarvis, /audit, /server, /trade.
 kind "none": anything else: a question about the market, a fact (a price, "how many positions"),
 an opinion, advice, a trade instruction. When unsure, "none".

@@ -313,6 +313,7 @@ def test_signal_records_are_free_brain_rules():
         ("show the weekly tune-up", "strategy_tuneup"),
         ("what are the paper changes this week", "paper_changes"),
         ("show the paper tuner", "paper_changes"),
+        ("anything in the weekly review", "paper_changes"),
         ("how is the challenge going", "challenge_board"),
     ):
         hit = asyncio.run(brain.match(None, q))

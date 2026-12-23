@@ -138,6 +138,7 @@ def create_app(
         news,
         price_alerts,
         push,
+        review,
         reviews,
         server,
         stats,
@@ -173,4 +174,5 @@ def create_app(
     app.include_router(mattermost.router)
     app.include_router(price_alerts.router)
     app.include_router(stats.router)
+    app.include_router(review.router)
     return app

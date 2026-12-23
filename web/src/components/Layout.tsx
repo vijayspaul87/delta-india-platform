@@ -28,6 +28,7 @@ export const NAV: [string, string][] = [
   ["/bot", "Bot"],
   ["/jarvis", "Jarvis"],
   ["/strategies", "Strategies"],
+  ["/review", "Weekly review"],
   ["/risk", "Risk"],
   ["/audit", "Audit"],
   ["/multichart", "Multi-chart"],

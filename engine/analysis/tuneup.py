@@ -279,6 +279,11 @@ async def weekly(pool: Any, bus: Any = None) -> str:
     lines.append("**Alert kinds:** " + ("; ".join(
         f"{c['source']} {'doubted (calls say WAIT)' if not c['trusted'] else 'proposed for trust'}"
         for c in ch) or "no change"))  # fmt: skip
+    from engine.analysis import papertuner
+
+    n = len([r for r in await papertuner.changes(pool, 7) if not r["undone"]])
+    lines.append(f"**Paper settings changed this week:** {n}. Review them, and any suggestion"
+                 " for the live settings, on the app's Weekly review page.")  # fmt: skip
     text = "\n".join(lines)
     if bus is not None:
         await bus.publish_json(ALERTS, "tuneup.weekly", {

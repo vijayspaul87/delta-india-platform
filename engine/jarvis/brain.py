@@ -77,7 +77,7 @@ SEEDS: list[tuple[str, re.Pattern[str]]] = [
     ("research_notes", re.compile(r"\bresearch\b.*\b(ideas?|notes?|find|found|held)\b|"
                                   r"\bresearch\b$")),
     ("paper_changes", re.compile(r"\bpaper (changes|tuner|tuning|settings)\b|"
-                                 r"\bwhat changed (in|on) paper\b")),
+                                 r"\bwhat changed (in|on) paper\b|\bweekly review\b")),
     ("strategy_tuneup", re.compile(r"\btune[- ]?up\b|\bweekly (tune|test|backtest)\b")),
 ]  # fmt: skip
 

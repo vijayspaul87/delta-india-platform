@@ -43,6 +43,7 @@ const SYMBOLS: [RegExp, string][] = [
 ];
 
 const PAGES: [RegExp, string, string][] = [
+  [/\bweekly review\b|\breview (page|screen|tab)\b/, "/review", "weekly review"],
   [/\b(dashboard|home|main screen|overview)\b/, "/", "dashboard"],
   [/\bpositions?\b/, "/positions", "positions"],
   [/\b(trade history|closed trades|my trades|past trades|history|p ?& ?l|pnl)\b/, "/history", "history"],
@@ -215,6 +216,7 @@ const PAGE_SAY: Record<string, { hi: string; kn: string }> = {
   "/news": { hi: "न्यूज़", kn: "ನ್ಯೂಸ್" },
   "/journal": { hi: "जर्नल", kn: "ಜರ್ನಲ್" },
   "/strategies": { hi: "स्ट्रैटेजी", kn: "ಸ್ಟ್ರಾಟಜಿ" },
+  "/review": { hi: "साप्ताहिक रिव्यू", kn: "ವಾರದ ರಿವ್ಯೂ" },
   "/multichart": { hi: "मल्टी चार्ट", kn: "ಮಲ್ಟಿ ಚಾರ್ಟ್" },
   "/risk": { hi: "रिस्क", kn: "ರಿಸ್ಕ್" },
   "/settings": { hi: "सेटिंग्स", kn: "ಸೆಟ್ಟಿಂಗ್ಸ್" },

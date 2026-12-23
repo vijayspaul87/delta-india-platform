@@ -105,6 +105,13 @@ export const ICONS: Record<string, ReactNode> = {
       <path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z" />
     </I>
   ),
+  "/review": (
+    <I>
+      <rect x="4" y="5" width="16" height="16" rx="2" />
+      <path d="M8 3v4M16 3v4M4 10h16" />
+      <path d="m9 15 2 2 4-4" />
+    </I>
+  ),
   "/risk": (
     <I>
       <path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3Z" />

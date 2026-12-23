@@ -1,0 +1,137 @@
+import { useState } from "react";
+import { post } from "../api";
+import { Badge, Card, Empty, ErrorText, toast } from "../components/ui";
+import { time } from "../format";
+import { useAction, useQuery } from "../hooks";
+import { strategyLabel } from "../strategyNames";
+
+export interface PaperChange {
+  id: number;
+  strategy: string;
+  name: string;
+  ts: string;
+  evidence: { title: string; why: string };
+  undone: boolean;
+  undone_by: string | null;
+  can_undo: boolean;
+}
+
+export interface Suggestion {
+  id: number;
+  strategy: string;
+  name: string;
+  title: string;
+  why: string;
+  state: string | null;
+  expires_at: string;
+}
+
+export interface WeeklyReview {
+  days: number;
+  changes: PaperChange[];
+  last_run: { ts: string; status: string; results: { strategy: string; verdict: string; note: string }[] } | null;
+  suggestions: Suggestion[];
+}
+
+const LIVE = ["live", "live_small"];
+
+/** What approving a suggestion does, by the strategy's state now. */
+export function approveEffect(s: Pick<Suggestion, "state">): string {
+  return s.state && LIVE.includes(s.state)
+    ? "This strategy trades live: approving changes real trades and asks for your code."
+    : "This strategy is not live now: approving saves the settings it will use when it goes live.";
+}
+
+/** Once a week: what the app changed in its paper settings, and what it suggests for live. */
+export function Review() {
+  const [days, setDays] = useState(7);
+  const q = useQuery<WeeklyReview>(`/review/weekly?days=${days}`);
+  const a = useAction();
+  const d = q.data;
+  const undo = (c: PaperChange) =>
+    a.run(async () => {
+      const r = await post<{ detail: string }>(`/review/paper/${c.id}/undo`);
+      toast("ok", r.detail);
+      q.reload();
+    });
+  const decide = (s: Suggestion, how: "approve" | "reject") =>
+    a.run(async () => {
+      await post(`/jarvis/proposals/${s.id}/${how}`);
+      toast("ok", how === "approve" ? `Approved: ${s.title}` : "Rejected");
+      q.reload();
+    });
+  return (
+    <div data-testid="weekly-review">
+      <ErrorText error={q.error ?? a.error} />
+      <Card title="Suggestions for your live settings">
+        <p className="muted small">Nothing here is applied until you approve it.</p>
+        <div data-testid="live-suggestions">
+          {d && d.suggestions.length === 0 && <Empty>Nothing to decide.</Empty>}
+          {d?.suggestions.map((s) => (
+            <div key={s.id} className="jv-prop" data-testid="suggestion">
+              <b>{s.title}</b>
+              <p className="small">{s.why}</p>
+              <p className="small muted">{approveEffect(s)}</p>
+              <div className="jv-prop-act">
+                <button type="button" className="primary" disabled={a.busy} onClick={() => void decide(s, "approve")}>
+                  Approve
+                </button>
+                <button type="button" disabled={a.busy} onClick={() => void decide(s, "reject")}>
+                  Reject
+                </button>
+                <span className="muted small">waits until {time(s.expires_at)}</span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </Card>
+      <Card
+        title="Paper settings the app changed"
+        actions={
+          <select aria-label="Review period" value={days} onChange={(e) => setDays(Number(e.target.value))}>
+            <option value={7}>Last 7 days</option>
+            <option value={30}>Last 30 days</option>
+            <option value={90}>Last 90 days</option>
+          </select>
+        }
+      >
+        <p className="muted small">
+          Paper trades only. Undo puts the settings from before back; the app does not make that change again for 30
+          days.
+        </p>
+        {d && d.changes.length === 0 && <Empty>No paper changes in this period.</Empty>}
+        {d?.changes.map((c) => (
+          <div key={c.id} className="jv-prop" data-testid="paper-change">
+            <b>{c.evidence.title}</b> <span className="muted small">{time(c.ts)}</span>
+            <p className="small">{c.evidence.why}</p>
+            <div className="jv-prop-act">
+              {c.undone ? (
+                <Badge>undone{c.undone_by ? ` by ${c.undone_by.replace(/^user:/, "")}` : ""}</Badge>
+              ) : c.can_undo ? (
+                <button type="button" disabled={a.busy} onClick={() => void undo(c)}>
+                  Undo
+                </button>
+              ) : (
+                <span className="muted small">Changed again since: undo the newer change first.</span>
+              )}
+            </div>
+          </div>
+        ))}
+        {d && (
+          <div data-testid="last-run">
+            <h4>Last nightly test{d.last_run ? ` · ${time(d.last_run.ts)}` : ""}</h4>
+            {!d.last_run && <p className="muted small">Not run yet: every night at 02:00 IST.</p>}
+            {d.last_run?.results.length === 0 && <p className="muted small">No strategy is in the paper state.</p>}
+            <ul className="small">
+              {d.last_run?.results.map((r) => (
+                <li key={r.strategy}>
+                  {strategyLabel(r.strategy)}: {r.note || r.verdict}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </Card>
+    </div>
+  );
+}
