@@ -5799,6 +5799,19 @@ header.top .clock,
     display: none;
   }
 }
+/* phones: at the start of the Mindset row instead (the top bar's copy gives way there) */
+.ai-spend.row {
+  display: none;
+  flex: none;
+  height: 22px;
+  margin: 0 6px 0 4px;
+  font-size: 11px;
+}
+@media (max-width: 600px) {
+  .ai-spend.row {
+    display: inline-flex;
+  }
+}
 /* the top line has room for it on wide screens only (KILL SWITCH must never be pushed off);
    elsewhere it sits on the Explain / Ask row */
 .ai-spend.floating {

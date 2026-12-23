@@ -6,6 +6,7 @@ import type { Dec, Pnl } from "../api";
 import { num } from "../format";
 import { useQuery } from "../hooks";
 import { GENERAL, nudges, overallMood, type Mood } from "../mindset";
+import { AiSpend } from "./AiSpend";
 
 const KEY = "ta.mindset.hidden";
 const TAG: Record<Mood, string> = {
@@ -43,13 +44,16 @@ export function MindsetTicker() {
   );
   if (hidden)
     return (
-      <button
-        type="button"
-        className="mindset-pill"
-        onClick={() => setHidden(false)}
-      >
-        Show mindset tips
-      </button>
+      <>
+        <AiSpend row />
+        <button
+          type="button"
+          className="mindset-pill"
+          onClick={() => setHidden(false)}
+        >
+          Show mindset tips
+        </button>
+      </>
     );
   const n = nudges({
     dayChange: num(pnl.data?.equity_change),
@@ -89,6 +93,7 @@ export function MindsetTicker() {
       aria-label="Mindset"
       data-testid="mindset"
     >
+      <AiSpend row />
       <span className="mindset-tag">{TAG[mood]}</span>
       <div className="mindset-viewport">
         <div

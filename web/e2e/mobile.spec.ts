@@ -447,12 +447,17 @@ test("trade chart: taller on phones, full screen and back", async ({
   // the open position's live PnL sits under the price (no order card on a phone)
   await expect(tab.getByTestId("full-pos")).toHaveText(/^[+−-]?\$[\d.,]+$/);
   await expect(tab.getByTestId("full-pos")).toHaveClass(/pos|neg|muted/);
-  await expect(tab.getByTestId("full-pos")).toHaveAttribute("title", /^Open long 10 from 49000/);
+  await expect(tab.getByTestId("full-pos")).toHaveAttribute(
+    "title",
+    /^Open long 10 from 49000/,
+  );
   // flat: today's realized PnL instead, KILL SWITCH still on screen
   await tab.context().unroute("**/positions");
-  await tab.context().route("**/positions", (r) =>
-    r.fulfill({ contentType: "application/json", body: "[]" }),
-  );
+  await tab
+    .context()
+    .route("**/positions", (r) =>
+      r.fulfill({ contentType: "application/json", body: "[]" }),
+    );
   await tab.context().route("**/pnl?period=day*", (r) =>
     r.fulfill({
       contentType: "application/json",
@@ -462,14 +467,18 @@ test("trade chart: taller on phones, full screen and back", async ({
   await tab.reload();
   await expect(tab.getByTestId("full-pos")).toHaveText("today +$12,117");
   await expect(tab.getByTestId("full-pos")).toHaveClass(/pos/);
-  const k2 = (await tab.getByRole("button", { name: /kill switch/i }).boundingBox())!;
+  const k2 = (await tab
+    .getByRole("button", { name: /kill switch/i })
+    .boundingBox())!;
   expect(k2.x + k2.width).toBeLessThanOrEqual(tab.viewportSize()!.width);
   // the timeframe is in the top line (controls hidden on a phone), with KILL SWITCH on screen
   const tf = tab.getByTestId("full-res");
   await tf.selectOption("1h");
   await expect(tf).toHaveValue("1h");
   expect(tab.url()).toMatch(/\?res=1h$/);
-  const kill = (await tab.getByRole("button", { name: /kill switch/i }).boundingBox())!;
+  const kill = (await tab
+    .getByRole("button", { name: /kill switch/i })
+    .boundingBox())!;
   expect(kill.x + kill.width).toBeLessThanOrEqual(tab.viewportSize()!.width);
   await tab.getByRole("link", { name: "Back to Trade" }).click();
   await expect(tab).toHaveURL(/\/app\/trade\/BTCUSD$/);
@@ -669,10 +678,14 @@ test("multi-chart on a phone: one chart with the rail, Short / Long docked at th
   await expect(grid.getByTestId("chart")).toHaveCount(1);
   await expect(page.getByRole("tab", { name: "2 × 2" })).toHaveCount(0);
   await expect(grid.getByTestId("chart-rail")).toBeVisible();
-  await expect(page.getByRole("link", { name: "TradeArena home" })).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "TradeArena home" }),
+  ).toBeVisible();
   // the docked line: symbol, price, position; Short / Long open the order sheet
   const band = page.getByTestId("chart-order");
-  await expect(band.getByRole("button", { name: "Show trading panel" })).toContainText("BTCUSD");
+  await expect(
+    band.getByRole("button", { name: "Show trading panel" }),
+  ).toContainText("BTCUSD");
   const bandBox = (await band.boundingBox())!;
   const vp = page.viewportSize()!;
   expect(bandBox.y + bandBox.height).toBeGreaterThan(vp.height - 20); // docked at the bottom
@@ -687,13 +700,19 @@ test("multi-chart on a phone: one chart with the rail, Short / Long docked at th
   await band.getByRole("button", { name: "Open Daily loss limit" }).tap();
   await expect(band.getByTestId("co-day")).toContainText("Closed today");
   await band.getByRole("button", { name: "Collapse trading panel" }).tap();
-  await expect(band.getByRole("button", { name: "Show trading panel" })).toBeVisible();
+  await expect(
+    band.getByRole("button", { name: "Show trading panel" }),
+  ).toBeVisible();
   // no sideways scrolling
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(vp.width + 1);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(vp.width + 1);
   errs.check();
 });
 
-test("time machine odds on a phone: in the order sheet and the opened chart band", async ({ page }) => {
+test("time machine odds on a phone: in the order sheet and the opened chart band", async ({
+  page,
+}) => {
   const errs = watchErrors(page);
   const sent = await fakeOdds(page);
   await login(page);
@@ -714,22 +733,33 @@ test("time machine odds on a phone: in the order sheet and the opened chart band
   const vp = page.viewportSize()!;
   const box = (await odds.boundingBox())!;
   expect(box.x + box.width).toBeLessThanOrEqual(vp.width + 1);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(vp.width + 1);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(vp.width + 1);
   errs.check();
 });
 
-test("claude plan: connect from the phone (sign-in link, code, cancel)", async ({ page }) => {
+test("claude plan: connect from the phone (sign-in link, code, cancel)", async ({
+  page,
+}) => {
   const errs = watchErrors(page);
   await login(page);
   await page.goto("/app/settings/ai");
-  await expect(page.getByTestId("plan-backend")).toContainText("The AI runs on:");
+  await expect(page.getByTestId("plan-backend")).toContainText(
+    "The AI runs on:",
+  );
   await page.getByRole("button", { name: "Connect Claude plan" }).click();
   const stepUp = page.getByRole("dialog", { name: "Confirm it's you" });
-  if (await stepUp.isVisible({ timeout: 3000 }).catch(() => false)) await answerStepUp(page);
+  if (await stepUp.isVisible({ timeout: 3000 }).catch(() => false))
+    await answerStepUp(page);
   // the real request waits for the server's deployer (not running here)
-  await expect(page.getByTestId("plan-wait")).toContainText("Waiting for the server");
+  await expect(page.getByTestId("plan-wait")).toContainText(
+    "Waiting for the server",
+  );
   await page.getByRole("button", { name: "Cancel" }).click();
-  await expect(page.getByRole("button", { name: "Connect Claude plan" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Connect Claude plan" }),
+  ).toBeVisible();
   // the deployer put the sign-in link in: open it, paste the code
   const link = "https://claude.ai/oauth/authorize?test123";
   let sent = "";
@@ -737,16 +767,29 @@ test("claude plan: connect from the phone (sign-in link, code, cancel)", async (
     r.fulfill({
       contentType: "application/json",
       body: JSON.stringify({
-        backend: "API key", plan_on: false, api_key: true, connected_at: null,
-        renew_by: null, deployer_alive: true,
-        request: { id: 5, status: "link", url: link, message: "Open the link, sign in, paste the code",
-                   requested_at: new Date().toISOString(), finished_at: null },
+        backend: "API key",
+        plan_on: false,
+        api_key: true,
+        connected_at: null,
+        renew_by: null,
+        deployer_alive: true,
+        request: {
+          id: 5,
+          status: "link",
+          url: link,
+          message: "Open the link, sign in, paste the code",
+          requested_at: new Date().toISOString(),
+          finished_at: null,
+        },
       }),
     }),
   );
   await page.route("**/claude-plan/5/code", (r) => {
     sent = JSON.parse(r.request().postData() ?? "{}").code;
-    return r.fulfill({ contentType: "application/json", body: '{"id":5,"status":"code"}' });
+    return r.fulfill({
+      contentType: "application/json",
+      body: '{"id":5,"status":"code"}',
+    });
   });
   await page.reload();
   const open = page.getByRole("link", { name: "Open the Claude sign-in" });
@@ -763,17 +806,73 @@ test("claude plan: connect from the phone (sign-in link, code, cancel)", async (
     r.fulfill({
       contentType: "application/json",
       body: JSON.stringify({
-        backend: "Claude subscription (claude -p), API key as backup", plan_on: true,
-        api_key: true, connected_at: new Date().toISOString(), renew_by: null,
+        backend: "Claude subscription (claude -p), API key as backup",
+        plan_on: true,
+        api_key: true,
+        connected_at: new Date().toISOString(),
+        renew_by: null,
         deployer_alive: true,
-        request: { id: 6, status: "failed", url: null, message: "No token came back: try again",
-                   requested_at: new Date().toISOString(), finished_at: null },
+        request: {
+          id: 6,
+          status: "failed",
+          url: null,
+          message: "No token came back: try again",
+          requested_at: new Date().toISOString(),
+          finished_at: null,
+        },
       }),
     }),
   );
   await page.reload();
-  await expect(page.getByTestId("plan-backend")).toContainText("Claude subscription");
+  await expect(page.getByTestId("plan-backend")).toContainText(
+    "Claude subscription",
+  );
   await expect(page.getByTestId("plan-failed")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Connect again" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Connect again" }),
+  ).toBeVisible();
   errs.check();
+});
+
+test("phone: Claude plan usage on the Mindset row, KILL SWITCH alone on the top line", async ({
+  page,
+}) => {
+  await page.route("**/jarvis/budget", (r) =>
+    r.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({
+        spent: 0,
+        limit: 3,
+        plan: {
+          windows: [
+            { name: "5h", used: 6, resets_at: null, status: "allowed" },
+          ],
+          top: { name: "5h", used: 6, resets_at: null, status: "allowed" },
+          seen_at: 1,
+          today: {
+            calls: 4,
+            input: 9000,
+            output: 1000,
+            cache_read: 0,
+            api_usd: 0.2,
+          },
+        },
+      }),
+    }),
+  );
+  await login(page);
+  const row = page.getByTestId("ai-spend-row");
+  await expect(row).toHaveText("Claude 5h 6%");
+  await expect(page.getByTestId("ai-spend-top")).toBeHidden();
+  const kill = (await page
+    .getByRole("button", { name: "Kill switch" })
+    .first()
+    .boundingBox())!;
+  const pill = (await row.boundingBox())!;
+  expect(kill.y + kill.height).toBeLessThan(pill.y); // the kill switch stays on the top line
+  // hiding the tips keeps the usage
+  await page.getByRole("button", { name: "Hide mindset tips" }).click();
+  await expect(row).toHaveText("Claude 5h 6%");
+  await row.click();
+  await expect(page).toHaveURL(/\/app\/jarvis$/);
 });

@@ -72,19 +72,24 @@ export function planText(p: PlanUsage): {
 export function AiSpend({
   floating = false,
   top = false,
+  row = false,
 }: {
   floating?: boolean;
   top?: boolean;
+  /** the phone copy at the start of the Mindset row (shown on phones only) */
+  row?: boolean;
 }) {
   const q = useQuery<Budget>("/jarvis/budget", { pollMs: 30_000 });
   const b = q.data;
   if (!b) return null;
-  const cls = `ai-spend${floating ? " floating" : ""}${top ? " top" : ""}`;
+  const cls = `ai-spend${floating ? " floating" : ""}${top ? " top" : ""}${row ? " row" : ""}`;
   const testid = floating
     ? "ai-spend-floating"
     : top
       ? "ai-spend-top"
-      : "ai-spend";
+      : row
+        ? "ai-spend-row"
+        : "ai-spend";
   if (b.plan) {
     const p = planText(b.plan);
     return (
