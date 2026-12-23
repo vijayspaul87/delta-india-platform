@@ -61,7 +61,7 @@ export function Review() {
       q.reload();
     });
   return (
-    <div data-testid="weekly-review">
+    <>
       <ErrorText error={q.error ?? a.error} />
       <Card title="Suggestions for your live settings">
         <p className="muted small">Nothing here is applied until you approve it.</p>
@@ -132,6 +132,6 @@ export function Review() {
           </div>
         )}
       </Card>
-    </div>
+    </>
   );
 }

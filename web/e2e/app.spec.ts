@@ -753,13 +753,13 @@ test("journal: AI analysis of a trade at entry and exit, questions, and what to 
   errs.check();
 });
 
-test("journal: market journal check-ins every 15 minutes, graded, with the scorecard", async ({ page }) => {
+test("journal: market journal check-ins every 10 minutes, graded, with the scorecard", async ({ page }) => {
   const errs = watchErrors(page);
   await login(page);
   await nav(page, "Journal");
   await page.getByRole("tab", { name: "Market" }).click();
   const mj = page.getByTestId("market-journal");
-  await expect(mj).toContainText("Every 15 minutes the analyst answers the same questions");
+  await expect(mj).toContainText("Every 10 minutes the analyst answers the same questions");
   const btc = page.getByTestId("mj-score-BTCUSD");
   await expect(btc).toContainText("25% hit rate · 4 calls (1 hit, 3 missed, 0 ran out of time)");
   await expect(btc).toContainText("Weak spot: against the 4h trend calls hit 0% of 3");
