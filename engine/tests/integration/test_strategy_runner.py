@@ -59,8 +59,8 @@ async def world(pg_pool, bus, monkeypatch):
         "entry_mode": "limit", "limit_bars": 2, "trail_atr": 2.0, "trail_after_r": 1.0,
     }  # fmt: skip
     await pool.execute(
-        "UPDATE strategies SET state = 'paper', paused = false, params = $1::jsonb"
-        " WHERE name = 'mtf_trend'",
+        "UPDATE strategies SET state = 'paper', paused = false, params = $1::jsonb,"
+        " paper_params = $1::jsonb WHERE name = 'mtf_trend'",
         jsonx.dumps(params).decode(),
     )
     script = Script()
@@ -391,7 +391,8 @@ async def test_paper_limit_expires_and_trend_flip_exits_at_the_close(world):
     # market entry, then the trend turns: closed at that bar's close (like a market order)
     await pool.execute("DELETE FROM bot_trades")
     await pool.execute(
-        'UPDATE strategies SET params = params || \'{"entry_mode": "market"}\'::jsonb'
+        'UPDATE strategies SET params = params || \'{"entry_mode": "market"}\'::jsonb,'
+        ' paper_params = paper_params || \'{"entry_mode": "market"}\'::jsonb'
     )
     script.by_bar[int(DAY.timestamp()) + 900] = ((1, "pullback", 2970.0, 0.0, 3000.0), 1, 10.0)
     await add_minutes(pool, DAY + timedelta(minutes=17), 15)
@@ -404,3 +405,27 @@ async def test_paper_limit_expires_and_trend_flip_exits_at_the_close(world):
     t = await paper_trade(pool)
     assert t["result"] == "closed" and float(t["exit_price"]) == 3010
     assert "trend turned" in t["note"]
+
+
+async def test_paper_trades_use_the_paper_settings(world, monkeypatch):
+    """A paper strategy runs on paper_params; a live one keeps params (migration 0067)."""
+    import json
+
+    r, pool, _, _ = world
+    seen = {}
+
+    async def capture(name, p, st, active):
+        seen[name] = p.trail_atr
+
+    monkeypatch.setattr(r, "step", capture)
+    await pool.execute(
+        "UPDATE strategies SET state = 'paper', paused = false, params = $1::jsonb,"
+        " paper_params = $2::jsonb WHERE name = 'mtf_trend'",
+        json.dumps({"trail_atr": 6.0}),
+        json.dumps({"trail_atr": 9.0}),
+    )
+    await r.cycle()
+    assert seen["mtf_trend"] == 9.0
+    await pool.execute("UPDATE strategies SET state = 'live' WHERE name = 'mtf_trend'")
+    await r.cycle()
+    assert seen["mtf_trend"] == 6.0

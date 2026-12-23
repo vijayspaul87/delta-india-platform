@@ -186,7 +186,7 @@ class StrategyRunner:
                 [jsonx.loads(r["raw"]) if isinstance(r["raw"], str) else r["raw"] for r in rows]
             )
         rows = await self.pool.fetch(
-            "SELECT s.name, s.state, s.paused, s.params, t.state AS run"
+            "SELECT s.name, s.state, s.paused, s.params, s.paper_params, t.state AS run"
             " FROM strategies s LEFT JOIN strategy_state t ON t.name = s.name"
         )
         for r in rows:
@@ -197,7 +197,10 @@ class StrategyRunner:
             if not active and st.phase == "flat":
                 continue  # nothing to trade and nothing to look after
             try:
+                # paper trades use the paper settings; live ones the live settings (migration 0067)
                 params = r["params"]
+                if r["state"] == "paper" and r["paper_params"] not in (None, "{}", {}):
+                    params = r["paper_params"]
                 saved = jsonx.loads(params) if isinstance(params, str | bytes) else params
                 p = effective_params(r["name"], saved)
                 if self.symbols and p.symbol not in self.symbols:
