@@ -302,6 +302,7 @@ def test_signal_records_are_free_brain_rules():
         ("which strategy of the week", "claude_signals"),
         ("what did the nightly research find", "research_notes"),
         ("show the weekly tune-up", "strategy_tuneup"),
+        ("how is the challenge going", "challenge_board"),
     ):
         hit = asyncio.run(brain.match(None, q))
         assert hit is not None and hit.calls[0]["tool"] == tool, q
