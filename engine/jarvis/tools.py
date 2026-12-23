@@ -392,30 +392,19 @@ async def challenge_board(c: Ctx, a: dict[str, Any]) -> str:
     """The challenge: the app's paper trades against your manual trades, in R before fees."""
     from engine.analysis import challenge
 
-    rows = await c.pool.fetch(
-        "SELECT symbol, idea_side, outcome FROM market_calls"
-        " WHERE outcome IN ('target', 'stop', 'time') ORDER BY created_at DESC LIMIT 500"
-    )
-    from engine.common.trading.mycard import my_card
-
-    card = await my_card(c.pool, days=30)
-    trades = [
-        {
-            "symbol": t["symbol"],
-            "direction": 1 if t["side"] == "long" else -1,
-            "opened_at": t["opened_at"],
-            "r": t.get("r"),
-        }
-        for t in card["trades"]
-    ]
-    board = challenge.scoreboard([dict(r) for r in rows], trades)
+    board = await challenge.board(c.pool, days=30)
+    duels = await challenge.recent_duels(c.pool, days=30, limit=5)
     app, you = board["app"], board["you"]
     return (
-        f"Challenge (R before Delta fees). The app: {app.trades} graded calls, {app.wins} won,"
-        f" {app.total_r:+.1f}R total, {app.avg_r:+.2f}R each. You: {you.trades} trades with a"
-        f" planned stop, {you.wins} won, {you.total_r:+.1f}R total, {you.avg_r:+.2f}R each."
-        f" Leader: {board['leader']}. Your trades without a planned stop are not scored:"
-        f" {len(board['unscored_trades'])}."
+        f"Challenge, last 30 days (R before Delta fees). The app: {app.trades} graded"
+        f" calls, {app.wins} won, {app.total_r:+.1f}R total, {app.avg_r:+.2f}R each."
+        f" You: {you.trades} trades with a planned stop, {you.wins} won, {you.total_r:+.1f}R total,"
+        f" {you.avg_r:+.2f}R each. Leader: {board['leader']}."
+        f" Your trades without a planned stop are not scored: {len(board['unscored_trades'])}."
+        + "".join(
+            f"\n- duel {d['created_at']:%d %b} {d['symbol']} {d['side']}: {d['reason']}"
+            for d in duels
+        )
     )
 
 
@@ -1658,7 +1647,9 @@ TOOLS: tuple[Tool, ...] = (
          " XAUTUSD by the strategy of the week: which strategy and why, the last signals and"
          " how many reached 2R.", _obj(), claude_signals),
     Tool("challenge_board", "read", "The challenge: the app's paper trades against your manual"
-         " trades, in R before Delta's fees, with the leader.", _obj(), challenge_board),
+         " trades over the last 30 days, in R before Delta's fees, with the leader and the latest"
+         " duels (your trade against the app's call on the same side) and why each went that"
+         " way.", _obj(), challenge_board),
     Tool("conviction_board", "read", "The conviction score's record: STRONG and MEDIUM paper"
          " trades (7-point score from trends, key level, Claude's signal, funding), graded, with"
          " the total R over time before fees.", _obj(), conviction_board),

@@ -3,7 +3,8 @@
 Both sides are measured in R (profit or loss divided by the risk planned at entry) BEFORE Delta's
 trading fees, as you asked. The app's trades are graded from its market_calls rows (2R target,
 stop = -1R). Your trades count only when they had a planned stop; the rest are listed, not
-scored. A side needs MIN_TRADES graded trades before a winner is called.
+scored. A side needs MIN_TRADES graded trades before a winner is called. A WAIT call is not an
+app trade (it said not to take the idea), so it is never scored or paired.
 """
 
 from __future__ import annotations
@@ -38,15 +39,20 @@ def _side(name: str, rs: list[float]) -> Side:
 
 def app_r(calls: list[dict[str, Any]]) -> list[float]:
     """R of each graded app call (outcome target/stop/time); open or WAIT calls are skipped."""
-    return [R_OF[c["outcome"]] for c in calls if c.get("outcome") in R_OF]
+    return [
+        R_OF[c["outcome"]] for c in calls if c.get("outcome") in R_OF and c.get("call") != "WAIT"
+    ]
 
 
 def own_r(trades: list[dict[str, Any]]) -> tuple[list[float], list[Any]]:
-    """R of each of your trades that had a planned stop; the rest are returned as unscored."""
+    """R of each of your trades that had a planned stop; the rest are returned as unscored.
+    A report-card trade (my_card) carries its R before fees already; otherwise gross P&L / risk."""
     scored, unscored = [], []
     for t in trades:
         risk = t.get("risk")
-        if risk and float(risk) > 0 and t.get("pnl_gross") is not None:
+        if t.get("r") is not None:
+            scored.append(float(t["r"]))
+        elif risk and float(risk) > 0 and t.get("pnl_gross") is not None:
             scored.append(float(t["pnl_gross"]) / float(risk))
         else:
             unscored.append(t.get("id"))
@@ -64,6 +70,63 @@ def scoreboard(calls: list[dict[str, Any]], trades: list[dict[str, Any]]) -> dic
     else:
         leader = "app" if app.avg_r > own.avg_r else "you"
     return {"app": app, "you": own, "leader": leader, "unscored_trades": unscored}
+
+
+async def board(pool: Any, days: int = 30) -> dict[str, Any]:
+    """The scoreboard of the last `days`, from the database: the API and Jarvis both use it."""
+    from engine.common.trading.mycard import my_card
+
+    calls = await pool.fetch(
+        "SELECT call, outcome FROM market_calls WHERE call <> 'WAIT'"
+        " AND outcome IN ('target', 'stop', 'time')"
+        " AND created_at > now() - make_interval(days => $1)",
+        days,
+    )
+    card = await my_card(pool, days=days, limit=None)
+    return scoreboard([dict(c) for c in calls], card["trades"])
+
+
+def reason(d: dict[str, Any]) -> str:
+    """One line on why a duel went the way it did, from the R of both and the call's grade."""
+    you, app = float(d["you_r"]), float(d["app_r"])
+    what = d.get("note") or {
+        2.0: "its 2R target was reached",
+        -1.0: "its stop was hit",
+    }.get(app, "neither its stop nor its target was reached")
+    if d["winner"] == "tie":
+        head = "Same result"
+    elif d["winner"] == "you":
+        head = "You made more" if you > 0 else "You lost less" if you < 0 else "You broke even"
+    elif you == 0:
+        head = "You only broke even"
+    elif you < 0 < app:
+        head = "You were on the right side but lost"
+    elif you < 0 and app == 0:
+        head = "You lost where the app broke even"
+    elif you > 0:
+        head = "You took less than the move gave"
+    else:
+        head = "Your loss was bigger"
+    return f"{head}: {you:+.2f}R against {app:+.1f}R; the app's call: {what}."
+
+
+async def recent_duels(pool: Any, days: int = 30, limit: int = 50) -> list[dict[str, Any]]:
+    """The duels of the last `days`, newest first, each with its one-line reason."""
+    rows = await pool.fetch(
+        "SELECT d.trade_key, d.symbol, d.side, d.you_r, d.app_r, d.winner, d.created_at, m.note"
+        " FROM challenge_duels d LEFT JOIN market_calls m ON m.id = d.call_id"
+        " WHERE d.created_at > now() - make_interval(days => $1)"
+        " ORDER BY d.created_at DESC, d.trade_key LIMIT $2",
+        days,
+        limit,
+    )
+    out = []
+    for r in rows:
+        d = dict(r)
+        d["reason"] = reason(d)
+        d.pop("note")
+        out.append(d)
+    return out
 
 
 PAIR_WINDOW = timedelta(minutes=60)  # an app call this close to your entry is the one you faced
@@ -111,7 +174,7 @@ async def duels(pool: Any, bus: Any, days: int = 7) -> list[dict[str, Any]]:
         for r in await pool.fetch(
             "SELECT id, symbol, idea_side, outcome, created_at FROM market_calls"
             " WHERE created_at > now() - make_interval(days => $1)"
-            " AND outcome IN ('target', 'stop', 'time')",
+            " AND outcome IN ('target', 'stop', 'time') AND call <> 'WAIT'",
             days,
         )
     ]

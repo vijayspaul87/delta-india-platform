@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Origin } from "../components/Origin";
+import { Challenge } from "../components/Challenge";
 import { ReportCard } from "../components/ReportCard";
 import {
   qs,
@@ -19,6 +20,7 @@ const TABS = [
   ["closed", "Closed positions"],
   ["requests", "Requests"],
   ["report", "Report card"],
+  ["challenge", "Challenge"],
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
@@ -74,7 +76,8 @@ export function History({ tab }: { tab?: string }) {
         onChange={(t) => navigate(`/history/${t}`)}
       />
       {current === "report" && <ReportCard />}
-      {current !== "report" && (
+      {current === "challenge" && <Challenge />}
+      {current !== "report" && current !== "challenge" && (
         <div className="filters row">
           <input
             aria-label="Symbol filter"

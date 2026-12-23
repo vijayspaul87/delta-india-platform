@@ -271,6 +271,9 @@ test("report card: your round trip with fills against the plan; losing-hours set
   await expect(page.getByTestId("rc-insights")).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId("rc-hours")).toBeVisible();
   await expect(page.getByTestId("rc-trades").locator("tbody tr").first()).toContainText("BTCUSD");
+  await page.getByRole("tab", { name: "Challenge" }).click();
+  await expect(page.getByTestId("challenge-leader")).toContainText("Too early to call");
+  await expect(page.getByTestId("challenge-score")).toContainText("The app");
   await nav(page, "Risk");
   await expect(page.getByTestId("risk-partial")).toContainText("Part profit");
   const hours = page.getByTestId("risk-hours");

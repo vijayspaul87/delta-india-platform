@@ -3,12 +3,14 @@ and the Time Machine odds of a trade plan (engine/common/trading/timemachine.py)
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
 from api.deps import Ctx, ctx
+from engine.analysis import challenge
 from engine.common.trading import timemachine
 from engine.common.trading.mycard import edges_card, my_card
 
@@ -29,6 +31,25 @@ async def my_report_card(
 async def edges(c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
     """Each bot / strategy: its last 20 trades against its own record (edge-fading guard)."""
     return await edges_card(c.st.pool)
+
+
+@router.get("/stats/challenge")
+async def challenge_scoreboard(
+    days: int = Query(30, ge=1, le=365),
+    c: Ctx = Depends(ctx),  # noqa: B008
+) -> dict[str, Any]:
+    """The challenge: the app's graded calls against your closed trades, in R before Delta's
+    fees, and the recent duels with a one-line reason each. Read-only."""
+    b = await challenge.board(c.st.pool, days)
+    return {
+        "days": days,
+        "app": asdict(b["app"]),
+        "you": asdict(b["you"]),
+        "leader": b["leader"],
+        "min_trades": challenge.MIN_TRADES,
+        "unscored": len(b["unscored_trades"]),
+        "duels": await challenge.recent_duels(c.st.pool, days),
+    }
 
 
 class OddsBody(BaseModel):

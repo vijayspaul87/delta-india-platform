@@ -179,6 +179,12 @@ class Strategy:
   is doubted at once (`alert_trust`; its calls say WAIT; undo on the Jarvis screen); a doubted
   kind whose ideas reached 2R in >= 45 % of >= 10 graded calls since is proposed for trust again
   (`alert_trust` card). Jarvis: `strategy_tuneup` (read), `doubt_alert_kind` (safe).
+- **The challenge** (`engine/analysis/challenge.py`, migration 0068): the app's graded BUY / SELL
+  calls (2R target, -1R stop, 0 when neither within 48 h; WAIT is not a trade) against the
+  owner's own closed trades that had a planned stop, both in R before fees. A leader is named
+  from 10 graded trades a side. Each closed trade within 60 min of an app call on the same symbol
+  and side is a duel (`challenge_duels`, one alert). Screen: History -> Challenge
+  (`GET /stats/challenge`); Jarvis: `challenge_board` (read).
 - **Conviction score** (`engine/analysis/conviction.py`, reviewer agent every 10 min): both
   sides of each symbol scored out of 7 (4h trend required; 1h, 15m, key level, Claude's signal
   within 30 min, funding not crowded against). 5+ STRONG: phone alert (`signal.strong`); 4 MEDIUM:

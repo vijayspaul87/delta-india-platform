@@ -9,6 +9,15 @@
   in R before Delta's fees (engine/analysis/challenge.py). Each closed trade of yours gets one
   duel alert (challenge.duel) saying who won; Jarvis reads it with challenge_board.
 
+### Added (challenge scoreboard)
+- History -> Challenge: the app's R against yours for the last 7, 30 or 90 days (before Delta's
+  fees), who leads (named once both sides have 10 graded trades), and every duel with one line on
+  why it went that way. "Only the ones I lost" shows just your losses. API: GET /stats/challenge.
+- Fixed: Jarvis's challenge_board counted none of your trades (it looked for fields the report
+  card does not have), so your side always read 0. It now shows the same numbers as the screen,
+  for the last 30 days, with the latest duels.
+- Fixed: the app's WAIT calls are no longer scored as its trades, nor paired in a duel.
+
 ### Changed (alerts and Jarvis without the subscription)
 - The conviction score (STRONG alerts, paper trades) runs with or without the Claude subscription;
   before, the whole reviewer loop was off without AI.

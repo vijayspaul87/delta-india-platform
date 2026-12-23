@@ -6,6 +6,36 @@ def test_app_r_skips_open_and_wait_calls():
     assert C.app_r(calls) == [2.0, -1.0, 0.0]
 
 
+def test_a_wait_call_is_not_an_app_trade():
+    assert C.app_r([{"call": "WAIT", "outcome": "target"}, {"call": "BUY", "outcome": "stop"}]) == [
+        -1.0
+    ]
+
+
+def test_report_card_trades_bring_their_own_r():
+    from decimal import Decimal
+
+    scored, unscored = C.own_r([{"r": Decimal("1.5")}, {"r": Decimal(0)}, {"r": None}])
+    assert scored == [1.5, 0.0] and len(unscored) == 1
+
+
+def test_each_duel_has_a_plain_reason():
+    def why(you, app, winner, note=None):
+        return C.reason({"you_r": you, "app_r": app, "winner": winner, "note": note})
+
+    assert why(-1.0, 2.0, "app", "the 2R target 102.0 was reached at 9") == (
+        "You were on the right side but lost: -1.00R against +2.0R; the app's call: the 2R target"
+        " 102.0 was reached at 9."
+    )
+    assert why(0.5, 2.0, "app").startswith("You took less than the move gave")
+    assert why(-1.4, -1.0, "app").startswith("Your loss was bigger")
+    assert why(0.0, 2.0, "app").startswith("You only broke even")
+    assert why(-1.0, 0.0, "app").startswith("You lost where the app broke even")
+    assert why(-0.2, -1.0, "you").startswith("You lost less")
+    assert why(3.0, 2.0, "you").startswith("You made more")
+    assert why(2.0, 2.0, "tie").startswith("Same result")
+
+
 def test_own_trades_need_a_planned_stop():
     trades = [
         {"id": 1, "risk": 30, "pnl_gross": 60},

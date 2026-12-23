@@ -93,9 +93,10 @@ async def _plan(pool: Any, coid: str | None) -> dict[str, Any] | None:
     }
 
 
-async def my_card(pool: Any, days: int = 90) -> dict[str, Any]:
+async def my_card(pool: Any, days: int = 90, limit: int | None = 100) -> dict[str, Any]:
     """Your own closed trades in the last `days`: where you make and lose money, and fills
-    against your plan. Your bot / strategy trades are left out (the Bot page has those)."""
+    against your plan. Your bot / strategy trades are left out (the Bot page has those).
+    `trades` lists the newest `limit` (None = all); the summary always counts every trade."""
     since = datetime.now(UTC) - timedelta(days=days)
     fills = await pool.fetch(
         "SELECT symbol, side, size, price, ts, origin, client_order_id, order_id, role"
@@ -142,7 +143,7 @@ async def my_card(pool: Any, days: int = 90) -> dict[str, Any]:
     lim = await LimitStore(pool).load(None)
     card["days"] = days
     card["guard"] = {"bad_hours": lim.bad_hours, "mode": lim.bad_hours_mode}
-    card["trades"] = sorted(trades, key=lambda t: t["closed_at"], reverse=True)[:100]
+    card["trades"] = sorted(trades, key=lambda t: t["closed_at"], reverse=True)[:limit]
     for t in card["trades"]:
         t.pop("net", None)
     return card
