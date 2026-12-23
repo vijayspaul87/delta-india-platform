@@ -97,3 +97,62 @@ def pair(trade: dict[str, Any], calls: list[dict[str, Any]]) -> dict[str, Any] |
         "winner": winner,
         "call_id": best[1]["id"],
     }
+
+
+async def duels(pool: Any, bus: Any, days: int = 7) -> list[dict[str, Any]]:
+    """Announce each new duel once: your closed trades in the last `days` paired with the app's
+    calls. Returns the duels announced now."""
+    from engine.common.trading.mycard import my_card
+    from engine.common.trading.streams import ALERTS
+
+    card = await my_card(pool, days=days)
+    calls = [
+        dict(r)
+        for r in await pool.fetch(
+            "SELECT id, symbol, idea_side, outcome, created_at FROM market_calls"
+            " WHERE created_at > now() - make_interval(days => $1)"
+            " AND outcome IN ('target', 'stop', 'time')",
+            days,
+        )
+    ]
+    announced = []
+    for t in card["trades"]:
+        if t.get("r") is None:
+            continue
+        key = f"{t['symbol']}:{t['opened_at'].isoformat()}"
+        trade = {
+            "symbol": t["symbol"],
+            "direction": 1 if t["side"] == "long" else -1,
+            "opened_at": t["opened_at"],
+            "r": t["r"],
+        }
+        p = pair(trade, calls)
+        if p is None:
+            continue
+        row = await pool.fetchrow(
+            "INSERT INTO challenge_duels (trade_key, symbol, side, you_r, app_r, winner, call_id)"
+            " VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (trade_key) DO NOTHING RETURNING *",
+            key, p["symbol"], p["side"], p["you"], p["app"], p["winner"], p["call_id"],
+        )  # fmt: skip
+        if row is None:
+            continue  # announced before
+        head = {"you": "✅ YOU WON", "app": "❌ THE APP WON", "tie": "🤝 TIE"}[p["winner"]]
+        await bus.publish_json(
+            ALERTS,
+            "challenge.duel",
+            {
+                "severity": "info",
+                "agent": f"challenge:{key}",
+                "id": f"duel:{key}",
+                "title": f"{head} · {p['symbol']} {p['side'].upper()} duel",
+                "you_r": p["you"],
+                "app_r": p["app"],
+                "winner": p["winner"],
+                "reason": (
+                    f"Your trade {p['you']:+.2f}R against the app's call {p['app']:+.1f}R,"
+                    " both before Delta's fees."
+                ),
+            },
+        )
+        announced.append(p)
+    return announced

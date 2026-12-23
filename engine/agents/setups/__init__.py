@@ -18,7 +18,7 @@ from typing import Any
 
 from engine.agents.setups.bot import IDEA_BE_R, Bot, bot_size, capped_risk, open_paper_trade
 from engine.agents.setups.monitor import TradeMonitor
-from engine.analysis import verdict
+from engine.analysis import challenge, verdict
 from engine.analysis.club import club_now
 from engine.analysis.entry import VALID_S, Setup, load_params, load_setup
 from engine.analysis.obsignals import ob_signals
@@ -204,6 +204,7 @@ class SetupsAgent:
                         "record": verdict.record_line(record, g["source"], g["call"]),
                     },
                 )
+            await challenge.duels(self.pool, self.bus)  # your trades vs the app's calls
         except Exception:
             log.exception("grading the alerts' calls")
             record, doubted = [], {}
