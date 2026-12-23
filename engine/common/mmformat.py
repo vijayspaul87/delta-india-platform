@@ -54,6 +54,7 @@ ICON = {
     "signal.near": ":warning:",
     "signal.reversal": ":arrows_counterclockwise:",
     "signal.claude": ":brain:",
+    "signal.strong": ":zap:",
     "signal.retest": ":rotating_light:",
     "signal.zone": ":construction:",
     "signal.failed": ":leftwards_arrow_with_hook:",
@@ -138,6 +139,8 @@ def color_for(kind: str, severity: str, payload: dict[str, Any]) -> str:
     if kind == "signal.result":
         return {"passed": GREEN, "failed": RED}.get(str(payload.get("result")), GREY)
     v = payload.get("verdict")
+    if kind == "signal.strong":
+        return GREEN if payload.get("side") == "buy" else RED
     if kind.startswith("signal.") and isinstance(v, dict) and v.get("call"):
         # the clear call decides the colour: green BUY, red SELL, amber WAIT
         return {"BUY": GREEN, "SELL": RED}.get(v["call"], WAIT_AMBER)
@@ -317,6 +320,7 @@ def alert_message(
         "signal.confluence",
         "signal.frvp",
         "signal.claude",
+        "signal.strong",
     ):
         att["title"] = f"{icon} {title}"
         e, sl = num(payload.get("entry")), num(payload.get("stop"))
@@ -398,6 +402,7 @@ def alert_message(
             "signal.zone": "30m supply / demand zones",
             "signal.retest": f"the retest of a {payload.get('after') or 'missed idea'}",
             "signal.claude": "Claude, every 10 min, by the strategy of the week only",
+            "signal.strong": "conviction score: trends, level, Claude, funding (manual trades)",
             "signal.frvp": "the chart's FRVP 1 (volume profile of the last big swing)",
             "signal.confluence": "the chart's indicators on 30m (trend, EMAs, structure,"
             " zones / trend lines / value area, candle, RSI)",

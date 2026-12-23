@@ -1,0 +1,188 @@
+"""Conviction: one score per symbol and side from what the market itself shows, for manual trades.
+
+It reads the chart report (engine/analysis/trend.py: trends on 15m, 1h, 4h, daily; RSI; funding;
+major news) and Claude's latest 10-minute signal. Every BUY / SELL idea gets a score out of 7:
+
+  +2  the 4h trend is on this side        (against it: the idea is not scored at all)
+  +1  the 1h trend is on this side
+  +1  the 15m trend is on this side
+  +1  price is at a key level on this side (the report's support for buys, resistance for sells)
+  +1  Claude's signal (last 30 min) says the same side
+  +1  funding is not crowded against the side (crowded longs paying = no fresh longs)
+
+STRONG (>= 5) is alerted to the phone; a MEDIUM (4) is paper-traded and shown in the ideas
+channel only. Everything scored is paper-traded and graded (engine/analysis/verdict.py), so
+the owner can see over time whether the strong alerts make money. Nothing places orders, and
+nothing here limits the number of trades per day: quality comes from the score, not a quota.
+
+The sentiment line is plain English from the same data: who is crowded, what the trends say,
+how many major headlines there are. It is not a fear / greed index (that needs an outside site).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+from engine.analysis.trend import Report
+
+STRONG, MEDIUM = 5, 4
+CROWDED = 0.03  # % funding per 8h that counts as crowded
+CLAUDE_MIN_AGE_MIN = 30
+SOURCE = "signal.strong"
+
+
+@dataclass
+class Conviction:
+    symbol: str
+    side: str  # buy / sell
+    score: int
+    parts: list[str] = field(default_factory=list)
+    entry: float = 0.0
+    stop: float = 0.0
+    target: float = 0.0
+
+    @property
+    def grade(self) -> str:
+        return "STRONG" if self.score >= STRONG else "MEDIUM" if self.score >= MEDIUM else ""
+
+
+def _label(report: Report) -> str:
+    t = _frame(report, "4h")
+    return {1: "up", -1: "down"}.get(t, "mixed") if t is not None else "mixed"
+
+
+def _frame(report: Report, tf: str) -> int | None:
+    f = next((x for x in report.frames if x.tf == tf), None)
+    return None if f is None else f.trend
+
+
+def score(report: Report, side: str, *, claude: str | None = None) -> Conviction | None:
+    """The conviction for one side, or None when the 4h trend is against it or the report has
+    no stop to trade with."""
+    want = 1 if side == "buy" else -1
+    if _frame(report, "4h") != want or not report.stop_distance:
+        return None
+    parts: list[str] = ["4h trend agrees (+2)"]
+    s = 2
+    if _frame(report, "1h") == want:
+        s += 1
+        parts.append("1h trend agrees (+1)")
+    if _frame(report, "15m") == want:
+        s += 1
+        parts.append("15m trend agrees (+1)")
+    level = report.support if side == "buy" else report.resistance
+    if level and abs(report.price - level) <= 0.5 * report.stop_distance:
+        s += 1
+        parts.append(f"price at the {'support' if side == 'buy' else 'resistance'} (+1)")
+    if claude == side:
+        s += 1
+        parts.append("Claude's signal agrees (+1)")
+    f = report.funding_pct
+    crowded_against = f is not None and (f >= CROWDED if side == "buy" else f <= -CROWDED)
+    if not crowded_against:
+        s += 1
+        parts.append("funding not crowded against it (+1)")
+    stop = (
+        report.price - report.stop_distance
+        if side == "buy"
+        else report.price + report.stop_distance
+    )
+    target = (
+        report.price + 2 * (report.price - stop)
+        if side == "buy"
+        else report.price - 2 * (stop - report.price)
+    )
+    return Conviction(report.symbol, side, s, parts, report.price, stop, target)  # fmt: skip
+
+
+def sentiment(report: Report) -> str:
+    """What the market is saying, in plain words, from the same data."""
+    trends = {x.tf: x.trend for x in report.frames}
+    up = sum(1 for t in trends.values() if t == 1)
+    dn = sum(1 for t in trends.values() if t == -1)
+    if up >= 3 and dn == 0:
+        head = "Trends agree: up on most timeframes."
+    elif dn >= 3 and up == 0:
+        head = "Trends agree: down on most timeframes."
+    else:
+        head = f"Trends mixed ({up} up, {dn} down)."
+    bits = [head]
+    f = report.funding_pct
+    if f is not None and abs(f) >= CROWDED:
+        who = "longs" if f > 0 else "shorts"
+        bits.append(f"Funding {f:+.3f}%: {who} are crowded and paying; a squeeze is possible.")
+    r = next((x.rsi for x in report.frames if x.tf == "1h"), None)
+    if r is not None and r == r:  # not nan
+        if r >= 70:
+            bits.append(f"1h RSI {r:.0f}: overbought.")
+        elif r <= 30:
+            bits.append(f"1h RSI {r:.0f}: oversold.")
+    n = len(report.news)
+    bits.append(f"{n} major headline{'s' if n != 1 else ''} in 12 h.")
+    return " ".join(bits)
+
+
+async def latest_claude(pool: Any, symbol: str) -> str | None:
+    """Claude's BUY / SELL side for the symbol in the last CLAUDE_MIN_AGE_MIN minutes."""
+    row = await pool.fetchrow(
+        "SELECT idea_side FROM market_calls WHERE source = 'signal.claude' AND symbol = $1"
+        " AND created_at > now() - make_interval(mins => $2) ORDER BY created_at DESC LIMIT 1",
+        symbol,
+        CLAUDE_MIN_AGE_MIN,
+    )
+    return None if row is None else row["idea_side"]
+
+
+async def run(pool: Any, bus: Any, reports: dict[str, Report], alerts: str) -> list[Conviction]:
+    """Score both sides of every symbol, paper-trade MEDIUM and STRONG, alert STRONG. One idea
+    per symbol, side and hour (the same idea is not sent again)."""
+    from engine.analysis import verdict
+
+    sent: list[Conviction] = []
+    for sym, rep in reports.items():
+        claude = await latest_claude(pool, sym)
+        for side in ("buy", "sell"):
+            c = score(rep, side, claude=claude)
+            if c is None or not c.grade:
+                continue
+            recent = await pool.fetchval(
+                "SELECT 1 FROM market_calls WHERE source = $1 AND symbol = $2 AND idea_side = $3"
+                " AND created_at > now() - interval '1 hour' LIMIT 1",
+                SOURCE, sym, side,
+            )  # fmt: skip
+            if recent:
+                continue
+            word = "BUY" if side == "buy" else "SELL"
+            v: dict[str, Any] = {"call": word, "idea_side": side, "agree": 0, "against": 0,
+                                 "frames_n": 0,
+                 "confidence": "high" if c.grade == "STRONG" else "medium", "why": "",
+                 "frames": [], "rsi_1h": None}  # fmt: skip
+            aid = f"{sym}:{side}:{rep.price:.0f}:{c.grade}"
+            title = (f"{'🟢' if side == 'buy' else '🔴'} {c.grade} {word} {sym} at "
+                     f"{c.entry:,.1f} · score {c.score}/7")  # fmt: skip
+            await verdict.save(pool, SOURCE, aid, sym, v, c.entry, c.stop, c.target, title)
+            sent.append(c)
+            if c.grade == "STRONG":
+                await bus.publish_json(alerts, SOURCE, {
+                    "severity": "important", "agent": f"conviction:{aid}", "id": aid,
+                    "title": title, "verdict": v, "symbol": sym, "side": side,
+                    "entry": c.entry, "stop": c.stop, "target_2r": c.target,
+                    "risk_points": abs(c.entry - c.stop), "trend": _label(rep),
+                    "value_area": None, "why": " · ".join(c.parts),
+                    "rules_say": sentiment(rep), "strategy": "conviction",
+                    "verdict_card": card(c, sentiment(rep)),
+                })  # fmt: skip
+    return sent
+
+
+def card(c: Conviction, market: str) -> str:
+    """The Mattermost card's top: grade, score and the reasons, then what the market says."""
+    dot = "🟢" if c.side == "buy" else "🔴"
+    head = f"### {dot} **{c.grade} {c.side.upper()}** · score {c.score} of 7"
+    return (
+        head
+        + "\n"
+        + "\n".join(f"- {p}" for p in c.parts)
+        + f"\n\n:thought_balloon: **Market:** {market}"
+    )

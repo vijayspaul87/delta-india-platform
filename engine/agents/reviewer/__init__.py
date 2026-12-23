@@ -180,6 +180,7 @@ class ReviewerAgent:
             if await self.review_one(phase, facts):
                 n += 1
         self.stats["graded"] += await mj.grade_due(self.pool, now)
+        await self.convictions(now)
         await self.checkins(now)
         await self.maybe_digest(now)
         return n
@@ -253,6 +254,29 @@ class ReviewerAgent:
                     },
                 )
         return done
+
+    async def convictions(self, now: datetime) -> list[Any]:
+        """Every 10 minutes: the conviction score for both sides of each symbol (conviction.py)."""
+        from engine.analysis import conviction
+        from engine.analysis.trend import load_report
+
+        if not await self.bus.redis.set(
+            f"{self.bus.prefix}reviewer:conviction:{now:%Y%m%d%H}{now.minute // 10}",
+            "1",
+            nx=True,
+            ex=900,
+        ):  # fmt: skip
+            return []
+        reports = {}
+        for sym in self.checkin_symbols():
+            try:
+                rep = await load_report(self.pool, sym)
+            except Exception:
+                log.exception("conviction report failed: %s", sym)
+                continue
+            if rep is not None:
+                reports[sym] = rep
+        return await conviction.run(self.pool, self.bus, reports, ALERTS)
 
     async def checkin_minutes(self) -> int:
         """AI_CHECKIN_MINUTES while the Claude plan has room; every BUSY_MINUTES while the

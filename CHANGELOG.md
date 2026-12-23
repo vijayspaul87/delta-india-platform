@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Added (conviction score: paper trades, strong alerts for manual trading)
+- Every 10 minutes, both sides of BTCUSD and XAUTUSD get a score out of 7 from what the chart
+  already shows: 4h trend (+2, required), 1h (+1), 15m (+1), price at the key level (+1), Claude's
+  signal agreeing (+1), funding not crowded against the side (+1). STRONG (5+) goes to the phone;
+  MEDIUM (4) is only paper-traded and graded. There is no daily trade limit: quality comes from
+  the score, and the record shows whether it makes money over time (Jarvis `conviction_board`).
+- Market sentiment in plain words on every card: trends agree or mixed, crowded funding, RSI
+  extremes, how many major headlines. A fear & greed index is not included: that site is not in
+  this session's network allowlist.
+
 ### Added (Claude's BUY / SELL signals every 10 minutes, BTCUSD and gold)
 - The market journal now asks Claude every 10 minutes (was 15) per symbol, and with the usual
   questions it applies ONE strategy, the strategy of the week: the one whose latest weekly

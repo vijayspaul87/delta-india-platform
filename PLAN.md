@@ -179,6 +179,11 @@ class Strategy:
   is doubted at once (`alert_trust`; its calls say WAIT; undo on the Jarvis screen); a doubted
   kind whose ideas reached 2R in >= 45 % of >= 10 graded calls since is proposed for trust again
   (`alert_trust` card). Jarvis: `strategy_tuneup` (read), `doubt_alert_kind` (safe).
+- **Conviction score** (`engine/analysis/conviction.py`, reviewer agent every 10 min): both
+  sides of each symbol scored out of 7 (4h trend required; 1h, 15m, key level, Claude's signal
+  within 30 min, funding not crowded against). 5+ STRONG: phone alert (`signal.strong`); 4 MEDIUM:
+  paper only. Every idea is saved in `market_calls` and graded like all alerts; one per side per
+  hour. No daily cap. Jarvis: `conviction_board` (read).
 - **Claude's signals** (`engine/analysis/marketjournal.py`, reviewer agent): every check-in
   (10 min per symbol, BTCUSD and XAUTUSD; 30 min while the plan's 5-hour window is >= 70 % or a
   weekly one >= 85 %; cap AI_CHECKIN_DAILY_LIMIT 300) also returns signal BUY / SELL / NO_TRADE

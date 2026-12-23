@@ -388,6 +388,36 @@ async def claude_signals(c: Ctx, a: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+async def conviction_board(c: Ctx, a: dict[str, Any]) -> str:
+    """The conviction record: STRONG and MEDIUM paper trades, graded, and their R over time."""
+    from engine.analysis import conviction
+
+    rows = await c.pool.fetch(
+        "SELECT created_at, symbol, idea_side, entry, stop, target, outcome, confidence"
+        " FROM market_calls WHERE source = $1 ORDER BY created_at DESC LIMIT 200",
+        conviction.SOURCE,
+    )  # fmt: skip
+    graded = [r for r in rows if r["outcome"] in ("target", "stop", "time")]
+    r_of = {"target": 2.0, "stop": -1.0, "time": 0.0}
+    total = sum(r_of[r["outcome"]] for r in graded)
+    wins = sum(r["outcome"] == "target" for r in graded)
+    stops = sum(r["outcome"] == "stop" for r in graded)
+    strong = [r for r in graded if r["confidence"] == "high"]
+    head = (
+        "Conviction (score out of 7: trends, key level, Claude, funding). Graded paper trades:"
+        f" {len(graded)}, reached 2R {wins}, stopped {stops}. Total {total:+.1f}R before fees"
+        f" and slippage (fees are about 0.1-0.3R each: judge the trend over time, not one day)."
+        f" STRONG graded: {len(strong)}."
+    )
+    lines = [
+        f"- {r['created_at']:%d %b %H:%M} {r['symbol']} {r['idea_side']} at"
+        f" {float(r['entry']):,.1f} stop {float(r['stop']):,.1f} ({r['confidence']}):"
+        f" {r['outcome'] or 'open'}"
+        for r in rows[:10]
+    ]
+    return head + "\n" + "\n".join(lines)
+
+
 async def research_notes(c: Ctx, a: dict[str, Any]) -> str:
     """The nightly research session (engine/analysis/research.py): last night's ideas, tested."""
     from engine.analysis import research
@@ -1596,6 +1626,9 @@ TOOLS: tuple[Tool, ...] = (
     Tool("claude_signals", "read", "Claude's BUY / SELL signals every 10 min on BTCUSD and"
          " XAUTUSD by the strategy of the week: which strategy and why, the last signals and"
          " how many reached 2R.", _obj(), claude_signals),
+    Tool("conviction_board", "read", "The conviction score's record: STRONG and MEDIUM paper"
+         " trades (7-point score from trends, key level, Claude's signal, funding), graded, with"
+         " the total R over time before fees.", _obj(), conviction_board),
     Tool("research_notes", "read", "Last night's research session: AI ideas to improve the alerts"
          " and strategies (skip / keep only a session, side, timeframe agreement...), each tested"
          " by code on the graded calls and closed trades, older and newer half: holds / weak /"
