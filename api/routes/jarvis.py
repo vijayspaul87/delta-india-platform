@@ -879,6 +879,8 @@ async def approve(pid: int, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B
         return {"id": pid, "status": "approved", "changed": out["changed"]}
     if r["kind"] in ("risk_limits", "plan_off"):  # the owner's own guards: their own routes
         return await _approve_mine(c, pid, r, args)
+    if r["kind"] in ("strategy_params", "alert_trust"):  # the weekly tune-up's cards
+        return await _approve_tuneup(c, pid, r, args)
     if r["kind"] == "go_live":
         body = BookBody(mode="live")
     elif r["kind"] == "live_risk":
@@ -925,6 +927,35 @@ async def _approve_mine(c: Ctx, pid: int, r: Any, args: dict[str, Any]) -> dict[
     await _decide(c, pid, "approved", json.dumps(args))
     await E.step(c.st.pool, r["task_id"], "act", f"You approved: {r['title']}",
                  {"proposal": pid, "by": c.actor, "changed": args})  # fmt: skip
+    await c.audit("jarvis.approve", str(pid), title=r["title"])
+    return {"id": pid, "status": "approved", "changed": args}
+
+
+async def _approve_tuneup(c: Ctx, pid: int, r: Any, args: dict[str, Any]) -> dict[str, Any]:
+    """strategy_params through PUT /strategies/{name}/params (validated, step-up when the strategy
+    trades, audited: the same as the Strategies page); alert_trust: the kind's calls back."""
+    from api.routes.trading import StrategyParamsBody, put_strategy_params
+    from engine.common import jsonx
+
+    try:
+        if r["kind"] == "strategy_params":
+            raw = await c.st.pool.fetchval("SELECT params FROM strategies WHERE name = $1",
+                                           r["symbol"])  # fmt: skip
+            saved = jsonx.loads(raw) if isinstance(raw, str | bytes) else dict(raw or {})
+            await put_strategy_params(r["symbol"], StrategyParamsBody(params={**saved, **args}), c)
+        else:
+            await c.st.pool.execute(
+                "UPDATE alert_trust SET trusted = true, why = $2, updated_at = now(),"
+                " updated_by = $3 WHERE source = $1",
+                r["symbol"], f"trusted again: {r['why']}", c.actor,
+            )  # fmt: skip
+    except HTTPException as e:
+        if e.status_code == 403:  # step-up: the app asks for the code and sends this again
+            raise
+        detail = e.detail.get("detail") if isinstance(e.detail, dict) else str(e.detail)
+        await _decide(c, pid, "failed", str(detail))
+        raise
+    await _decide(c, pid, "approved", json.dumps(args))
     await c.audit("jarvis.approve", str(pid), title=r["title"])
     return {"id": pid, "status": "approved", "changed": args}
 

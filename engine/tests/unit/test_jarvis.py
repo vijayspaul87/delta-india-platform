@@ -23,7 +23,16 @@ def test_tools_only_read_take_risk_away_tune_paper_trade_own_book_or_ask():
         "my_position_plan",
         "tighten_my_guards",
         "pause_strategy",
+        "doubt_alert_kind",
     }  # backtest_all only reads candles (lab.py)
+    # doubting an alert kind only ever makes its calls WAIT; trusting again is the owner's card,
+    # and the tune-up never changes a strategy or places anything on its own
+    assert "trusted = true" not in inspect.getsource(T.doubt_alert_kind)
+    from engine.analysis import tuneup
+
+    tsrc = inspect.getsource(tuneup)
+    for w in ("order_intents", "UPDATE strategies", "INSERT INTO strategies", "trusted = true"):
+        assert w not in tsrc, w
     # the owner's guards: only ever stricter; plans only ON; no orders from these tools
     for fn in (T.my_position_plan, T.tighten_my_guards, T.pause_strategy):
         src = inspect.getsource(fn)

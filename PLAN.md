@@ -167,6 +167,18 @@ class Strategy:
   recent average is < 0 and more than 1.5 standard errors below the record. `edge_guard`:
   off / alert / pause (strategies.paused; autopilot and Jarvis alert only); once a week per
   strategy (`edge_checks`, migration 0054); `edge_guard_skip`.
+- **Weekly tune-up** (`engine/analysis/tuneup.py`, Sundays 00:30 IST in the setups agent, in
+  the background; `server.sh strategy-tuneup`; migration 0065): each strategy with a settings
+  form is backtested on the last 180 days (shorter if less history, at least 60), then one
+  setting at a time is moved (trail, break-even, fixed target, value-area filter, strong close).
+  A variant wins only with >= 30 trades, >= +0.05R per trade after fees, better in both halves
+  of the window and a drawdown no more than a quarter deeper; the best winner is a Jarvis card
+  (`strategy_params`, 7 days) with the numbers, approved through PUT /strategies/{name}/params
+  (step-up when the strategy trades). Never applied on its own. Results in `strategy_tuneups`.
+  Alert kinds: a kind whose BUY / SELL calls reached 2R in < 30 % of >= 20 graded calls (60 days)
+  is doubted at once (`alert_trust`; its calls say WAIT; undo on the Jarvis screen); a doubted
+  kind whose ideas reached 2R in >= 45 % of >= 10 graded calls since is proposed for trust again
+  (`alert_trust` card). Jarvis: `strategy_tuneup` (read), `doubt_alert_kind` (safe).
 - **Jarvis's free brain** (`engine/jarvis/brain.py`, docs/JARVIS.md §8b, migration 0056): after
   the quick answers, the Time Machine, built-in rules for read tools and answers learned every
   night (code only) from the owner's AI-answered questions (typed or spoken): a wording asked

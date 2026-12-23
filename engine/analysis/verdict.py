@@ -36,8 +36,9 @@ def _ema_pos(close: float, e20: float, e50: float) -> str:
     return "between"
 
 
-def make(report: Report | None, side: str) -> dict[str, Any] | None:
-    """The call for an idea on `side` ("buy" / "sell"), or None without a trend report."""
+def make(report: Report | None, side: str, doubt: str | None = None) -> dict[str, Any] | None:
+    """The call for an idea on `side` ("buy" / "sell"), or None without a trend report. `doubt`:
+    why this kind of alert is doubted (alert_trust): its call is WAIT whatever the frames say."""
     if report is None or not report.frames:
         return None
     want = 1 if side == "buy" else -1
@@ -70,6 +71,8 @@ def make(report: Report | None, side: str) -> dict[str, Any] | None:
         why = f"1h RSI {rsi1:.0f}: {'overbought' if want > 0 else 'oversold'}, wait for a" + (
             " pullback" if want > 0 else " bounce"
         )
+    elif doubt:
+        why = doubt
     call = "WAIT" if why else word
     confidence = (
         "low" if call == "WAIT" else "high" if agree == n else "medium" if agree >= 3 else "low"
@@ -277,3 +280,52 @@ def scorecard_text(rows: list[dict[str, Any]]) -> str:
             f" {r['open']} open"
         )
     return "\n".join(out)
+
+
+# ---- learning which kinds of alert to trust (the weekly tune-up, engine/analysis/tuneup.py)
+DOUBT_MIN = 20  # graded BUY / SELL calls of a kind before it can be doubted
+DOUBT_BELOW = 0.30  # reached 2R less often than this: doubted (2R pays from about 1 in 3)
+TRUST_MIN = 10  # graded WAITs of a doubted kind before trusting it again is proposed
+TRUST_ABOVE = 0.45  # its ideas reached 2R at least this often while it was doubted
+
+
+async def doubts(pool: Any) -> dict[str, str]:
+    """Alert kinds doubted now -> why (their calls are WAIT)."""
+    rows = await pool.fetch("SELECT source, why FROM alert_trust WHERE NOT trusted")
+    return {r["source"]: r["why"] for r in rows}
+
+
+def trust_changes(
+    rows: list[dict[str, Any]], since_doubt: dict[str, tuple[int, int]]
+) -> list[dict[str, Any]]:
+    """Kinds to doubt now (from the scorecard: their FOLLOW calls rarely reach 2R), and doubted
+    kinds whose ideas have worked since the doubt (`since_doubt`: kind -> (graded, reached 2R)),
+    to propose trusting again."""
+    out = []
+    for r in rows:
+        if r["kind"] != "follow" or r["source"] in since_doubt or r["graded"] < DOUBT_MIN:
+            continue
+        if r["target"] / r["graded"] < DOUBT_BELOW:
+            pct = round(r["target"] / r["graded"] * 100)
+            out.append({"source": r["source"], "trusted": False, "why": (
+                f"{r['source']} calls reached 2R only {r['target']} of {r['graded']} times"
+                f" ({pct}%) lately"
+            )})  # fmt: skip
+    for src, (graded, target) in since_doubt.items():
+        if graded >= TRUST_MIN and target / graded >= TRUST_ABOVE:
+            out.append({"source": src, "trusted": True, "why": (
+                f"since it was doubted, {target} of {graded} of its ideas reached 2R"
+                f" ({round(target / graded * 100)}%)"
+            )})  # fmt: skip
+    return out
+
+
+async def since_doubt(pool: Any) -> dict[str, tuple[int, int]]:
+    """Doubted kinds -> (graded calls since the doubt, how many of their ideas reached 2R)."""
+    rows = await pool.fetch(
+        "SELECT t.source, count(m.id) FILTER (WHERE m.outcome IN ('target', 'stop', 'time'))"
+        " AS graded, count(m.id) FILTER (WHERE m.outcome = 'target') AS target"
+        " FROM alert_trust t LEFT JOIN market_calls m ON m.source = t.source"
+        " AND m.created_at > t.updated_at WHERE NOT t.trusted GROUP BY t.source"
+    )
+    return {r["source"]: (int(r["graded"]), int(r["target"])) for r in rows}

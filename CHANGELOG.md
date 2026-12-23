@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Added (the strategies learn every week; you decide)
+- A weekly tune-up (Sunday 00:30 IST): every strategy is re-tested on the last 180 days, one
+  setting at a time (trail, break-even, target, value-area filter, strong close). A change is
+  suggested only when it is better after fees in both halves of the period, on 30+ trades,
+  without a deeper drawdown. It comes as a Jarvis card with the before / after numbers. Nothing
+  changes until you approve (with your code when the strategy trades).
+- Alert kinds learn from their grades: a kind whose BUY / SELL calls rarely reach 2R (under
+  30 % of 20+ calls) switches to WAIT on its own (undo on the Jarvis screen); when its ideas
+  start working again, Jarvis proposes trusting it.
+- A weekly summary in Mattermost; Jarvis tools `strategy_tuneup` and `doubt_alert_kind`;
+  `bash scripts/server.sh strategy-tuneup` runs it now.
+
 ### Added (clear calls on alerts, rated afterwards)
 - Every Mattermost signal alert opens with a clear 🟢 **BUY** / 🔴 **SELL** / ⏸️ **WAIT** call,
   checked against the 15m, 1h, 4h and 1d trend, with a table (trend, RSI, price vs EMAs) and

@@ -90,6 +90,8 @@ async def undo(pool: Any, cid: int, actor: str) -> tuple[bool, str]:
         return await _undo_limits(pool, ch, cid, actor, before, after)
     elif ch["tool"] == "pause_strategy":
         table, where, args, keys = "strategies", "name = $1", [sym], ["paused"]
+    elif ch["tool"] == "doubt_alert_kind":  # back to trusted: its calls say BUY / SELL again
+        table, where, args, keys = "alert_trust", "source = $1", [sym], ["trusted"]
     elif ch["tool"] == "position_plan":
         table, where, args = "position_plans", "symbol = $1", [sym]
         keys = ["side", "trail", "partial"]
@@ -106,7 +108,7 @@ async def undo(pool: Any, cid: int, actor: str) -> tuple[bool, str]:
     if table == "position_plans" and before.get("side") is None:  # there was no plan
         await pool.execute("DELETE FROM position_plans WHERE symbol = $1", sym)
         return await _done(pool, ch, cid, actor)
-    if table in ("autopilot_books", "strategies"):
+    if table in ("autopilot_books", "strategies", "alert_trust"):
         vals.append(actor)
         extra = f", updated_by = ${len(vals)}, updated_at = now()"
     await pool.execute(

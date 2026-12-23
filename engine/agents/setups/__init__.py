@@ -122,6 +122,7 @@ class SetupsAgent:
     _smc_bucket: dict[int, int] = field(default_factory=dict)
     _resolved: float = 0.0
     _edged: float = 0.0
+    _tuning: Any = None  # the weekly tune-up's background task
     _posted: list[float] = field(default_factory=list)
     _last: dict[str, float] = field(default_factory=dict)
     _stop: bool = False
@@ -183,6 +184,7 @@ class SetupsAgent:
         try:  # last calls whose window is over: graded on candles (engine/analysis/verdict.py)
             graded = await verdict.grade(self.pool)
             record = await verdict.scorecard(self.pool)
+            doubted = await verdict.doubts(self.pool)
             for g in graded:  # each alert rated afterwards: passed / failed and why
                 if g["outcome"] == "no_data":
                     continue
@@ -204,7 +206,7 @@ class SetupsAgent:
                 )
         except Exception:
             log.exception("grading the alerts' calls")
-            record = []
+            record, doubted = [], {}
         for sym in self.ob_symbols:
             # a day back: a missed idea's retest comes up to 24 h after it (only fresh ones
             # are sent, below)
@@ -301,7 +303,7 @@ class SetupsAgent:
                     )
                 # the clear call: BUY / SELL / WAIT from the timeframes (not for a broken
                 # zone: that is news about a level, not an entry)
-                v = None if brk else verdict.make(report, s["side"])
+                v = None if brk else verdict.make(report, s["side"], doubted.get(kind))
                 if v:
                     title = verdict.title_prefix(v) + title
                 merged = None
@@ -419,6 +421,29 @@ class SetupsAgent:
         if ready:
             self._ob_bucket = bucket
         return sent
+
+    async def _maybe_tuneup(self, now: datetime) -> None:
+        """The weekly tune-up (engine/analysis/tuneup.py), in the background: the backtests take
+        minutes and the alerts must not wait. Once a week, also after a restart."""
+        from engine.analysis import tuneup
+
+        if self._tuning is not None and not self._tuning.done():
+            return
+        if now.weekday() != tuneup.WEEKDAY or (now.hour, now.minute) < tuneup.AT_UTC:
+            return
+        if await self.pool.fetchval(
+            "SELECT 1 FROM strategy_tuneups WHERE ts > now() - interval '6 days' LIMIT 1"
+        ):
+            return
+
+        async def go() -> None:
+            try:
+                await tuneup.weekly(self.pool, self.bus)
+            except Exception:
+                self.stats["errors"] += 1
+                log.exception("weekly tune-up failed")
+
+        self._tuning = asyncio.create_task(go())
 
     async def _said_lately(self, sym: str, side: str, entry: float) -> bool:
         """A signal alert for the same symbol and side, entry within SAME_PCT, sent in the last
@@ -541,6 +566,7 @@ class SetupsAgent:
                 except Exception:
                     self.stats["errors"] += 1
                     log.exception("entry block scoring failed")
+            await self._maybe_tuneup(datetime.now(UTC))
             if time.time() - self._edged >= EDGE_EVERY_S:
                 self._edged = time.time()
                 try:  # a strategy doing clearly worse than its own record: alert / pause

@@ -346,6 +346,46 @@ async def call_scorecard(c: Ctx, a: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+async def strategy_tuneup(c: Ctx, a: dict[str, Any]) -> str:
+    """The weekly tune-up (engine/analysis/tuneup.py): per strategy, the latest verdict."""
+    from engine.analysis import tuneup, verdict
+
+    rows = await c.pool.fetch(
+        "SELECT DISTINCT ON (strategy) ts, strategy, verdict, note, proposal_id FROM"
+        " strategy_tuneups ORDER BY strategy, ts DESC"
+    )
+    head = (
+        "Weekly tune-up (Sundays 00:30 IST): each strategy re-tested on the last 180 days, one"
+        " setting at a time; a change is proposed only when it is better after fees in both"
+        " halves of the window. Latest:"
+    )
+    return head + "\n" + tuneup.latest_text(rows, await verdict.doubts(c.pool))
+
+
+async def doubt_alert_kind(c: Ctx, a: dict[str, Any]) -> str:
+    """Make one alert kind's calls say WAIT (less risk; undo on the Jarvis screen)."""
+    src = str(a.get("kind") or "").strip()
+    reason = str(a.get("reason") or "").strip()[:200]
+    if not src.startswith("signal.") or len(src) > 40:
+        return "Name the alert kind, e.g. signal.reversal (see call_scorecard)."
+    if len(reason) < 5:
+        return "Refused: give the reason (the evidence)."
+    cur = await c.pool.fetchval("SELECT trusted FROM alert_trust WHERE source = $1", src)
+    if cur is False:
+        return f"{src} is already doubted."
+    await c.pool.execute(
+        "INSERT INTO alert_trust (source, trusted, why, updated_by) VALUES ($1, false, $2, $3)"
+        " ON CONFLICT (source) DO UPDATE SET trusted = false, why = $2, updated_at = now(),"
+        " updated_by = $3",
+        src, reason, c.actor,
+    )  # fmt: skip
+    await record(c, "doubt_alert_kind", src, f"{src} calls now say WAIT: {reason}",
+                 {"trusted": True}, {"trusted": False})  # fmt: skip
+    await _act_alert(c, f"doubt:{src}", f"JARVIS: {src} alerts now say WAIT",
+                     f"{reason}. Undo: the Jarvis screen.")  # fmt: skip
+    return f"{src} calls now say WAIT (change #{c.change})."
+
+
 async def journal(c: Ctx, a: dict[str, Any]) -> str:
     from engine.analysis import marketjournal as mj
 
@@ -1510,6 +1550,10 @@ TOOLS: tuple[Tool, ...] = (
          " 2R before its stop. Use it to judge how far to trust an alert.",
          _obj({"symbol": SYM, "days": {"type": "integer", "minimum": 1, "maximum": 365}}),
          call_scorecard),
+    Tool("strategy_tuneup", "read", "The weekly tune-up: each strategy re-tested on the last 180"
+         " days one setting at a time (kept, proposed change with before / after R, too few"
+         " trades) and which alert kinds are doubted (their calls say WAIT).", _obj(),
+         strategy_tuneup),
     Tool("reviews", "read", "The latest AI reviews of trades (grade, verdict, what to improve).",
          _obj(), reviews),
     Tool("health", "read", "Kill switch state and which platform agents are running.", _obj(),
@@ -1760,6 +1804,11 @@ TOOLS: tuple[Tool, ...] = (
          " stops), e.g. when edge_check says its edge is fading. Logged with an undo.",
          _obj({"strategy": {"type": "string"}, "reason": {"type": "string"}},
               ["strategy", "reason"]), pause_strategy),
+    Tool("doubt_alert_kind", "safe", "Make one alert kind's BUY / SELL calls say WAIT (e.g."
+         " signal.reversal when call_scorecard shows it rarely reaches 2R). Less risk; logged"
+         " with an undo. Trusting a kind again is the owner's (a tune-up card).",
+         _obj({"kind": {"type": "string"}, "reason": {"type": "string"}}, ["kind", "reason"]),
+         doubt_alert_kind),
 )  # fmt: skip
 BY_NAME = {t.name: t for t in TOOLS}
 # trade: take_trade only; paper unless the OWNER turned Jarvis's book live (book.py)

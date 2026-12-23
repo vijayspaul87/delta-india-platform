@@ -13,6 +13,7 @@
 #   bash scripts/server.sh research [d]  order-flow filters research on the real data (read-only)
 #   bash scripts/server.sh frvp-backtest [d]  FRVP POC retest backtest, BTC + ETH (read-only)
 #   bash scripts/server.sh autopilot-review   autopilot: re-learn playbook + exits, readiness now
+#   bash scripts/server.sh strategy-tuneup    weekly tune-up now: re-test strategies, judge alerts
 #   bash scripts/server.sh tardis-check [day] [SYMBOLS]  Tardis data vs Delta's candles (read-only)
 #   bash scripts/server.sh bybit-load [SYMS] [from]  years of Bybit 1m history, for backtests
 #   bash scripts/server.sh bybit-check [SYMS] [d]    Bybit history vs Delta's real candles
@@ -154,6 +155,10 @@ case "${1:-}" in
     "${COMPOSE[@]}" exec -T postgres psql -U delta -d delta -P pager=off \
       -c "SELECT to_char(created_at AT TIME ZONE 'Asia/Kolkata', 'DD Mon HH24:MI') AS ist, action, symbol, status, left(coalesce(reject_reason, error, ''), 200) AS why FROM order_intents WHERE status IN ('failed', 'rejected', 'unknown') ORDER BY created_at DESC LIMIT $n" \
       -c "SELECT id, symbol, stop_order_type, size, unfilled_size, stop_price, bracket_order, state FROM orders WHERE stop_order_type IS NOT NULL AND state IN ('open', 'pending') ORDER BY id DESC"
+    ;;
+  strategy-tuneup)
+    # the weekly tune-up, now: strategies re-tested (changes come as Jarvis cards), alert kinds
+    "${COMPOSE[@]}" run --rm market_data python -m engine.analysis.tuneup
     ;;
   autopilot-review)
     # the autopilot's nightly review, now (paper books BTCUSD + XAUTUSD)

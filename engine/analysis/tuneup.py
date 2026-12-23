@@ -1,0 +1,300 @@
+"""The weekly tune-up: every strategy re-tested on recent candles, and the alert kinds re-judged
+from their graded calls. It learns; the owner decides.
+
+Strategies (engine/strategies/registry.py SCHEMAS): the settings now are backtested on the
+last DAYS of 1m candles, then one knob at a time is moved (exits: trail, break-even, fixed
+target; entries: value-area filter, strong close). A variant wins only when it has at least
+MIN_TRADES trades, beats the settings now by at least MIN_GAIN R per trade after fees, beats
+them in BOTH halves of the window (not one lucky stretch), and does not deepen the drawdown by
+more than a quarter. The best winner goes to the owner as a Jarvis card (kind strategy_params)
+with the before / after numbers; approving saves it through the Strategies route (step-up when
+the strategy trades). One knob a week: small, checked steps, not a re-fit of everything.
+
+Alert kinds (engine/analysis/verdict.py): a kind whose BUY / SELL calls rarely reach 2R is
+doubted at once (its calls become WAIT: less risk, undo on the Jarvis screen); a doubted kind
+whose ideas have worked since is proposed for trust again (a card).
+
+Rules only, no AI; runs in the setups agent on Sundays (after the autopilot's nightly review)
+and by hand: `bash scripts/server.sh strategy-tuneup`.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from engine.analysis import verdict
+from engine.backtest.report import stats
+from engine.backtest.sim import Costs, sim_config, simulate
+from engine.common.trading.streams import ALERTS
+from engine.strategies.data import load_1m
+from engine.strategies.mtf import MtfParams, evaluate
+from engine.strategies.registry import SCHEMAS, strategy_name
+from engine.strategies.ta import Bar, resample
+
+log = logging.getLogger(__name__)
+
+DAYS = 180  # the window tested (plus the indicators' warm-up before it)
+WARM_DAYS = 40
+MIN_DAYS = 60  # less history than this (after the warm-up): not tested
+MIN_TRADES = 30
+MIN_GAIN = 0.05  # R per trade, after fees
+DD_SLACK = 1.25  # a winner's drawdown may be at most this x the settings now (+1 point)
+WEEKDAY, AT_UTC = 5, (19, 0)  # Saturday 19:00 UTC = Sunday 00:30 IST, after the autopilot review
+
+# knob -> values tried; exit knobs re-run the simulator only, entry knobs the signals too
+EXIT_KNOBS: dict[str, list[Any]] = {
+    "trail_atr": [6.0, 8.0, 10.0, 12.0, 14.0],
+    "breakeven_r": [0.0, 1.0, 1.5, 2.0, 3.0],
+    "rr": [0.0, 2.0, 3.0, 4.0],
+}
+ENTRY_KNOBS: dict[str, list[Any]] = {
+    "value_area_days": [0, 2, 3, 5],
+    "strong_close": [True, False],
+}
+WORDS = {
+    "trail_atr": "trailing stop (ATR)",
+    "breakeven_r": "stop to break-even after (R)",
+    "rr": "fixed target (R)",
+    "value_area_days": "value-area filter (days)",
+    "strong_close": "strong rejection close",
+}
+
+
+def _halves(trades: list[Any], split: int, equity: float) -> dict[str, Any]:
+    first = [t for t in trades if t.entry_time < split]
+    second = [t for t in trades if t.entry_time >= split]
+    return {
+        "all": stats(trades, equity),
+        "first": stats(first, equity)["avg_r"],
+        "second": stats(second, equity)["avg_r"],
+    }
+
+
+def _valid(p: MtfParams) -> bool:
+    return not (p.trail_atr == 0 and p.rr == 0)  # some exit besides the trend turning
+
+
+def tune(one_min: list[Bar], p: MtfParams, start: int) -> dict[str, Any]:
+    """Backtest `p` and its one-knob variants on `one_min` (warm-up included); trades from
+    `start` on count. Returns base, every variant tried and the best winner (or None)."""
+    ltf = resample(one_min, p.ltf_minutes)
+    if ltf and ltf[-1].time + p.ltf_minutes * 60 > one_min[-1].time + 60:
+        ltf = ltf[:-1]  # the unfinished last bar
+    htf = resample(one_min, p.htf_minutes)
+    zone = resample(one_min, p.zone_minutes) if p.zone_minutes else None
+    split = start + (one_min[-1].time - start) // 2
+    evs: dict[tuple[Any, ...], Any] = {}
+
+    def run(q: MtfParams) -> dict[str, Any]:
+        key = (q.value_area_days, q.strong_close)
+        if key not in evs:
+            evs[key] = evaluate(ltf, htf, q, zone)
+        cfg = sim_config(q, risk_pct=1.0, costs=Costs())
+        res = simulate(ltf, evs[key], cfg)
+        trades = [t for t in res.trades if t.entry_time >= start]
+        return _halves(trades, split, res.start_equity)
+
+    base = run(p)
+    tried, best = [], None
+    for knob, values in (*EXIT_KNOBS.items(), *ENTRY_KNOBS.items()):
+        now = getattr(p, knob)
+        for v in values:
+            if v == now:
+                continue
+            q = replace(p, **{knob: v})
+            if not _valid(q):
+                continue
+            r = run(q)
+            a, b = r["all"], base["all"]
+            gain = round(a["avg_r"] - b["avg_r"], 3)
+            ok = (
+                a["trades"] >= MIN_TRADES
+                and gain >= MIN_GAIN
+                and r["first"] > base["first"]
+                and r["second"] > base["second"]
+                and a["max_dd_pct"] <= b["max_dd_pct"] * DD_SLACK + 1
+            )
+            row = {"knob": knob, "from": now, "to": v, "gain": gain, "ok": ok,
+                   "trades": a["trades"], "avg_r": a["avg_r"], "first": r["first"],
+                   "second": r["second"], "max_dd_pct": a["max_dd_pct"]}  # fmt: skip
+            tried.append(row)
+            if ok and (best is None or gain > best["gain"]):
+                best = row
+    return {"base": base, "tried": tried, "best": best}
+
+
+def _saved_params(name: str, raw: Any) -> MtfParams:
+    defaults = SCHEMAS[name][1]
+    saved = json.loads(raw) if isinstance(raw, str | bytes) else dict(raw or {})
+    return MtfParams.from_params({**defaults, **{k: v for k, v in saved.items() if k in defaults}})
+
+
+def _fmt(v: Any) -> str:
+    return ("on" if v else "off") if isinstance(v, bool) else f"{v:g}"
+
+
+def explain(name: str, res: dict[str, Any], days: int) -> tuple[str, str]:
+    """(card title, why with the numbers) for a winner."""
+    b, w = res["base"], res["best"]
+    title = f"Tune {strategy_name(name)}: {WORDS[w['knob']]} {_fmt(w['from'])} -> {_fmt(w['to'])}"
+    why = (
+        f"Last {days} days: {w['avg_r']:+.2f}R per trade vs {b['all']['avg_r']:+.2f}R now"
+        f" ({w['trades']} vs {b['all']['trades']} trades); better in both halves"
+        f" ({w['first']:+.2f} / {w['second']:+.2f} vs {b['first']:+.2f} / {b['second']:+.2f});"
+        f" drawdown {w['max_dd_pct']:.1f}% vs {b['all']['max_dd_pct']:.1f}%."
+        " Past results, after fees; one setting at a time."
+    )
+    return title, why
+
+
+async def _propose(pool: Any, bus: Any, kind: str, key: str, args: dict[str, Any], title: str,
+                   why: str, evidence: str) -> int | None:  # fmt: skip
+    """A Jarvis card for the owner (one pending per kind and key), with an alert."""
+    pid = await pool.fetchval(
+        "INSERT INTO jarvis_proposals (kind, symbol, args, title, why, evidence, expires_at)"
+        " VALUES ($1, $2, $3::jsonb, $4, $5, $6, now() + interval '7 days')"
+        " ON CONFLICT DO NOTHING RETURNING id",
+        kind, key, json.dumps(args), title, why, evidence[:1000],
+    )  # fmt: skip
+    if pid is not None and bus is not None:
+        await bus.publish_json(ALERTS, "jarvis.proposal", {
+            "severity": "important", "agent": f"jarvis:proposal:{pid}",
+            "title": f"JARVIS proposes: {title}", "note": f"{why}\n\nApprove or reject on the"
+            " Jarvis screen (Needs you).", "proposal": pid})  # fmt: skip
+    return int(pid) if pid is not None else None
+
+
+async def tune_strategies(
+    pool: Any,
+    bus: Any = None,
+    now: datetime | None = None,
+    days: int = DAYS,
+    symbol: str | None = None,
+) -> list[dict[str, Any]]:
+    """Every strategy with a settings form: test, store, propose the winner. With less history
+    than `days` (+ warm-up) the window shrinks to what there is, down to MIN_DAYS."""
+    now = now or datetime.now(UTC)
+    out = []
+    saved = {
+        r["name"]: r["params"] for r in await pool.fetch("SELECT name, params FROM strategies")
+    }
+    for name in SCHEMAS:
+        p = _saved_params(name, saved.get(name))
+        sym = symbol or p.symbol
+        one_min = await load_1m(pool, sym, now - timedelta(days=days + WARM_DAYS), mark=False)
+        one_min = [b for b in one_min if b.time < now.timestamp()]
+        have = (now.timestamp() - one_min[0].time) / 86400 - WARM_DAYS if one_min else 0
+        span = int(min(days, have))
+        start = int((now - timedelta(days=span)).timestamp())
+        row: dict[str, Any] = {"strategy": name, "symbol": sym, "best": None, "proposal": None}
+        res: dict[str, Any] = {"base": {}, "tried": [], "best": None}
+        if span < MIN_DAYS:
+            row |= {"verdict": "no_data",
+                    "note": f"needs {MIN_DAYS + WARM_DAYS} days of {sym} candles"}  # fmt: skip
+        else:
+            res = await asyncio.to_thread(tune, one_min, p, start)
+            n = res["base"]["all"]["trades"]
+            if n < MIN_TRADES:
+                row |= {"verdict": "too_few", "note": f"only {n} trades in {span} days"}
+            elif res["best"] is None:
+                row |= {"verdict": "keep", "note": "no setting beat the current ones in both"
+                        f" halves ({res['base']['all']['avg_r']:+.2f}R per trade now)"}  # fmt: skip
+            else:
+                title, why = explain(name, res, span)
+                w = res["best"]
+                pid = await _propose(pool, bus, "strategy_params", name, {w["knob"]: w["to"]},
+                                     title, why, json.dumps(w))  # fmt: skip
+                row |= {"verdict": "proposed", "note": why, "best": w, "proposal": pid}
+        days_used = span
+        await pool.execute(
+            "INSERT INTO strategy_tuneups (strategy, days, base, best, tried, verdict, note,"
+            " proposal_id) VALUES ($1, $2, $3::jsonb, $4::jsonb, $5::jsonb, $6, $7, $8)",
+            name, days_used, json.dumps(res["base"]), json.dumps(row["best"]),
+            json.dumps(res["tried"]), row["verdict"], row["note"], row["proposal"],
+        )  # fmt: skip
+        out.append(row)
+    return out
+
+
+async def tune_alerts(pool: Any, bus: Any = None) -> list[dict[str, Any]]:
+    """Doubt the alert kinds that have not worked (at once, undoable); propose trusting again
+    the doubted ones whose ideas worked since."""
+    rows = await verdict.scorecard(pool, 60)
+    changes = verdict.trust_changes(rows, await verdict.since_doubt(pool))
+    for ch in changes:
+        if not ch["trusted"]:
+            await pool.execute(
+                "INSERT INTO alert_trust (source, trusted, why, updated_by) VALUES ($1, false,"
+                " $2, 'tune-up') ON CONFLICT (source) DO UPDATE SET trusted = false, why = $2,"
+                " updated_at = now(), updated_by = 'tune-up'",
+                ch["source"], ch["why"],
+            )  # fmt: skip
+            await pool.execute(
+                "INSERT INTO jarvis_changes (tool, symbol, summary, before, after) VALUES"
+                " ('doubt_alert_kind', $1, $2, '{\"trusted\": true}'::jsonb,"
+                " '{\"trusted\": false}'::jsonb)",
+                ch["source"], f"tune-up: {ch['source']} calls now say WAIT ({ch['why']})",
+            )  # fmt: skip
+            if bus is not None:
+                await bus.publish_json(ALERTS, "jarvis.act", {
+                    "severity": "info", "agent": f"tuneup:doubt:{ch['source']}",
+                    "title": f"Tune-up: {ch['source']} alerts now say WAIT",
+                    "note": f"{ch['why']}. Their ideas are still graded; trusting them again is"
+                    " proposed when they work. Undo: the Jarvis screen."})  # fmt: skip
+        else:
+            ch["proposal"] = await _propose(
+                pool, bus, "alert_trust", ch["source"], {"trusted": True},
+                f"Trust {ch['source']} alerts again (BUY / SELL calls back)", ch["why"], ch["why"],
+            )  # fmt: skip
+    return changes
+
+
+async def weekly(pool: Any, bus: Any = None) -> str:
+    """Both, and the summary posted to the alerts."""
+    lines = ["**Strategies** (last 180 days, one setting at a time):"]
+    for r in await tune_strategies(pool, bus):
+        icon = {"proposed": "💡", "keep": "✅", "too_few": "⏳", "no_data": "⚠️"}[r["verdict"]]
+        lines.append(f"{icon} {strategy_name(r['strategy'])}: {r['note']}")
+    ch = await tune_alerts(pool, bus)
+    lines.append("**Alert kinds:** " + ("; ".join(
+        f"{c['source']} {'doubted (calls say WAIT)' if not c['trusted'] else 'proposed for trust'}"
+        for c in ch) or "no change"))  # fmt: skip
+    text = "\n".join(lines)
+    if bus is not None:
+        await bus.publish_json(ALERTS, "tuneup.weekly", {
+            "severity": "info", "agent": f"tuneup:{datetime.now(UTC):%Y-%W}",
+            "title": "Weekly tune-up: strategies and alerts", "body": text})  # fmt: skip
+    return text
+
+
+def latest_text(rows: list[Any], doubted: dict[str, str]) -> str:
+    """The latest tune-up per strategy and the doubted alert kinds, for Jarvis."""
+    lines = []
+    for r in rows:
+        lines.append(f"- {r['ts']:%d %b} {r['strategy']}: {r['verdict']}: {r['note']}"
+                     + (f" (card #{r['proposal_id']})" if r["proposal_id"] else ""))  # fmt: skip
+    lines = lines or ["- no tune-up yet (Sundays 00:30 IST, or server.sh strategy-tuneup)"]
+    lines.append("Doubted alert kinds (calls say WAIT): " + (
+        "; ".join(f"{k} ({v})" for k, v in doubted.items()) or "none"))  # fmt: skip
+    return "\n".join(lines)
+
+
+async def main() -> None:  # pragma: no cover - server.sh strategy-tuneup
+    from engine.common.bus import RedisBus
+    from engine.common.config import get_settings
+    from engine.common.db import connect_pool
+
+    s = get_settings()
+    pool = await connect_pool(s.postgres_dsn, max_size=2)
+    bus = RedisBus.from_url(s.redis_url)
+    print(await weekly(pool, bus))
+    await pool.close()
+
+
+if __name__ == "__main__":  # pragma: no cover
+    asyncio.run(main())
