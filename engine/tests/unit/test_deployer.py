@@ -211,3 +211,47 @@ def test_outside_update_is_recorded_once() -> None:
     d.record_outside_update(A, B)  # moved by `ta update`
     assert len(d.sqls) == 1 and "INSERT INTO deploy_requests" in d.sqls[0]
     assert "server:terminal" in d.sqls[0] and "NOT EXISTS" in d.sqls[0]
+
+
+def test_a_left_over_sign_in_container_is_not_the_api() -> None:
+    """A Claude sign-in runs as `compose run ... api`: it copies the API's health check and
+    stays "unhealthy" (nothing serves inside it). It must not fail deploys or roll backs."""
+    import json as _json
+
+    rows = [
+        {"Service": "api", "Name": "delta-india-api-1", "State": "running", "Health": "healthy",
+         "Labels": "com.docker.compose.oneoff=False"},
+        {"Service": "api", "Name": "delta-india-api-run-3f9c2a", "State": "running",
+         "Health": "unhealthy", "Labels": "com.docker.compose.oneoff=True"},
+    ]  # fmt: skip
+
+    def shell(args: list[str], *, input: str | None = None, timeout: float = 0) -> Any:
+        if "ps" in args:
+            return 0, "\n".join(_json.dumps(r) for r in rows)
+        return 0, str(len(dp.AGENTS))  # every agent beating
+
+    d = dp.Deployer(shell, ["dc"], [], sleep=lambda s: None)
+    assert d._health_once() == ""
+    rows[0]["Health"] = "unhealthy"
+    assert d._health_once() == "api is unhealthy"
+
+
+def test_left_over_sign_ins_are_removed() -> None:
+    d = Fake()
+    out = "\n".join([
+        "a1\tdelta-india-api-run-3f9c\t\"claude setup-token\"\t2 hours ago",
+        "a2\tdelta-claude-signin-7\t\"claude setup-token\"\t3 minutes ago",
+        "a3\tdelta-india-api-run-77aa\t\"claude setup-token\"\t5 minutes ago",  # by hand, now
+        "a4\tdelta-india-api-run-1234\t\"python -m engine.db.migrate\"\t3 hours ago",
+    ])  # fmt: skip
+    base = d.shell
+
+    def shell(args: list[str], *, input: str | None = None, timeout: float = 0) -> Any:
+        if args[:2] == ["docker", "ps"]:
+            d.calls.append(args)
+            return 0, out
+        return base(args, input=input, timeout=timeout)
+
+    d.sh = shell
+    assert d.tick() == "idle"
+    assert ["docker", "rm", "-f", "a1", "a2"] in d.calls

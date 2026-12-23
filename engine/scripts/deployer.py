@@ -21,6 +21,7 @@ Optional settings, in /etc/tradearena/deployer.env (systemd EnvironmentFile):
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -328,6 +329,8 @@ class Deployer:
         if len(rows) == 1 and isinstance(rows[0], list):  # older compose prints one array
             rows = rows[0]
         for r in rows:
+            if is_one_off(r):  # `compose run` copies (e.g. a Claude sign-in): not the service
+                continue
             name, state, health = r.get("Service"), r.get("State"), r.get("Health") or ""
             if state != "running":
                 return f"{name} is {state}"
@@ -417,7 +420,9 @@ class Deployer:
         rid = self.next_pending()
         if rid is None:
             return None
+        name = f"{SIGNIN_PREFIX}{rid}"
         args = [*self.compose, "--profile", "control", "run", "--rm", "--no-deps",
+                "--name", name,
                 "-e", "HOME=/tmp", "-e", "TERM=xterm", "-e", "DISABLE_TELEMETRY=1",
                 "--entrypoint", "claude", "api", "setup-token"]  # fmt: skip
 
@@ -435,12 +440,42 @@ class Deployer:
         except Exception as e:  # never leave the row hanging
             self.update(rid, "failed", message=claudeconnect.redact(f"sign-in failed: {e}"))
             status = "failed"
+        finally:  # closing our end does not stop the container: remove it
+            self.sh(["docker", "rm", "-f", name], timeout=60)
         if status == "done":
             self.alert("claude.connected", {"severity": "info",
                        "title": "Claude plan connected: the AI runs on it now"})  # fmt: skip
         return f"claude {status}"
 
+    def remove_stale_signins(self) -> None:
+        """Sign-in containers left running by an earlier run (before they were removed after
+        each try, they stayed waiting for input). Only this deployer starts sign-ins, one at
+        a time, inside a tick: at the start of a tick any of ours is left over. Ones started by
+        hand (server.sh claude-token) are left alone for 30 minutes."""
+        rc, out = self.sh(
+            ["docker", "ps", "-a", "--filter", "label=com.docker.compose.oneoff=True",
+             "--format", "{{.ID}}\t{{.Names}}\t{{.Command}}\t{{.RunningFor}}"],
+            timeout=60,
+        )  # fmt: skip
+        if rc != 0:
+            return
+        old = []
+        for line in out.splitlines():
+            parts = line.split("\t")
+            if len(parts) < 4 or "claude" not in parts[2]:
+                continue
+            ours = parts[1].startswith(SIGNIN_PREFIX)
+            m = re.search(r"(\d+) minutes", parts[3])
+            stale = re.search(r"hour|day|week|month", parts[3]) or (m and int(m.group(1)) >= 30)
+            if ours or stale:
+                old.append(parts[0])
+        if old:
+            self.step(f"remove {len(old)} leftover Claude sign-in container(s)",
+                      ["docker", "rm", "-f", *old], timeout=120)  # fmt: skip
+
     def tick(self) -> str:
+        with contextlib.suppress(Exception):
+            self.remove_stale_signins()
         try:  # never in the way of a deploy (e.g. before the table's migration has run)
             connected = self.claude_connect()
         except RuntimeError as e:
@@ -527,6 +562,19 @@ class Deployer:
         )
         self.refresh_state()
         return status
+
+
+SIGNIN_PREFIX = "delta-claude-signin-"
+
+
+def is_one_off(row: dict[str, Any]) -> bool:
+    """A `docker compose run` container: it copies a service's health check but is not it."""
+    labels = row.get("Labels") or ""
+    return (
+        "com.docker.compose.oneoff=True" in labels
+        or "-run-" in (row.get("Name") or "")
+        or (row.get("Name") or "").startswith(SIGNIN_PREFIX)
+    )
 
 
 def main(argv: list[str]) -> int:

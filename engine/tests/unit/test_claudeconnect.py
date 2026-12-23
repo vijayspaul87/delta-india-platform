@@ -164,6 +164,9 @@ def test_the_deployer_runs_the_sign_in_in_the_engine_image(tmp_path: Path) -> No
     up = [c for c in d.calls if "up" in c]
     assert up and up[0][-3:] == ["api", "reviewer", "jarvis"] and "--no-build" in up[0]
     assert any("claude.connected" in " ".join(c) for c in d.calls)  # the alert
+    assert "--name" in d.spawned and "delta-claude-signin-7" in d.spawned
+    # closing our end does not stop the container (it waited forever and failed deploys)
+    assert ["docker", "rm", "-f", "delta-claude-signin-7"] in d.calls
     assert TOKEN in env.read_text()
     assert all(TOKEN not in " ".join(c) for c in d.calls)  # never in an argv or a log
     assert all(TOKEN not in line for line in d.log)

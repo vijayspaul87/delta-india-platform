@@ -24,6 +24,11 @@
   (the first tries ended "No token came back"); it never saves a cut-off token, a failure says
   what Claude Code printed (token hidden), and the tab no longer warns "deployer not reporting"
   while the deployer is busy running the sign-in.
+- Deploys and roll backs no longer fail with "api is unhealthy" after a Claude sign-in try: the
+  sign-in ran in a one-off copy of the API container that stayed running when a try failed, and
+  that copy (with the API's health check but nothing serving) counted as the API. The deployer
+  now removes each sign-in container when it ends, clears leftover ones, and the health check
+  skips `compose run` copies.
 
 ### Fixed (the trade journal saw no stop on live trades)
 - The AI review of a live trade was never told about its stop-loss or take-profit, so every
