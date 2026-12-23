@@ -362,6 +362,37 @@ async def strategy_tuneup(c: Ctx, a: dict[str, Any]) -> str:
     return head + "\n" + tuneup.latest_text(rows, await verdict.doubts(c.pool))
 
 
+async def paper_changes(c: Ctx, a: dict[str, Any]) -> str:
+    """What the daily paper tuner changed (engine/analysis/papertuner.py), with the evidence."""
+    from engine.analysis import papertuner
+
+    days = max(1, min(int(a.get("days") or 7), 90))
+    rows = await papertuner.changes(c.pool, days, 20)
+    return (
+        f"Paper settings changed by the daily tuner, last {days} days (paper only; the live"
+        " settings change only when the owner approves):\n"
+    ) + papertuner.changes_text(rows, await papertuner.last_run(c.pool))
+
+
+async def paper_undo(c: Ctx, a: dict[str, Any]) -> str:
+    """Put back the paper settings from before one of the tuner's changes (paper only)."""
+    from engine.analysis import papertuner
+
+    lid = int(a.get("id") or 0)
+    reason = str(a.get("reason") or "").strip()[:200]
+    if len(reason) < 5:
+        return "Refused: give the reason (the evidence)."
+    ok, text = await papertuner.undo(c.pool, lid, c.actor)
+    if not ok:
+        return text
+    name = await c.pool.fetchval("SELECT strategy FROM paper_tuning_log WHERE id = $1", lid)
+    await record(c, "paper_undo", name, f"{text} ({reason})",
+                 {"log_id": lid, "undone": False}, {"log_id": lid, "undone": True})  # fmt: skip
+    await _act_alert(c, f"paperundo:{lid}", f"JARVIS: {text}",
+                     f"{reason}. Undo: the Jarvis screen.")  # fmt: skip
+    return f"{text} Change #{c.change}."
+
+
 async def claude_signals(c: Ctx, a: dict[str, Any]) -> str:
     """Claude's 10-minute BUY / SELL signals (engine/analysis/marketjournal.py) and how they did."""
     from engine.analysis import marketjournal as mj
@@ -1643,6 +1674,10 @@ TOOLS: tuple[Tool, ...] = (
          " days one setting at a time (kept, proposed change with before / after R, too few"
          " trades) and which alert kinds are doubted (their calls say WAIT).", _obj(),
          strategy_tuneup),
+    Tool("paper_changes", "read", "What the daily paper tuner changed: each strategy in the paper"
+         " state re-tested every night, one setting at a time, the winner saved to its PAPER"
+         " settings only; each change's id, before / after R in both halves, undone or not.",
+         _obj({"days": {"type": "integer", "minimum": 1, "maximum": 90}}), paper_changes),
     Tool("claude_signals", "read", "Claude's BUY / SELL signals every 10 min on BTCUSD and"
          " XAUTUSD by the strategy of the week: which strategy and why, the last signals and"
          " how many reached 2R.", _obj(), claude_signals),
@@ -1842,6 +1877,12 @@ TOOLS: tuple[Tool, ...] = (
                "action": {"type": "string", "enum": ["hold", "release"]},
                "hours": {"type": "number", "minimum": 1, "maximum": 168},
                "reason": {"type": "string"}}, ["symbol", "setup", "reason"]), hold_setup),
+    Tool("paper_undo", "paper", "Undo one change of the daily paper tuner (id from"
+         " paper_changes): the strategy's PAPER settings from before it come back, and the tuner"
+         " does not make that change again for 30 days. Live settings are never touched. Logged;"
+         " the owner can undo it.",
+         _obj({"id": {"type": "integer", "minimum": 1}, "reason": {"type": "string"}},
+              ["id", "reason"]), paper_undo),
     Tool("propose", "propose", "Ask the OWNER for what only they may do: go_live (a paper book"
          " that passed readiness), live_risk (higher risk / caps on a live book), resume (a"
          " paused live book). Puts a card on their screen and in Mattermost; they approve with"

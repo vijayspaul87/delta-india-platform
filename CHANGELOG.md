@@ -9,6 +9,15 @@
   in R before Delta's fees (engine/analysis/challenge.py). Each closed trade of yours gets one
   duel alert (challenge.duel) saying who won; Jarvis reads it with challenge_board.
 
+### Added (paper tuner: paper settings improve themselves)
+- Every night at 02:00 IST each strategy in the paper state is re-tested on the last 180 days, one
+  setting at a time, and the winner is saved to its PAPER settings: only when it is better after
+  fees in both halves of the window, on 30+ trades, without a much deeper drawdown. At most one
+  change per strategy per day. The live settings are never touched.
+- Every change is logged with before, after and the numbers, and can be undone; an undone change
+  is not made again for 30 days. Jarvis: `paper_changes` (free answer: "paper changes") and
+  `paper_undo`. Migration 0069.
+
 ### Added (challenge scoreboard)
 - History -> Challenge: the app's R against yours for the last 7, 30 or 90 days (before Delta's
   fees), who leads (named once both sides have 10 graded trades), and every duel with one line on

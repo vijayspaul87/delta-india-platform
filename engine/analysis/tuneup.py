@@ -79,6 +79,19 @@ def _valid(p: MtfParams) -> bool:
     return not (p.trail_atr == 0 and p.rr == 0)  # some exit besides the trend turning
 
 
+def passes(base: dict[str, Any], r: dict[str, Any]) -> bool:
+    """Is variant `r` good enough to replace `base`: enough trades, a real gain, better in both
+    halves, drawdown not much deeper. The one rule for the weekly cards and the paper tuner."""
+    b = base["all"]
+    return bool(
+        r["trades"] >= MIN_TRADES
+        and r["gain"] >= MIN_GAIN
+        and r["first"] > base["first"]
+        and r["second"] > base["second"]
+        and r["max_dd_pct"] <= b["max_dd_pct"] * DD_SLACK + 1
+    )
+
+
 def tune(one_min: list[Bar], p: MtfParams, start: int) -> dict[str, Any]:
     """Backtest `p` and its one-knob variants on `one_min` (warm-up included); trades from
     `start` on count. Returns base, every variant tried and the best winner (or None)."""
@@ -112,18 +125,12 @@ def tune(one_min: list[Bar], p: MtfParams, start: int) -> dict[str, Any]:
             r = run(q)
             a, b = r["all"], base["all"]
             gain = round(a["avg_r"] - b["avg_r"], 3)
-            ok = (
-                a["trades"] >= MIN_TRADES
-                and gain >= MIN_GAIN
-                and r["first"] > base["first"]
-                and r["second"] > base["second"]
-                and a["max_dd_pct"] <= b["max_dd_pct"] * DD_SLACK + 1
-            )
-            row = {"knob": knob, "from": now, "to": v, "gain": gain, "ok": ok,
+            row = {"knob": knob, "from": now, "to": v, "gain": gain,
                    "trades": a["trades"], "avg_r": a["avg_r"], "first": r["first"],
                    "second": r["second"], "max_dd_pct": a["max_dd_pct"]}  # fmt: skip
+            row["ok"] = passes(base, row)
             tried.append(row)
-            if ok and (best is None or gain > best["gain"]):
+            if row["ok"] and (best is None or gain > best["gain"]):
                 best = row
     return {"base": base, "tried": tried, "best": best}
 
@@ -169,6 +176,18 @@ async def _propose(pool: Any, bus: Any, kind: str, key: str, args: dict[str, Any
     return int(pid) if pid is not None else None
 
 
+async def load_window(
+    pool: Any, symbol: str, now: datetime, days: int
+) -> tuple[list[Bar], int, int]:
+    """(1m candles with the warm-up, days tested, epoch second the test starts): the window
+    shrinks to the history there is."""
+    one_min = await load_1m(pool, symbol, now - timedelta(days=days + WARM_DAYS), mark=False)
+    one_min = [b for b in one_min if b.time < now.timestamp()]
+    have = (now.timestamp() - one_min[0].time) / 86400 - WARM_DAYS if one_min else 0
+    span = int(min(days, have))
+    return one_min, span, int((now - timedelta(days=span)).timestamp())
+
+
 async def tune_strategies(
     pool: Any,
     bus: Any = None,
@@ -186,11 +205,7 @@ async def tune_strategies(
     for name in SCHEMAS:
         p = _saved_params(name, saved.get(name))
         sym = symbol or p.symbol
-        one_min = await load_1m(pool, sym, now - timedelta(days=days + WARM_DAYS), mark=False)
-        one_min = [b for b in one_min if b.time < now.timestamp()]
-        have = (now.timestamp() - one_min[0].time) / 86400 - WARM_DAYS if one_min else 0
-        span = int(min(days, have))
-        start = int((now - timedelta(days=span)).timestamp())
+        one_min, span, start = await load_window(pool, sym, now, days)
         row: dict[str, Any] = {"strategy": name, "symbol": sym, "best": None, "proposal": None}
         res: dict[str, Any] = {"base": {}, "tried": [], "best": None}
         if span < MIN_DAYS:

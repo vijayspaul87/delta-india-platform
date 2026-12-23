@@ -179,6 +179,14 @@ class Strategy:
   is doubted at once (`alert_trust`; its calls say WAIT; undo on the Jarvis screen); a doubted
   kind whose ideas reached 2R in >= 45 % of >= 10 graded calls since is proposed for trust again
   (`alert_trust` card). Jarvis: `strategy_tuneup` (read), `doubt_alert_kind` (safe).
+- **Paper tuner** (`engine/analysis/papertuner.py`, daily 20:30 UTC / 02:00 IST in the setups
+  agent, never at the same time as the weekly tune-up; migration 0069): strategies in the paper
+  state only. The weekly tune-up's search and its one rule (`tuneup.passes`) on the PAPER settings;
+  the winner is written to `strategies.paper_params`, never `params`, in one transaction with its
+  row in `paper_tuning_log` (before, after, evidence; unique per strategy and UTC day). `undo`
+  restores the settings from before if nothing changed them since; an undone change is not made
+  again for 30 days. `paper_tuning_runs`: one row per pass. Jarvis: `paper_changes` (read),
+  `paper_undo` (paper tier).
 - **The challenge** (`engine/analysis/challenge.py`, migration 0068): the app's graded BUY / SELL
   calls (2R target, -1R stop, 0 when neither within 48 h; WAIT is not a trade) against the
   owner's own closed trades that had a planned stop, both in R before fees. A leader is named

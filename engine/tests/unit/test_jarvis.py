@@ -3,6 +3,7 @@ response, response blocks sent back unchanged, and which events deserve a though
 
 import asyncio
 import inspect
+import re
 from types import SimpleNamespace
 
 from engine.jarvis import engine as E
@@ -33,6 +34,14 @@ def test_tools_only_read_take_risk_away_tune_paper_trade_own_book_or_ask():
     tsrc = inspect.getsource(tuneup)
     for w in ("order_intents", "UPDATE strategies", "INSERT INTO strategies", "trusted = true"):
         assert w not in tsrc, w
+    # the paper tuner writes the paper settings and nothing else of a strategy
+    from engine.analysis import papertuner
+
+    psrc = inspect.getsource(papertuner)
+    sets = re.findall(r"UPDATE strategies SET (\w+)", psrc)
+    assert sets and set(sets) == {"paper_params"}
+    for w in ("order_intents", "INSERT INTO strategies", "SET params", "SET state"):
+        assert w not in psrc, w
     # the owner's guards: only ever stricter; plans only ON; no orders from these tools
     for fn in (T.my_position_plan, T.tighten_my_guards, T.pause_strategy):
         src = inspect.getsource(fn)
@@ -49,7 +58,7 @@ def test_tools_only_read_take_risk_away_tune_paper_trade_own_book_or_ask():
     lab_src = inspect.getsource(lab)
     for w in ("order_intents", "Execution", "UPDATE strategies", "INSERT INTO strategies"):
         assert w not in lab_src, w
-    assert by["paper"] == {"book_settings", "hold_setup"}
+    assert by["paper"] == {"book_settings", "hold_setup", "paper_undo"}
     assert by["trade"] == {"take_trade"}  # its own book; live only when the owner said so
     assert by["propose"] == {"propose", "request_code_change"}
     # code changes: Jarvis only drafts; sending, merging and deploying are the owner's (API)
@@ -302,6 +311,8 @@ def test_signal_records_are_free_brain_rules():
         ("which strategy of the week", "claude_signals"),
         ("what did the nightly research find", "research_notes"),
         ("show the weekly tune-up", "strategy_tuneup"),
+        ("what are the paper changes this week", "paper_changes"),
+        ("show the paper tuner", "paper_changes"),
         ("how is the challenge going", "challenge_board"),
     ):
         hit = asyncio.run(brain.match(None, q))

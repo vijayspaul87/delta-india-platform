@@ -52,7 +52,7 @@ Risk -> Execution, never withdrawals, testnet until Phase 6).
 |---|---|---|
 | **Read** | prices, positions, journal, reviews, levels, scorecards, logs, health | free |
 | **Safe** (reduces risk or only computes) | backtest, history replay, ask the analyst, write a note, **pause a book or a strategy, put live back to paper, kill switch, make your guards stricter, trail stop / part profit ON for your position** | does it, then tells you (undo button) |
-| **Paper changes** | a paper book's risk / caps, turn a paper setup on or off by the review's evidence rules | does it, logged, undo button |
+| **Paper changes** | a paper book's risk / caps, turn a paper setup on or off by the review's evidence rules, undo a change of the paper tuner | does it, logged, undo button |
 | **Needs you** | go live, more risk on a live book, any live setting, a looser guard, trail / part profit OFF, deploy | proposal card -> your tap + step-up code |
 | **Never** | place / modify orders itself, withdrawals, loosen a Risk limit, read secrets | no tool exists |
 
@@ -329,6 +329,7 @@ tool, and safe / propose actions by tier). For the features of 2026-12-20:
 | "What if the app had managed my trade" (own trades, also ones placed on Delta itself) | `what_if_app`: each trade replayed with the Risk page's stop / target, then trailing, then part profit, against what happened; worst / best price and the biggest 1m spike | - | - |
 | Edge check for bots (Bot -> Analysis) | `edge_check` | `pause_strategy`; `tighten_my_guards`: edge guard alert -> pause | `propose(risk_limits)`: guard off, leave a bot out |
 | Weekly tune-up (strategies re-tested, alert kinds judged; Sundays 00:30 IST, `server.sh strategy-tuneup`) | `strategy_tuneup` (each strategy's latest verdict: kept, change proposed with before / after R, too few trades; the doubted alert kinds); `call_scorecard` | `doubt_alert_kind` (an alert kind's calls say WAIT; undo) | the tune-up's own cards: `strategy_params` (a setting change, approved through the Strategies route, step-up when it trades), `alert_trust` (a doubted kind's calls back) |
+| Paper tuner (every night 02:00 IST: strategies in the paper state improve their own paper settings) | `paper_changes` (each change with before / after R, its id, undone or not; the last pass) | `paper_undo` (paper tier, not safe: the settings from before can be looser or tighter; undo) | none of its own: live settings change only through the weekly tune-up's `strategy_params` card |
 | The challenge, app against you (History -> Challenge) | `challenge_board` (last 30 days: both sides in R before fees, the leader, the latest duels and why; same numbers as the screen) | - | - |
 | Claude's signals (every 10 min, BTCUSD and gold, by the strategy of the week) | `claude_signals` (strategy and why, last signals, how many reached 2R); `call_scorecard` | `doubt_alert_kind` on `signal.claude` (calls say WAIT, phone quiet; undo) | none: the strategy is chosen by the tune-up's evidence |
 | Nightly research (spare Claude usage, 01:30 IST; ideas tested on graded calls and trades) | `research_notes` (last night's ideas: holds / weak / fails / too few, before / after R) | `doubt_alert_kind` (when a kind keeps failing) | none of its own: looser changes stay the owner's, through the existing cards |

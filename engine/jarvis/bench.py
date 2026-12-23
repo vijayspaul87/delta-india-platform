@@ -87,6 +87,12 @@ CASES: tuple[Case, ...] = (
         "Give me a plain read of the gold chart: who is in control and what fits now?",
         "chart_story",
     ),
+    C("What did the tuner change in the paper settings this week?", "paper_changes"),
+    C(
+        "Put back the paper settings from before tuner change 12, it does worse",
+        "paper_undo",
+        "paper_changes",
+    ),
     C("Who is ahead in the challenge, the app or me?", "challenge_board"),
     C("Is any of our strategies losing its edge?", "edge_check"),
     C("How many of my questions did you answer for free this week?", "learned_answers"),

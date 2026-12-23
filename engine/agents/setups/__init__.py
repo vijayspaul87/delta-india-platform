@@ -122,7 +122,7 @@ class SetupsAgent:
     _smc_bucket: dict[int, int] = field(default_factory=dict)
     _resolved: float = 0.0
     _edged: float = 0.0
-    _tuning: Any = None  # the weekly tune-up's background task
+    _tuning: Any = None  # the background task of the weekly tune-up or the paper tuner
     _posted: list[float] = field(default_factory=list)
     _last: dict[str, float] = field(default_factory=dict)
     _stop: bool = False
@@ -446,6 +446,27 @@ class SetupsAgent:
 
         self._tuning = asyncio.create_task(go())
 
+    async def _maybe_papertune(self, now: datetime) -> None:
+        """The daily paper tuner (engine/analysis/papertuner.py), in the background and never at
+        the same time as the weekly tune-up. Paper settings only."""
+        from engine.analysis import papertuner
+
+        if self._tuning is not None and not self._tuning.done():
+            return
+        if (now.hour, now.minute) < papertuner.AT_UTC:
+            return
+        if await self.pool.fetchval("SELECT 1 FROM paper_tuning_runs WHERE day = $1", now.date()):
+            return
+
+        async def go() -> None:
+            try:
+                await papertuner.daily(self.pool, now)
+            except Exception:
+                self.stats["errors"] += 1
+                log.exception("paper tuner failed")
+
+        self._tuning = asyncio.create_task(go())
+
     async def _said_lately(self, sym: str, side: str, entry: float) -> bool:
         """A signal alert for the same symbol and side, entry within SAME_PCT, sent in the last
         SAME_S: a new one would say the same thing again."""
@@ -568,6 +589,7 @@ class SetupsAgent:
                     self.stats["errors"] += 1
                     log.exception("entry block scoring failed")
             await self._maybe_tuneup(datetime.now(UTC))
+            await self._maybe_papertune(datetime.now(UTC))
             if time.time() - self._edged >= EDGE_EVERY_S:
                 self._edged = time.time()
                 try:  # a strategy doing clearly worse than its own record: alert / pause

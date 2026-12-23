@@ -88,6 +88,11 @@ async def undo(pool: Any, cid: int, actor: str) -> tuple[bool, str]:
         keys = ["hold_until", "hold_reason"]
     elif ch["tool"] == "risk_limits":
         return await _undo_limits(pool, ch, cid, actor, before, after)
+    elif ch["tool"] == "paper_undo":  # the tuner's paper settings again (paper only)
+        from engine.analysis import papertuner
+
+        ok, text = await papertuner.redo(pool, int(after["log_id"]), actor)
+        return await _done(pool, ch, cid, actor) if ok else (ok, text)
     elif ch["tool"] == "pause_strategy":
         table, where, args, keys = "strategies", "name = $1", [sym], ["paused"]
     elif ch["tool"] == "doubt_alert_kind":  # back to trusted: its calls say BUY / SELL again
