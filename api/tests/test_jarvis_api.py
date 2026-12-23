@@ -79,7 +79,8 @@ async def test_page_feed_ask_steer_finish_cancel(api):
     d = (await api.c.get("/jarvis")).json()
     assert d["on"] and not d["running"] and d["budget"] == {"spent": 0.0, "limit": 1.0}
     # the chart's spend pill reads the same numbers, without the rest of the page
-    assert (await api.c.get("/jarvis/budget")).json() == d["budget"]
+    # plan: the Claude plan usage, None while the plan is off
+    assert (await api.c.get("/jarvis/budget")).json() == {**d["budget"], "plan": None}
     assert d["today"] == {"thoughts": 1, "asked": 0, "actions": 1}
     assert d["tasks"][0]["title"] == "Losing streak" and d["memory"]["counts"] == {"pattern": 1}
     assert [m["symbol"] for m in d["market"]] == ["BTCUSD", "XAUTUSD"]

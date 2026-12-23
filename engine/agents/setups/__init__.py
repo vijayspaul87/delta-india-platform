@@ -18,10 +18,12 @@ from typing import Any
 
 from engine.agents.setups.bot import IDEA_BE_R, Bot, bot_size, capped_risk, open_paper_trade
 from engine.agents.setups.monitor import TradeMonitor
+from engine.analysis import verdict
 from engine.analysis.club import club_now
 from engine.analysis.entry import VALID_S, Setup, load_params, load_setup
 from engine.analysis.obsignals import ob_signals
 from engine.analysis.smc import smc as smc_read
+from engine.analysis.trend import load_report
 from engine.common.bus import RedisBus
 from engine.common.mmactions import action_key, button, sign
 from engine.common.trading.edge import check_edges
@@ -75,6 +77,24 @@ def bar_seen(res: dict[str, Any], bucket: int, minutes: int, now: float) -> bool
     signal a whole bar late. No candles at all, or `BAR_WAIT_S` gone by: nothing to wait for."""
     last = res.get("last_bar")
     return last is None or last >= bucket_start(bucket - 1, minutes) or now - bucket > BAR_WAIT_S
+
+
+SAME_S = 3600  # a signal like one sent this recently (same symbol, side, price) is not resent
+SAME_PCT = 0.3  # "same price": entries this close (%)
+# which signal speaks for a candle when several say the same thing
+RANK = {"confluence": 7, "retest": 6, "frvp": 5, "idea": 4, "reversal": 3, "failed": 2,
+        "filtered": 1}  # fmt: skip
+REASON = {"confluence": "30m confluence", "retest": "retest held", "frvp": "FRVP POC retest",
+          "idea": "OB zone rejection", "reversal": "possible trend reversal",
+          "failed": "failed reversal", "filtered": "near miss"}  # fmt: skip
+
+
+def _rank(s: dict[str, Any]) -> tuple[int, float]:
+    return RANK.get(s.get("status", "idea"), 0), float(s.get("score") or 0)
+
+
+def _reason(s: dict[str, Any]) -> str:
+    return f"{REASON.get(s.get('status', 'idea'), s.get('status'))} at {s['entry']:,.1f}"
 
 
 @dataclass
@@ -160,10 +180,58 @@ class SetupsAgent:
             return 0
         sent = 0
         ready = True
+        try:  # last calls whose window is over: graded on candles (engine/analysis/verdict.py)
+            graded = await verdict.grade(self.pool)
+            record = await verdict.scorecard(self.pool)
+            for g in graded:  # each alert rated afterwards: passed / failed and why
+                if g["outcome"] == "no_data":
+                    continue
+                res_, rtitle, reason = verdict.result(g)
+                await self.bus.publish_json(
+                    ALERTS,
+                    "signal.result",
+                    {
+                        "severity": "info",
+                        "agent": f"verdict:{g['id']}",
+                        "id": f"result:{g['source']}:{g['alert_id']}",
+                        "title": rtitle,
+                        "result": res_,
+                        "reason": reason,
+                        "alert_title": g["title"],
+                        "symbol": g["symbol"],
+                        "record": verdict.record_line(record, g["source"], g["call"]),
+                    },
+                )
+        except Exception:
+            log.exception("grading the alerts' calls")
+            record = []
         for sym in self.ob_symbols:
             # a day back: a missed idea's retest comes up to 24 h after it (only fresh ones
             # are sent, below)
             res = await ob_signals(self.pool, sym, self.ob_minutes, days=1.05, now=now)
+            # one alert per symbol and side: when several signals on the same candle say the
+            # same thing, the strongest is sent and lists the others ("Also seen")
+            fresh = [
+                x
+                for x in res["signals"]
+                if now - x["close_time"] <= 2 * self.ob_minutes * 60
+                and x.get("status", "idea") != "break"
+            ]
+            best: dict[str, Any] = {}
+            for x in fresh:
+                b = best.get(x["side"])
+                if b is None or _rank(x) > _rank(b):
+                    best[x["side"]] = x
+            also = {
+                side: [_reason(x) for x in fresh if x["side"] == side and x is not b]
+                for side, b in best.items()
+            }
+            report: Any = None
+            if res["signals"]:
+                try:
+                    report = await load_report(self.pool, sym)
+                except Exception:
+                    log.exception("trend report for %s", sym)
             ready = ready and bar_seen(res, bucket, self.ob_minutes, now)
             for s in res["signals"]:
                 if now - s["close_time"] > 2 * self.ob_minutes * 60:
@@ -231,6 +299,35 @@ class SetupsAgent:
                         f"Trend reversal {'UP' if long else 'DOWN'}? {sym} (30m):"
                         f" {'BUY' if long else 'SELL'} idea at {s['entry']:,.1f}"
                     )
+                # the clear call: BUY / SELL / WAIT from the timeframes (not for a broken
+                # zone: that is news about a level, not an entry)
+                v = None if brk else verdict.make(report, s["side"])
+                if v:
+                    title = verdict.title_prefix(v) + title
+                merged = None
+                lead = id(best.get(s["side"])) == id(s)  # the one that speaks for the candle
+                if not brk:
+                    if not lead:
+                        merged = "a stronger signal on the same candle says the same"
+                    elif await self._said_lately(sym, s["side"], s["entry"]):
+                        merged = "the same call went out within the hour"
+                if merged:  # not sent again; marked so it is never sent later either
+                    await self.pool.execute(
+                        "INSERT INTO alert_log (severity, kind, title, body, channels, payload)"
+                        " VALUES ('info', $1, $2, $3, '{\"mattermost\": \"merged\"}'::jsonb,"
+                        " jsonb_build_object('id', $4::text, 'symbol', $5::text, 'side',"
+                        " $6::text, 'entry', $7::float8, 'merged', $3::text))",
+                        kind,
+                        title,
+                        merged,
+                        sid,
+                        sym,
+                        s["side"],
+                        float(s["entry"]),
+                    )
+                    if status in IDEA_STRATEGIES and status not in NOT_PAPER:
+                        await self._paper_idea(IDEA_STRATEGIES[status], sym, s)
+                    continue
                 await self.bus.publish_json(
                     ALERTS,
                     kind,
@@ -239,6 +336,13 @@ class SetupsAgent:
                         "agent": f"obsignal:{sid}",
                         "id": sid,
                         "title": title,
+                        "verdict": v,
+                        "also": also.get(s["side"]) if lead else None,
+                        "verdict_card": verdict.card(
+                            v, verdict.record_line(record, kind, v["call"])
+                        )
+                        if v
+                        else None,
                         "zone": s.get("zone"),
                         "level": s.get("level"),
                         "why": s.get("why"),
@@ -296,6 +400,12 @@ class SetupsAgent:
                         ),
                     },
                 )
+                if v:  # kept and graded later: the cards' track record and Jarvis's
+                    try:
+                        await verdict.save(self.pool, kind, sid, sym, v, s["entry"], s["stop"],
+                                           s["target_2r"], title)  # fmt: skip
+                    except Exception:
+                        log.exception("saving the call for %s", sid)
                 # every idea type is paper-traded as its own strategy: its record decides
                 # whether it is ever worth real orders
                 # (a near miss is a setup a filter rejected: alerted, not paper-traded)
@@ -309,6 +419,23 @@ class SetupsAgent:
         if ready:
             self._ob_bucket = bucket
         return sent
+
+    async def _said_lately(self, sym: str, side: str, entry: float) -> bool:
+        """A signal alert for the same symbol and side, entry within SAME_PCT, sent in the last
+        SAME_S: a new one would say the same thing again."""
+        return bool(
+            await self.pool.fetchval(
+                "SELECT 1 FROM alert_log WHERE kind LIKE 'signal.%' AND kind <> 'signal.zone'"
+                " AND ts > now() - make_interval(secs => $4) AND payload->>'symbol' = $1"
+                " AND payload->>'side' = $2 AND coalesce(channels->>'mattermost', '') <> 'merged'"
+                " AND abs((payload->>'entry')::float8 - $3) <= $3 * $5 / 100 LIMIT 1",
+                sym,
+                side,
+                float(entry),
+                float(SAME_S),
+                SAME_PCT,
+            )
+        )
 
     async def smc_paper(self, now: float | None = None) -> int:
         """Once per closed candle of each smart money timeframe (15m, 1h): a fresh SMC signal

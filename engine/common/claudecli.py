@@ -4,8 +4,8 @@ screen-command reader, translations). Owner's choice for personal use (2026-12-2
 
 `client(settings)` returns an object with the same `messages.create` / `beta.messages.create`
 call the API client has, so the callers do not change: each call runs one `claude -p` with
-`--output-format json` (and `--json-schema` when the caller asks for a JSON answer), no tools,
-in an empty folder with a fresh HOME and only the environment it needs (never the API key or
+`--output-format stream-json` (and `--json-schema` when the caller asks for a JSON answer), no
+tools, in an empty folder with a fresh HOME and only the environment it needs (never the API key or
 any Delta key). If a call fails and an API key is set, the same request goes to the API.
 
 Jarvis's agent runs on it too (engine/jarvis/engine.py `_work_cli`): its tools are served to
@@ -19,6 +19,7 @@ in the server's .env.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import os
@@ -27,6 +28,7 @@ from typing import Any
 
 from anthropic.types.beta import BetaTextBlock
 
+from engine.common import claudeusage
 from engine.common.config import Settings
 
 log = logging.getLogger(__name__)
@@ -78,7 +80,7 @@ def args(
     s: Settings, *, model: str, system: str, effort: str | None, schema: dict[str, Any] | None
 ) -> list[str]:
     a = [
-        s.claude_cli_path, "-p", "--output-format", "json", "--model", model,
+        s.claude_cli_path, "-p", "--output-format", "stream-json", "--verbose", "--model", model,
         "--system-prompt", system, "--tools", "", "--strict-mcp-config",
         "--no-session-persistence",
     ]  # fmt: skip
@@ -89,14 +91,41 @@ def args(
     return a
 
 
+def events(out: bytes) -> list[dict[str, Any]]:
+    """The run's events: one JSON object a line (stream-json), or one object (json)."""
+    evs = []
+    for line in out.splitlines():
+        line = line.strip()
+        if not line.startswith(b"{"):
+            continue
+        try:
+            d = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(d, dict):
+            evs.append(d)
+    if not evs:
+        try:
+            d = json.loads(out)
+        except ValueError:
+            d = None
+        if isinstance(d, dict):
+            evs.append(d)
+    return evs
+
+
+def result_of(evs: list[dict[str, Any]]) -> dict[str, Any]:
+    d: dict[str, Any] | None = next(
+        (e for e in reversed(evs) if e.get("type", "result") == "result"), None
+    )
+    if d is None:
+        raise CliError("claude -p gave no JSON result")
+    return d
+
+
 def parse(out: bytes, model: str, want_json: bool) -> SimpleNamespace:
-    """The `--output-format json` result as an API-like response."""
-    try:
-        d = json.loads(out)
-    except ValueError as e:
-        raise CliError("claude -p gave no JSON result") from e
-    if not isinstance(d, dict):
-        raise CliError("claude -p gave an unexpected result")
+    """The run's result event as an API-like response."""
+    d = result_of(events(out))
     if d.get("is_error") or d.get("subtype", "success") != "success":
         raise CliError(str(d.get("result") or d.get("subtype") or "claude -p failed")[:300])
     if want_json:
@@ -170,7 +199,26 @@ async def run(
     if not out.strip():
         msg = err.decode(errors="replace").strip()[-300:]
         raise CliError(f"claude -p failed (exit {p.returncode}): {msg or 'no output'}")
+    evs = events(out)
+    with contextlib.suppress(CliError):
+        await _record(s, result_of(evs), claudeusage.from_stream(evs))
     return parse(out, model, schema is not None)
+
+
+_redis: Any = None
+
+
+async def _record(s: Settings, result: dict[str, Any], limits: dict[str, Any] | None) -> None:
+    """Today's plan usage for the screen (engine/common/claudeusage.py); never in the way."""
+    global _redis
+    try:
+        if _redis is None:
+            from redis.asyncio import Redis
+
+            _redis = Redis.from_url(s.redis_url, socket_connect_timeout=2, socket_timeout=2)
+        await asyncio.wait_for(claudeusage.record(_redis, result, limits), timeout=3)
+    except Exception as e:  # Redis down: the answer still counts
+        log.debug("plan usage not recorded: %s", e)
 
 
 class _Messages:

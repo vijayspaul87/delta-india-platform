@@ -273,6 +273,24 @@ class Strategy:
 - *AI bill (2026-12-19):* every AI call outside Jarvis's tasks (market check-ins, trade reviews and questions, the weekly digest, the analyst) is stored in `ai_usage` (purpose, model, tokens, cost); `server.sh jarvis-spend` adds it to Jarvis's own spend for the day's whole bill.
 - *Price alerts (2026-12-17):* the owner sets price levels per symbol (full-screen chart's trading panel, `/price-alerts`, table `price_alerts`, at most 50 active). Every 5 s the alert agent compares the latest mark with the previous check's: a level crossed fires once (important: Mattermost, Web Push, ntfy) and is then marked triggered. An alert places no order, so no step-up; adds and deletes are audited.
 
+- *Clear calls on signal alerts (2026-12-23):* every signal alert that has an entry opens with a
+  plain **BUY / SELL / WAIT** call (engine/analysis/verdict.py) from the 15m / 1h / 4h / 1d
+  trend report: WAIT when the 4h or 1d trend is against the idea, when half or fewer of the
+  timeframes agree, or when the 1h RSI is stretched; confidence (★) from how many agree. The card
+  shows a table (trend, RSI 14, price vs EMA 20/50 per timeframe), and its colour follows the
+  call: green BUY, red SELL, amber WAIT. **One alert per idea:** signals on the same candle
+  that say the same thing (same symbol and side) go out as one, the strongest kind first, with
+  "Also seen" listing the others; a signal like one sent in the last hour (same symbol and side,
+  entry within 0.3 %) is not sent again. Merged signals are still paper-traded and are kept in
+  `alert_log` as `merged`. Signal alerts watch every market data symbol alike
+  (`SIGNAL_SYMBOLS`, empty = all `MD_SYMBOLS`); the bot still trades only `TRADE_SYMBOLS`.
+- *Every call graded (2026-12-23):* each call is kept in `market_calls` (entry, stop, 2R target)
+  and graded on 1m candles: target, stop, or "time" after 48 h. Then a `signal.result` alert
+  rates it **✅ PASSED / ❌ FAILED / ⌛ NO RESULT** with the reason in words (when the target or
+  stop was hit; for a WAIT, whether waiting saved a loss or missed a move). Each new alert
+  shows the record of its kind (how often FOLLOW calls reached 2R, how often WAIT was right).
+  Jarvis reads it all with `call_scorecard`.
+
 ### 4.7b News agent (read-only)
 Public RSS / Atom feeds → headlines that may move BTC / ETH (crypto, forex / macro, major
 world events), scored by a keyword list into notable / major; stored in `news_items` for the
@@ -394,6 +412,11 @@ The platform's loop is run -> analyse -> get better -> build -> run. The reviewe
   The MCP config holds the database address, so it is written 0600 in /tmp and removed after.
   The model benchmark (bench.py) stays on the API key. Jarvis's health tool says which is in
   use, and when the plan was connected and must be reconnected (a year).
+- Plan usage on screen (2026-12-23): `claude -p` runs with `--output-format stream-json`;
+  its rate-limit events (5-hour and weekly windows: % used, reset time) and each run's tokens
+  are kept in Redis (engine/common/claudeusage.py). The top bar shows "Claude 5h 23%" in place
+  of the dollar pill when the plan is on; its tooltip has the windows, resets and today's calls
+  and tokens. Jarvis's health tool reports the same.
 - Connecting the plan from the app (Settings -> Claude plan, no SSH): POST /claude-plan/connect
   (step-up) inserts a claude_connect row (migration 0063); the host-side deployer runs
   `claude setup-token` in the engine image in a pseudo-terminal (engine/scripts/claudeconnect.py),

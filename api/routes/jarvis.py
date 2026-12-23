@@ -27,7 +27,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from api.deps import Ctx, ctx
 from engine.autopilot.review import readiness
-from engine.common import claudecli
+from engine.common import claudecli, claudeusage
 from engine.common.trading.killswitch import get_kill_state
 from engine.common.trading.state import latest_mark
 from engine.jarvis import (
@@ -195,11 +195,19 @@ def _task(r: Any, full: bool = False) -> dict[str, Any]:
 @router.get("/jarvis/budget")
 async def jarvis_budget(c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
     """Today's AI spend against the daily budget, for the pill on the chart's top line (the same
-    numbers as the Jarvis screen's)."""
-    return {
+    numbers as the Jarvis screen's). On the Claude plan the spend is $0: `plan` has the plan's
+    usage windows instead (engine/common/claudeusage.py) and the pill shows those."""
+    out: dict[str, Any] = {
         "spent": round(await E.spent_today(c.st.pool), 4),
         "limit": c.st.settings.jarvis_daily_usd,
+        "plan": None,
     }
+    if claudecli.cli_on(c.st.settings):
+        try:
+            out["plan"] = await claudeusage.read(c.st.bus.redis)
+        except Exception:  # Redis down: the pill shows the plan with no numbers
+            out["plan"] = {"windows": [], "top": None, "seen_at": None, "today": None}
+    return out
 
 
 @router.get("/jarvis")

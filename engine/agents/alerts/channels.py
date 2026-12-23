@@ -29,6 +29,7 @@ IDEA_KINDS = (
     "signal.failed",
     "signal.confluence",
     "signal.frvp",
+    "signal.result",  # how a call turned out: passed / failed and why
 )
 
 

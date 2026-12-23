@@ -30,6 +30,11 @@ if mode == "limit":
     out.update(is_error=True, result="You've hit your session limit")
 if "--json-schema" in a:
     out["structured_output"] = {"grade": "B", "verdict": "fine"}
+if "stream-json" in a:  # what Claude Code streams: init, the plan's usage, the result
+    print(json.dumps({"type": "system", "subtype": "init", "model": "x"}))
+    print(json.dumps({"type": "rate_limit_event", "rate_limit_info": {
+        "status": "allowed", "rateLimitType": "five_hour", "utilization": 0.23,
+        "resetsAt": 4102444800}}))
 print(json.dumps(out))
 """
 
@@ -92,7 +97,7 @@ async def test_a_json_answer_through_claude_p(fake):
     assert cost(r.model, r.usage) == 0.0  # paid by the plan
     call = fake.call()
     a = call["args"]
-    assert a[:4] == ["-p", "--output-format", "json", "--model"]
+    assert a[:5] == ["-p", "--output-format", "stream-json", "--verbose", "--model"]
     assert a[a.index("--system-prompt") + 1] == "You review trades."
     assert a[a.index("--tools") + 1] == "" and "--strict-mcp-config" in a
     assert a[a.index("--effort") + 1] == "low"

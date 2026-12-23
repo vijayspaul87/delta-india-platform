@@ -554,24 +554,54 @@ async def test_ob_signal_alerts_once_per_fresh_signal(api, monkeypatch):
     async def deep_pullback(pool, symbol, now=None):
         return {"symbol": symbol, "ema": "up", "structure": "down", "side": "buy"}
 
+    from engine.analysis.trend import Frame, Report
+    from engine.common.mmformat import GREEN, alert_message
+
+    def frame(tf):  # every timeframe up, RSI calm
+        return Frame(tf, 45000.0, 44900.0, 44800.0, 55.0, 0.5, 1.0, 1)
+
+    async def report(pool, symbol):
+        return Report(symbol, 45000.0, [frame(t) for t in ("15m", "1h", "4h", "1d")], 9, 9,
+                      "strong up", None, None, None, "")  # fmt: skip
+
     monkeypatch.setattr(setups_mod, "ob_signals", fake)
     monkeypatch.setattr(setups_mod, "club_now", deep_pullback)
+    monkeypatch.setattr(setups_mod, "load_report", report)
     bus = api.app.state.core.bus
     agent = SetupsAgent(api.pool, bus, ["BTCUSD"], "http://x", ob_symbols=["BTCUSD"], ob_minutes=7)
-    # idea, near miss, reversal, retest, zone break, failed reversal and confluence
-    assert await agent.ob_signal_alerts(now) == 7
+    # one alert per side: the confluence BUY speaks for the idea, near miss and retest on the
+    # same candle; the reversal SELL for the failed reversal; the zone break is news of its own
+    assert await agent.ob_signal_alerts(now) == 3
     [cc] = [d for _, k, d in await bus.read(ALERTS) if k == "signal.confluence"]
     assert cc["severity"] == "important" and cc["checklist"] == [{"name": "x", "ok": True}]
+    assert cc["also"] == [
+        "OB zone rejection at 45,000.0", "near miss at 45,000.0", "retest held at 45,000.0"
+    ]  # fmt: skip
+    # the clear call first: every timeframe agrees with the BUY
+    assert cc["verdict"]["call"] == "BUY" and cc["verdict"]["agree"] == 4
     # 7/8 with an OB idea on the same side within 2 h: STRONG
     assert cc["strong"] and cc["title"] == (
-        "STRONG PROBABLE BUY BTCUSD (30m confluence 7/8): 45,000.0"
+        "🟢 BUY 4/4 · STRONG PROBABLE BUY BTCUSD (30m confluence 7/8): 45,000.0"
     )
+    card = alert_message("important", "signal.confluence", cc["title"], "", cc)
+    att = card["props"]["attachments"][0] if "props" in card else card["attachments"][0]
+    assert att["color"] == GREEN
+    assert att["text"].startswith("### 🟢 **BUY** 🟢 · 4 of 4 timeframes agree")
+    assert "**Also seen:** OB zone rejection at 45,000.0" in att["text"]
+    assert "Track record: 0 graded so far" in att["text"]
+    # the call is kept to be graded (market_calls); the SELL reversal runs into an up 4h: WAIT
+    calls = {r["source"]: r for r in await api.pool.fetch("SELECT * FROM market_calls")}
+    assert calls["signal.confluence"]["call"] == "BUY"
+    assert calls["signal.confluence"]["target"] == 45800.0
+    assert calls["signal.reversal"]["call"] == "WAIT"
+    assert "the 4h and 1d trend are against it" in calls["signal.reversal"]["why"]
+    assert "signal.zone" not in calls  # a broken zone is news, not an entry: no call
     # and the "confluence" strategy took it in paper: entry, the idea's stop, 2R target
     t = await api.pool.fetchrow("SELECT * FROM bot_trades WHERE strategy = 'confluence'")
     assert t["mode"] == "paper" and t["side"] == "buy" and t["entry"] == 45000
     assert t["stop_loss"] == 44600 and t["take_profit"] == 45800 and not t["runner_managed"]
-    # every idea type is paper-traded as its own strategy (the zone break has no entry; a near
-    # miss is a setup a filter rejected: alerted, not traded)
+    # every idea type is still paper-traded as its own strategy, merged into an alert or not
+    # (the zone break has no entry; a near miss is a setup a filter rejected: not traded)
     strategies = {
         r["strategy"]
         for r in await api.pool.fetch("SELECT strategy FROM bot_trades WHERE mode = 'paper'")
@@ -586,53 +616,44 @@ async def test_ob_signal_alerts_once_per_fresh_signal(api, monkeypatch):
     tr = jsonx.loads(t["trail"]) if isinstance(t["trail"], str) else t["trail"]
     assert tr == {"be_r": 0.8, "risk_pts": 400.0}  # break-even at +0.8R
     assert await agent.ob_signal_alerts(now + 10) == 0  # same 7m candle: not checked again
-    [nm] = [d for _, k, d in await bus.read(ALERTS) if k == "signal.near"]
-    assert nm["severity"] == "info" and "own risk" in nm["note"] and nm["zone"]["btm"] == 44900.0
-    assert nm["title"].startswith("BUY? near miss BTCUSD (7m OB zones): rejected at")
     [zb] = [d for _, k, d in await bus.read(ALERTS) if k == "signal.zone"]
-    assert zb["severity"] == "info" and zb["guide"]["move"] == "break"
+    assert zb["severity"] == "info" and zb["guide"]["move"] == "break" and zb["verdict"] is None
     assert zb["title"] == "Zone broken BTCUSD: supply closed through at 45,000.0, now demand"
-    [fb] = [d for _, k, d in await bus.read(ALERTS) if k == "signal.failed"]
-    assert fb["severity"] == "important" and "false break" in fb["title"]
-    [r2] = [d for _, k, d in await bus.read(ALERTS) if k == "signal.retest"]
-    assert r2["severity"] == "important" and r2["after"] == "near miss"
-    assert r2["title"] == "PROBABLE BUY BTCUSD: retest held at 45,000.0 (after the near miss)"
     [rv] = [d for _, k, d in await bus.read(ALERTS) if k == "signal.reversal"]
-    assert rv["title"] == "Trend reversal DOWN? BTCUSD (30m): SELL idea at 45,000.0"
+    assert rv["title"] == "⏸️ WAIT 0/4 · Trend reversal DOWN? BTCUSD (30m): SELL idea at 45,000.0"
     assert rv["severity"] == "info" and "possible trend reversal" in rv["note"]
-    [d] = [d for _, k, d in await bus.read(ALERTS) if k == "signal.ob"]
-    assert d["side"] == "buy" and d["stop"] == 44600.0 and d["target_4r"] == 46600.0
-    assert d["title"].startswith("BUY idea BTCUSD (7m OB zones): rejected at")
-    # already in the alert log (e.g. after a restart): not sent again
-    await api.pool.execute(
-        "INSERT INTO alert_log (severity, kind, title, body, channels, payload) VALUES"
-        " ('important', 'signal.ob', 't', '', '{}'::jsonb, $1::jsonb)",
-        jsonx.dumps({"id": d["id"]}).decode(),
+    assert rv["also"] == ["failed reversal at 45,000.0"]
+    # the merged ones are marked in the alert log: never sent later either
+    merged = await api.pool.fetch(
+        "SELECT kind FROM alert_log WHERE channels->>'mattermost' = 'merged' ORDER BY kind"
     )
-    await api.pool.execute(
-        "INSERT INTO alert_log (severity, kind, title, body, channels, payload) VALUES"
-        " ('info', 'signal.near', 't', '', '{}'::jsonb, $1::jsonb)",
-        jsonx.dumps({"id": nm["id"]}).decode(),
-    )
-    await api.pool.execute(
-        "INSERT INTO alert_log (severity, kind, title, body, channels, payload) VALUES"
-        " ('info', 'signal.reversal', 't', '', '{}'::jsonb, $1::jsonb)",
-        jsonx.dumps({"id": rv["id"]}).decode(),
-    )
-    await api.pool.execute(
-        "INSERT INTO alert_log (severity, kind, title, body, channels, payload) VALUES"
-        " ('important', 'signal.retest', 't', '', '{}'::jsonb, $1::jsonb)",
-        jsonx.dumps({"id": r2["id"]}).decode(),
-    )
-    for k, d in (("signal.zone", zb), ("signal.failed", fb), ("signal.confluence", cc)):
+    assert [r["kind"] for r in merged] == [
+        "signal.failed", "signal.near", "signal.ob", "signal.retest"
+    ]  # fmt: skip
+    for k, d in (("signal.zone", zb), ("signal.reversal", rv), ("signal.confluence", cc)):
         await api.pool.execute(
             "INSERT INTO alert_log (severity, kind, title, body, channels, payload) VALUES"
             " ('info', $2, 't', '', '{}'::jsonb, $1::jsonb)",
-            jsonx.dumps({"id": d["id"]}).decode(),
+            jsonx.dumps(
+                {"id": d["id"], "symbol": "BTCUSD", "side": d["side"], "entry": d["entry"]}
+            ).decode(),
             k,
         )
     agent2 = SetupsAgent(api.pool, bus, ["BTCUSD"], "http://x", ob_symbols=["BTCUSD"], ob_minutes=7)
     assert await agent2.ob_signal_alerts(now) == 0
+    # a new BUY idea half an hour later at the same price says the same again: not resent
+    later = {**sig, "time": int(now) + 900, "close_time": int(now) + 1320, "entry": 45050.0}
+
+    async def fake2(pool, symbol, minutes, days, now=None):
+        return {"trend": "up", "value_area": None, "signals": [later]}
+
+    monkeypatch.setattr(setups_mod, "ob_signals", fake2)
+    agent3 = SetupsAgent(api.pool, bus, ["BTCUSD"], "http://x", ob_symbols=["BTCUSD"], ob_minutes=7)
+    assert await agent3.ob_signal_alerts(now + 1800) == 0
+    why = await api.pool.fetchval(
+        "SELECT payload->>'merged' FROM alert_log WHERE payload->>'entry' = '45050'"
+    )
+    assert why == "the same call went out within the hour"
 
 
 async def test_ob_signals_endpoint_without_history(api):

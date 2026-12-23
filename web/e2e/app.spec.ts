@@ -1958,5 +1958,21 @@ test("chart: What's happening popup explains the chart in plain words, for free"
   await expect(spend).toHaveText(/^\$\d+\.\d\d of \$\d/);
   await spend.click();
   await expect(page).toHaveURL(/\/app\/jarvis$/);
+  // on the Claude plan the pill shows the plan's busiest usage window, not dollars
+  await page.route("**/jarvis/budget", (r) =>
+    r.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({
+        spent: 0, limit: 3,
+        plan: {
+          windows: [{ name: "5h", used: 23, resets_at: null, status: "allowed" }],
+          top: { name: "5h", used: 23, resets_at: null, status: "allowed" },
+          seen_at: 1, today: { calls: 4, input: 9000, output: 1000, cache_read: 0, api_usd: 0.2 },
+        },
+      }),
+    }),
+  );
+  await page.goBack();
+  await expect(spend).toHaveText("Claude 5h 23%");
   errs.check();
 });

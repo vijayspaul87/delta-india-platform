@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+### Added (clear calls on alerts, rated afterwards)
+- Every Mattermost signal alert opens with a clear 🟢 **BUY** / 🔴 **SELL** / ⏸️ **WAIT** call,
+  checked against the 15m, 1h, 4h and 1d trend, with a table (trend, RSI, price vs EMAs) and
+  ★ confidence. The card's colour follows the call. WAIT means the idea runs into a bigger
+  trend, too few timeframes agree, or the RSI is stretched.
+- No more same-intent duplicates: signals on one candle that say the same thing go out as one
+  alert ("Also seen" lists the rest), and the same call is not resent within the hour (same
+  symbol, side and price within 0.3 %).
+- Signal alerts now watch every symbol equally (BTCUSD, ETHUSD, XAUTUSD by default;
+  `SIGNAL_SYMBOLS` narrows them). The bot still trades only `TRADE_SYMBOLS`.
+- Each call is graded on the candles (2R target vs stop, within 48 h). A follow-up alert says
+  ✅ PASSED / ❌ FAILED / ⌛ NO RESULT and why. Each alert shows the track record of its kind.
+  Jarvis reads it with the new `call_scorecard` tool.
+- The top bar's "$ of $" pill shows Claude plan usage instead when the plan is on
+  ("Claude 5h 23%", with reset times and today's calls in the tooltip); Jarvis's health
+  tool reports it too.
+
 ### Changed (the app's AI can run on your Claude plan)
 - With `CLAUDE_CODE_OAUTH_TOKEN` in the server's .env (from `claude setup-token` on the Mac),
   the trade reviews, the analyst (/ask, Ask the analyst), the market journal, screen commands

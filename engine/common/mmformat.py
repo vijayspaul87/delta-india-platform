@@ -58,6 +58,7 @@ ICON = {
     "signal.failed": ":leftwards_arrow_with_hook:",
     "signal.confluence": ":dart:",
     "signal.frvp": ":bar_chart:",
+    "signal.result": ":scales:",
     "bot.open": ":robot_face:",
     "bot.close": ":robot_face:",
     "watch.progress": ":eyes:",
@@ -122,6 +123,9 @@ MOVES = {
 }
 
 
+WAIT_AMBER = "#f59e0b"
+
+
 def color_for(kind: str, severity: str, payload: dict[str, Any]) -> str:
     if kind == "summary.daily":
         ch = num(payload.get("change_24h"))
@@ -129,6 +133,12 @@ def color_for(kind: str, severity: str, payload: dict[str, Any]) -> str:
     if kind == "summary.weekly":
         net = num(payload.get("net")) if payload.get("trades") else num(payload.get("change_7d"))
         return GREY if not net else GREEN if net > 0 else RED
+    if kind == "signal.result":
+        return {"passed": GREEN, "failed": RED}.get(str(payload.get("result")), GREY)
+    v = payload.get("verdict")
+    if kind.startswith("signal.") and isinstance(v, dict) and v.get("call"):
+        # the clear call decides the colour: green BUY, red SELL, amber WAIT
+        return {"BUY": GREEN, "SELL": RED}.get(v["call"], WAIT_AMBER)
     if kind in ("signal.ob", "signal.retest", "signal.failed", "signal.confluence", "signal.frvp"):
         return GREEN if payload.get("side") == "buy" else RED
     if kind == "signal.zone":
@@ -282,6 +292,19 @@ def alert_message(
         att["text"] = "\n".join(
             ln for ln in body.splitlines() if not ln.startswith(("Equity", "Your trades:"))
         )
+    elif kind == "signal.result":
+        att["title"] = title  # it starts with ✅ / ❌ / ⌛ already
+        att["text"] = "\n".join(
+            x
+            for x in (
+                f"**Why:** {payload.get('reason', '')}",
+                f"**The alert:** {payload.get('alert_title')}"
+                if payload.get("alert_title")
+                else "",
+                f":bar_chart: {payload.get('record')}" if payload.get("record") else "",
+            )
+            if x
+        )
     elif kind in (
         "signal.ob",
         "signal.near",
@@ -397,7 +420,13 @@ def alert_message(
                 f" · {MOVES.get(str(g.get('move')), g.get('move'))} \u2192 {g.get('means')}"
                 f" \u2192 **{g.get('do')}**"
             )
+        # the clear call and the timeframe table first (engine/analysis/verdict.py)
+        call = payload.get("verdict_card") or ""
+        also = payload.get("also") or []
+        if call and also:
+            call += "\n:heavy_plus_sign: **Also seen:** " + " · ".join(also)
         parts = [
+            *([call, ""] if call else []),
             story,
             *(r for r in rows if r),
             "",

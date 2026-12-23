@@ -27,6 +27,7 @@ becomes a sentence. Results are cut to MAX_CHARS.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 from collections.abc import Awaitable, Callable
@@ -313,6 +314,38 @@ async def key_levels(c: Ctx, a: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+async def call_scorecard(c: Ctx, a: dict[str, Any]) -> str:
+    """The alerts' BUY / SELL / WAIT calls and how often each kind worked (verdict.py)."""
+    from engine.analysis import verdict
+
+    sym = _sym(a) if a.get("symbol") else None
+    rows = await verdict.scorecard(c.pool, int(a.get("days") or 60), sym)
+    last = await c.pool.fetch(
+        "SELECT created_at, source, symbol, call, agree, frames, why, outcome, note FROM"
+        " market_calls"
+        " WHERE ($1::text IS NULL OR symbol = $1) ORDER BY created_at DESC LIMIT 6",
+        sym,
+    )
+    lines = [
+        "Alert calls (2R target before the stop, graded over 48 h; FOLLOW = BUY / SELL calls,"
+        " WAIT = the idea skipped):",
+        verdict.scorecard_text(rows),
+        "Latest calls:",
+    ]
+    lines += [
+        f"- {r['created_at']:%d %b %H:%M} {r['symbol']} {r['source']} {r['call']}"
+        f" {r['agree']}/{r['frames']}{' (' + r['why'] + ')' if r['why'] else ''}"
+        f" -> {r['outcome'] or 'open'}{': ' + r['note'] if r['note'] else ''}"
+        for r in last
+    ] or ["- none"]
+    from engine.common.config import get_settings
+
+    lines.append(
+        "Alerts watch (each the same way): " + ", ".join(get_settings().signal_symbol_list)
+    )
+    return "\n".join(lines)
+
+
 async def journal(c: Ctx, a: dict[str, Any]) -> str:
     from engine.analysis import marketjournal as mj
 
@@ -359,12 +392,17 @@ async def health(c: Ctx, a: dict[str, Any]) -> str:
             "AI (Jarvis, reviews, the analyst, the market journal): "
             + claudecli.backend_text(c.settings)
         )
+        if claudecli.cli_on(c.settings) and c.bus is not None:
+            from engine.common import claudeusage
+
+            with contextlib.suppress(Exception):
+                out.append(claudeusage.text(await claudeusage.read(c.bus.redis)))
         done = await c.pool.fetchval(
             "SELECT max(finished_at) FROM claude_connect WHERE status = 'done'"
         )
         if done is not None:
             out.append(
-                f"Claude plan connected from the app {done:%d %b %Y}; the token lasts a year:"
+                f"Claude plan connected {done:%d %b %Y}; the token lasts a year:"
                 f" reconnect (Settings -> Claude plan) before {done + timedelta(days=365):%d %b %Y}"
             )
     if k.active and k.flatten_wanted:
@@ -1467,6 +1505,11 @@ TOOLS: tuple[Tool, ...] = (
          _obj({"symbol": SYM}, ["symbol"]), key_levels),
     Tool("journal", "read", "The market journal: the analyst's 15-minute calls and how often they"
          " were right.", _obj({"symbol": SYM}, ["symbol"]), journal),
+    Tool("call_scorecard", "read", "The Mattermost signal alerts' clear BUY / SELL / WAIT calls"
+         " (from how the 15m, 1h, 4h and 1d timeframes agree) and how often each kind reached"
+         " 2R before its stop. Use it to judge how far to trust an alert.",
+         _obj({"symbol": SYM, "days": {"type": "integer", "minimum": 1, "maximum": 365}}),
+         call_scorecard),
     Tool("reviews", "read", "The latest AI reviews of trades (grade, verdict, what to improve).",
          _obj(), reviews),
     Tool("health", "read", "Kill switch state and which platform agents are running.", _obj(),

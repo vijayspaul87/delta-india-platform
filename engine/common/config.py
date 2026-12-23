@@ -93,6 +93,9 @@ class Settings(BaseSettings):
     # Manual-trading ideas: OB zones signals on these candles (minutes) for the trade symbols,
     # posted to the alerts with entry, stop and 2R / 4R targets; 0 = no alerts.
     ob_signal_minutes: int = Field(default=7, ge=0, le=60)
+    # Symbols those signal alerts watch, each the same way (empty = every MD_SYMBOLS symbol);
+    # the bot still trades only TRADE_SYMBOLS
+    signal_symbols: str = ""
     # Paper trades (bot paper mode, simulated strategy paper trades) use this many contracts
     # instead of sizing by risk; 0 = size by risk like live. Live trades are never affected.
     paper_contracts: int = Field(default=1000, ge=0, le=100_000)
@@ -273,6 +276,11 @@ class Settings(BaseSettings):
     def trade_symbol_list(self) -> list[str]:
         """Symbols the bot and the strategies may trade (paper or live)."""
         return self._csv(self.trade_symbols)
+
+    @property
+    def signal_symbol_list(self) -> list[str]:
+        """Symbols the signal alerts watch: SIGNAL_SYMBOLS, else every market data symbol."""
+        return self._csv(self.signal_symbols) or self.md_symbol_list
 
     @property
     def md_resolution_list(self) -> list[str]:
