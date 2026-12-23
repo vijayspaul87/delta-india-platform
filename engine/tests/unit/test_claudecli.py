@@ -136,8 +136,16 @@ async def test_errors_are_plain_and_the_api_is_the_backup(fake):
     missing = claudecli.client(settings(fake, claude_cli_path="/nope/claude"))
     with pytest.raises(claudecli.CliError, match="not installed"):
         await missing.messages.create(model="m", messages=[{"role": "user", "content": "x"}])
-    # with an API key too, a failed call goes to the API with the same request
-    both = claudecli.client(settings(fake, anthropic_api_key="k"))
+    # with an API key but the fallback off (the default): a failed call stays an error, the API
+    # is never called (no silent bill)
+    strict = claudecli.client(settings(fake, anthropic_api_key="k"))
+    fake.mode("limit")
+    with pytest.raises(claudecli.CliError, match="session limit"):
+        await strict.messages.create(
+            model="m", system="", messages=[{"role": "user", "content": "x"}]
+        )
+    # switched on explicitly: a failed call goes to the API with the same request
+    both = claudecli.client(settings(fake, anthropic_api_key="k", ai_cli_fallback_api=True))
     seen = []
 
     async def api_create(**kw):

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed (AI on the subscription only)
+- When the Claude subscription is on (CLAUDE_CODE_OAUTH_TOKEN), a failed call is now an error,
+  not a silent retry on the API key. The retry is opt-in: AI_CLI_FALLBACK_API=true.
+
 ### Added (conviction score: paper trades, strong alerts for manual trading)
 - Every 10 minutes, both sides of BTCUSD and XAUTUSD get a score out of 7 from what the chart
   already shows: 4h trend (+2, required), 1h (+1), 15m (+1), price at the key level (+1), Claude's

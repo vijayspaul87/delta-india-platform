@@ -252,7 +252,7 @@ class CliClient:
 
     def __init__(self, s: Settings, timeout: float = 120.0) -> None:
         api = None
-        if s.anthropic_api_key:
+        if s.anthropic_api_key and s.ai_cli_fallback_api:
             import anthropic
 
             api = anthropic.AsyncAnthropic(api_key=s.anthropic_api_key, timeout=timeout)

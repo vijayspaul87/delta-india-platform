@@ -177,6 +177,8 @@ class Settings(BaseSettings):
     claude_code_oauth_token: str = ""
     claude_cli_path: str = "claude"
     claude_cli_timeout_s: float = Field(default=180.0, gt=0, le=900)
+    # off (default): a failed subscription call is an error, never a silent API bill
+    ai_cli_fallback_api: bool = False
     ai_model: str = "claude-opus-5-5"
     ai_effort: str = "medium"
     ai_daily_limit: int = 40
