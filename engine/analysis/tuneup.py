@@ -31,7 +31,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from engine.analysis import verdict
+from engine.analysis import longcheck, verdict
 from engine.backtest.report import stats
 from engine.backtest.sim import Costs, sim_config, simulate
 from engine.common.trading.streams import ALERTS
@@ -181,6 +181,17 @@ async def load_older(
     return _bars_runner(bars[p.ltf_minutes], bars[p.htf_minutes], zone, start, until), span
 
 
+async def older_result(
+    pool: Any, symbol: str, p: MtfParams, until: int, now: datetime
+) -> dict[str, Any]:
+    """`p` itself on the prices before `until` (longcheck.py): {days: 0} without enough candles."""
+    run, days = await load_older(pool, symbol, p, until, now)
+    if run is None:
+        return {"days": 0}
+    a = (await asyncio.to_thread(run, p))["all"]
+    return {"days": days} | {k: a[k] for k in ("trades", "avg_r", "max_dd_pct")}
+
+
 async def check_older(
     pool: Any, symbol: str, p: MtfParams, variants: list[MtfParams], until: int, now: datetime
 ) -> list[dict[str, Any]]:
@@ -325,6 +336,8 @@ async def tune_strategies(
                     "note": f"needs {MIN_DAYS + WARM_DAYS} days of {sym} candles"}  # fmt: skip
         else:
             res = await asyncio.to_thread(tune, one_min, p, start)
+            res["base"] |= {"tested": longcheck.key(p), "older": await older_result(
+                pool, sym, p, start, now)}  # fmt: skip
             n = res["base"]["all"]["trades"]
             ok = [r for r in res["tried"] if r["ok"]] if n >= MIN_TRADES else []
             res["best"], no = await first_that_holds(pool, sym, p, ok, start, now)
@@ -392,6 +405,10 @@ async def weekly(pool: Any, bus: Any = None) -> str:
     for r in await tune_strategies(pool, bus):
         icon = {"proposed": "💡", "keep": "✅", "too_few": "⏳", "no_data": "⚠️"}[r["verdict"]]
         lines.append(f"{icon} {strategy_name(r['strategy'])}: {r['note']}")
+    bad = longcheck.warnings(await longcheck.latest(pool))
+    if bad:
+        lines.insert(0, "🔴 **Trading real money, but lost on older prices** (pause it on the"
+                     " Strategies page if you do not trust it):\n" + "\n".join(bad))  # fmt: skip
     ch = await tune_alerts(pool, bus)
     lines.append("**Alert kinds:** " + ("; ".join(
         f"{c['source']} {'doubted (calls say WAIT)' if not c['trusted'] else 'proposed for trust'}"
@@ -404,7 +421,8 @@ async def weekly(pool: Any, bus: Any = None) -> str:
     text = "\n".join(lines)
     if bus is not None:
         await bus.publish_json(ALERTS, "tuneup.weekly", {
-            "severity": "info", "agent": f"tuneup:{datetime.now(UTC):%Y-%W}",
+            "severity": "important" if bad else "info",
+            "agent": f"tuneup:{datetime.now(UTC):%Y-%W}",
             "title": "Weekly tune-up: strategies and alerts", "body": text})  # fmt: skip
     return text
 

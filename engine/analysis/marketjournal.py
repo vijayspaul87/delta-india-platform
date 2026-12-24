@@ -18,6 +18,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
+from engine.analysis import longcheck
 from engine.analysis import tradereview as tr
 from engine.analysis.obsignals import ob_signals
 from engine.common.config import Settings
@@ -502,7 +503,8 @@ RULES = {
 
 async def strategy_of_week(pool: Any) -> tuple[str, str, str]:
     """(name, label, why chosen): the strategy whose latest weekly tune-up result is best in
-    the WORSE of its two halves (positive in both, >= 30 trades); else the best average; else
+    the WORSE of its two halves (positive in both, >= 30 trades) and not a loser on older
+    prices (longcheck.py); else the best average; else
     the default. Evidence, not taste."""
     from engine.strategies.registry import STRATEGY_NAMES as LABELS
 
@@ -520,8 +522,12 @@ async def strategy_of_week(pool: Any) -> tuple[str, str, str]:
         if a.get("trades", 0) < 30 or h1 is None or h2 is None:
             continue
         score = min(float(h1), float(h2)) if h1 > 0 and h2 > 0 else float(a.get("avg_r") or 0) - 9
+        if longcheck.verdict(b) == "lost":
+            score = float(b["older"]["avg_r"]) - 9
         why = (f"best in both halves of the tune-up: {float(h1):+.2f}R / {float(h2):+.2f}R per"
                f" trade, {a['trades']} trades")  # fmt: skip
+        if longcheck.verdict(b) == "lost":
+            why += ", but lost on older prices (as did every other one tested)"
         if best is None or score > best[0]:
             best = (score, r["strategy"], why)
     if best is None:

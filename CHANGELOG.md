@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Added (did it also work on older prices?)
+- Every strategy card says how its LIVE settings did on up to two years of older prices, next to
+  the last 180 days: held, lost, lost lately, too few trades, or not checked yet.
+- The weekly summary starts with a red warning when a strategy that trades real money lost on
+  older prices. Nothing is paused for you.
+- Claude's "strategy of the week" (the 10-minute signals) prefers strategies that did not lose there.
+- Jarvis: ask "which strategies lost on older prices" (`strategy_tuneup`, free answer).
+- Filled in every Sunday, or now with `bash scripts/server.sh strategy-tuneup`. Needs
+  `server.sh history 770` once.
+
 ### Changed (settings must also hold on older prices)
 - The nightly paper tuner takes a new setting only when it also beats the current one on older
   prices, up to two years back, that its search never saw. Before, the last 180 days decided alone.

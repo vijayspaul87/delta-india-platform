@@ -442,6 +442,16 @@ export interface Passkey {
   last_used_at: string | null;
 }
 
+export interface OlderCheck {
+  verdict: "held" | "lost" | "fading" | "few" | "unknown";
+  words: string;
+  recent: { days: number | null; trades: number | null; avg_r: number | null };
+  older: { days: number | null; trades: number | null; avg_r: number | null };
+  ts: string | null;
+  stale: boolean;
+  real_money: boolean;
+}
+
 export interface Strategy {
   name: string;
   state: string;
@@ -454,6 +464,8 @@ export interface Strategy {
   updated_by: string | null;
   description?: string | null;
   has_runner?: boolean;
+  /** The live settings on older prices (engine/analysis/longcheck.py); null: no settings. */
+  older?: OlderCheck | null;
   schema?: Json | null;
   run?: Json | null;
 }

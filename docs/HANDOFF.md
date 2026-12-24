@@ -22,6 +22,7 @@ the autopilot and Jarvis books stay paper until the owner turns each one live.
 
 ## What is built (pointers, newest first)
 
+- Older-prices score (engine/analysis/longcheck.py): on the Strategies cards, from the weekly tune-up.
 - Quality book (engine/analysis/qualitybook.py, docs/strategies/quality_book.md): MTF trend + Club on
   paper, 2-3 trades a week. The paper tuner, the
   tune-up and copy to live now also need a gain on older prices (tuneup.check_older); the server needs

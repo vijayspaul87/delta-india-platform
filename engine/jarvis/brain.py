@@ -84,7 +84,9 @@ SEEDS: list[tuple[str, re.Pattern[str]]] = [
                                  r"\bwhat changed (in|on) paper\b|\bweekly review\b")),
     ("model_status", re.compile(r"\b(which|what) (ai |claude )?models?\b|"
                                 r"\bmodels? (status|check|switch(es)?|in use)\b")),
-    ("strategy_tuneup", re.compile(r"\btune[- ]?up\b|\bweekly (tune|test|backtest)\b")),
+    ("strategy_tuneup", re.compile(r"\btune[- ]?up\b|\bolder prices\b|"
+                                   r"\btwo[- ]year (test|check)\b|"
+                                   r"\bweekly (tune|test|backtest)\b")),
 ]  # fmt: skip
 
 _NUM = r"(\d+(?:\.\d+)?)"

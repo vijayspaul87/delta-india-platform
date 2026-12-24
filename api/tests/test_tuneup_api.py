@@ -43,7 +43,15 @@ async def test_tuneup_cards_and_alert_trust(api, monkeypatch):
 
     monkeypatch.setattr(tuneup, "load_older", older)
     monkeypatch.setattr(tuneup, "tune", lambda one, p, start: win(p))
+    await pool.execute(
+        "UPDATE strategies SET state = 'live', paused = false WHERE name = 'ob_bands'"
+    )
     text = await tuneup.weekly(pool, bus)
+    assert "lost on older prices" not in text  # it made money there
+    await api.pool.execute("UPDATE strategies SET state = 'paper' WHERE name = 'ob_bands'")
+    row = next(s for s in (await api.c.get("/strategies")).json() if s["name"] == "ob_bands")
+    assert row["older"]["verdict"] == "held" and row["older"]["older"]["days"] == 500
+    assert not row["older"]["stale"] and not row["older"]["real_money"]
     assert "💡 MTF trend: Last 180 days: +0.35R per trade vs +0.20R now" in text
     assert "✅ OB bands (vj_bayes_ob): no setting beat the current ones" in text
     [card] = await pool.fetch("SELECT * FROM jarvis_proposals WHERE kind = 'strategy_params'")

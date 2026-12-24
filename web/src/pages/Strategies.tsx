@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { put, type Strategy } from "../api";
+import { type OlderCheck, put, type Strategy } from "../api";
 import { IndicatorPanel } from "../components/IndicatorPanel";
 import { BacktestPanel } from "../components/BacktestPanel";
 import { changedKeys, StrategyForm, type StrategySchema } from "../components/StrategyForm";
@@ -39,6 +39,29 @@ function RunLine({ run }: { run: Record<string, unknown> | null | undefined }) {
         {String(run.phase)}
       </Badge>{" "}
       {text}
+    </div>
+  );
+}
+
+const OLDER_KIND = { held: "ok", lost: "critical", fading: "warning", few: "info", unknown: "info" } as const;
+const perTrade = (v: number | null) => `${(v ?? 0) > 0 ? "+" : ""}${(v ?? 0).toFixed(2)}R a trade`;
+
+/** Whether the live settings also made money on prices older than the months they were tuned on. */
+export function OlderLine({ c }: { c: OlderCheck }) {
+  return (
+    <div className="small" data-testid="older-check">
+      <Badge kind={OLDER_KIND[c.verdict]}>{c.words}</Badge>
+      {c.verdict !== "unknown" && (
+        <span className="muted">
+          {" "}
+          {perTrade(c.older.avg_r)} before ({c.older.trades} trades), {perTrade(c.recent.avg_r)} in the last{" "}
+          {c.recent.days} days ({c.recent.trades}).
+          {c.stale && " The live settings changed since this test."}
+        </span>
+      )}
+      {c.verdict === "lost" && c.real_money && (
+        <p className="error">Trades real money, but its settings only worked lately. Pause it if you don't trust it.</p>
+      )}
     </div>
   );
 }
@@ -156,6 +179,7 @@ export function Strategies({ name }: { name?: string } = {}) {
                           }
                         />
                       )}
+                      {s.older && <OlderLine c={s.older} />}
                       {s.description && (
                         <p className="small strategy-desc">{s.description}</p>
                       )}

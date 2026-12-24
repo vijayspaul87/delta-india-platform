@@ -19,6 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from api.deps import Ctx, ctx, jload, rate_limit_orders
 from api.routes.market import current_leverage, dec, get_product
+from engine.analysis import longcheck
 from engine.common import jsonx
 from engine.common.trading import profiles
 from engine.common.trading.intents import IntentRecord, IntentStore
@@ -693,9 +694,11 @@ async def strategies(c: Ctx = Depends(ctx)) -> list[dict[str, Any]]:  # noqa: B0
         " LEFT JOIN strategy_state t ON t.name = s.name ORDER BY s.name"
     )
     symbols = c.st.settings.trade_symbol_list  # strategies trade only these
+    checks = await longcheck.latest(c.st.pool)
     return [
         _strategy_row(r)
         | {
+            "older": checks.get(r["name"]),
             "has_runner": r["name"] in STRATEGY_RUNNERS,
             "schema": strategy_schema(r["name"], symbols),
             "run": jload(r["run"]),

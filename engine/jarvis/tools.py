@@ -348,7 +348,7 @@ async def call_scorecard(c: Ctx, a: dict[str, Any]) -> str:
 
 async def strategy_tuneup(c: Ctx, a: dict[str, Any]) -> str:
     """The weekly tune-up (engine/analysis/tuneup.py): per strategy, the latest verdict."""
-    from engine.analysis import tuneup, verdict
+    from engine.analysis import longcheck, tuneup, verdict
 
     rows = await c.pool.fetch(
         "SELECT DISTINCT ON (strategy) ts, strategy, verdict, note, proposal_id FROM"
@@ -359,7 +359,8 @@ async def strategy_tuneup(c: Ctx, a: dict[str, Any]) -> str:
         " setting at a time; a change is proposed only when it is better after fees in both"
         " halves of the window. Latest:"
     )
-    return head + "\n" + tuneup.latest_text(rows, await verdict.doubts(c.pool))
+    said = tuneup.latest_text(rows, await verdict.doubts(c.pool))
+    return f"{head}\n{said}\n{longcheck.text(await longcheck.latest(c.pool))}"
 
 
 async def paper_changes(c: Ctx, a: dict[str, Any]) -> str:
@@ -1708,7 +1709,9 @@ TOOLS: tuple[Tool, ...] = (
     Tool("strategy_tuneup", "read", "The weekly tune-up: each strategy re-tested on the last 180"
          " days one setting at a time, a winner checked on older prices too (kept, proposed"
          " change with before / after R, too few"
-         " trades) and which alert kinds are doubted (their calls say WAIT).", _obj(),
+         " trades), which alert kinds are doubted (their calls say WAIT), and whether each"
+         " strategy's live settings also made money on older prices (up to two years)"
+         " or only lately, and which of those trade real money.", _obj(),
          strategy_tuneup),
     Tool("paper_changes", "read", "What the daily paper tuner changed: each strategy in the paper"
          " state re-tested every night, one setting at a time, the winner saved to its PAPER"

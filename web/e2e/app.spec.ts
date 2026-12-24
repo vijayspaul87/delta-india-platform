@@ -352,6 +352,13 @@ test("chart renders candles with attribution and no CSP errors", async ({
   errs.check();
 });
 
+test("strategies: each card says how its settings did on older prices", async ({ page }) => {
+  await login(page);
+  await page.goto("/app/strategies");
+  await expect(page.getByTestId("strategy-mtf_trend").getByTestId("older-check")).toContainText("held on older prices");
+  await expect(page.getByTestId("strategy-ob_zones_7m").getByTestId("older-check")).toContainText("lost on older prices");
+});
+
 test("strategies board lists the registered strategies", async ({ page }) => {
   const errs = watchErrors(page);
   await login(page);

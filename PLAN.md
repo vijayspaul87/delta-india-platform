@@ -181,6 +181,11 @@ class Strategy:
   is doubted at once (`alert_trust`; its calls say WAIT; undo on the Jarvis screen); a doubted
   kind whose ideas reached 2R in >= 45 % of >= 10 graded calls since is proposed for trust again
   (`alert_trust` card). Jarvis: `strategy_tuneup` (read), `doubt_alert_kind` (safe).
+- **Older-prices score** (`engine/analysis/longcheck.py`): the weekly tune-up also backtests each
+  strategy's live settings on the prices before its window (`strategy_tuneups.base.older`, with the
+  settings tested in `.tested`, size left out). `/strategies` returns it as `older`; the Strategies
+  cards, the weekly summary (a warning for a strategy live with real money that lost there), Jarvis
+  `strategy_tuneup` and the strategy of the week use it. It never pauses anything.
 - **Paper tuner** (`engine/analysis/papertuner.py`, daily 20:30 UTC / 02:00 IST in the setups
   agent, never at the same time as the weekly tune-up; migration 0069): strategies in the paper
   state only. The weekly tune-up's search and its rules (`tuneup.passes`, then `tuneup.check_older`) on the PAPER settings;

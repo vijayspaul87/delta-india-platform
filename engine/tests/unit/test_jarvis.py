@@ -311,6 +311,7 @@ def test_signal_records_are_free_brain_rules():
         ("which strategy of the week", "claude_signals"),
         ("what did the nightly research find", "research_notes"),
         ("show the weekly tune-up", "strategy_tuneup"),
+        ("which strategies lost on older prices", "strategy_tuneup"),
         ("what are the paper changes this week", "paper_changes"),
         ("show the paper tuner", "paper_changes"),
         ("anything in the weekly review", "paper_changes"),

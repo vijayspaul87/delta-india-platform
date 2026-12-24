@@ -16,6 +16,7 @@ Testnet-only fake: no Delta keys, no network access.
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import random
 import time
@@ -241,6 +242,19 @@ async def seed(pool: asyncpg.Pool) -> str:
         " ('info', 'test', 'E2E seeded alert', 'details', '{\"mattermost\": \"sent\"}'::jsonb)"
     )
     await add_wallet_snapshot(pool, [{"asset_symbol": "USD", "balance": "100000"}])
+    # the weekly test: one strategy held on older prices, one only worked lately
+    from engine.analysis import longcheck, tuneup
+
+    for name, old, now_r in (("mtf_trend", 0.14, 0.56), ("ob_zones_7m", -0.2, 0.33)):
+        saved = await pool.fetchval("SELECT params FROM strategies WHERE name = $1", name)
+        await pool.execute(
+            "INSERT INTO strategy_tuneups (strategy, days, base, verdict, note)"
+            " VALUES ($1, 180, $2::jsonb, 'keep', 'seeded')",
+            name, json.dumps({
+                "all": {"trades": 53, "avg_r": now_r}, "first": 0.2, "second": 0.4,
+                "tested": longcheck.key(tuneup._saved_params(name, saved)),
+                "older": {"days": 500, "trades": 92, "avg_r": old, "max_dd_pct": 9.0}}),
+        )  # fmt: skip
     # Bot ledger: one open paper trade near the mark and two closed today (Dashboard bot card).
     await pool.execute(
         "INSERT INTO bot_trades (mode, symbol, side, size, entry, stop_loss, take_profit, risk_usd,"
