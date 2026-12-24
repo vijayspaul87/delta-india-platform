@@ -450,6 +450,13 @@ async def challenge_board(c: Ctx, a: dict[str, Any]) -> str:
     )
 
 
+async def morning_verdict(c: Ctx, a: dict[str, Any]) -> str:
+    """The 06:00 IST card's text, as of now (engine/analysis/morning.py). Read-only."""
+    from engine.analysis import morning
+
+    return await morning.build(c.pool)
+
+
 async def conviction_board(c: Ctx, a: dict[str, Any]) -> str:
     """The conviction record: STRONG and MEDIUM paper trades, graded, and their R over time."""
     from engine.analysis import conviction
@@ -1700,6 +1707,10 @@ TOOLS: tuple[Tool, ...] = (
          " trades over the last 30 days, in R before Delta's fees, with the leader and the latest"
          " duels (your trade against the app's call on the same side) and why each went that"
          " way.", _obj(), challenge_board),
+    Tool("morning_verdict", "read", "The morning verdict (sent every day at 06:00 IST): yesterday's"
+         " duels between you and the app, the last 30 days' totals in R before fees, who is ahead"
+         " and why, and the one thing waiting for the owner's decision, if any.", _obj(),
+         morning_verdict),
     Tool("conviction_board", "read", "The conviction score's record: STRONG and MEDIUM paper"
          " trades (7-point score from trends, key level, Claude's signal, funding), graded, with"
          " the total R over time before fees.", _obj(), conviction_board),

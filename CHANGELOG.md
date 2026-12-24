@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Added (morning verdict card)
+- Every morning at 06:00 IST one message in Mattermost: yesterday's duels (who won each, in R
+  before fees), the last 30 days' totals for the app and for you, who is ahead and why, and at
+  most one thing that waits for your decision (a live suggestion, a missing Claude model, or last
+  night's paper change). It only reports. No AI needed. If the server was down until after noon
+  IST, that day's card is skipped.
+- Jarvis: ask "morning", "daily verdict" or "how did yesterday go" (free answer,
+  `morning_verdict`), also सुबह / ಬೆಳಿಗ್ಗೆ.
+
 ### Changed (model fallback goes down only, alerted)
 - When a Claude model is gone, the fallback moves only to a smaller model (Opus, then Sonnet,
   then Haiku), never up, so it never costs more than planned. Each switch is announced to the

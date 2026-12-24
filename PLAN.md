@@ -198,6 +198,12 @@ class Strategy:
   from 10 graded trades a side. Each closed trade within 60 min of an app call on the same symbol
   and side is a duel (`challenge_duels`, one alert). Screen: History -> Challenge
   (`GET /stats/challenge`); Jarvis: `challenge_board` (read).
+- **Morning verdict** (`engine/analysis/morning.py`, reviewer agent, 00:30 UTC / 06:00 IST, with or
+  without AI): one `verdict.morning` alert (info: Mattermost) with yesterday's duels (India day),
+  the 30-day scoreboard, who is ahead and why, and at most one pending decision (a live
+  `strategy_params` card, else a model switch of the last day, else a paper change that can be
+  undone). Once a day by a Redis nx key; not sent after 06:30 UTC. Reads only. Jarvis:
+  `morning_verdict` (read).
 - **Conviction score** (`engine/analysis/conviction.py`, reviewer agent every 10 min): both
   sides of each symbol scored out of 7 (4h trend required; 1h, 15m, key level, Claude's signal
   within 30 min, funding not crowded against). 5+ STRONG: phone alert (`signal.strong`); 4 MEDIUM:

@@ -72,6 +72,9 @@ SEEDS: list[tuple[str, re.Pattern[str]]] = [
                                     r"\bscore\b.*\b(trade|signal)s?\b")),
     ("claude_signals", re.compile(r"\bclaude'?s? (signals?|calls?|buy|sell)\b|\bbuy or sell\b|"
                                   r"\bstrategy of the week\b")),
+    ("morning_verdict", re.compile(r"^(my |the |today'?s )?morning$|\bdaily verdict\b|"
+                                   r"\bmorning (verdict|card|report|summary|update)\b|"
+                                   r"\bhow (did|was) yesterday\b")),
     ("challenge_board", re.compile(r"\bchallenge\b|\bduel\b|\bscoreboard\b|\bwho is winning\b|"
                                    r"\bapp vs (me|my)\b")),
     ("research_notes", re.compile(r"\bresearch\b.*\b(ideas?|notes?|find|found|held)\b|"

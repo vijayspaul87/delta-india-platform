@@ -61,6 +61,7 @@ ICON = {
     "signal.confluence": ":dart:",
     "signal.frvp": ":bar_chart:",
     "signal.result": ":scales:",
+    "verdict.morning": ":sunrise:",
     "bot.open": ":robot_face:",
     "bot.close": ":robot_face:",
     "watch.progress": ":eyes:",
@@ -544,6 +545,12 @@ def alert_message(
             str(payload.get("note", ""))[:3000]
             + "\n\n_A backtest only: no orders, no settings changed. Every strategy and symbol:"
             " Jarvis screen -> Backtest lab._"
+        )
+    elif kind == "verdict.morning":
+        att["title"] = f"{icon} {title}"
+        att["text"] = (
+            str(payload.get("note", ""))[:4000]
+            + "\n\n_A report only: nothing was placed or changed. Details: History -> Challenge._"
         )
     elif kind == "jarvis.research":
         att["title"] = f"{icon} {title}"

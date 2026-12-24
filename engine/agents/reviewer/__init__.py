@@ -16,6 +16,7 @@ skipped while its market is shut. A change of view (bias) at medium / high confi
 posted.
 
 Once a week it checks the Claude models in use (engine/analysis/modelcheck.py): a report only.
+Every morning at 06:00 IST it sends the morning verdict (engine/analysis/morning.py), no AI.
 
 No Delta keys, read-only: it cannot place, change or cancel anything. Off without
 ANTHROPIC_API_KEY.
@@ -30,7 +31,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from engine.analysis import marketjournal as mj
-from engine.analysis import modelcheck
+from engine.analysis import modelcheck, morning
 from engine.analysis import tradereview as tr
 from engine.autopilot.data import product_info
 from engine.autopilot.profiles import PROFILES
@@ -353,6 +354,11 @@ class ReviewerAgent:
             except Exception:
                 self.stats["errors"] = self.stats.get("errors", 0) + 1
                 log.exception("model check failed")
+            try:  # the challenge card at 06:00 IST: rules only, so also without AI
+                await morning.daily(self.pool, self.bus)
+            except Exception:
+                self.stats["errors"] = self.stats.get("errors", 0) + 1
+                log.exception("morning verdict failed")
             await self.bus.heartbeat(
                 AGENT,
                 {"agent": AGENT, "ts": time.time(), "on": self.on, **self.stats},
