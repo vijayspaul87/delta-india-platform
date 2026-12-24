@@ -55,14 +55,14 @@ def version(model: str) -> tuple[int, int]:
 
 
 def fallbacks(model: str) -> list[str]:
-    """What to try when `model` is not available, in order: the weaker (cheaper) models of the
-    chain, then the stronger ones, nearest first, so the last model has a stand-in too. A model
-    outside the chain tries the chain's model of its own family first. Never anything else."""
+    """What to try when `model` is not available, in order: only the weaker (cheaper) models
+    below it in the chain, never a stronger one (a fallback up would cost more). The last model
+    has nothing below it: it raises. A model outside the chain starts from the chain's model of
+    its own family. Never anything else."""
     if model not in CHAIN:
         start = next((m for m in CHAIN if family(m) == family(model)), CHAIN[0])
         return [start, *fallbacks(start)]
-    i = CHAIN.index(model)
-    return [*CHAIN[i + 1 :], *reversed(CHAIN[:i])]
+    return list(CHAIN[CHAIN.index(model) + 1 :])
 
 
 def price(model: str) -> Price:

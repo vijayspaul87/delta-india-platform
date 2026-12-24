@@ -81,3 +81,34 @@ async def recent(pool: Any, days: int = 30, limit: int = 20) -> list[dict[str, A
         limit,
     )
     return [dict(r) for r in rows]
+
+
+async def announce(pool: Any, bus: Any) -> int:
+    """Alert the owner once for each switch to a smaller model that is not yet announced.
+    Returns how many were announced. Never raises."""
+    from engine.common.trading.streams import ALERTS
+
+    try:
+        rows = await pool.fetch(
+            "UPDATE model_switches SET alerted = true WHERE NOT alerted"
+            " RETURNING task, from_model, to_model, reason, ts"
+        )
+        for r in rows:
+            await bus.publish_json(
+                ALERTS,
+                "model.switch",
+                {
+                    "severity": "warn",
+                    "agent": f"model:{r['task']}",
+                    "id": f"model:{r['task']}:{r['ts'].isoformat()}",
+                    "title": f"⚠️ Claude switched to a smaller model · {r['task']}",
+                    "reason": (
+                        f"{r['from_model']} is not available, so {r['to_model']} answered."
+                        " Answers may be less careful until the owner's model is back."
+                    ),
+                },
+            )
+        return len(rows)
+    except Exception:
+        log.warning("model switch alerts failed", exc_info=True)
+        return 0

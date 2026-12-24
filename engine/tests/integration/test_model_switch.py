@@ -196,3 +196,21 @@ async def test_check_on_the_plan_alone_and_once_a_week(pg_pool, bus):
     assert "needs an API key" in modelcheck.report_text(r)
     await bus.redis.delete(f"{bus.prefix}reviewer:models")
     assert await agent.maybe_modelcheck(sat) is None  # done this week
+
+
+async def test_switch_is_announced_once(pg_pool):
+    """A switch to a smaller model reaches the owner once, not on every call."""
+    from engine.common import modelswitch
+
+    class _Bus:
+        def __init__(self):
+            self.sent = []
+
+        async def publish_json(self, stream, kind, data):
+            self.sent.append(kind)
+
+    await modelswitch.record(pg_pool, "jarvis", "claude-opus-5-5", "claude-sonnet-5-5", "gone")
+    bus = _Bus()
+    assert await modelswitch.announce(pg_pool, bus) == 1
+    assert await modelswitch.announce(pg_pool, bus) == 0
+    assert bus.sent == ["model.switch"]

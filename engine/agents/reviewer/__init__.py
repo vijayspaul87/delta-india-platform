@@ -34,7 +34,7 @@ from engine.analysis import modelcheck
 from engine.analysis import tradereview as tr
 from engine.autopilot.data import product_info
 from engine.autopilot.profiles import PROFILES
-from engine.common import claudecli, claudeusage
+from engine.common import claudecli, claudeusage, modelswitch
 from engine.common.bus import RedisBus
 from engine.common.config import Settings
 from engine.common.trading.journal import group_trades
@@ -184,6 +184,7 @@ class ReviewerAgent:
                 n += 1
         self.stats["graded"] += await mj.grade_due(self.pool, now)
         await self.convictions(now)
+        await modelswitch.announce(self.pool, self.bus)  # smaller-model switches, once
         await self.checkins(now)
         await self.maybe_digest(now)
         return n

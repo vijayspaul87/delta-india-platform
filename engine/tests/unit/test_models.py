@@ -39,10 +39,10 @@ def test_every_model_setting_is_a_listed_task():
 
 def test_fallback_order_stays_in_the_chain():
     assert M.fallbacks(M.OPUS) == [M.SONNET, M.HAIKU]
-    assert M.fallbacks(M.SONNET) == [M.HAIKU, M.OPUS]
-    assert M.fallbacks(M.HAIKU) == [M.SONNET, M.OPUS]  # the last one has a stand-in too
+    assert M.fallbacks(M.SONNET) == [M.HAIKU]
+    assert M.fallbacks(M.HAIKU) == []  # the smallest model has nothing below it: no fall up
     # a model outside the chain: its own family first, then as that one
-    assert M.fallbacks("claude-sonnet-4-6") == [M.SONNET, M.HAIKU, M.OPUS]
+    assert M.fallbacks("claude-sonnet-4-6") == [M.SONNET, M.HAIKU]
     assert M.fallbacks("something-else") == list(M.CHAIN)
 
 

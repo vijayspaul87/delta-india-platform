@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Changed (model fallback goes down only, alerted)
+- When a Claude model is gone, the fallback moves only to a smaller model (Opus, then Sonnet,
+  then Haiku), never up, so it never costs more than planned. Each switch is announced to the
+  owner once (model.switch alert, from the reviewer loop), not only in the weekly check.
+
 ### Added (Claude models: the app copes when one is gone)
 - If a Claude model is retired, renamed or not on your plan, the same request goes to the next one:
   Opus 5.5, then Sonnet 5.5, then Haiku 5.5 (the last one tries upwards: Sonnet, then Opus). This
