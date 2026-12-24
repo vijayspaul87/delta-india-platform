@@ -675,6 +675,17 @@ async def _apply_tier(c: Ctx, contracts: int, limits: dict[str, Any]) -> None:
 # ------------------------------------------------------------------ strategies (Phase 6)
 
 
+def _strategy_row(r: Any) -> dict[str, Any]:
+    """`paper_params` as the runner uses them: the live settings while there are none."""
+    params = jload(r["params"])
+    return dict(r) | {"params": params, "paper_params": jload(r["paper_params"]) or params}
+
+
+def _active_params(r: Any, state: str) -> Any:
+    """The settings the strategy trades with in `state` (as the strategy runner picks them)."""
+    return (jload(r["paper_params"]) if state == "paper" else None) or jload(r["params"])
+
+
 @router.get("/strategies")
 async def strategies(c: Ctx = Depends(ctx)) -> list[dict[str, Any]]:  # noqa: B008
     rows = await c.st.pool.fetch(
@@ -683,9 +694,8 @@ async def strategies(c: Ctx = Depends(ctx)) -> list[dict[str, Any]]:  # noqa: B0
     )
     symbols = c.st.settings.trade_symbol_list  # strategies trade only these
     return [
-        dict(r)
+        _strategy_row(r)
         | {
-            "params": jload(r["params"]),
             "has_runner": r["name"] in STRATEGY_RUNNERS,
             "schema": strategy_schema(r["name"], symbols),
             "run": jload(r["run"]),
@@ -699,7 +709,7 @@ async def strategy_state(name: str, c: Ctx = Depends(ctx)) -> dict[str, Any]:  #
     r = await c.st.pool.fetchrow("SELECT * FROM strategies WHERE name = $1", name)
     if r is None:
         raise HTTPException(404, {"error": "unknown_strategy"})
-    return dict(r) | {"params": jload(r["params"])}
+    return _strategy_row(r)
 
 
 def _sends_orders(state: str) -> bool:
@@ -746,10 +756,10 @@ async def put_strategy_state(
     # one strategy per symbol among those that send real orders (Delta nets positions per
     # symbol); on a live server Paper is simulated in the bot ledger, so it never clashes
     if _sends_orders(new_state) and not new_paused and name in STRATEGY_SCHEMAS:
-        symbol = _strategy_symbol(name, jload(before["params"]))
+        symbol = _strategy_symbol(name, _active_params(before, new_state))
         others = await c.st.pool.fetch(
-            "SELECT name, state, params FROM strategies WHERE name <> $1 AND NOT paused"
-            " AND state = ANY($2::text[])",
+            "SELECT name, state, params, paper_params FROM strategies WHERE name <> $1"
+            " AND NOT paused AND state = ANY($2::text[])",
             name,
             list(TRADING_STATES),
         )
@@ -757,7 +767,7 @@ async def put_strategy_state(
             if (
                 _sends_orders(o["state"])
                 and o["name"] in STRATEGY_SCHEMAS
-                and _strategy_symbol(o["name"], jload(o["params"])) == symbol
+                and _strategy_symbol(o["name"], _active_params(o, o["state"])) == symbol
             ):
                 detail = f"{o['name']} already trades {symbol}: pause it or pick another symbol"
                 raise HTTPException(409, {"error": "symbol_in_use", "detail": detail})
@@ -775,7 +785,7 @@ async def put_strategy_state(
         before={"state": before["state"], "paused": before["paused"]},
         after=body.model_dump(exclude_none=True),
     )
-    return dict(r) | {"params": jload(r["params"])}
+    return _strategy_row(r)
 
 
 class StrategyParamsBody(BaseModel):
@@ -786,15 +796,7 @@ STRATEGY_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
 TRADING_STATES = ("paper", "live_small", "live")
 
 
-@router.put("/strategies/{name}/params")
-async def put_strategy_params(
-    name: str,
-    body: StrategyParamsBody,
-    c: Ctx = Depends(ctx),  # noqa: B008
-) -> dict[str, Any]:
-    """Save a strategy's settings (e.g. from the chart's indicator panel). A strategy that
-    only feeds the chart (research / backtested) can be changed freely; once it trades
-    (paper or live), a change needs step-up like any other strategy change."""
+def _checked_params(name: str, body: StrategyParamsBody, c: Ctx) -> dict[str, Any]:
     if not STRATEGY_NAME.match(name):
         raise HTTPException(422, {"error": "invalid_name"})
     for k, v in body.params.items():
@@ -803,9 +805,48 @@ async def put_strategy_params(
         if isinstance(v, list) and (len(v) > 20 or any(len(x) > 40 for x in v)):
             raise HTTPException(422, {"error": "invalid_params", "detail": k[:40]})
     try:
-        params = validate_params(name, body.params, c.st.settings.trade_symbol_list)
+        return validate_params(name, body.params, c.st.settings.trade_symbol_list)
     except InvalidParams as e:
         raise HTTPException(422, {"error": "invalid_params", "detail": str(e)}) from None
+
+
+@router.put("/strategies/{name}/paper-params")
+async def put_paper_params(
+    name: str,
+    body: StrategyParamsBody,
+    c: Ctx = Depends(ctx),  # noqa: B008
+) -> dict[str, Any]:
+    """Save a strategy's PAPER settings only (what it trades with in the paper state). No step-up
+    while paper is simulated; where paper sends testnet orders it asks, as before."""
+    params = _checked_params(name, body, c)
+    before = await c.st.pool.fetchrow("SELECT * FROM strategies WHERE name = $1", name)
+    if before is None or name not in STRATEGY_SCHEMAS:
+        raise HTTPException(404, {"error": "unknown_strategy"})
+    if before["state"] == "paper" and _sends_orders("paper"):
+        c.require_stepup("changing the settings of a paper strategy that sends testnet orders")
+    r = await c.st.pool.fetchrow(
+        "UPDATE strategies SET paper_params = $2::jsonb, paper_updated_at = now(),"
+        " paper_updated_by = $3 WHERE name = $1 RETURNING *",
+        name,
+        jsonx.dumps(params).decode(),
+        c.actor,
+    )
+    await c.audit(
+        "api.strategy_paper_params", name, before=jload(before["paper_params"]), after=params
+    )
+    return _strategy_row(r)
+
+
+@router.put("/strategies/{name}/params")
+async def put_strategy_params(
+    name: str,
+    body: StrategyParamsBody,
+    c: Ctx = Depends(ctx),  # noqa: B008
+) -> dict[str, Any]:
+    """Save a strategy's live settings (e.g. from the chart's indicator panel). A strategy that
+    only feeds the chart (research / backtested) can be changed freely; once it trades
+    (paper or live), a change needs step-up like any other strategy change."""
+    params = _checked_params(name, body, c)
     before = await c.st.pool.fetchrow("SELECT * FROM strategies WHERE name = $1", name)
     if before is not None and before["state"] in TRADING_STATES:
         c.require_stepup(f"changing the settings of a {before['state']} strategy")
@@ -823,4 +864,4 @@ async def put_strategy_params(
         before=jload(before["params"]) if before else None,
         after=params,
     )
-    return dict(r) | {"params": jload(r["params"])}
+    return _strategy_row(r)

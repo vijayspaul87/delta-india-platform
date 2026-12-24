@@ -28,8 +28,8 @@ the autopilot and Jarvis books stay paper until the owner turns each one live.
 - Paper apart from live: the challenge (History -> Challenge, engine/analysis/challenge.py), the
   nightly paper tuner (engine/analysis/papertuner.py, writes `strategies.paper_params` only) and
   the Weekly review page (`/review`, api/routes/review.py) with Undo and the live suggestions.
-  Open for the owner: for a strategy in the paper state, the Strategies page edits `params` (the
-  live settings), which its paper trades do not read (`paper_params` since migration 0067).
+  Strategies -> Settings edits the paper and the live set apart; proven paper settings become a
+  copy-to-live card (engine/analysis/papertolive.py: 10 paper trades + the backtest rule).
 - AI spend pill (web/src/components/AiSpend.tsx, `GET /jarvis/budget`): on the chart's top
   line at 1500 px and wider, otherwise floating by the Explain / Ask buttons.
 - What's happening (engine/analysis/story.py, web/src/components/ChartStory.tsx): the chart's

@@ -2,13 +2,13 @@ import { useMemo, useState } from "react";
 import { put, type Strategy } from "../api";
 import { IndicatorPanel } from "../components/IndicatorPanel";
 import { BacktestPanel } from "../components/BacktestPanel";
-import { StrategyForm, type StrategySchema } from "../components/StrategyForm";
+import { changedKeys, StrategyForm, type StrategySchema } from "../components/StrategyForm";
 import {
   cleanSettings,
   STRATEGY_NAME as INDICATOR,
   type BayesSettings,
 } from "../indicator/bayes";
-import { Badge, Card, Empty, ErrorText, toast } from "../components/ui";
+import { Badge, Card, Empty, ErrorText, Tabs, toast } from "../components/ui";
 import { time } from "../format";
 import { useAction, useQuery } from "../hooks";
 import { BASE, navigate } from "../router";
@@ -247,13 +247,9 @@ export function Strategies({ name }: { name?: string } = {}) {
                 onSaved={() => q.reload()}
               />
             ) : selected.schema ? (
-              <StrategyForm
-                name={selected.name}
-                schema={selected.schema as unknown as StrategySchema}
-                params={(selected.params ?? {}) as Record<string, unknown>}
-                trading={["paper", "live_small", "live"].includes(
-                  selected.state,
-                )}
+              <TwoSettings
+                key={selected.name}
+                s={selected}
                 onSaved={() => q.reload()}
               />
             ) : (
@@ -271,6 +267,82 @@ export function Strategies({ name }: { name?: string } = {}) {
       <Card title="Backtests">
         {q.data && <BacktestPanel strategies={q.data} />}
       </Card>
+    </>
+  );
+}
+
+/** Settings where paper and live differ, in words: "Trailing stop: paper 8, live 10". */
+export function paperVsLive(
+  schema: StrategySchema,
+  live: Record<string, unknown>,
+  paper: Record<string, unknown>,
+): string[] {
+  const a = { ...schema.defaults, ...live };
+  const b = { ...schema.defaults, ...paper };
+  const say = (f: StrategySchema["fields"][number], v: unknown) =>
+    typeof v === "boolean"
+      ? v
+        ? "on"
+        : "off"
+      : (Array.isArray(v) ? v : [v])
+          .map((x) => f.labels?.[String(x)] ?? String(x))
+          .join(" + ");
+  return changedKeys(schema.fields, a, b).map((k) => {
+    const f = schema.fields.find((x) => x.key === k)!;
+    return `${f.label}: paper ${say(f, b[k])}, live ${say(f, a[k])}`;
+  });
+}
+
+/** A strategy's paper and live settings, one form at a time; opens on the set it trades with. */
+export function TwoSettings({
+  s,
+  onSaved,
+}: {
+  s: Strategy;
+  onSaved: () => void;
+}) {
+  const [paper, setPaper] = useState(s.state === "paper");
+  const schema = s.schema as unknown as StrategySchema;
+  const live = (s.params ?? {}) as Record<string, unknown>;
+  const papers = (s.paper_params ?? live) as Record<string, unknown>;
+  const diff = paperVsLive(schema, live, papers);
+  const inUse =
+    s.state === "paper"
+      ? "Now trading on the paper settings."
+      : ["live", "live_small"].includes(s.state)
+        ? "Now trading on the live settings."
+        : "Not trading now. Paper uses the paper settings, live the live ones.";
+  return (
+    <>
+      <Tabs
+        tabs={[
+          ["paper", "Paper settings"],
+          ["live", "Live settings"],
+        ]}
+        value={paper ? "paper" : "live"}
+        onChange={(v) => setPaper(v === "paper")}
+      />
+      <p className="small muted">{inUse}</p>
+      <div className="small" data-testid="paper-vs-live">
+        {diff.length === 0 ? (
+          <p className="muted">Paper and live are the same.</p>
+        ) : (
+          <ul>
+            {diff.map((d) => (
+              <li key={d}>{d}</li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <StrategyForm
+        key={paper ? "paper" : "live"}
+        name={s.name}
+        schema={schema}
+        params={paper ? papers : live}
+        paper={paper}
+        trading={TRADING.includes(s.state)}
+        onSaved={onSaved}
+      />
     </>
   );
 }

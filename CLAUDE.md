@@ -20,6 +20,12 @@ action when it only takes risk away, and a propose card for anything looser or r
 Jarvis tool that places orders or loosens on its own. Details: the `ship` checklist and
 docs/JARVIS.md §3.
 
+The goal (owner, 2026-12): profit over time, with small losses and big wins; no daily trade cap.
+Paper settings may change by themselves every day from what the data teaches. Live settings change
+only when the owner approves a card. The owner reviews once a week (the Weekly review page), so the
+app must run without daily input, and alerts must keep working when Claude is off. Never claim an
+edge that is not proven after fees.
+
 Workflow:
 - Work on `main` and push there (agreed with the owner). Don't open pull requests unless asked.
 - Ask the owner before each push (CI and deploys take time; they may have more to bundle

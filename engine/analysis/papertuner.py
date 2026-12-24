@@ -1,6 +1,7 @@
 """The paper tuner: once a day, the strategies in the paper state improve their own PAPER
 settings. The live settings (strategies.params) are never written here; they change only when
-the owner approves a card (the weekly tune-up, engine/analysis/tuneup.py).
+the owner approves a card (the weekly tune-up, tuneup.py, or a proven paper setting,
+papertolive.py).
 
 The same knob search and the same rule as the weekly tune-up, run on the paper settings: a
 variant is taken only when it has at least MIN_TRADES trades, gains at least MIN_GAIN R per trade
@@ -20,7 +21,7 @@ import logging
 from datetime import UTC, datetime
 from typing import Any
 
-from engine.analysis import tuneup
+from engine.analysis import papertolive, tuneup
 from engine.strategies.registry import SCHEMAS, InvalidParams, strategy_name, validate
 
 log = logging.getLogger(__name__)
@@ -80,8 +81,9 @@ async def _apply(pool: Any, name: str, before: dict[str, Any], after: dict[str, 
         if lid is None:
             return None
         await con.execute(
-            "UPDATE strategies SET paper_params = $2::jsonb WHERE name = $1",
-            name, json.dumps(after),
+            "UPDATE strategies SET paper_params = $2::jsonb, paper_updated_at = $3,"
+            " paper_updated_by = 'paper tuner' WHERE name = $1",
+            name, json.dumps(after), now,
         )  # fmt: skip
         return int(lid)
 
@@ -120,8 +122,11 @@ async def tune_one(pool: Any, name: str, now: datetime) -> dict[str, Any]:
     return out | {"verdict": "changed", "note": f"{evidence['title']}. {why}", "change": lid}
 
 
-async def daily(pool: Any, now: datetime | None = None) -> list[dict[str, Any]] | None:
-    """The day's pass over every strategy in the paper state; None when it already ran."""
+async def daily(
+    pool: Any, now: datetime | None = None, bus: Any = None
+) -> list[dict[str, Any]] | None:
+    """The day's pass over every strategy in the paper state, then the cards for paper settings
+    that proved themselves (papertolive); None when it already ran."""
     now = now or datetime.now(UTC)
     day = now.astimezone(UTC).date()
     if not await pool.fetchval(
@@ -141,6 +146,11 @@ async def daily(pool: Any, now: datetime | None = None) -> list[dict[str, Any]] 
             log.exception("paper tuning failed", extra={"strategy": r["name"]})
             out.append({"strategy": r["name"], "verdict": "failed", "note": str(e)[:200],
                         "change": None})  # fmt: skip
+    try:
+        for x in await papertolive.propose(pool, bus, now):
+            log.info("paper to live", extra=x)
+    except Exception:
+        log.exception("copy-to-live check failed")
     failed = any(x["verdict"] == "failed" for x in out)
     await pool.execute(
         "UPDATE paper_tuning_runs SET status = $2, results = $3::jsonb WHERE day = $1",
@@ -159,9 +169,9 @@ async def _swap(pool: Any, log_id: int, actor: str, *, undone: bool) -> tuple[bo
             return False, f"Already undone: {title}." if undone else f"Already in place: {title}."
         now_, to = (r["after"], r["before"]) if undone else (r["before"], r["after"])
         done = await con.fetchval(
-            "UPDATE strategies SET paper_params = $2::jsonb WHERE name = $1"
-            " AND paper_params = $3::jsonb RETURNING 1",
-            r["strategy"], to, now_,
+            "UPDATE strategies SET paper_params = $2::jsonb, paper_updated_at = now(),"
+            " paper_updated_by = $4 WHERE name = $1 AND paper_params = $3::jsonb RETURNING 1",
+            r["strategy"], to, now_, actor,
         )  # fmt: skip
         if done is None:
             return False, (
@@ -208,7 +218,7 @@ async def last_run(pool: Any) -> dict[str, Any] | None:
 
 
 async def suggestions(pool: Any) -> list[dict[str, Any]]:
-    """The weekly tune-up's cards for LIVE settings that wait for the owner. Read-only: approving
+    """The cards for LIVE settings (weekly tune-up, copy to live) that wait. Read-only: approving
     one goes through the Strategies route (POST /jarvis/proposals/{id}/approve)."""
     rows = await pool.fetch(
         "SELECT p.id, p.ts, p.symbol AS strategy, p.title, p.why, p.args, p.expires_at, s.state"

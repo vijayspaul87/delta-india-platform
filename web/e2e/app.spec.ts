@@ -413,7 +413,11 @@ test("strategies board lists the registered strategies", async ({ page }) => {
   await expireStepUp(page.request);
   await form.getByRole("button", { name: "Save 2 changes" }).click();
   await answerStepUp(page); // a paper (trading) strategy: changes ask for a code
-  await expect(page.getByText("mtf_trend: 2 settings saved")).toBeVisible();
+  await expect(page.getByText("mtf_trend (paper): 2 settings saved")).toBeVisible();
+  // the live settings are another set: untouched, and the differences are listed
+  await expect(page.getByTestId("paper-vs-live")).toContainText("Limit order valid (bars): paper 4, live");
+  await page.getByRole("tab", { name: "Live settings" }).click();
+  await expect(form.getByLabel("Limit order valid (bars)", { exact: true })).not.toHaveValue("4");
   await page.reload();
   await page
     .getByTestId("strategy-mtf_trend")

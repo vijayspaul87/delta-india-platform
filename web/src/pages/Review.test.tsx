@@ -12,6 +12,9 @@ const models: ModelStatus = {
 };
 
 const data: WeeklyReview = {
+  to_live: [
+    { strategy: "mtf_trend", name: "MTF trend", what: "trailing stop (ATR) 10 -> 8", since: "2026-12-10T20:31:00Z", trades: 4, need: 10, avg_r: 0.4 },
+  ],
   models,
   days: 7,
   changes: [
@@ -69,6 +72,14 @@ describe("weekly review", () => {
     expect(calls).toContain("POST /jarvis/proposals/9/approve");
   });
 
+  it("shows how far paper settings are from a card, with nothing to press", async () => {
+    await show(data);
+    const t = screen.getByTestId("to-live");
+    expect(t.textContent).toContain("trailing stop (ATR) 10 -> 8. 4 of 10 paper trades since");
+    expect(t.textContent).toContain("+0.40R each");
+    expect(t.querySelectorAll("button")).toHaveLength(0);
+  });
+
   it("shows the Claude models, with nothing to press", async () => {
     await show(data);
     const m = screen.getByTestId("models");
@@ -80,7 +91,7 @@ describe("weekly review", () => {
   });
 
   it("says so when there is nothing", async () => {
-    await show({ days: 7, changes: [], last_run: null, suggestions: [], models: { ...models, switches: [], check: null } });
+    await show({ days: 7, to_live: [], changes: [], last_run: null, suggestions: [], models: { ...models, switches: [], check: null } });
     expect(screen.getByText("Nothing to decide.")).toBeTruthy();
     expect(screen.getByText("No paper changes in this period.")).toBeTruthy();
     expect(screen.getByText("None: every model answered.")).toBeTruthy();

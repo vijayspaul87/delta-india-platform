@@ -364,15 +364,17 @@ async def strategy_tuneup(c: Ctx, a: dict[str, Any]) -> str:
 
 async def paper_changes(c: Ctx, a: dict[str, Any]) -> str:
     """What the daily paper tuner changed (engine/analysis/papertuner.py), with the evidence."""
-    from engine.analysis import papertuner
+    from engine.analysis import papertolive, papertuner
 
     days = max(1, min(int(a.get("days") or 7), 90))
     rows = await papertuner.changes(c.pool, days, 20)
+    said = papertuner.changes_text(
+        rows, await papertuner.last_run(c.pool), await papertuner.suggestions(c.pool)
+    )
     return (
         f"Paper settings changed by the daily tuner, last {days} days (paper only; the live"
-        " settings change only when the owner approves):\n"
-    ) + papertuner.changes_text(
-        rows, await papertuner.last_run(c.pool), await papertuner.suggestions(c.pool)
+        f" settings change only when the owner approves):\n{said}\n"
+        + papertolive.text(await papertolive.progress(c.pool))
     )
 
 
@@ -1702,7 +1704,8 @@ TOOLS: tuple[Tool, ...] = (
     Tool("paper_changes", "read", "What the daily paper tuner changed: each strategy in the paper"
          " state re-tested every night, one setting at a time, the winner saved to its PAPER"
          " settings only; each change's id, before / after R in both halves, undone or not;"
-         " and the live suggestions waiting for the owner (the Weekly review page).",
+         " the live suggestions waiting for the owner (the Weekly review page); and which paper"
+         " settings differ from live and how far they are from a copy-to-live card.",
          _obj({"days": {"type": "integer", "minimum": 1, "maximum": 90}}), paper_changes),
     Tool("model_status", "read", "Which Claude model each AI task uses now, the fallback order when"
          " a model is gone, recent switches and the weekly model check. Read-only: only the"

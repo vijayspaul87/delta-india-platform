@@ -38,12 +38,14 @@ export function StrategyForm({
   schema,
   params,
   trading,
+  paper = false,
   onSaved,
 }: {
   name: string;
   schema: StrategySchema;
   params: Record<string, unknown>;
   trading: boolean;
+  paper?: boolean; // the paper settings instead of the live ones
   onSaved: () => void;
 }) {
   const saved: Record<string, unknown> = { ...schema.defaults, ...params };
@@ -56,8 +58,8 @@ export function StrategyForm({
   const save = () =>
     a.run(async () => {
       const body = Object.fromEntries(schema.fields.map((f) => [f.key, value[f.key]]));
-      await put(`/strategies/${encodeURIComponent(name)}/params`, { params: body });
-      toast("ok", `${name}: ${changed.length} setting${changed.length === 1 ? "" : "s"} saved`);
+      await put(`/strategies/${encodeURIComponent(name)}/${paper ? "paper-params" : "params"}`, { params: body });
+      toast("ok", `${name}${paper ? " (paper)" : ""}: ${changed.length} setting${changed.length === 1 ? "" : "s"} saved`);
       setEdits(null);
       onSaved();
     });
@@ -185,7 +187,9 @@ export function StrategyForm({
         </button>
       </div>
       <p className="muted small">
-        {trading
+        {paper
+          ? "Paper trades only: your live settings are not touched. The nightly paper tuner may improve these further."
+          : trading
           ? "This strategy trades: saving asks you to confirm it's you."
           : "Not trading yet: saving needs no code. Once it trades (paper or live), changes ask you to confirm it's you."}
       </p>

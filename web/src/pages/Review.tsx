@@ -32,7 +32,19 @@ export interface WeeklyReview {
   changes: PaperChange[];
   last_run: { ts: string; status: string; results: { strategy: string; verdict: string; note: string }[] } | null;
   suggestions: Suggestion[];
+  to_live: ToLive[];
   models: ModelStatus;
+}
+
+/** Paper settings that differ from live, and how far their proof is. */
+export interface ToLive {
+  strategy: string;
+  name: string;
+  what: string;
+  since: string;
+  trades: number;
+  need: number;
+  avg_r: number | null;
 }
 
 export interface ModelStatus {
@@ -133,6 +145,23 @@ export function Review() {
             </div>
           ))}
         </div>
+        {d && d.to_live.length > 0 && (
+          <div data-testid="to-live">
+            <h4>Paper settings on the way to live</h4>
+            <p className="muted small">
+              A card appears above after {d.to_live[0]?.need} paper trades that make money and a backtest that beats
+              your live settings.
+            </p>
+            <ul className="small">
+              {d.to_live.map((t) => (
+                <li key={t.strategy}>
+                  <b>{t.name}</b>: {t.what}. {t.trades} of {t.need} paper trades since {time(t.since)}
+                  {t.avg_r === null ? "" : `, ${t.avg_r > 0 ? "+" : ""}${t.avg_r.toFixed(2)}R each`}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </Card>
       <Card
         title="Paper settings the app changed"

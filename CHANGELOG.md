@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### Added (paper and live settings side by side; copy to live)
+- Strategies -> Settings has two tabs, **Paper settings** and **Live settings**, and lists what
+  differs between them. Each tab saves only its own set. Until now the page edited the live
+  settings even for a strategy in the paper state, whose paper trades do not read them. On the
+  live server, saving paper settings needs no code.
+- **Copy to live**: when paper settings prove themselves you get a card (Weekly review page and
+  Jarvis) to copy them to live. Proven means at least 10 paper trades since they last changed,
+  with a positive average R after fees, and a 180-day backtest that beats your live settings.
+  Nothing is copied until you approve. Your risk %, contract cap and symbol are never part of it.
+  A rejected card does not come back for 30 days.
+- The Weekly review page and Jarvis ("paper changes") show how far each paper setting is.
+- Migration 0073.
+
 ### Added (Claude checks STRONG alerts before they reach your phone)
 - Each STRONG conviction alert gets one short look from Claude first. "Send": it goes out with
   Claude's reason on the card. "Hold": it does not go to the phone or the channel; the idea stays

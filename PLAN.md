@@ -187,6 +187,15 @@ class Strategy:
   restores the settings from before if nothing changed them since; an undone change is not made
   again for 30 days. `paper_tuning_runs`: one row per pass. Jarvis: `paper_changes` (read),
   `paper_undo` (paper tier).
+- **Paper and live settings** (`strategies.paper_params` / `params`): the Strategies page edits
+  either. `PUT /strategies/{name}/paper-params` writes the paper ones only (same validation,
+  audited; step-up only where paper sends testnet orders). Any change to them restarts
+  `paper_updated_at` (migration 0073).
+- **Copy to live** (`engine/analysis/papertolive.py`, after the nightly paper tuner): paper settings
+  that differ from live become a `strategy_params` card when they have >= 10 closed paper trades
+  since `paper_updated_at` with a positive average R after fees AND beat the live settings in the
+  backtest by `tuneup.passes`. Symbol, risk % and max contracts are never copied. Never applied on
+  its own; a rejected card waits 30 days.
 - **Weekly review page** (`/review`, api/routes/review.py): `GET /review/weekly` (paper changes with
   evidence, the last pass, pending `strategy_params` cards, the Claude models in use), `POST /review/paper/{id}/undo` (paper
   settings only: no step-up, audited). A live suggestion is approved through

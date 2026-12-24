@@ -23,6 +23,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -92,9 +93,16 @@ def passes(base: dict[str, Any], r: dict[str, Any]) -> bool:
     )
 
 
-def tune(one_min: list[Bar], p: MtfParams, start: int) -> dict[str, Any]:
-    """Backtest `p` and its one-knob variants on `one_min` (warm-up included); trades from
-    `start` on count. Returns base, every variant tried and the best winner (or None)."""
+def row(base: dict[str, Any], r: dict[str, Any]) -> dict[str, Any]:
+    """A backtest's numbers next to `base`, as `passes` reads them."""
+    a = r["all"]
+    return {"gain": round(a["avg_r"] - base["all"]["avg_r"], 3), "trades": a["trades"],
+            "avg_r": a["avg_r"], "first": r["first"], "second": r["second"],
+            "max_dd_pct": a["max_dd_pct"]}  # fmt: skip
+
+
+def _runner(one_min: list[Bar], p: MtfParams, start: int) -> Callable[[MtfParams], dict[str, Any]]:
+    """Backtests of `p` and its one-knob variants (same timeframes) on `one_min`."""
     ltf = resample(one_min, p.ltf_minutes)
     if ltf and ltf[-1].time + p.ltf_minutes * 60 > one_min[-1].time + 60:
         ltf = ltf[:-1]  # the unfinished last bar
@@ -112,6 +120,18 @@ def tune(one_min: list[Bar], p: MtfParams, start: int) -> dict[str, Any]:
         trades = [t for t in res.trades if t.entry_time >= start]
         return _halves(trades, split, res.start_equity)
 
+    return run
+
+
+def measure(one_min: list[Bar], p: MtfParams, start: int) -> dict[str, Any]:
+    """Backtest one set of settings: {all, first, second}."""
+    return _runner(one_min, p, start)(p)
+
+
+def tune(one_min: list[Bar], p: MtfParams, start: int) -> dict[str, Any]:
+    """Backtest `p` and its one-knob variants on `one_min` (warm-up included); trades from
+    `start` on count. Returns base, every variant tried and the best winner (or None)."""
+    run = _runner(one_min, p, start)
     base = run(p)
     tried, best = [], None
     for knob, values in (*EXIT_KNOBS.items(), *ENTRY_KNOBS.items()):
@@ -122,16 +142,11 @@ def tune(one_min: list[Bar], p: MtfParams, start: int) -> dict[str, Any]:
             q = replace(p, **{knob: v})
             if not _valid(q):
                 continue
-            r = run(q)
-            a, b = r["all"], base["all"]
-            gain = round(a["avg_r"] - b["avg_r"], 3)
-            row = {"knob": knob, "from": now, "to": v, "gain": gain,
-                   "trades": a["trades"], "avg_r": a["avg_r"], "first": r["first"],
-                   "second": r["second"], "max_dd_pct": a["max_dd_pct"]}  # fmt: skip
-            row["ok"] = passes(base, row)
-            tried.append(row)
-            if row["ok"] and (best is None or gain > best["gain"]):
-                best = row
+            t = {"knob": knob, "from": now, "to": v, **row(base, run(q))}
+            t["ok"] = passes(base, t)
+            tried.append(t)
+            if t["ok"] and (best is None or t["gain"] > best["gain"]):
+                best = t
     return {"base": base, "tried": tried, "best": best}
 
 

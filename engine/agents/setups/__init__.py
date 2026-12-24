@@ -460,7 +460,7 @@ class SetupsAgent:
 
         async def go() -> None:
             try:
-                await papertuner.daily(self.pool, now)
+                await papertuner.daily(self.pool, now, self.bus)
             except Exception:
                 self.stats["errors"] += 1
                 log.exception("paper tuner failed")

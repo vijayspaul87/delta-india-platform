@@ -447,6 +447,9 @@ export interface Strategy {
   state: string;
   paused: boolean;
   params: Json;
+  paper_params?: Json;
+  paper_updated_at?: string;
+  paper_updated_by?: string | null;
   updated_at: string;
   updated_by: string | null;
   description?: string | null;
