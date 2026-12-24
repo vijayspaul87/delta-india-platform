@@ -90,7 +90,7 @@ async def test_a_halted_circuit_refuses_and_paper_is_off_switchable(pg_pool, bus
             " take_profit, risk_usd, setup_id, opened_at, closed_at, result, r_mult)"
             " VALUES ('paper', 'jarvis', 'XAUTUSD', 'buy', 1, 4000, 3990, 4020, 5, $1, $2, $2,"
             " 'sl', -1)",
-            f"x{i}", now - timedelta(hours=3 - i),
+            f"x{i}", now - timedelta(minutes=10 - i),  # all today, whatever the hour
         )  # fmt: skip
     s = settings()
     try:
@@ -98,7 +98,7 @@ async def test_a_halted_circuit_refuses_and_paper_is_off_switchable(pg_pool, bus
                               target=4020, setup="other", reason="x")  # fmt: skip
         raise AssertionError("should be refused")
     except book.Refused as e:
-        assert "circuit breaker says HALTED" in str(e) and "losing_streak" in str(e)
+        assert "circuit breaker says HALTED" in str(e) and "daily_loss" in str(e)
     try:
         off = settings(jarvis_paper=False)
         await book.open_trade(pg_pool, bus, off, symbol="XAUTUSD", side="buy", stop=3990,
