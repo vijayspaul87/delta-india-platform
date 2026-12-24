@@ -14,7 +14,8 @@ def variant(**kw):
 
 
 def pick(*rows, banned=frozenset()):
-    return P.pick("mtf_trend", "BTCUSD", {"base": BASE, "tried": list(rows)}, set(banned))
+    got = P.winners("mtf_trend", "BTCUSD", {"base": BASE, "tried": list(rows)}, set(banned))
+    return got[0] if got else None
 
 
 def test_a_variant_better_everywhere_is_taken() -> None:

@@ -23,8 +23,9 @@ the autopilot and Jarvis books stay paper until the owner turns each one live.
 ## What is built (pointers, newest first)
 
 - Quality book (engine/analysis/qualitybook.py, docs/strategies/quality_book.md): MTF trend + Club on
-  paper, 2-3 trades a week. Next: the paper tuner and the tune-up judge settings on 180 days only;
-  the two-year test shows such settings can lose on older prices, so test them there too.
+  paper, 2-3 trades a week. The paper tuner, the
+  tune-up and copy to live now also need a gain on older prices (tuneup.check_older); the server needs
+  about two years of BTCUSD 1m candles for it (`server.sh history 770`).
 - Morning verdict card (engine/analysis/morning.py, 06:00 IST, no AI) and Claude's send / hold
   review of STRONG alerts (engine/analysis/conviction.py `ask_claude`, `market_calls.review`).
   After a few weeks: ask Jarvis for the conviction board and see whether the held ideas lost.

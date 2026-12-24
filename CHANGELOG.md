@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Changed (settings must also hold on older prices)
+- The nightly paper tuner takes a new setting only when it also beats the current one on older
+  prices, up to two years back, that its search never saw. Before, the last 180 days decided alone.
+- The same check now stands before every card that suggests a LIVE setting (the Sunday tune-up and
+  copy to live).
+- The Weekly review page and Jarvis (`paper_changes`) say why a setting was refused.
+- It needs older candles: with fewer than 100 days before the window nothing is changed, and the
+  note gives the command (`bash scripts/server.sh history 770`).
+- Tested on the past (docs/strategies/quality_book.md): fewer changes, but tuning itself has not
+  been shown to add profit.
+
 ### Added (quality book: few trades, only what held up)
 - Bot -> Overview has a **Quality book (paper)** card: the paper strategies that made money on
   prices they were not tuned on, MTF trend and Club, with one position per symbol at a time.

@@ -172,7 +172,9 @@ class Strategy:
   form is backtested on the last 180 days (shorter if less history, at least 60), then one
   setting at a time is moved (trail, break-even, fixed target, value-area filter, strong close).
   A variant wins only with >= 30 trades, >= +0.05R per trade after fees, better in both halves
-  of the window and a drawdown no more than a quarter deeper; the best winner is a Jarvis card
+  of the window and a drawdown no more than a quarter deeper, and then only if it also gains
+  >= +0.05R (>= 30 trades, same drawdown rule) on the prices before the window, up to 730 days back
+  (`check_older`; not enough older candles = no change); the best winner is a Jarvis card
   (`strategy_params`, 7 days) with the numbers, approved through PUT /strategies/{name}/params
   (step-up when the strategy trades). Never applied on its own. Results in `strategy_tuneups`.
   Alert kinds: a kind whose BUY / SELL calls reached 2R in < 30 % of >= 20 graded calls (60 days)
@@ -181,7 +183,7 @@ class Strategy:
   (`alert_trust` card). Jarvis: `strategy_tuneup` (read), `doubt_alert_kind` (safe).
 - **Paper tuner** (`engine/analysis/papertuner.py`, daily 20:30 UTC / 02:00 IST in the setups
   agent, never at the same time as the weekly tune-up; migration 0069): strategies in the paper
-  state only. The weekly tune-up's search and its one rule (`tuneup.passes`) on the PAPER settings;
+  state only. The weekly tune-up's search and its rules (`tuneup.passes`, then `tuneup.check_older`) on the PAPER settings;
   the winner is written to `strategies.paper_params`, never `params`, in one transaction with its
   row in `paper_tuning_log` (before, after, evidence; unique per strategy and UTC day). `undo`
   restores the settings from before if nothing changed them since; an undone change is not made
@@ -194,7 +196,7 @@ class Strategy:
 - **Copy to live** (`engine/analysis/papertolive.py`, after the nightly paper tuner): paper settings
   that differ from live become a `strategy_params` card when they have >= 10 closed paper trades
   since `paper_updated_at` with a positive average R after fees AND beat the live settings in the
-  backtest by `tuneup.passes`. Symbol, risk % and max contracts are never copied. Never applied on
+  backtest by `tuneup.passes` and on older prices by `tuneup.check_older`. Symbol, risk % and max contracts are never copied. Never applied on
   its own; a rejected card waits 30 days.
 - **Weekly review page** (`/review`, api/routes/review.py): `GET /review/weekly` (paper changes with
   evidence, the last pass, pending `strategy_params` cards, the Claude models in use), `POST /review/paper/{id}/undo` (paper

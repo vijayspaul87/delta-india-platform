@@ -1706,7 +1706,8 @@ TOOLS: tuple[Tool, ...] = (
          _obj({"symbol": SYM, "days": {"type": "integer", "minimum": 1, "maximum": 365}}),
          call_scorecard),
     Tool("strategy_tuneup", "read", "The weekly tune-up: each strategy re-tested on the last 180"
-         " days one setting at a time (kept, proposed change with before / after R, too few"
+         " days one setting at a time, a winner checked on older prices too (kept, proposed"
+         " change with before / after R, too few"
          " trades) and which alert kinds are doubted (their calls say WAIT).", _obj(),
          strategy_tuneup),
     Tool("paper_changes", "read", "What the daily paper tuner changed: each strategy in the paper"

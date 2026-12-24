@@ -37,6 +37,15 @@ async def pool(pg_pool, monkeypatch):
         ]
 
     monkeypatch.setattr(tuneup, "load_1m", history)
+
+    async def older(pool, symbol, p, until, now):  # the same winner on older prices
+        def run(q):
+            a = round(1 - q.trail_atr / 20, 3)
+            return {"all": {"trades": 50, "avg_r": a, "max_dd_pct": 4.0}, "first": a, "second": a}
+
+        return run, 500
+
+    monkeypatch.setattr(tuneup, "load_older", older)
     monkeypatch.setattr(tuneup, "tune", tuned)
     await pg_pool.execute("UPDATE strategies SET state = 'research'")
     await pg_pool.execute(
@@ -150,3 +159,77 @@ async def test_the_agent_runs_it_once_a_day_after_its_hour(pool, bus):
     a._tuning = None
     await a._maybe_papertune(late)
     assert a._tuning is None
+
+
+def old_prices(avg, trades=50, dd=4.0, days=500):
+    """load_older: `avg`: trail -> average R on the older prices."""
+
+    async def older(pool, symbol, p, until, now):
+        def run(q):
+            a = avg[q.trail_atr]
+            return {"all": {"trades": trades, "avg_r": a, "max_dd_pct": dd if a > 0.2 else 4.0},
+                    "first": a, "second": a}  # fmt: skip
+
+        return (run if days >= tuneup.MIN_DAYS else None), days
+
+    return older
+
+
+@pytest.mark.parametrize(
+    ("older", "verdict", "why"),
+    [
+        (old_prices({12.0: 0.2, 10.0: 0.1}), "keep", "did not clearly help on the 500 days before"),
+        (old_prices({12.0: 0.2, 10.0: 0.21}), "keep", "(+0.21R vs +0.20R now, 50 trades)"),
+        (old_prices({12.0: 0.2, 10.0: 0.5}, trades=20), "keep", "too few trades on the 500 days"),
+        (old_prices({12.0: 0.2, 10.0: 0.5}, dd=9.0), "keep", "drawdown was much deeper"),
+        (old_prices({}, days=20), "no_data", "server.sh history 770"),
+    ],
+)
+async def test_a_winner_that_fails_on_older_prices_is_not_taken(
+    pool, monkeypatch, older, verdict, why
+):
+    monkeypatch.setattr(tuneup, "load_older", older)
+    (r,) = await P.daily(pool)
+    assert r["verdict"] == verdict and why in r["note"] and "not taken" in r["note"]
+    assert await settings(pool) == (LIVE, PAPER)
+    assert r["note"] in P.changes_text([], await P.last_run(pool), [])  # Jarvis can say why
+
+
+async def test_the_next_best_is_taken_when_the_best_fails_on_older_prices(pool, monkeypatch):
+    def two(one_min, p, start):
+        res = tuned(one_min, p, start)
+        t = res["tried"][0]
+        return res | {"tried": [t | {"to": 6.0, "gain": 0.4}, t | {"to": 8.0}]}
+
+    monkeypatch.setattr(tuneup, "tune", two)
+    monkeypatch.setattr(tuneup, "load_older", old_prices({12.0: 0.2, 6.0: -0.3, 8.0: 0.3}))
+    await P.daily(pool)
+    assert (await settings(pool))[1]["trail_atr"] == 8.0
+    (c,) = await P.changes(pool)
+    assert "It also held on the 500 days before: +0.30R vs +0.20R now" in c["evidence"]["why"]
+
+
+async def test_older_candles_come_from_before_the_window(pg_pool):
+    """The real loader: only candles before the window tested, merged into the strategy's bars."""
+    from engine.strategies.mtf import MtfParams
+
+    now = datetime(2026, 6, 1, tzinfo=UTC)
+    until = now - timedelta(days=100)
+    for since, step, n in ((until - timedelta(days=110), 30, 48 * 110), (until, 30, 48 * 5)):
+        await pg_pool.execute(
+            "INSERT INTO candles (symbol, resolution, ts, open, high, low, close, volume, is_mark,"
+            " source) SELECT 'BTCUSD', '1m', $1::timestamptz + make_interval(mins => i * $2),"
+            " 100, 101, 99, 100, 1, false, 'rest' FROM generate_series(0, $3 - 1) i",
+            since, step, n,
+        )  # fmt: skip
+    p = MtfParams.from_params({"symbol": "BTCUSD"})
+    end = int(until.timestamp())
+    run, days = await tuneup.load_older(pg_pool, "BTCUSD", p, end, now)
+    assert run is not None and days == 110 - tuneup.WARM_DAYS
+    first, bars = await tuneup.load_resampled(
+        pg_pool, "BTCUSD", until - timedelta(days=200), until, [30, 240]
+    )
+    assert first == int((until - timedelta(days=110)).timestamp())
+    assert len(bars[30]) == 48 * 110 and len(bars[240]) == 6 * 110
+    assert max(b.time for b in bars[30]) < end
+    assert (await tuneup.load_older(pg_pool, "XAUTUSD", p, end, now)) == (None, 0)

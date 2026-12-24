@@ -2,11 +2,12 @@
 copied without the owner's approval: the card is the same kind (strategy_params) as the weekly
 tune-up's, saved through the Strategies route with its step-up.
 
-Proven means both, for the paper settings exactly as they are now:
+Proven means all of this, for the paper settings exactly as they are now:
 - forward: at least PROOF_TRADES paper trades opened and closed since they last changed, with a
   positive average R after fees (the bot ledger);
 - backtest: better than the LIVE settings on the last tuneup.DAYS days by the tune-up's own rule
-  (tuneup.passes: enough trades, a real gain after fees, both halves, drawdown).
+  (tuneup.passes: enough trades, a real gain after fees, both halves, drawdown), and better
+  than them on older prices too, up to two years back (tuneup.check_older).
 
 Never copied: the symbol and the size settings (risk %, max contracts). R says nothing about how
 much to risk, so size stays the owner's. A rejected card is not repeated for REJECT_DAYS.
@@ -130,17 +131,22 @@ async def _check(pool: Any, bus: Any, p: dict[str, Any], now: datetime) -> dict[
             f"good on paper, but the {span}-day backtest does not clearly beat live"
             f" ({r['avg_r']:+.2f}R vs {base['all']['avg_r']:+.2f}R)"
         )
+    (old,) = await tuneup.check_older(pool, a.symbol, a, [b], start, now)
+    if not old["ok"]:
+        return no(f"good on paper and on the last {span} days, but {old['why']}")
     why = (
         f"Paper: {p['trades']} trades since {p['since']:%d %b}, {p['avg_r']:+.2f}R each after fees."
         f" Backtest, last {span} days: {r['avg_r']:+.2f}R per trade vs"
         f" {base['all']['avg_r']:+.2f}R with the live settings, better in both halves; drawdown"
-        f" {r['max_dd_pct']:.1f}% vs {base['all']['max_dd_pct']:.1f}%. Your risk % and contract"
+        f" {r['max_dd_pct']:.1f}% vs {base['all']['max_dd_pct']:.1f}%. It also held"
+        f" {old['why']}. Your risk % and contract"
         " cap stay as they are. Past results, no promise."
     )
     pid = await tuneup._propose(
         pool, bus, "strategy_params", name, p["args"],
         f"Copy to live: {p['name']}: {p['what']}", why,
-        json.dumps({"base": base, "paper": r, "trades": p["trades"], "avg_r": p["avg_r"]}),
+        json.dumps({"base": base, "paper": r, "older": old, "trades": p["trades"],
+                    "avg_r": p["avg_r"]}),
     )  # fmt: skip
     if pid is None:
         return no("another card for this strategy is waiting")

@@ -32,6 +32,15 @@ async def pool(pg_pool, monkeypatch):
         return [Bar(t, 1, 1, 1, 1, 1), Bar(t + 60, 1, 1, 1, 1, 1)]
 
     monkeypatch.setattr(tuneup, "load_1m", history)
+
+    async def older(pool, symbol, p, until, now):  # the same winner on older prices
+        def run(q):
+            a = round(1 - q.trail_atr / 20, 3)
+            return {"all": {"trades": 50, "avg_r": a, "max_dd_pct": 4.0}, "first": a, "second": a}
+
+        return run, 500
+
+    monkeypatch.setattr(tuneup, "load_older", older)
     monkeypatch.setattr(tuneup, "measure", measured({10.0: 0.2, 8.0: 0.4}))
     await pg_pool.execute("DELETE FROM bot_trades")
     await pg_pool.execute("DELETE FROM jarvis_proposals")
@@ -81,6 +90,7 @@ async def test_a_proven_setting_is_a_card_and_live_stays(pool):
     assert card["title"] == "Copy to live: MTF trend: trailing stop (ATR) 10 -> 8"
     assert "10 trades since" in card["why"] and "+0.60R each after fees" in card["why"]
     assert "+0.40R per trade vs +0.20R with the live settings" in card["why"]
+    assert "It also held on the 500 days before: +0.60R vs +0.50R now" in card["why"]
     live = await pool.fetchval("SELECT params FROM strategies WHERE name = 'mtf_trend'")
     assert json.loads(live) == LIVE
     (x,) = await L.propose(pool)
@@ -99,6 +109,19 @@ async def test_good_paper_trades_are_not_enough_alone(pool, monkeypatch):
     await trades(pool, L.PROOF_TRADES, 2)
     monkeypatch.setattr(tuneup, "measure", measured({10.0: 0.2, 8.0: 0.21}))
     assert "does not clearly beat live" in await note(pool)
+
+
+async def test_no_card_when_it_loses_on_older_prices(pool, monkeypatch):
+    async def older(pool, symbol, p, until, now):
+        def run(q):
+            r = -0.1 if q.trail_atr == 8.0 else 0.1
+            return {"all": {"trades": 50, "avg_r": r, "max_dd_pct": 4.0}, "first": r, "second": r}
+
+        return run, 500
+
+    monkeypatch.setattr(tuneup, "load_older", older)
+    await trades(pool, L.PROOF_TRADES, 0.6)
+    assert "did not clearly help on the 500 days before" in await note(pool)
 
 
 async def test_nothing_to_copy(pool):

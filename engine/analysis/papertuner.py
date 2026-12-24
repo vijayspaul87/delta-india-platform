@@ -6,8 +6,9 @@ papertolive.py).
 The same knob search and the same rule as the weekly tune-up, run on the paper settings: a
 variant is taken only when it has at least MIN_TRADES trades, gains at least MIN_GAIN R per trade
 after fees, beats the paper settings now in BOTH halves of the window and does not deepen the
-drawdown beyond DD_SLACK (tuneup.passes). One knob, at most one change per strategy per day (the
-table enforces it). A change that was undone is not tried again for BAN_DAYS.
+drawdown beyond DD_SLACK (tuneup.passes), and then also beats them on older prices, up to two years
+back (tuneup.check_older; no older candles: no change). One knob, at most one change per strategy
+per day (the table enforces it). A change that was undone is not tried again for BAN_DAYS.
 
 Every change is a row in paper_tuning_log with the settings before and after and the numbers;
 `undo` puts the settings from before back. Rules only, no AI; runs in the setups agent.
@@ -34,12 +35,12 @@ def load(v: Any) -> Any:
     return json.loads(v) if isinstance(v, str | bytes) else v
 
 
-def pick(
+def winners(
     name: str, symbol: str, res: dict[str, Any], banned: set[tuple[str, Any]]
-) -> dict[str, Any] | None:
-    """The best variant that passes every rule, is allowed by the strategy's form and was not
-    undone lately; None keeps the settings."""
-    best = None
+) -> list[dict[str, Any]]:
+    """The variants that pass every rule on the window, are allowed by the strategy's form and
+    were not undone lately, best first. Older prices decide next (tuneup.first_that_holds)."""
+    out = []
     for r in res["tried"]:
         if not tuneup.passes(res["base"], r) or (r["knob"], r["to"]) in banned:
             continue
@@ -47,9 +48,8 @@ def pick(
             validate(name, {r["knob"]: r["to"]}, [symbol])
         except InvalidParams:
             continue
-        if best is None or r["gain"] > best["gain"]:
-            best = r
-    return best
+        out.append(r)
+    return sorted(out, key=lambda r: -r["gain"])
 
 
 async def _banned(pool: Any, name: str, now: datetime) -> set[tuple[str, Any]]:
@@ -109,7 +109,11 @@ async def tune_one(pool: Any, name: str, now: datetime) -> dict[str, Any]:
     n = res["base"]["all"]["trades"]
     if n < tuneup.MIN_TRADES:
         return out | {"verdict": "too_few", "note": f"only {n} trades in {span} days"}
-    best = pick(name, p.symbol, res, await _banned(pool, name, now))
+    good = winners(name, p.symbol, res, await _banned(pool, name, now))
+    best, no = await tuneup.first_that_holds(pool, p.symbol, p, good, start, now)
+    if best is None and no is not None:
+        return out | {"verdict": "no_data" if no["older"]["missing"] else "keep",
+                      "note": tuneup.refused(no, span)}  # fmt: skip
     if best is None:
         avg = res["base"]["all"]["avg_r"]
         return out | {"note": f"no setting beat the paper ones in both halves ({avg:+.2f}R now)"}
@@ -247,6 +251,11 @@ def changes_text(
         )  # fmt: skip
         lines.append(f"Last pass {run['ts']:%d %b} ({run['status']}): "
                      f"{kept or 'no strategy is in the paper state'}.")  # fmt: skip
+        lines += [
+            f"- {strategy_name(x['strategy'])}: {x['note']}"
+            for x in run["results"]
+            if "not taken" in (x.get("note") or "")
+        ]
     cards = "; ".join(f"card #{w['id']} {w['title']}" for w in waiting) or "none"
     lines.append(f"Live suggestions waiting for the owner (Weekly review page): {cards}")
     return "\n".join(lines)

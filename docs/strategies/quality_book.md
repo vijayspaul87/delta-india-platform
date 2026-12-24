@@ -23,3 +23,19 @@ Limits: 53 Club trades prove little; MTF trend's +0.14R is thin and had a 17.7R 
 replay scores each closed 15m candle, without Claude's signal and with funding taken as not crowded,
 so the live alerts can differ: they are paper-traded as `conviction` to find out. On gold (8 months)
 STRONG alerts lost 0.15R a trade over 266 trades and nothing had enough winning trades to include.
+
+## Does the tuner help? (2026-12-24)
+
+Replayed at five dates 60 days apart (Feb to Oct 2026) for the four tuned strategies, from their
+default settings: tune, then trade the next 60 days. Total R of those 60 days against leaving the
+settings alone:
+
+| | Changes made | Next 60 days, against no change |
+|---|---|---|
+| Last 180 days only (before) | 13 of 20 | -5.3R |
+| Also better on older prices (now) | 10 of 20 | -6.6R |
+
+Both are small against the spread of single results (+8R to -6R), so this shows neither harm nor
+gain: tuning is not a proven source of profit. At the early dates only 60 to 120 days of older
+prices existed; the server's check will have up to 18 months. The minimum gain on older prices
+(+0.05R) was added after this replay and changes none of its results.

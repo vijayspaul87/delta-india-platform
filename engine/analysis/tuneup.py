@@ -6,9 +6,12 @@ last DAYS of 1m candles, then one knob at a time is moved (exits: trail, break-e
 target; entries: value-area filter, strong close). A variant wins only when it has at least
 MIN_TRADES trades, beats the settings now by at least MIN_GAIN R per trade after fees, beats
 them in BOTH halves of the window (not one lucky stretch), and does not deepen the drawdown by
-more than a quarter. The best winner goes to the owner as a Jarvis card (kind strategy_params)
-with the before / after numbers; approving saves it through the Strategies route (step-up when
-the strategy trades). One knob a week: small, checked steps, not a re-fit of everything.
+more than a quarter. It must then also beat them on OLDER prices, up to OLD_DAYS back, which the
+search never saw (`check_older`): settings that only fit the last months lose on the rest
+(docs/strategies/quality_book.md). The best winner goes to the owner as a Jarvis card (kind
+strategy_params) with the before / after numbers; approving saves it through the Strategies
+route (step-up when the strategy trades). One knob a week: small, checked steps, not a re-fit of
+everything.
 
 Alert kinds (engine/analysis/verdict.py): a kind whose BUY / SELL calls rarely reach 2R is
 doubted at once (its calls become WAIT: less risk, undo on the Jarvis screen); a doubted kind
@@ -32,7 +35,7 @@ from engine.analysis import verdict
 from engine.backtest.report import stats
 from engine.backtest.sim import Costs, sim_config, simulate
 from engine.common.trading.streams import ALERTS
-from engine.strategies.data import load_1m
+from engine.strategies.data import load_1m, load_resampled
 from engine.strategies.mtf import MtfParams, evaluate
 from engine.strategies.registry import SCHEMAS, strategy_name
 from engine.strategies.ta import Bar, resample
@@ -41,6 +44,7 @@ log = logging.getLogger(__name__)
 
 DAYS = 180  # the window tested (plus the indicators' warm-up before it)
 WARM_DAYS = 40
+OLD_DAYS = 730  # how far back the check on older prices goes (before the window tested)
 MIN_DAYS = 60  # less history than this (after the warm-up): not tested
 MIN_TRADES = 30
 MIN_GAIN = 0.05  # R per trade, after fees
@@ -108,7 +112,12 @@ def _runner(one_min: list[Bar], p: MtfParams, start: int) -> Callable[[MtfParams
         ltf = ltf[:-1]  # the unfinished last bar
     htf = resample(one_min, p.htf_minutes)
     zone = resample(one_min, p.zone_minutes) if p.zone_minutes else None
-    split = start + (one_min[-1].time - start) // 2
+    return _bars_runner(ltf, htf, zone, start, one_min[-1].time)
+
+
+def _bars_runner(ltf: list[Bar], htf: list[Bar], zone: list[Bar] | None, start: int,
+                 end: int) -> Callable[[MtfParams], dict[str, Any]]:  # fmt: skip
+    split = start + (end - start) // 2
     evs: dict[tuple[Any, ...], Any] = {}
 
     def run(q: MtfParams) -> dict[str, Any]:
@@ -150,6 +159,93 @@ def tune(one_min: list[Bar], p: MtfParams, start: int) -> dict[str, Any]:
     return {"base": base, "tried": tried, "best": best}
 
 
+def _frames(p: MtfParams) -> tuple[int, int, int]:
+    return p.ltf_minutes, p.htf_minutes, p.zone_minutes or 0
+
+
+async def load_older(
+    pool: Any, symbol: str, p: MtfParams, until: int, now: datetime
+) -> tuple[Callable[[MtfParams], dict[str, Any]] | None, int]:
+    """(backtests on the prices before `until`, days covered): from OLD_DAYS back, or as far as
+    the candles go. None with less than MIN_DAYS."""
+    end = datetime.fromtimestamp(until, UTC)
+    since = now - timedelta(days=OLD_DAYS + WARM_DAYS)
+    first, bars = await load_resampled(pool, symbol, since, end, [m for m in _frames(p) if m])
+    if first is None:
+        return None, 0
+    start = first + WARM_DAYS * 86400
+    span = (until - start) // 86400
+    if span < MIN_DAYS:
+        return None, max(0, span)
+    zone = bars[p.zone_minutes] if p.zone_minutes else None
+    return _bars_runner(bars[p.ltf_minutes], bars[p.htf_minutes], zone, start, until), span
+
+
+async def check_older(
+    pool: Any, symbol: str, p: MtfParams, variants: list[MtfParams], until: int, now: datetime
+) -> list[dict[str, Any]]:
+    """`p` against each variant on the prices before `until`: {ok, days, avg_r, base_avg_r,
+    trades, why}. Not enough older candles or trades is never a pass."""
+    run, days = await load_older(pool, symbol, p, until, now)
+    out = []
+    for q in variants:
+        mine, theirs = run, run
+        if run is not None and _frames(q) != _frames(p):  # copy to live can change timeframes
+            theirs, _ = await load_older(pool, symbol, q, until, now)
+        if mine is None or theirs is None:
+            why = (
+                f"it cannot be checked on older prices: only {days} days of older {symbol} candles"
+                f" (needs {MIN_DAYS}; run bash scripts/server.sh history"
+                f" {OLD_DAYS + WARM_DAYS})"
+            )
+            out.append({"ok": False, "days": days, "missing": True, "why": why})
+            continue
+        base = await asyncio.to_thread(mine, p)
+        r = row(base, await asyncio.to_thread(theirs, q))
+        b = base["all"]
+        few = min(r["trades"], b["trades"]) < MIN_TRADES
+        deep = r["max_dd_pct"] > b["max_dd_pct"] * DD_SLACK + 1
+        numbers = f"{r['avg_r']:+.2f}R vs {b['avg_r']:+.2f}R now, {r['trades']} trades"
+        ok = False
+        if few:
+            why = f"too few trades on the {days} days before ({r['trades']})"
+        elif r["gain"] < MIN_GAIN:
+            why = f"it did not clearly help on the {days} days before ({numbers})"
+        elif deep:
+            why = (
+                f"its drawdown was much deeper on the {days} days before"
+                f" ({r['max_dd_pct']:.1f}% vs {b['max_dd_pct']:.1f}%)"
+            )
+        else:
+            ok, why = True, f"on the {days} days before: {numbers}"
+        out.append({"ok": ok, "days": days, "missing": False, "avg_r": r["avg_r"],
+                    "base_avg_r": b["avg_r"], "trades": r["trades"], "why": why})  # fmt: skip
+    return out
+
+
+async def first_that_holds(
+    pool: Any, symbol: str, p: MtfParams, winners: list[dict[str, Any]], until: int, now: datetime
+) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    """(the best of `winners` that also beats `p` on older prices, with its numbers; else the
+    best one that was refused). `winners`: variants that passed the window tested."""
+    if not winners:
+        return None, None
+    winners = sorted(winners, key=lambda r: -r["gain"])
+    olds = await check_older(
+        pool, symbol, p, [replace(p, **{w["knob"]: w["to"]}) for w in winners], until, now
+    )
+    done = [w | {"older": o} for w, o in zip(winners, olds, strict=True)]
+    return next((w for w in done if w["older"]["ok"]), None), done[0]
+
+
+def refused(w: dict[str, Any], days: int) -> str:
+    """Why the best variant of the window was not taken, in words."""
+    return (
+        f"{WORDS[w['knob']]} {_fmt(w['from'])} -> {_fmt(w['to'])} looked better on the last"
+        f" {days} days, but {w['older']['why']}: not taken"
+    )
+
+
 def _saved_params(name: str, raw: Any) -> MtfParams:
     defaults = SCHEMAS[name][1]
     saved = json.loads(raw) if isinstance(raw, str | bytes) else dict(raw or {})
@@ -169,7 +265,8 @@ def explain(name: str, res: dict[str, Any], days: int) -> tuple[str, str]:
         f" ({w['trades']} vs {b['all']['trades']} trades); better in both halves"
         f" ({w['first']:+.2f} / {w['second']:+.2f} vs {b['first']:+.2f} / {b['second']:+.2f});"
         f" drawdown {w['max_dd_pct']:.1f}% vs {b['all']['max_dd_pct']:.1f}%."
-        " Past results, after fees; one setting at a time."
+        + (f" It also held {w['older']['why']}." if w.get("older") else "")
+        + " Past results, after fees; one setting at a time."
     )
     return title, why
 
@@ -229,8 +326,13 @@ async def tune_strategies(
         else:
             res = await asyncio.to_thread(tune, one_min, p, start)
             n = res["base"]["all"]["trades"]
+            ok = [r for r in res["tried"] if r["ok"]] if n >= MIN_TRADES else []
+            res["best"], no = await first_that_holds(pool, sym, p, ok, start, now)
             if n < MIN_TRADES:
                 row |= {"verdict": "too_few", "note": f"only {n} trades in {span} days"}
+            elif res["best"] is None and no is not None:
+                row |= {"verdict": "no_data" if no["older"]["missing"] else "keep",
+                        "note": refused(no, span)}  # fmt: skip
             elif res["best"] is None:
                 row |= {"verdict": "keep", "note": "no setting beat the current ones in both"
                         f" halves ({res['base']['all']['avg_r']:+.2f}R per trade now)"}  # fmt: skip
@@ -286,7 +388,7 @@ async def tune_alerts(pool: Any, bus: Any = None) -> list[dict[str, Any]]:
 
 async def weekly(pool: Any, bus: Any = None) -> str:
     """Both, and the summary posted to the alerts."""
-    lines = ["**Strategies** (last 180 days, one setting at a time):"]
+    lines = ["**Strategies** (last 180 days, then checked on older prices; one setting at a time):"]
     for r in await tune_strategies(pool, bus):
         icon = {"proposed": "💡", "keep": "✅", "too_few": "⏳", "no_data": "⚠️"}[r["verdict"]]
         lines.append(f"{icon} {strategy_name(r['strategy'])}: {r['note']}")

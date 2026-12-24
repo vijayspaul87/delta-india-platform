@@ -33,6 +33,15 @@ async def test_tuneup_cards_and_alert_trust(api, monkeypatch):
         return [Bar(t, 1, 1, 1, 1, 1), Bar(int(now.timestamp()) - 60, 1, 1, 1, 1, 1)]
 
     monkeypatch.setattr(tuneup, "load_1m", history)
+
+    async def older(pool, symbol, p, until, now):  # the same winner on older prices
+        def run(q):
+            a = round(1 - q.trail_atr / 20, 3)
+            return {"all": {"trades": 50, "avg_r": a, "max_dd_pct": 4.0}, "first": a, "second": a}
+
+        return run, 500
+
+    monkeypatch.setattr(tuneup, "load_older", older)
     monkeypatch.setattr(tuneup, "tune", lambda one, p, start: win(p))
     text = await tuneup.weekly(pool, bus)
     assert "💡 MTF trend: Last 180 days: +0.35R per trade vs +0.20R now" in text
