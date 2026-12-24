@@ -63,3 +63,84 @@ async def test_conviction_runs_without_the_subscription(pg_pool, bus, monkeypatc
     await agent.convictions(datetime.now(UTC))
     alerts = [d for _, k, d in await bus.read(ALERTS) if k == C.SOURCE]
     assert len(alerts) == 1 and alerts[0]["symbol"] == "BTCUSD"
+    # sent, and it says that Claude did not look at it
+    assert alerts[0]["review"] == "not reviewed by Claude (it is off)"
+    assert alerts[0]["title"].endswith("not reviewed by Claude")
+    assert "not reviewed by Claude" in alerts[0]["verdict_card"]
+    saved = await pg_pool.fetchval("SELECT review FROM market_calls WHERE source = $1", C.SOURCE)
+    assert saved == "not reviewed by Claude (it is off)"
+
+
+async def reviewed(pg_pool, bus, monkeypatch, reply, *, fail=False, trends=None, rounds=1):
+    """The reviewer agent with a fake Claude: (its calls, the alerts sent, the saved rows)."""
+    from datetime import UTC, datetime, timedelta
+
+    from engine.agents.reviewer import ReviewerAgent
+    from engine.analysis import trend
+    from engine.tests.integration.test_reviewer_agent import FakeClaude, settings
+
+    async def fake_report(_pool, sym):
+        return rep(sym, trends or {"daily": 1, "4h": 1, "1h": 1, "15m": 1})
+
+    monkeypatch.setattr(trend, "load_report", fake_report)
+    claude = FakeClaude(reply, fail=fail)
+    agent = ReviewerAgent(settings(ai_checkin_symbols="BTCUSD"), pg_pool, bus, client=claude)
+    for i in range(rounds):
+        await agent.convictions(datetime.now(UTC) + timedelta(minutes=10 * i))
+    alerts = [d for _, k, d in await bus.read(ALERTS) if k == C.SOURCE]
+    rows = await pg_pool.fetch("SELECT * FROM market_calls WHERE source = $1", C.SOURCE)
+    return claude.calls, alerts, rows
+
+
+async def test_hold_keeps_the_paper_row_and_sends_nothing(pg_pool, bus, monkeypatch):
+    calls, alerts, rows = await reviewed(
+        pg_pool, bus, monkeypatch, {"verdict": "hold", "reason": "Too late to enter."}, rounds=3
+    )
+    assert alerts == []
+    assert len(calls) == 1  # asked once, also when the next rounds see the same idea
+    assert "STRONG BUY BTCUSD" in calls[0]["messages"][0]["content"]
+    assert len(rows) == 1 and rows[0]["review"] == "hold: Too late to enter."
+    assert rows[0]["call"] == "BUY" and rows[0]["outcome"] is None  # graded later like the others
+    assert rows[0]["title"].endswith("held by Claude")
+    from engine.jarvis import tools as T
+
+    _, said, ok = await T.run_tool(T.Ctx(pg_pool, bus, None), "conviction_board", {})
+    assert ok and "Held back by Claude (paper only): 1, 0 graded" in said
+    assert "hold: Too late to enter." in said
+
+
+async def test_send_goes_out_with_the_reason(pg_pool, bus, monkeypatch):
+    calls, alerts, rows = await reviewed(
+        pg_pool, bus, monkeypatch, {"verdict": "send", "reason": "All trends agree."}
+    )
+    assert len(calls) == len(alerts) == len(rows) == 1
+    assert alerts[0]["review"] == rows[0]["review"] == "send: All trends agree."
+    assert "send: All trends agree." in alerts[0]["verdict_card"]
+    assert "not reviewed" not in alerts[0]["title"]
+
+
+async def test_a_failed_review_sends_the_labelled_alert(pg_pool, bus, monkeypatch):
+    _, alerts, rows = await reviewed(pg_pool, bus, monkeypatch, None, fail=True)
+    assert len(alerts) == 1 and alerts[0]["review"] == "not reviewed by Claude (declined)"
+    assert rows[0]["review"] == alerts[0]["review"]
+
+
+async def test_medium_is_never_reviewed(pg_pool, bus, monkeypatch):
+    trends = {"4h": 1, "1h": -1, "15m": -1}  # 4h (+2), level (+1), funding (+1) = 4
+    calls, alerts, rows = await reviewed(
+        pg_pool, bus, monkeypatch, {"verdict": "hold", "reason": "x"}, trends=trends
+    )
+    assert calls == [] and alerts == []
+    assert len(rows) == 1 and rows[0]["review"] is None and rows[0]["confidence"] == "medium"
+
+
+async def test_same_price_later_is_a_new_idea(pg_pool, bus):
+    strong = {"BTCUSD": rep("BTCUSD", {"daily": 1, "4h": 1, "1h": 1, "15m": 1})}
+    await C.run(pg_pool, bus, strong, ALERTS)
+    await pg_pool.execute(
+        "UPDATE market_calls SET created_at = created_at - interval '1 day',"
+        " alert_id = 'BTCUSD:buy:100:STRONG'"
+    )
+    await C.run(pg_pool, bus, strong, ALERTS)
+    assert await C.run(pg_pool, bus, strong, ALERTS) == []  # recorded, so not repeated
+    assert await pg_pool.fetchval("SELECT count(*) FROM market_calls") == 2

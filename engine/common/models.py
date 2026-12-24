@@ -115,7 +115,7 @@ def tasks(s: Settings) -> dict[str, str]:
     """Every AI task and the model it is set to."""
     return {
         "Analyst and trade reviews": s.ai_model,
-        "Market journal and signals": s.ai_checkin_model or s.ai_model,
+        "Market journal, signals, review of strong alerts": s.ai_checkin_model or s.ai_model,
         "Jarvis: routine thoughts": s.jarvis_model,
         "Jarvis: live money, plan, report": s.jarvis_deep_model,
         "Jarvis: your questions": s.jarvis_ask_model or s.jarvis_deep_model,

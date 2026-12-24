@@ -261,7 +261,8 @@ class ReviewerAgent:
         return done
 
     async def convictions(self, now: datetime) -> list[Any]:
-        """Every 10 minutes: the conviction score for both sides of each symbol (conviction.py)."""
+        """Every 10 minutes: the conviction score for both sides of each symbol (conviction.py).
+        A STRONG one is reviewed by Claude before it goes to the phone, when the AI is on."""
         from engine.analysis import conviction
         from engine.analysis.trend import load_report
 
@@ -281,7 +282,13 @@ class ReviewerAgent:
                 continue
             if rep is not None:
                 reports[sym] = rep
-        return await conviction.run(self.pool, self.bus, reports, ALERTS)
+
+        async def ask(c: conviction.Conviction, market: str) -> tuple[str, str]:
+            return await conviction.ask_claude(self.s, self.pool, c, market, client=self.client)
+
+        return await conviction.run(
+            self.pool, self.bus, reports, ALERTS, reviewer=ask if self.on else None
+        )
 
     async def checkin_minutes(self) -> int:
         """AI_CHECKIN_MINUTES while the Claude plan has room; every BUSY_MINUTES while the

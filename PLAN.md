@@ -208,7 +208,11 @@ class Strategy:
   sides of each symbol scored out of 7 (4h trend required; 1h, 15m, key level, Claude's signal
   within 30 min, funding not crowded against). 5+ STRONG: phone alert (`signal.strong`); 4 MEDIUM:
   paper only. Every idea is saved in `market_calls` and graded like all alerts; one per side per
-  hour. No daily cap. Jarvis: `conviction_board` (read).
+  hour. No daily cap. Before a STRONG alert is sent, one Claude call (`ask_claude`: the market
+  journal's model, fallback included) answers send / hold with a reason: hold = paper only, not
+  sent; off, failed or over 90 s = sent, labelled "not reviewed by Claude". Stored in
+  `market_calls.review` (migration 0072). Jarvis: `conviction_board` (read; the reviews and the
+  R of the held ideas).
 - **Claude's signals** (`engine/analysis/marketjournal.py`, reviewer agent): every check-in
   (10 min per symbol, BTCUSD and XAUTUSD; 30 min while the plan's 5-hour window is >= 70 % or a
   weekly one >= 85 %; cap AI_CHECKIN_DAILY_LIMIT 300) also returns signal BUY / SELL / NO_TRADE

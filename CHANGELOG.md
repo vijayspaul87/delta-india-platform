@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Added (Claude checks STRONG alerts before they reach your phone)
+- Each STRONG conviction alert gets one short look from Claude first. "Send": it goes out with
+  Claude's reason on the card. "Hold": it does not go to the phone or the channel; the idea stays
+  a paper trade, is graded like the others, and the reason is stored.
+- Nothing is blocked silently: when Claude is off, fails or takes over 90 seconds, the alert is
+  sent, labelled "not reviewed by Claude". MEDIUM ideas are never reviewed.
+- Jarvis's `conviction_board` shows each review and how the held ideas did. Migration 0072.
+- Fixed: a conviction idea at the same rounded price as an old one was not recorded, so its
+  alert could repeat every 10 minutes.
+
 ### Added (morning verdict card)
 - Every morning at 06:00 IST one message in Mattermost: yesterday's duels (who won each, in R
   before fees), the last 30 days' totals for the app and for you, who is ahead and why, and at

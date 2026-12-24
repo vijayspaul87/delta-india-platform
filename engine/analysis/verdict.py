@@ -121,11 +121,13 @@ def card(v: dict[str, Any], record: str = "") -> str:
 
 # ---- the record
 async def save(pool: Any, source: str, alert_id: str, symbol: str, v: dict[str, Any],
-               entry: float, stop: float, target: float, title: str = "") -> None:  # fmt: skip
+               entry: float, stop: float, target: float, title: str = "",
+               review: str | None = None) -> None:  # fmt: skip
     await pool.execute(
         "INSERT INTO market_calls (source, alert_id, symbol, call, idea_side, entry, stop,"
-        " target, agree, against, frames, confidence, why, title) VALUES ($1, $2, $3, $4, $5,"
-        " $6, $7, $8, $9, $10, $11, $12, $13, $14) ON CONFLICT (source, alert_id) DO NOTHING",
+        " target, agree, against, frames, confidence, why, title, review) VALUES ($1, $2, $3, $4,"
+        " $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)"
+        " ON CONFLICT (source, alert_id) DO NOTHING",
         source,
         alert_id,
         symbol,
@@ -140,6 +142,7 @@ async def save(pool: Any, source: str, alert_id: str, symbol: str, v: dict[str, 
         v["confidence"],
         v["why"],
         title,
+        review,
     )
 
 

@@ -1,6 +1,11 @@
 """Conviction: the score for one side, the strong / medium grades, the market sentence."""
 
+import asyncio
+
+import pytest
+
 from engine.analysis import conviction as C
+from engine.analysis.tradereview import ReviewError
 from engine.analysis.trend import Frame, Report
 
 
@@ -61,3 +66,44 @@ def test_card_lists_reasons_and_market():
     text = C.card(c, "Trends agree.")
     assert "STRONG BUY" in text and "score 7 of 7" in text and "Claude's signal agrees" in text
     assert "**Market:** Trends agree." in text
+    assert "Claude's review" not in text  # MEDIUM: no review
+    assert "**Claude's review:** send: fine." in C.card(c, "Trends agree.", "send: fine.")
+
+
+def test_review_prompt_has_the_card_facts():
+    c = C.score(rep(ALL_UP), "buy", claude="buy")
+    p = C.review_prompt(c, "Trends agree.")
+    assert "STRONG BUY BTCUSD, score 7 of 7" in p and "- 4h trend agrees (+2)" in p
+    assert "entry 100.0, stop 99.0, target 102.0" in p and "Market: Trends agree." in p
+
+
+def test_parse_review_takes_only_a_clear_answer():
+    assert C.parse_review('{"verdict": "hold", "reason": "RSI is\\n stretched."}') == (
+        "hold", "RSI is stretched.")  # fmt: skip
+    for bad in ("", "hold", "[]", "null", '{"verdict": "hold"}', '{"verdict": "no", "reason": "x"}',
+                '{"verdict": "hold", "reason": " "}'):  # fmt: skip
+        with pytest.raises(ReviewError):
+            C.parse_review(bad)
+
+
+async def test_only_a_clear_hold_stops_an_alert(monkeypatch):
+    c = C.score(rep(ALL_UP), "buy", claude="buy")
+
+    async def says(verdict):
+        return verdict, "Because."
+
+    assert await C._review(lambda *_: says("hold"), c, "") == (False, "hold: Because.")
+    assert await C._review(lambda *_: says("send"), c, "") == (True, "send: Because.")
+    assert await C._review(None, c, "") == (True, "not reviewed by Claude (it is off)")
+
+    async def broken(*_):
+        raise ReviewError("rate limited")
+
+    assert await C._review(broken, c, "") == (True, "not reviewed by Claude (rate limited)")
+
+    async def slow(*_):
+        await asyncio.sleep(5)
+
+    monkeypatch.setattr(C, "REVIEW_S", 0.01)
+    ok, why = await C._review(slow, c, "")
+    assert ok and why.startswith("not reviewed by Claude (no answer in")

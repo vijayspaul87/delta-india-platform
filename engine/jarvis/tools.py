@@ -462,8 +462,8 @@ async def conviction_board(c: Ctx, a: dict[str, Any]) -> str:
     from engine.analysis import conviction
 
     rows = await c.pool.fetch(
-        "SELECT created_at, symbol, idea_side, entry, stop, target, outcome, confidence"
-        " FROM market_calls WHERE source = $1 ORDER BY created_at DESC LIMIT 200",
+        "SELECT created_at, symbol, idea_side, entry, stop, target, outcome, confidence,"
+        " review FROM market_calls WHERE source = $1 ORDER BY created_at DESC LIMIT 200",
         conviction.SOURCE,
     )  # fmt: skip
     graded = [r for r in rows if r["outcome"] in ("target", "stop", "time")]
@@ -478,10 +478,17 @@ async def conviction_board(c: Ctx, a: dict[str, Any]) -> str:
         f" and slippage (fees are about 0.1-0.3R each: judge the trend over time, not one day)."
         f" STRONG graded: {len(strong)}."
     )
+    held = [r for r in rows if (r["review"] or "").startswith("hold")]
+    if held:  # was the veto right? the held ideas are graded like the others
+        done = [r_of[r["outcome"]] for r in held if r["outcome"] in r_of]
+        head += (
+            f" Held back by Claude (paper only): {len(held)}, {len(done)} graded,"
+            f" {sum(done):+.1f}R (below zero = holding them was right)."
+        )
     lines = [
         f"- {r['created_at']:%d %b %H:%M} {r['symbol']} {r['idea_side']} at"
         f" {float(r['entry']):,.1f} stop {float(r['stop']):,.1f} ({r['confidence']}):"
-        f" {r['outcome'] or 'open'}"
+        f" {r['outcome'] or 'open'}" + (f" (Claude's review: {r['review']})" if r["review"] else "")
         for r in rows[:10]
     ]
     return head + "\n" + "\n".join(lines)
@@ -1713,7 +1720,8 @@ TOOLS: tuple[Tool, ...] = (
          morning_verdict),
     Tool("conviction_board", "read", "The conviction score's record: STRONG and MEDIUM paper"
          " trades (7-point score from trends, key level, Claude's signal, funding), graded, with"
-         " the total R over time before fees.", _obj(), conviction_board),
+         " the total R over time before fees, and Claude's review of each STRONG alert (sent, or"
+         " held back as paper only, and why).", _obj(), conviction_board),
     Tool("research_notes", "read", "Last night's research session: AI ideas to improve the alerts"
          " and strategies (skip / keep only a session, side, timeframe agreement...), each tested"
          " by code on the graded calls and closed trades, older and newer half: holds / weak /"
