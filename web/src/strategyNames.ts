@@ -13,6 +13,7 @@ export const STRATEGY_NAMES: Record<string, string> = {
   missed_failed: "Missed: false break (2R)",
   frvp_poc: "FRVP POC retest (2R)",
   club_pullback: "Club: confluence after a deep pullback (2R)",
+  conviction: "STRONG alerts (2R)",
   smc_15m: "Smart money 15m (2R)",
   smc_60m: "Smart money 1h (2R)",
   autopilot: "Autopilot (paper: BTC, gold)",

@@ -520,6 +520,8 @@ async def test_ob_signal_alerts_once_per_fresh_signal(api, monkeypatch):
     import engine.agents.setups as setups_mod
     from engine.agents.setups import SetupsAgent
 
+    # paused by default since migration 0074: the owner turned it back on
+    await api.pool.execute("UPDATE strategies SET paused = false WHERE name = 'missed_retest'")
     now = 1_797_000_000.0
     sig = {"time": int(now) - 900, "close_time": int(now) - 480, "side": "buy", "entry": 45000.0,
            "stop": 44600.0, "risk_points": 400.0, "target_2r": 45800.0, "target_4r": 46600.0,

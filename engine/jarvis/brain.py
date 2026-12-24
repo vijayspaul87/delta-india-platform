@@ -68,6 +68,7 @@ SEEDS: list[tuple[str, re.Pattern[str]]] = [
                                     r"\bwhat did the backtest\b")),
     ("my_book", re.compile(r"\byour (own )?(paper )?(book|trades|record)\b|\bjarvis'?s? book\b")),
     # the signal records: free, whatever the subscription says
+    ("quality_book", re.compile(r"\bquality (book|trades?|strateg(y|ies))\b")),
     ("conviction_board", re.compile(r"\bconviction\b|\bstrong (buy|sell)s?\b|"
                                     r"\bscore\b.*\b(trade|signal)s?\b")),
     ("claude_signals", re.compile(r"\bclaude'?s? (signals?|calls?|buy|sell)\b|\bbuy or sell\b|"

@@ -150,6 +150,7 @@ STRATEGY_NAMES = {
     "smc_240m": "Smart money 4h (2R)",
     "smc_60m_trend": "Smart money 1h with the 4h trend (2R)",
     "club_pullback": "Club: confluence after a deep pullback (2R)",
+    "conviction": "STRONG alerts (2R)",
 }
 
 # The idea alerts traded in paper, one strategy per type (engine/agents/setups): status ->
@@ -171,6 +172,9 @@ SMC_STRATEGIES = {15: "smc_15m", 60: "smc_60m"}
 # The clubbed strategy (engine/analysis/club.py): a confluence idea with the 4h trend after the
 # 4h structure broke against it; paper-traded beside its parent
 CLUB_STRATEGY = "club_pullback"
+
+# STRONG conviction alerts paper-traded with their own record (engine/analysis/conviction.py)
+CONVICTION_STRATEGY = "conviction"
 
 
 def strategy_name(name: str | None) -> str:

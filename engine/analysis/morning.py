@@ -1,8 +1,9 @@
 """The morning verdict: one card a day at 06:00 IST about the challenge, the app against you.
 
-Yesterday's duels (the India day), the running totals of the last 30 days, one line on who is
-ahead and why, and at most one thing that waits for the owner. Rules only, no AI. It reads and
-reports: it never places anything and never changes a setting.
+Yesterday's duels (the India day), what the quality book did (and why, when nothing), the running
+totals of the last 30 days, one line on who is ahead and why, and at most one thing that waits for
+the owner. Rules only, no AI. It reads and reports: it never places anything and never changes a
+setting.
 
 `daily` runs in the reviewer agent's loop, with or without the Claude plan; Jarvis's
 `morning_verdict` tool gives the same text on demand.
@@ -80,7 +81,13 @@ def decision(
     return ""
 
 
-def text(day: datetime, duels: list[dict[str, Any]], board: dict[str, Any], decide: str) -> str:
+def text(
+    day: datetime,
+    duels: list[dict[str, Any]],
+    board: dict[str, Any],
+    decide: str,
+    book: str = "",
+) -> str:
     """The card's text. `day`: any moment of yesterday, India time."""
     label = f"Yesterday's duels ({day:%d %b})"
     if duels:
@@ -95,6 +102,8 @@ def text(day: datetime, duels: list[dict[str, Any]], board: dict[str, Any], deci
             lines.append(f"- and {len(duels) - MAX_DUELS} more (History -> Challenge)")
     else:
         lines = [f"{label}: none (no closed trade of yours had an app call to face)."]
+    if book:
+        lines.append(book)
     app, you = board["app"], board["you"]
     lines += [
         f"Last 30 days: the app {app.total_r:+.1f}R over {app.trades} calls,"
@@ -107,7 +116,7 @@ def text(day: datetime, duels: list[dict[str, Any]], board: dict[str, Any], deci
 
 async def build(pool: Any, now: datetime | None = None) -> str:
     """The card's text now, from the database. Reads only."""
-    from engine.analysis import papertuner
+    from engine.analysis import papertuner, qualitybook
     from engine.common import modelswitch
 
     start, end = yesterday(now or datetime.now(UTC))
@@ -122,7 +131,13 @@ async def build(pool: Any, now: datetime | None = None) -> str:
         await modelswitch.recent(pool, days=1, limit=1),
         await papertuner.changes(pool, days=1),
     )
-    return text(start + IST, [dict(d) for d in duels], await challenge.board(pool, 30), decide)
+    return text(
+        start + IST,
+        [dict(d) for d in duels],
+        await challenge.board(pool, 30),
+        decide,
+        await qualitybook.day_line(pool, start, end),
+    )
 
 
 async def daily(pool: Any, bus: Any, now: datetime | None = None) -> str | None:

@@ -459,6 +459,14 @@ async def morning_verdict(c: Ctx, a: dict[str, Any]) -> str:
     return await morning.build(c.pool)
 
 
+async def quality_book(c: Ctx, a: dict[str, Any]) -> str:
+    """The quality paper book (engine/analysis/qualitybook.py). Read-only."""
+    from engine.analysis import qualitybook
+
+    days = max(1, min(int(a.get("days") or 30), 365))
+    return qualitybook.text(await qualitybook.board(c.pool, days))
+
+
 async def conviction_board(c: Ctx, a: dict[str, Any]) -> str:
     """The conviction record: STRONG and MEDIUM paper trades, graded, and their R over time."""
     from engine.analysis import conviction
@@ -1721,6 +1729,11 @@ TOOLS: tuple[Tool, ...] = (
          " duels between you and the app, the last 30 days' totals in R before fees, who is ahead"
          " and why, and the one thing waiting for the owner's decision, if any.", _obj(),
          morning_verdict),
+    Tool("quality_book", "read", "The quality book: the paper strategies that held up on prices"
+         " they were not tuned on (MTF trend, Club), one position per symbol: trades, win count, R"
+         " after fees, trades a week, which members are trading or paused, and the STRONG alerts'"
+         " own paper record beside it.",
+         _obj({"days": {"type": "integer", "minimum": 1, "maximum": 365}}), quality_book),
     Tool("conviction_board", "read", "The conviction score's record: STRONG and MEDIUM paper"
          " trades (7-point score from trends, key level, Claude's signal, funding), graded, with"
          " the total R over time before fees, and Claude's review of each STRONG alert (sent, or"

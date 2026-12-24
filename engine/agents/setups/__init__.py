@@ -30,10 +30,16 @@ from engine.common.trading.edge import check_edges
 from engine.common.trading.entryguard import entry_block, resolve_blocks
 from engine.common.trading.limits import LimitStore, live_environment
 from engine.common.trading.streams import ALERTS
-from engine.strategies.registry import CLUB_STRATEGY, IDEA_STRATEGIES, SMC_STRATEGIES
+from engine.strategies.registry import (
+    CLUB_STRATEGY,
+    CONVICTION_STRATEGY,
+    IDEA_STRATEGIES,
+    SMC_STRATEGIES,
+)
 from engine.strategies.ta import bucket_start
 
 NOT_PAPER = {"filtered"}  # near misses: a filter rejected them, so they are not traded
+CONVICTION_FRESH_S = 180  # a STRONG alert older than this is not paper-traded at its price
 RESOLVE_EVERY_S = 600  # how often blocked signals are scored (entry_blocks)
 EDGE_EVERY_S = 3600  # how often the edge-fading guard looks (engine/common/trading/edge.py)
 log = logging.getLogger("setups")
@@ -515,6 +521,28 @@ class SetupsAgent:
                 self._smc_bucket[minutes] = bucket
         return opened
 
+    async def conviction_paper(self) -> int:
+        """STRONG alerts (saved by the reviewer agent) as paper trades of the `conviction`
+        strategy: each once, at the alert's price, only while it is fresh. Alerts Claude held
+        back are not traded. Returns how many were opened."""
+        opened = 0
+        for r in await self.pool.fetch(
+            "SELECT symbol, idea_side, entry::float8 AS entry, stop::float8 AS stop,"
+            " target::float8 AS target, extract(epoch FROM created_at)::bigint AS at"
+            " FROM market_calls m WHERE source = 'signal.strong' AND confidence = 'high'"
+            " AND created_at > now() - make_interval(secs => $1)"
+            " AND coalesce(review, '') NOT LIKE 'hold:%' AND NOT EXISTS (SELECT 1"
+            " FROM bot_trades WHERE setup_id ="
+            " $2 || ':' || m.symbol || ':' || extract(epoch FROM m.created_at)::bigint)"
+            " ORDER BY created_at",
+            float(CONVICTION_FRESH_S), CONVICTION_STRATEGY,
+        ):  # fmt: skip
+            s = {"side": r["idea_side"], "entry": r["entry"], "stop": r["stop"],
+                 "target_2r": r["target"], "time": r["at"]}  # fmt: skip
+            if await self._paper_idea(CONVICTION_STRATEGY, r["symbol"], s):
+                opened += 1
+        return opened
+
     async def _paper_idea(
         self, strategy: str, sym: str, s: dict[str, Any]
     ) -> dict[str, Any] | None:
@@ -581,6 +609,11 @@ class SetupsAgent:
             except Exception:
                 self.stats["errors"] += 1
                 log.exception("smc paper check failed")
+            try:
+                await self.conviction_paper()
+            except Exception:
+                self.stats["errors"] += 1
+                log.exception("conviction paper check failed")
             if time.time() - self._resolved >= RESOLVE_EVERY_S:
                 self._resolved = time.time()
                 try:  # score blocked signals: what the entry guards saved or missed

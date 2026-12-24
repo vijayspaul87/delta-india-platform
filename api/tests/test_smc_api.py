@@ -61,6 +61,8 @@ async def test_smc_signals_paper_traded_with_their_record(api):
     await api.create_user()
     await api.login()
     pool = api.pool
+    # paused by default since migration 0074: the owner turned it back on
+    await pool.execute("UPDATE strategies SET paused = false WHERE name = 'smc_15m'")
     await _store(pool, "BTCUSD", _story(), datetime.now(UTC))
     d = (await api.req("GET", "/market/smc?symbol=BTCUSD&minutes=15&days=2")).json()
     sig = d["signals"][0]

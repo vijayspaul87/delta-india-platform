@@ -1337,6 +1337,19 @@ test("theme picker: black by default, others remembered", async ({ page }) => {
   await page.getByLabel("Theme").selectOption("black");
 });
 
+test("bot overview: the quality book says who is in it and that it is early", async ({
+  page,
+}) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await nav(page, "Bot");
+  const book = page.getByTestId("quality-book");
+  await expect(book).toContainText("MTF trend");
+  await expect(book).toContainText("watched, not in the book");
+  await expect(book).toContainText("Too few trades to judge");
+  errs.check();
+});
+
 test("bot library opens a strategy's settings; a setting is saved", async ({
   page,
 }) => {

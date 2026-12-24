@@ -17,10 +17,10 @@ from pydantic import BaseModel, Field
 
 from api.deps import Ctx, ctx, jload
 from engine.agents.setups.bot import Bot
-from engine.analysis import paper
+from engine.analysis import paper, qualitybook
 from engine.analysis.entry import StrategyParams
 from engine.common.trading.streams import ALERTS
-from engine.strategies.registry import CLUB_STRATEGY, SMC_STRATEGIES
+from engine.strategies.registry import CLUB_STRATEGY, CONVICTION_STRATEGY, SMC_STRATEGIES
 
 router = APIRouter(tags=["bot"])
 
@@ -156,8 +156,19 @@ IDEA_STRATEGY_NAMES = [
     *IDEA_KINDS.values(),
     "confluence_strong",
     CLUB_STRATEGY,
+    CONVICTION_STRATEGY,
     *SMC_STRATEGIES.values(),
 ]
+
+
+@router.get("/bot/quality")
+async def bot_quality(
+    days: int = Query(30, ge=1, le=365),
+    c: Ctx = Depends(ctx),  # noqa: B008
+) -> dict[str, Any]:
+    """The quality book (engine/analysis/qualitybook.py): paper trades of the strategies that held
+    up out of sample, one position per symbol, R after fees. Read-only."""
+    return await qualitybook.board(c.st.pool, days)
 
 
 @router.get("/bot/ideas")

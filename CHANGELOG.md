@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+### Added (quality book: few trades, only what held up)
+- Bot -> Overview has a **Quality book (paper)** card: the paper strategies that made money on
+  prices they were not tuned on, MTF trend and Club, with one position per symbol at a time.
+  It shows the result in R after fees, trades a week, and whether each strategy is running.
+- Expect 2 to 3 trades a week, not 1 to 2 a day. The two-year test
+  (docs/strategies/quality_book.md) showed that adding OB bands and OB zones loses money before
+  the months their settings were tuned on.
+- The morning card says what the book did yesterday and, when it did nothing, why.
+- STRONG alerts are now opened as paper trades with their own record (Bot -> Ideas). Before, they
+  were only graded, although this changelog called them paper trades. They are not in the
+  quality book: replayed over two years without Claude they lost a little after fees.
+- Smart money 15m, FRVP and the missed retests stop paper trading (clear losers after fees). Their
+  alerts stay, and you can turn each back on in Bot -> Ideas. Autopilot was left alone: it already
+  skips a setup by itself when the nightly replay loses.
+- Jarvis: ask "how is the quality book" (`quality_book`, free answer). Migration 0074.
+
 ### Added (paper and live settings side by side; copy to live)
 - Strategies -> Settings has two tabs, **Paper settings** and **Live settings**, and lists what
   differs between them. Each tab saves only its own set. Until now the page edited the live

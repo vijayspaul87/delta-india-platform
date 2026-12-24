@@ -315,6 +315,7 @@ def test_signal_records_are_free_brain_rules():
         ("show the paper tuner", "paper_changes"),
         ("anything in the weekly review", "paper_changes"),
         ("how is the challenge going", "challenge_board"),
+        ("how is the quality book", "quality_book"),
         ("morning", "morning_verdict"),
         ("daily verdict", "morning_verdict"),
         ("how did yesterday go", "morning_verdict"),

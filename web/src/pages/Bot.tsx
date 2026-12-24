@@ -10,6 +10,7 @@ import {
   toast,
 } from "../components/ui";
 import { BotAnalysis } from "../components/BotAnalysis";
+import { QualityBook } from "../components/QualityBook";
 import { BotLeaderboard } from "../components/BotLeaderboard";
 import { AutopilotPanel } from "../components/AutopilotPanel";
 import { IdeasPanel } from "../components/IdeasPanel";
@@ -960,6 +961,7 @@ export function BotPage() {
         {tab === "strategies" && b && (
           <StrategyLibrary b={b} onDone={q.reload} />
         )}
+        {tab === "overview" && <QualityBook />}
         {tab === "overview" && <BotLeaderboard />}
         {tab === "autopilot" && <AutopilotPanel />}
         {tab === "ideas" && (

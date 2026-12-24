@@ -41,6 +41,7 @@ from engine.common.trading.models import Action, OrderIntent, OrderKind
 from engine.common.trading.streams import ALERTS, submit_intent
 from engine.strategies.registry import (
     CLUB_STRATEGY,
+    CONVICTION_STRATEGY,
     IDEA_STRATEGIES,
     SMC_STRATEGIES,
     strategy_name,
@@ -55,6 +56,7 @@ NOT_BOT = [
     *SMC_STRATEGIES.values(),
     "confluence_strong",
     CLUB_STRATEGY,
+    CONVICTION_STRATEGY,
     "autopilot",
     "jarvis",
 ]

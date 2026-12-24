@@ -213,6 +213,12 @@ class Strategy:
   `strategy_params` card, else a model switch of the last day, else a paper change that can be
   undone). Once a day by a Redis nx key; not sent after 06:30 UTC. Reads only. Jarvis:
   `morning_verdict` (read).
+- **Quality book** (`engine/analysis/qualitybook.py`, `GET /bot/quality`, Bot -> Overview): a
+  selection of existing paper trades (MTF trend, Club), one open per symbol, first filled first;
+  no second ledger, no daily quota. Members are those positive before AND inside the tuning period
+  on two years of candles (docs/strategies/quality_book.md). The morning card has its line. STRONG
+  alerts are paper-traded as `conviction` by the setups agent (within 3 min, once, not when Claude
+  held them), watched beside the book. Migration 0074. Jarvis: `quality_book` (read).
 - **Conviction score** (`engine/analysis/conviction.py`, reviewer agent every 10 min): both
   sides of each symbol scored out of 7 (4h trend required; 1h, 15m, key level, Claude's signal
   within 30 min, funding not crowded against). 5+ STRONG: phone alert (`signal.strong`); 4 MEDIUM:

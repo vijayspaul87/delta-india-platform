@@ -11,11 +11,12 @@ major news) and Claude's latest 10-minute signal. Every BUY / SELL idea gets a s
   +1  funding is not crowded against the side (crowded longs paying = no fresh longs)
 
 STRONG (>= 5) is alerted to the phone, after one short review call to Claude (`ask_claude`): on
-"hold" the alert is not sent and the idea stays a paper trade with the reason stored
+"hold" the alert is not sent; the idea is still graded, with the reason stored
 (market_calls.review). Claude can only hold back, never add an alert; when it is off, fails or
 takes too long, the alert goes out labelled "not reviewed by Claude". A MEDIUM (4)
-is paper-traded only. Everything scored is paper-traded and graded (engine/analysis/verdict.py), so
-the owner can see over time whether the strong alerts make money. Nothing places orders, and
+is graded only. Everything scored is graded (engine/analysis/verdict.py); the STRONG ones that are
+sent are also opened as paper trades (strategy `conviction`, by the setups agent), so the owner can
+see over time whether the strong alerts make money. Nothing places orders, and
 nothing here limits the number of trades per day: quality comes from the score, not a quota.
 
 The sentiment line is plain English from the same data: who is crowded, what the trends say,
@@ -222,7 +223,7 @@ async def _review(reviewer: Reviewer | None, c: Conviction, market: str) -> tupl
 async def run(
     pool: Any, bus: Any, reports: dict[str, Report], alerts: str, reviewer: Reviewer | None = None
 ) -> list[Conviction]:
-    """Score both sides of every symbol, paper-trade MEDIUM and STRONG, alert STRONG unless
+    """Score both sides of every symbol, save MEDIUM and STRONG to be graded, alert STRONG unless
     Claude holds it (`reviewer`; None = Claude is off). One idea per symbol, side and hour (the
     same idea is not sent, or reviewed, again)."""
     from engine.analysis import verdict
