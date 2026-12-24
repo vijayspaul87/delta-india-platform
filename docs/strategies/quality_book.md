@@ -39,3 +39,24 @@ Both are small against the spread of single results (+8R to -6R), so this shows 
 gain: tuning is not a proven source of profit. At the early dates only 60 to 120 days of older
 prices existed; the server's check will have up to 18 months. The minimum gain on older prices
 (+0.05R) was added after this replay and changes none of its results.
+
+## Search for a third strategy (2026-12-24): none found
+
+48 simple rules on BTCUSD: breakouts of 20 / 55 bars, RSI(2) dips, EMA 20 touches and squeezes (each
+on 1h and 4h), the previous day's high / low, the first hour's range (00:00 and 14:00 UTC); each with
+and without the 4h EMA 50 / 200 trend, with a trailing stop or a 2R target. Stop 2 ATR, taker fees,
+GST and slippage in, funding left out. They were picked on the older ~515 days only (40+ trades,
++0.10R or more, positive in both halves), then tested once on the last 180 days, and on gold.
+
+| Picked | Older prices | Last 180 days | Gold (8 months) |
+|---|---|---|---|
+| Squeeze 1h, 2R | 90 trades, +0.17R | 29, -0.09R | 35, -0.69R |
+| Squeeze 1h with the 4h trend, 2R | 46, +0.24R | 18, -0.25R | 20, -0.77R |
+| EMA 20 touch 4h, 2R | 82, +0.22R | 28, -0.61R | 36, -0.16R |
+| EMA 20 touch 4h with the 4h trend, 2R | 59, +0.18R | 20, -0.55R | 26, +0.31R |
+| 55-bar breakout 4h, trailing | 54, +0.11R | 18, +0.23R | 25, -0.11R |
+
+Only the 55-bar 4h breakout stayed positive on BTC. One of five surviving is what luck alone would
+give, it lost on gold and trades less than once a week, so it is not in the book. The last 180 days
+are now used up for these rules: only new paper trades can test them again. All 1h and shorter
+rules that trade often lost after fees: trading more is not the way to more profit here.

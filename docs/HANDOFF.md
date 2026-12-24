@@ -22,6 +22,8 @@ the autopilot and Jarvis books stay paper until the owner turns each one live.
 
 ## What is built (pointers, newest first)
 
+- Searched 48 simple rules for a third quality-book strategy: none held up (docs/strategies/quality_book.md);
+  do not retest them on the same prices.
 - Older-prices score (engine/analysis/longcheck.py): on the Strategies cards, from the weekly tune-up.
 - Quality book (engine/analysis/qualitybook.py, docs/strategies/quality_book.md): MTF trend + Club on
   paper, 2-3 trades a week. The paper tuner, the
