@@ -2058,3 +2058,69 @@ test("chart: What's happening popup explains the chart in plain words, for free"
   await expect(spend).toHaveText("Claude 5h 23%");
   errs.check();
 });
+
+test("multi-chart in a HUD theme: every panel's symbol and timeframe can be picked, and stay", async ({ page }) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await page.getByLabel("Theme").selectOption("astral-pulsar"); // blurred cards
+  await page.goto("/app/multichart");
+  await page.getByRole("tab", { name: "2 × 2" }).click();
+  const size = page.viewportSize()!;
+  const pick = async (panel: number, button: string, menu: string, item: string) => {
+    const b = page.getByTestId(`panel-${panel}`).getByRole("button", { name: button });
+    await b.click();
+    const m = page.getByRole("menu", { name: menu });
+    const at = (await b.boundingBox())!;
+    const box = (await m.boundingBox())!;
+    expect(Math.abs(box.x - (at.x + at.width))).toBeLessThan(3); // right beside its button
+    expect(box.y + box.height).toBeLessThanOrEqual(size.height);
+    await m.getByRole("menuitem", { name: item, exact: true }).click();
+    await expect(m).toHaveCount(0);
+  };
+  for (const [i, res] of ["15m", "1h", "3m", "5m"].entries()) {
+    await pick(i, "Timeframe menu", "Timeframes", res);
+    await pick(i, "Symbol menu", "Symbols", i % 2 ? "ETHUSD" : "BTCUSD");
+  }
+  await page.reload();
+  for (const [i, res] of ["15m", "1h", "3m", "5m"].entries()) {
+    const p = page.getByTestId(`panel-${i}`);
+    await expect(p).toContainText(`Chart · ${i % 2 ? "ETHUSD" : "BTCUSD"}`);
+    await expect(p.getByRole("button", { name: "Timeframe menu" })).toHaveText(res);
+  }
+  errs.check();
+});
+
+test("a pop-up window opened from a card covers the whole screen in a HUD theme", async ({ page }) => {
+  await login(page);
+  await page.getByLabel("Theme").selectOption("astral-pulsar");
+  await nav(page, "Bot");
+  await page.getByRole("tab", { name: "Strategies" }).click();
+  const card = page.locator("section.card", { hasText: "OB bands (uses vj_bayes_ob)" });
+  await card.getByRole("button", { name: "LIVE", exact: true }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  const box = (await page.locator(".overlay").boundingBox())!;
+  expect(box.x).toBe(0);
+  expect(box.width).toBeGreaterThan(page.viewportSize()!.width - 20);
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByLabel("Theme").selectOption("black");
+});
+
+test("full-screen chart in a HUD theme: the kill switch and the order sheet open on top", async ({ page }) => {
+  await login(page);
+  await page.getByLabel("Theme").selectOption("astral-pulsar");
+  await page.goto("/app/chart/BTCUSD?res=7m");
+  await page.getByRole("button", { name: /KILL SWITCH/i }).first().click();
+  const top = (sel: string) =>
+    page.locator(sel).evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.x + r.width / 2, r.y + 20);
+      return el.contains(hit) && r.right <= window.innerWidth && r.bottom <= window.innerHeight;
+    });
+  await expect(page.locator(".modal")).toBeVisible();
+  expect(await top(".modal")).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".modal")).toHaveCount(0);
+  await page.getByTestId("chart-order").getByRole("button", { name: /^LONG/ }).first().click();
+  await expect(page.locator(".qt-sheet")).toBeVisible();
+  expect(await top(".qt-sheet")).toBe(true);
+});

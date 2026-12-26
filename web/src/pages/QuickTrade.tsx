@@ -1,3 +1,4 @@
+import { toBody } from "../components/toBody";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { BotStatus } from "./Bot";
 import { del, newKey, patch, post, type AppConfig, type Candle, type Dec, type Order, type Position, type Preview, type IntentResult, type Product, type Quote } from "../api";
@@ -209,7 +210,10 @@ export function OrderSheet({
   tpDefault,
   onClose,
   onLeverage,
+  aside = false,
 }: {
+  /** a panel on the right (the full-screen chart), not a sheet at the bottom */
+  aside?: boolean;
   side: "buy" | "sell";
   sym: string;
   product: Product | undefined;
@@ -302,7 +306,8 @@ export function OrderSheet({
       if (r.status === "done") setTimeout(onClose, 900);
     });
   const long = side === "buy";
-  return (
+  return toBody(
+    <div className={aside ? "qt-side" : undefined}>
     <div className="qt-sheet-wrap" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="qt-sheet" role="dialog" aria-label="New order">
         <div className="qt-grab" />
@@ -399,6 +404,7 @@ export function OrderSheet({
         </div>
       </div>
     </div>
+    </div>,
   );
 }
 

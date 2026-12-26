@@ -645,6 +645,7 @@ export function Charts({
   standalone = false,
   initialRes,
   onSymbol,
+  onRes,
   rail = false,
 }: {
   cfg: AppConfig;
@@ -655,6 +656,8 @@ export function Charts({
   initialRes?: string;
   /** a picked symbol goes here (multi-chart panels) instead of the page address */
   onSymbol?: (symbol: string) => void;
+  /** told the picked timeframe (multi-chart panels remember it) */
+  onRes?: (res: string) => void;
   /** a multi-chart panel: the icon rail on the left instead of the control rows */
   rail?: boolean;
 }) {
@@ -679,6 +682,7 @@ export function Charts({
   );
   const setRes = (r: string) => {
     setResState(r);
+    onRes?.(r);
     if (standalone) window.history.replaceState(null, "", chartTabUrl(sym, r));
   };
   // the chart's own tab switches symbol in place (a page reload rebooted the whole app)

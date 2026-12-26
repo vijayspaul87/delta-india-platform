@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Fixed (pop-ups in HUD and Aurora themes)
+- **Multi-chart: symbol and timeframe can be picked on every chart.** In themes with blurred cards the
+  lists opened far from their button, often off the screen. Lists, tooltips, pop-up windows and the order
+  sheet are now drawn on the page itself, above the full-screen chart.
+- Each multi-chart panel remembers its timeframe after a reload or a symbol change.
+
 ### Changed (few bots, tested well)
 - **Only three bots keep trading on paper: Confluence with room, OB zones (trailing) and OB bands**, plus
   Claude's ideas, Jarvis's own book and the STRONG alerts' record. The other paper bots (autopilot, the

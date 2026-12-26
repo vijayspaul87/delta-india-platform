@@ -152,6 +152,12 @@ export function MultiChart({
               symbol={p.symbol}
               initialRes={p.res}
               rail
+              onRes={(res) =>
+                save({
+                  ...state,
+                  panels: state.panels.map((x, j) => (j === i ? { ...x, res } : x)),
+                })
+              }
               onSymbol={(symbol) =>
                 save({
                   ...state,

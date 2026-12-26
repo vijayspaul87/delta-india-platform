@@ -763,10 +763,12 @@ ul.list li {
   grid-column: 1 / -1;
 }
 
+/* pop-ups are drawn on the page itself (toBody): above the full-screen chart (60) and the order
+   sheet (80) */
 .overlay {
   position: fixed;
   inset: 0;
-  z-index: 50;
+  z-index: 90;
   background: rgba(0, 0, 0, 0.6);
   display: flex;
   align-items: center;
@@ -774,7 +776,7 @@ ul.list li {
   padding: 12px;
 }
 .modal {
-  background: var(--panel);
+  background: linear-gradient(var(--panel), var(--panel)), var(--bg); /* solid in glassy themes */
   border: 1px solid var(--line);
   border-radius: 12px;
   padding: 18px;
@@ -793,7 +795,7 @@ ul.list li {
   position: fixed;
   right: 12px;
   bottom: calc(12px + env(safe-area-inset-bottom));
-  z-index: 60;
+  z-index: 95;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -2062,7 +2064,7 @@ ul.news a:hover {
   position: fixed;
   top: 64px;
   right: 16px;
-  z-index: 60;
+  z-index: 95;
   width: min(420px, calc(100vw - 32px));
   display: flex;
   flex-direction: column;
@@ -2410,7 +2412,7 @@ nav.nav .nav-theme {
 .qt-sheet-wrap {
   position: fixed;
   inset: 0;
-  z-index: 50;
+  z-index: 80;
   background: rgba(0, 0, 0, 0.55);
   display: flex;
   align-items: flex-end;
@@ -3587,27 +3589,27 @@ span.inr.inline,
   background: var(--neg, #dc2626);
 }
 /* the order sheet opened from the card: a panel on the right, not a phone bottom sheet */
-.chart-full .qt-sheet-wrap {
+.qt-side .qt-sheet-wrap {
   z-index: 80;
   align-items: flex-start;
   justify-content: flex-end;
 }
-.chart-full .qt-two {
+.qt-side .qt-two {
   grid-template-columns: 1fr 1fr;
 }
-.chart-full .qt-two > * {
+.qt-side .qt-two > * {
   min-width: 0;
 }
-.chart-full .qt-two .qt-step-row button {
+.qt-side .qt-two .qt-step-row button {
   width: 32px;
 }
-.chart-full .qt-sheet {
+.qt-side .qt-sheet {
   width: 440px;
   max-height: calc(100dvh - 24px);
   margin: 12px;
   border-radius: 14px;
 }
-.chart-full .qt-grab {
+.qt-side .qt-grab {
   display: none;
 }
 

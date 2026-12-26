@@ -5,6 +5,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import { toBody } from "./toBody";
 
 export function Modal({
   title,
@@ -22,7 +23,7 @@ export function Modal({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
-  return (
+  return toBody(
     <div
       className="overlay"
       onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}
@@ -36,7 +37,7 @@ export function Modal({
         <h2>{title}</h2>
         {children}
       </div>
-    </div>
+    </div>,
   );
 }
 

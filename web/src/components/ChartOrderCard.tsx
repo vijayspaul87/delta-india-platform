@@ -632,6 +632,7 @@ export function ChartOrderCard({
     ) : null;
   const sheetEl = sheet && (
     <OrderSheet
+      aside={openKey === "ta.co.open.full"}
       side={sheet}
       sym={sym}
       product={product}

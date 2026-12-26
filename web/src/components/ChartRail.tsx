@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { toBody } from "./toBody";
 
 /**
  * The full-screen chart's icon rail (left): short forms with the full name in a tooltip on
  * hover, and small menus that fly out to the right. Tooltips and menus are `position: fixed`,
- * placed from the button's box, so the rail's own scroll box never clips them.
+ * placed from the button's box and drawn on the page itself (toBody), so neither the rail's scroll
+ * box nor a blurred card clips or shifts them.
  */
 export function ChartRail({
   children,
@@ -32,10 +34,10 @@ export function ChartRail({
       onScroll={() => setTip(null)}
     >
       {children}
-      {tip && (
+      {tip && toBody(
         <span className="rail-tip" role="tooltip" style={{ left: tip.x, top: tip.y }}>
           {tip.text}
-        </span>
+        </span>,
       )}
     </nav>
   );
@@ -64,6 +66,7 @@ export function RailFly({
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
   const btn = useRef<HTMLButtonElement>(null);
   const box = useRef<HTMLDivElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
   // opened by a click it stays open until a pick, a click elsewhere or Escape; opened by hover
   // it closes a moment after the mouse leaves (so crossing to the menu never closes it)
   const pinned = useRef(false);
@@ -80,7 +83,7 @@ export function RailFly({
   const open = () => {
     keep();
     const r = btn.current?.getBoundingClientRect();
-    if (r) setAt({ x: r.right, y: Math.min(r.top, window.innerHeight - 80) });
+    if (r) setAt({ x: r.right, y: r.top });
   };
   const onLeave = () => {
     if (pinned.current) return;
@@ -88,6 +91,13 @@ export function RailFly({
     leave.current = setTimeout(() => setAt(null), 400);
   };
   useEffect(() => keep, []);
+  // a long list near the bottom of the window moves up to fit
+  useLayoutEffect(() => {
+    const m = menu.current;
+    if (!at || !m) return;
+    const top = Math.max(8, Math.min(at.y, window.innerHeight - m.offsetHeight - 8));
+    m.style.top = `${top}px`;
+  }, [at]);
   useEffect(() => {
     if (!at) return;
     const shut = () => {
@@ -96,7 +106,8 @@ export function RailFly({
     };
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && shut();
     const onDown = (e: MouseEvent) => {
-      if (!box.current?.contains(e.target as Node)) shut();
+      const t = e.target as Node;
+      if (!box.current?.contains(t) && !menu.current?.contains(t)) shut();
     };
     window.addEventListener("keydown", onKey);
     window.addEventListener("mousedown", onDown);
@@ -121,8 +132,9 @@ export function RailFly({
       >
         {content}
       </button>
-      {at && (
+      {at && toBody(
         <div
+          ref={menu}
           className={`rail-menu open ${menuClass}`}
           role="menu"
           aria-label={menuLabel}
@@ -133,7 +145,7 @@ export function RailFly({
         >
           <div className="rail-menu-h">{tip}</div>
           {children}
-        </div>
+        </div>,
       )}
     </div>
   );
