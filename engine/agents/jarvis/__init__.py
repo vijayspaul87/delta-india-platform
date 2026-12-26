@@ -31,7 +31,7 @@ import time
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from engine.analysis import research
+from engine.analysis import ideadesk, research
 from engine.common import claudecli
 from engine.common.bus import RedisBus
 from engine.common.config import Settings
@@ -92,6 +92,8 @@ class JarvisAgent:
         self._lab: tuple[int, Any] | None = None  # (run id, its process)
         self._lab_checked = 0.0
         self._research: asyncio.Task[None] | None = None
+        self._desk: tuple[int, Any] | None = None  # (run id, its process)
+        self._desk_checked = 0.0
 
     @property
     def on(self) -> bool:
@@ -299,6 +301,56 @@ class JarvisAgent:
 
         self._research = asyncio.create_task(go())
 
+    async def keep_desk(self, now: datetime | None = None) -> int | None:
+        """Claude's idea desk (engine/analysis/ideadesk.py): tonight's session, or one the owner
+        or Jarvis asked for, in its own process (testing is heavy). When it ends, post what came
+        of it. Returns the id of a run that just finished."""
+        now = now or datetime.now(UTC)
+        if now.timestamp() - self._desk_checked < 10:
+            return None
+        self._desk_checked = now.timestamp()
+        if self._desk is not None:
+            rid, proc = self._desk
+            if proc.returncode is None:
+                return None
+            self._desk = None
+            await self.desk_done(rid)
+            return rid
+        if not self.on:
+            return None
+        new = await ideadesk.next_run(self.pool, self.bus.redis, self.bus.prefix, now)
+        if new is not None:
+            self._desk = (new, await asyncio.create_subprocess_exec(
+                sys.executable, "-m", "engine.analysis.ideadesk", str(new)))  # fmt: skip
+            await E.step(self.pool, None, "act", "Claude is reading the charts for new strategies",
+                         {"desk": new})  # fmt: skip
+        return None
+
+    async def desk_done(self, rid: int) -> None:
+        await self.pool.execute(  # a crashed process leaves the row running
+            "UPDATE desk_runs SET status = 'failed', note = 'the session stopped',"
+            " finished_at = now() WHERE id = $1 AND status = 'running'", rid,
+        )  # fmt: skip
+        r = await self.pool.fetchrow("SELECT status, note FROM desk_runs WHERE id = $1", rid)
+        ok = r["status"] == "done"
+        passed = await self.pool.fetch(
+            "SELECT id, title, symbol, status FROM desk_ideas WHERE run_id = $1"
+            " AND status IN ('waiting', 'paper') ORDER BY id", rid,
+        )  # fmt: skip
+        lines = [r["note"]] + [
+            f"✅ #{i['id']} {i['title']} ({i['symbol']}): {ideadesk.SAYS[i['status']]}"
+            for i in passed
+        ]
+        await E.step(self.pool, None, "learn" if ok else "error",
+                     f"Idea desk: {r['note']}"[:300], {"desk": rid})  # fmt: skip
+        await self.bus.publish_json(ALERTS, "jarvis.desk", {
+            "severity": "info", "agent": f"jarvis:desk:{rid}",
+            "title": "JARVIS · Claude's new strategies: " + (
+                f"{len(passed)} go to paper" if passed else "none held this time" if ok
+                else "the session failed"),
+            "note": "\n".join(lines),
+        })  # fmt: skip
+
     async def lab_done(self, rid: int) -> None:
         r = await lab.latest(self.pool, rid)
         if r is None:
@@ -396,6 +448,10 @@ class JarvisAgent:
             await self.keep_research()
         except Exception:
             log.exception("jarvis research failed")
+        try:
+            await self.keep_desk()
+        except Exception:
+            log.exception("idea desk failed")
         tid = await E.next_task(self.pool)
         if tid is None:
             return

@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 
 from api.deps import Ctx, ctx, jload
 from engine.agents.setups.bot import Bot
-from engine.analysis import entrytags, paper, qualitybook
+from engine.analysis import entrytags, ideadesk, paper, qualitybook
 from engine.analysis.entry import StrategyParams
 from engine.common.trading.streams import ALERTS
 from engine.strategies.registry import CLUB_STRATEGY, CONVICTION_STRATEGY, SMC_STRATEGIES
@@ -173,6 +173,32 @@ IDEA_STRATEGY_NAMES = [
     CONVICTION_STRATEGY,
     *SMC_STRATEGIES.values(),
 ]
+
+
+@router.get("/bot/desk")
+async def bot_desk(c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
+    """Claude's idea desk (engine/analysis/ideadesk.py): its strategies, their tests and paper
+    record. Read-only."""
+    return await ideadesk.board(c.st.pool)
+
+
+@router.post("/bot/desk/run", status_code=202)
+async def bot_desk_run(c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
+    """Ask Claude for new strategies now (paper only, so no step-up)."""
+    rid, msg = await ideadesk.ask_now(c.st.pool, c.actor)
+    if rid is None:
+        raise HTTPException(409, {"error": "busy", "detail": msg})
+    await c.audit("desk.run", str(rid))
+    return {"id": rid, "detail": msg}
+
+
+@router.post("/bot/desk/{iid}/stop")
+async def bot_desk_stop(iid: int, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
+    """Take one of Claude's strategies off paper."""
+    if not await ideadesk.stop(c.st.pool, iid, c.actor):
+        raise HTTPException(409, {"error": "not_on_paper", "detail": "This idea is not running."})
+    await c.audit("desk.stop", str(iid))
+    return {"id": iid, "status": "retired"}
 
 
 @router.get("/bot/quality")

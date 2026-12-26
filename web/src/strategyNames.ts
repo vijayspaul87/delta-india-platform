@@ -22,6 +22,9 @@ export const STRATEGY_NAMES: Record<string, string> = {
 
 /** The idea types paper-traded to measure them (migration 0032): their own leaderboard. */
 export const isIdeaStrategy = (name: string) =>
-  name.startsWith("missed_") || name.startsWith("confluence") || name === "frvp_poc" || name.startsWith("smc_");
+  name.startsWith("missed_") || name.startsWith("confluence") || name === "frvp_poc" ||
+  name.startsWith("smc_") || name.startsWith("ai_idea_");
 
-export const strategyLabel = (name: string) => STRATEGY_NAMES[name] ?? name;
+/** Claude's own strategies from the idea desk: ai_idea_<number>. */
+export const strategyLabel = (name: string) =>
+  STRATEGY_NAMES[name] ?? (name.startsWith("ai_idea_") ? `Claude's idea #${name.slice(8)}` : name);

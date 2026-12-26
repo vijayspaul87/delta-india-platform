@@ -21,6 +21,7 @@ def test_tools_only_read_take_risk_away_tune_paper_trade_own_book_or_ask():
         "kill_switch",
         "suggest_build",
         "backtest_all",
+        "ask_idea_desk",
         "my_position_plan",
         "tighten_my_guards",
         "pause_strategy",
@@ -58,7 +59,8 @@ def test_tools_only_read_take_risk_away_tune_paper_trade_own_book_or_ask():
     lab_src = inspect.getsource(lab)
     for w in ("order_intents", "Execution", "UPDATE strategies", "INSERT INTO strategies"):
         assert w not in lab_src, w
-    assert by["paper"] == {"book_settings", "hold_setup", "paper_undo"}
+    assert by["paper"] == {
+        "book_settings", "hold_setup", "paper_undo", "test_strategy_idea"}  # fmt: skip
     assert by["trade"] == {"take_trade"}  # its own book; live only when the owner said so
     assert by["propose"] == {"propose", "request_code_change"}
     # code changes: Jarvis only drafts; sending, merging and deploying are the owner's (API)
@@ -317,6 +319,7 @@ def test_signal_records_are_free_brain_rules():
         ("anything in the weekly review", "paper_changes"),
         ("how is the challenge going", "challenge_board"),
         ("how is the quality book", "quality_book"),
+        ("show me claude's ideas", "idea_desk"),
         ("morning", "morning_verdict"),
         ("daily verdict", "morning_verdict"),
         ("how did yesterday go", "morning_verdict"),

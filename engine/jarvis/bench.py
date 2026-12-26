@@ -97,6 +97,12 @@ CASES: tuple[Case, ...] = (
     ),
     C("Who is ahead in the challenge, the app or me?", "challenge_board"),
     C("How is the quality book doing this month?", "quality_book"),
+    C("Which strategies did Claude invent and how do they do on paper?", "idea_desk"),
+    C("Let Claude study the charts and come up with new strategies now", "ask_idea_desk"),
+    C(
+        "Test this: buy BTC on the 4h when it touches the EMA 20 in an uptrend, trail the stop",
+        "test_strategy_idea",
+    ),
     C("Do trades against the 4h trend or far from a zone lose more?", "entry_tags"),
     C("Give me the morning verdict: how did yesterday go?", "morning_verdict"),
     C("Is any of our strategies losing its edge?", "edge_check"),

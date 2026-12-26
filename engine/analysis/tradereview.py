@@ -368,6 +368,7 @@ async def _call(
     effort: str | None = None,
     pool: Any = None,
     purpose: str = "",
+    max_tokens: int = 8000,
 ) -> tuple[str, str]:
     """One request. Returns (text, model); raises ReviewError with a plain reason. With a pool,
     its cost goes in ai_usage under `purpose`."""
@@ -381,7 +382,7 @@ async def _call(
             model or settings.ai_model,
             lambda m: c.beta.messages.create(
                 model=m,
-                max_tokens=8000,
+                max_tokens=max_tokens,
                 system=system,
                 output_config=cast(BetaOutputConfigParam, cfg),
                 betas=["server-side-fallback-2026-07-01"],

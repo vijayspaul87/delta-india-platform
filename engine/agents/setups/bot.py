@@ -40,6 +40,7 @@ from engine.common.trading.limits import LimitStore
 from engine.common.trading.models import Action, OrderIntent, OrderKind
 from engine.common.trading.streams import ALERTS, submit_intent
 from engine.strategies.registry import (
+    AI_IDEA,
     CLUB_STRATEGY,
     CONVICTION_STRATEGY,
     IDEA_STRATEGIES,
@@ -59,6 +60,7 @@ NOT_BOT = [
     CONVICTION_STRATEGY,
     "autopilot",
     "jarvis",
+    AI_IDEA + "%",  # read with LIKE; the other names match themselves
 ]
 
 
@@ -236,7 +238,7 @@ class Bot:
         start = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
         r = await self.pool.fetchrow(
             "SELECT count(*) AS n, coalesce(sum(pnl_usd), 0) AS pnl FROM bot_trades"
-            " WHERE mode = $1 AND opened_at >= $2 AND NOT (strategy = ANY($3::text[]))"
+            " WHERE mode = $1 AND opened_at >= $2 AND NOT (strategy LIKE ANY($3::text[]))"
             " AND result IS DISTINCT FROM 'refused' AND result IS DISTINCT FROM 'cancelled'",
             mode,
             start,
@@ -728,7 +730,7 @@ class Bot:
             tot = await self.pool.fetchrow(
                 "SELECT count(*) AS n, coalesce(sum(pnl_usd), 0) AS pnl,"
                 " count(*) FILTER (WHERE pnl_usd > 0) AS wins FROM bot_trades"
-                " WHERE mode = $1 AND closed_at IS NOT NULL AND NOT (strategy = ANY($2::text[]))"
+                " WHERE mode = $1 AND closed_at IS NOT NULL AND NOT (strategy LIKE ANY($2::text[]))"
                 " AND result NOT IN ('refused', 'cancelled')",
                 mode,
                 NOT_BOT,
@@ -761,7 +763,7 @@ class Bot:
             dict(r)
             for r in await self.pool.fetch(
                 "SELECT * FROM bot_trades WHERE closed_at IS NULL"
-                " AND NOT (strategy = ANY($1::text[])) ORDER BY opened_at",
+                " AND NOT (strategy LIKE ANY($1::text[])) ORDER BY opened_at",
                 NOT_BOT,
             )
         ]

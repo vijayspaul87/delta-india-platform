@@ -531,6 +531,7 @@ async def seed(pool: asyncpg.Pool) -> str:
         )  # fmt: skip
     await seed_jarvis(pool)
     await seed_review(pool)
+    await seed_desk(pool)
     settings = Settings()
     _, secret = await AuthStore(pool, settings).create_user(USER)
     return secret
@@ -772,6 +773,42 @@ async def seed_jarvis(pool: asyncpg.Pool) -> None:
                 "INSERT INTO jarvis_verdicts (trade_id, symbol, strategy, verdict)"
                 " VALUES ($1, $2, 'autopilot', $3)", tid, sym, "AGREE" if r > 0 else "DISAGREE",
             )  # fmt: skip
+
+
+async def seed_desk(pool: asyncpg.Pool) -> None:
+    """Claude's idea desk: one idea on paper, two that did not make it."""
+    from engine.analysis import ideadesk
+    from engine.strategies import rules
+
+    rid = await pool.fetchval(
+        "INSERT INTO desk_runs (created_by, night, status, note, created_at) VALUES"
+        " ('agent:claude', '2026-12-25', 'done', '3 ideas tested, 1 passed, now on paper: #1. BTC"
+        " is resting under its falling 4h average after the drop of early December.',"
+        " now() - interval '5 hours') RETURNING id"
+    )
+    trail = dict.fromkeys(rules.EXITS, 0) | {"stop_atr": 1.5, "trail_atr": 5, "trail_after_r": 1}
+    older = {"n": 61, "avg_r": 0.391, "total_r": 23.9, "wins": 20, "t": 1.4}
+    exam = {"n": 18, "avg_r": 0.407, "total_r": 7.3, "wins": 6, "t": 0.6}
+    for title, why, when, status, note in (
+        ("EMA 10 retest in a trend", "In a strong trend buyers wait for a dip to the average.",
+         [{"is": "touch_ema", "n": 10}, {"is": "trend_1d"}, {"is": "trend_4h"}], "waiting",
+         "held on older and recent prices"),
+        ("First close past yesterday", "Many watch yesterday's high.", [{"is": "day_break"}],
+         "failed", "did not hold in the last 180 days"),
+        ("Loud fade", "A rush tends to snap back.",
+         [{"is": "expansion", "x": 1.6}, {"is": "stretched", "n": 20, "x": 2.5}], "few",
+         "only 9 trades on older prices (needs 50)"),
+    ):  # fmt: skip
+        spec = rules.check({"symbol": "BTCUSD", "tf": 240, "side": "both", "when": when, **trail})
+        await pool.execute(
+            "INSERT INTO desk_ideas (created_by, run_id, symbol, title, why, spec, key, status,"
+            " test, note) VALUES ('agent:claude', $1, 'BTCUSD', $2, $3, $4::jsonb, $5, $6,"
+            " $7::jsonb, $8)",
+            rid, title, why, jsonx.dumps(spec).decode(), rules.same(spec), status,
+            jsonx.dumps({"older": older, "exam": exam, "halves": [0.33, 0.45], "older_days": 505,
+                         "exam_days": 180}).decode(), note,
+        )  # fmt: skip
+    await ideadesk.fill_slots(pool)
 
 
 async def jarvis_heartbeat(pool: asyncpg.Pool, bus: RedisBus) -> None:

@@ -16,9 +16,16 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
-from engine.agents.setups.bot import IDEA_BE_R, Bot, bot_size, capped_risk, open_paper_trade
+from engine.agents.setups.bot import (
+    IDEA_BE_R,
+    Bot,
+    bot_size,
+    capped_risk,
+    far_target,
+    open_paper_trade,
+)
 from engine.agents.setups.monitor import TradeMonitor
-from engine.analysis import challenge, verdict
+from engine.analysis import challenge, ideadesk, verdict
 from engine.analysis.club import club_now
 from engine.analysis.entry import VALID_S, Setup, load_params, load_setup
 from engine.analysis.entrytags import tag_new
@@ -127,6 +134,7 @@ class SetupsAgent:
     ob_minutes: int = 0  # their candle size; 0 = off
     _ob_bucket: int = 0
     _smc_bucket: dict[int, int] = field(default_factory=dict)
+    _desk_seen: dict[int, int] = field(default_factory=dict)  # Claude's idea -> last candle
     _resolved: float = 0.0
     _edged: float = 0.0
     _tuning: Any = None  # the background task of the weekly tune-up or the paper tuner
@@ -544,8 +552,38 @@ class SetupsAgent:
                 opened += 1
         return opened
 
+    async def desk_paper(self, now: float | None = None) -> int:
+        """Claude's own strategies (engine/analysis/ideadesk.py) at each candle's close: a paper
+        trade with exactly the exits the idea was tested with. No AI needed. How many opened."""
+        opened = 0
+        for s in await ideadesk.due_signals(self.pool, now or time.time(), self._desk_seen):
+            sp, side = s["spec"], s["side"]
+            entry, stop = Decimal(str(s["entry"])), Decimal(str(s["stop"]))
+            d = 1 if side == "buy" else -1
+            r = abs(entry - stop)
+            target = (entry + d * r * Decimal(str(sp["target_r"])) if sp["target_r"]
+                      else far_target(side, entry))  # fmt: skip
+            exits = {"stop0": str(stop), "atr": s["atr"], "mult": sp["trail_atr"],
+                     "after_r": sp["trail_after_r"], "be_r": sp["be_r"]}  # fmt: skip
+            sig = {"side": side, "entry": s["entry"], "stop": s["stop"], "time": s["time"],
+                   "target_2r": float(target)}  # fmt: skip
+            if await self._paper_idea(f"{ideadesk.PREFIX}{s['idea']}", s["symbol"], sig, exits):
+                opened += 1
+        return opened
+
+    async def desk_review(self) -> None:
+        """Ideas judged by their own paper trades; the owner hears of each verdict."""
+        for x in await ideadesk.review(self.pool):
+            word = {"retired": "stopped", "proven": "PROVEN on paper", "paper": "starts on paper"}
+            await self.bus.publish_json(ALERTS, "jarvis.desk", {
+                "severity": "important" if x["status"] == "proven" else "info",
+                "agent": f"ideadesk:{x['id']}:{x['status']}", "symbol": x["symbol"],
+                "title": f"Claude's idea #{x['id']} {word[x['status']]}: {x['title']}",
+                "note": x["note"],
+            })  # fmt: skip
+
     async def _paper_idea(
-        self, strategy: str, sym: str, s: dict[str, Any]
+        self, strategy: str, sym: str, s: dict[str, Any], exits: dict[str, Any] | None = None
     ) -> dict[str, Any] | None:
         """An idea alert as a paper trade of its idea-type strategy (paper only): entry the
         alert's close, its stop, a 2R target; the bot closes it on 1m candles with fees. One
@@ -576,7 +614,8 @@ class SetupsAgent:
         return await open_paper_trade(
             self.pool, self.bus, strategy, sym, s["side"], size,
             Decimal(str(s["entry"])), Decimal(str(s["stop"])), Decimal(str(s["target_2r"])),
-            f"{strategy}:{sym}:{s['time']}", {"be_r": IDEA_BE_R, "risk_pts": float(risk_pts)},
+            f"{strategy}:{sym}:{s['time']}",
+            exits or {"be_r": IDEA_BE_R, "risk_pts": float(risk_pts)},
         )  # fmt: skip
 
     async def run(self) -> None:
@@ -615,6 +654,11 @@ class SetupsAgent:
             except Exception:
                 self.stats["errors"] += 1
                 log.exception("conviction paper check failed")
+            try:
+                await self.desk_paper()
+            except Exception:
+                self.stats["errors"] += 1
+                log.exception("idea desk paper check failed")
             if time.time() - self._resolved >= RESOLVE_EVERY_S:
                 self._resolved = time.time()
                 try:  # score blocked signals: what the entry guards saved or missed
@@ -627,6 +671,11 @@ class SetupsAgent:
                 except Exception:
                     self.stats["errors"] += 1
                     log.exception("entry tags failed")
+                try:  # Claude's own strategies: losers off paper, the next one on
+                    await self.desk_review()
+                except Exception:
+                    self.stats["errors"] += 1
+                    log.exception("idea desk review failed")
             await self._maybe_tuneup(datetime.now(UTC))
             await self._maybe_papertune(datetime.now(UTC))
             if time.time() - self._edged >= EDGE_EVERY_S:

@@ -226,6 +226,16 @@ class Strategy:
   on two years of candles (docs/strategies/quality_book.md). The morning card has its line. STRONG
   alerts are paper-traded as `conviction` by the setups agent (within 3 min, once, not when Claude
   held them), watched beside the book. Migration 0074. Jarvis: `quality_book` (read).
+- **Idea desk** (`engine/analysis/ideadesk.py`, `GET /bot/desk`, Bot -> Claude's ideas): every night
+  on spare Claude usage, or on request, the deep model reads a chart pack and writes strategies in a
+  fixed rule language (`engine/strategies/rules.py`: data, never code). Code tests each on up to two
+  years of candles after fees: 50+ trades, +0.10R, both halves positive, still positive with the stop
+  and exits 25% tighter / wider, then the last 180 days (15+ trades, +0.05R), of which Claude is told
+  only pass or fail. Passed ideas are paper traded as `ai_idea_<id>` (8 at most) by the setups agent
+  with the tested exits, no AI needed. 12+ trades at -0.20R or 30+ without profit retires one; 30+
+  at +0.10R with t >= 2 is called proven. PAPER ONLY: no path to live settings or orders. Sessions
+  run in their own process (`python -m engine.analysis.ideadesk <run>`). Migration 0076. Jarvis:
+  `idea_desk` (read), `ask_idea_desk` (safe), `test_strategy_idea` (paper).
 - **Conviction score** (`engine/analysis/conviction.py`, reviewer agent every 10 min): both
   sides of each symbol scored out of 7 (4h trend required; 1h, 15m, key level, Claude's signal
   within 30 min, funding not crowded against). 5+ STRONG: phone alert (`signal.strong`); 4 MEDIUM:

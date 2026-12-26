@@ -73,6 +73,7 @@ ICON = {
     "jarvis.proposal": ":raised_hand:",
     "jarvis.backtest": ":test_tube:",
     "jarvis.research": ":microscope:",
+    "jarvis.desk": ":bulb:",
     "jarvis.code": ":hammer_and_wrench:",
     "watch.order": ":eyes:",
     "recon.mismatch": ":warning:",
@@ -559,6 +560,12 @@ def alert_message(
             str(payload.get("note", ""))[:4000]
             + "\n\n_Research on spare Claude usage: ideas tested on our own records, older and"
             " newer half. Nothing changed and no orders; Jarvis brings what held to the plan._"
+        )
+    elif kind == "jarvis.desk":
+        att["title"] = f"{icon} {title}"
+        att["text"] = (
+            str(payload.get("note", ""))[:4000]
+            + "\n\n_Claude's own strategies, paper only: no real money. Bot -> Claude's ideas._"
         )
     elif kind == "jarvis.code":
         att["title"] = f"{icon} {title}"

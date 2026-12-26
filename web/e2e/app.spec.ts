@@ -1358,6 +1358,21 @@ test("bot overview: the quality book says who is in it and that it is early", as
   errs.check();
 });
 
+test("bot: Claude's ideas shows what is on paper, the failures, and takes a request", async ({
+  page,
+}) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await nav(page, "Bot");
+  await page.getByRole("tab", { name: "Claude's ideas", exact: true }).click();
+  const desk = page.getByTestId("idea-desk");
+  await expect(desk).toContainText("EMA 10 retest in a trend");
+  await expect(desk).toContainText("of 30 trades to a verdict");
+  await desk.getByRole("button", { name: /did not make it/ }).click();
+  await expect(page.getByTestId("desk-failed")).toContainText("Loud fade");
+  errs.check();
+});
+
 test("bot library opens a strategy's settings; a setting is saved", async ({
   page,
 }) => {

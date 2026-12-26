@@ -16,7 +16,8 @@ import { noTarget } from "../paperStats";
 import { BotLeaderboard } from "../components/BotLeaderboard";
 import { AutopilotPanel } from "../components/AutopilotPanel";
 import { IdeasPanel } from "../components/IdeasPanel";
-import { STRATEGY_NAMES, isIdeaStrategy } from "../strategyNames";
+import { IdeaDesk } from "../components/IdeaDesk";
+import { STRATEGY_NAMES, isIdeaStrategy, strategyLabel } from "../strategyNames";
 import { Inr } from "../components/Inr";
 import { RangeBar, rMultiple, rangeProgress } from "../components/RangeBar";
 import { ago, fmt, time, signedUsd } from "../format";
@@ -275,7 +276,7 @@ export function RunningNow({
             {active.map((x, i) => (
               <span key={x.name}>
                 {i > 0 && ", "}
-                {STRATEGY_NAMES[x.name] ?? x.name} <ModeBadge mode={x.mode} />
+                {strategyLabel(x.name)} <ModeBadge mode={x.mode} />
               </span>
             ))}
           </>
@@ -291,7 +292,7 @@ export function RunningNow({
         <ul className="list">
           {active.map((x) => (
             <li key={x.name}>
-              <b>{STRATEGY_NAMES[x.name] ?? x.name}</b>{" "}
+              <b>{strategyLabel(x.name)}</b>{" "}
               <ModeBadge mode={x.mode} />{" "}
               <span className="small">
                 {engines[x.engine]?.label}:{" "}
@@ -832,7 +833,7 @@ function RunnerStrategy({
             `/strategies/${s.name}/state`,
             m === "off" ? { paused: true } : { state: "paper", paused: false },
           );
-          toast("ok", `${STRATEGY_NAMES[s.name] ?? s.name}: ${MODE[m].label}`);
+          toast("ok", `${strategyLabel(s.name)}: ${MODE[m].label}`);
           onDone();
         });
   const goLive = () =>
@@ -841,13 +842,13 @@ function RunnerStrategy({
         state: "live",
         paused: false,
       });
-      toast("ok", `${STRATEGY_NAMES[s.name] ?? s.name}: LIVE`);
+      toast("ok", `${strategyLabel(s.name)}: LIVE`);
       setAskLive(false);
       onDone();
     });
   return (
     <Card
-      title={STRATEGY_NAMES[s.name] ?? s.name}
+      title={strategyLabel(s.name)}
       actions={
         <button
           className="small"
@@ -874,7 +875,7 @@ function RunnerStrategy({
       <ErrorText error={a.error} />
       {askLive && (
         <Modal
-          title={`Switch ${STRATEGY_NAMES[s.name] ?? s.name} to LIVE?`}
+          title={`Switch ${strategyLabel(s.name)} to LIVE?`}
           danger
           onClose={() => setAskLive(false)}
         >
@@ -962,6 +963,7 @@ const BOT_TABS = [
   ["trades", "Trades"],
   ["analysis", "Analysis"],
   ["ideas", "Ideas"],
+  ["desk", "Claude's ideas"],
   ["autopilot", "Autopilot"],
 ] as const;
 
@@ -980,6 +982,7 @@ export function BotPage() {
         {tab === "overview" && <EntryTags />}
         {tab === "overview" && <BotLeaderboard />}
         {tab === "autopilot" && <AutopilotPanel />}
+        {tab === "desk" && <IdeaDesk />}
         {tab === "ideas" && (
           <>
             <BotLeaderboard initialGroup="ideas" />
@@ -1056,8 +1059,7 @@ export function BotPage() {
                           </span>{" "}
                           {t.size} {t.symbol}
                           <div className="muted small">
-                            {STRATEGY_NAMES[t.strategy ?? "pullback"] ??
-                              t.strategy}
+                            {strategyLabel(t.strategy ?? "pullback")}
                           </div>
                         </td>
                         <td className="num">{fmt(t.entry)}</td>

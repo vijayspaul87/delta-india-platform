@@ -22,6 +22,10 @@ the autopilot and Jarvis books stay paper until the owner turns each one live.
 
 ## What is built (pointers, newest first)
 
+- Idea desk (2026-12-26, engine/analysis/ideadesk.py, engine/strategies/rules.py): Claude writes
+  strategies nightly, code tests them, survivors are paper traded and judged by 30 paper trades
+  (docs/strategies/idea_desk.md). Next: a card to take a PROVEN idea live needs its own runner in the
+  strategy_runner agent (Risk -> Execution); not built, nothing is proven yet.
 - Build list 8-29 (2026-12-26): position-risk cap (`max_position_risk_pct`, `position_risk_mode`, warn by
   default), entry tags (engine/analysis/entrytags.py), Bybit auto-load. The filters and early
   break-even the reviews ask for were tested and left out: docs/strategies/entry_filters.md.

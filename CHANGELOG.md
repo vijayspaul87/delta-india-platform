@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### Added (Claude's idea desk)
+- **Claude now invents strategies itself** (Bot -> **Claude's ideas**). Every night at 02:30 IST it
+  reads the BTC and gold charts, writes up to 12 new strategies, and code tests each one on past
+  prices after fees. The ones that hold are paper traded, up to 8 at a time. "Find new ideas now"
+  runs it on request (at most every 2 hours). Paper only: nothing here can touch real money.
+- **Paper decides.** A losing idea is stopped by itself (from 12 trades), the next one takes its
+  place, and only 30 paper trades that earn after fees count as proven. You get an alert each time.
+  The paper trading runs without Claude too.
+- It starts with 42 ideas already written and tested; 2 passed (docs/strategies/idea_desk.md).
+  Missing price history is downloaded by itself the first time.
+- Jarvis: `idea_desk` ("show me Claude's ideas"), `ask_idea_desk` ("find new strategies"), and
+  `test_strategy_idea`: tell it your own idea and it tests it. Migration 0076.
+
 ### Added (Jarvis's build list of 19-25 Dec, ideas 8 to 29)
 - **A cap on what one position can lose** (ideas 12 and 25). Risk page -> Order size: "Most one
   position may lose at its stop", 1% of your account. It counts the whole position: what is open,

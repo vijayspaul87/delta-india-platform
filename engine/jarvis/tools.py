@@ -38,6 +38,7 @@ from typing import Any
 from engine.common.agents import AGENTS as ALL_AGENTS
 from engine.common.bus import RedisBus
 from engine.common.trading.streams import ALERTS
+from engine.strategies import rules as _rules
 
 log = logging.getLogger("jarvis.tools")
 MAX_CHARS = 4000
@@ -507,6 +508,44 @@ async def quality_book(c: Ctx, a: dict[str, Any]) -> str:
 
     days = max(1, min(int(a.get("days") or 30), 365))
     return qualitybook.text(await qualitybook.board(c.pool, days))
+
+
+async def idea_desk(c: Ctx, a: dict[str, Any]) -> str:
+    """Claude's own strategies (engine/analysis/ideadesk.py). Read-only."""
+    from engine.analysis import ideadesk
+
+    return ideadesk.text(await ideadesk.board(c.pool))
+
+
+async def ask_idea_desk(c: Ctx, a: dict[str, Any]) -> str:
+    from engine.analysis import ideadesk
+
+    return (await ideadesk.ask_now(c.pool, c.actor if c.actor != "jarvis" else "agent:jarvis"))[1]
+
+
+async def test_strategy_idea(c: Ctx, a: dict[str, Any]) -> str:
+    """One idea in the rule language, tested now; on paper when it passes and a slot is free."""
+    from engine.analysis import ideadesk
+
+    sym = str(a.get("symbol") or "")
+    if sym not in ideadesk.SYMBOLS:
+        return f"symbol: one of {', '.join(ideadesk.SYMBOLS)}"
+    got = await ideadesk.load(c.pool, sym, datetime.now(UTC))
+    if got is None:
+        return "Not enough stored candles to test on: `bash scripts/server.sh history 770` first."
+    out = await ideadesk.try_idea(c.pool, *got, {**dict.fromkeys(_rules.EXITS, 0), **a},
+                                  c.actor if c.actor != "jarvis" else "agent:jarvis")  # fmt: skip
+    if "error" in out:
+        return f"Not tested: {out['error']}."
+    started = out["id"] in await ideadesk.fill_slots(c.pool)
+    o, e = out["test"]["older"], out["test"].get("exam")
+    text = (f"Idea #{out['id']} {out['title']}: {ideadesk.SAYS[out['status']]} ({out['note']})."
+            f" Older prices: {(o['avg_r'] or 0):+.2f}R a trade over {o['n']} trades.")  # fmt: skip
+    if e and out["status"] == "waiting":  # a failed one: no numbers to fit the next idea to
+        text += f" Last {ideadesk.EXAM_DAYS} days: {(e['avg_r'] or 0):+.2f}R over {e['n']}."
+    if started:
+        text += " Paper trading starts now; no real money."
+    return text
 
 
 async def conviction_board(c: Ctx, a: dict[str, Any]) -> str:
@@ -1808,6 +1847,32 @@ TOOLS: tuple[Tool, ...] = (
          " after fees, trades a week, which members are trading or paused, and the STRONG alerts'"
          " own paper record beside it.",
          _obj({"days": {"type": "integer", "minimum": 1, "maximum": 365}}), quality_book),
+    Tool("idea_desk", "read", "Claude's idea desk: the strategies it invented from the charts, what"
+         " each trades, its test on older and recent prices, its paper record, which are on paper,"
+         " proven or retired, and the last session. Paper only.", _obj(), idea_desk),
+    Tool("ask_idea_desk", "safe", "Start an idea desk session now: Claude reads the BTC and gold"
+         " charts, writes new strategies, code tests them, the ones that hold are paper traded."
+         " Runs every night anyway; use it when the owner asks for new strategies now.", _obj(),
+         ask_idea_desk),
+    Tool("test_strategy_idea", "paper", "Test ONE strategy idea (the owner's or yours) on up to two"
+         " years of prices after fees; if it holds it is paper traded. Never real money. All"
+         " conditions must be true at a candle's close; written for a BUY, mirrored for a SELL. " +
+         " ".join(f"{w}: {t}." for w, (t, _) in _rules.WORDS.items()),
+         _obj({"title": {"type": "string"}, "why": {"type": "string"}, "symbol": SYM,
+               "tf": {"type": "integer", "enum": list(_rules.TIMEFRAMES)},
+               "side": {"type": "string", "enum": list(_rules.SIDES)},
+               "when": {"type": "array", "items": {"type": "object", "properties": {
+                   "is": {"type": "string", "enum": list(_rules.WORDS)},
+                   "n": {"type": "integer", "description": "bars or average length"},
+                   "x": {"type": "number", "description": "size: ATRs, RSI level or times"}},
+                   "required": ["is"], "additionalProperties": False}},
+               "hours_utc": {"type": "array", "items": {"type": "integer"}},
+               "stop_atr": {"type": "number", "description": "0.8-6"},
+               "target_r": {"type": "number", "description": "0 = none, else 1-10"},
+               "be_r": {"type": "number", "description": "stop to entry at this R; 0 = never"},
+               "trail_atr": {"type": "number", "description": "0 = none; needs this or a target"},
+               "trail_after_r": {"type": "number"}},
+              ["title", "why", "symbol", "tf", "side", "when", "stop_atr"]), test_strategy_idea),
     Tool("entry_tags", "read", "Where the bots enter: closed trades grouped by against the 4h"
          " trend, far from a 30m zone, no room to the next zone, stop inside the 1h noise; average"
          " R after fees with and without each, over every strategy. Use it before asking for a"
@@ -2095,7 +2160,8 @@ ACTS = ("safe", "paper", "trade", "propose")  # tiers whose calls are actions (s
 # once it has read such text (or was woken by it: engine.py). Pausing a book or a strategy and
 # stricter guards stay: they only take risk away, expire or are undone with one tap.
 OUTSIDE_TEXT = frozenset({"news"})
-NOT_AFTER_OUTSIDE = frozenset({"kill_switch", "take_trade", "remember", "request_code_change"})
+NOT_AFTER_OUTSIDE = frozenset({"kill_switch", "take_trade", "remember", "request_code_change",
+                               "test_strategy_idea"})  # fmt: skip
 
 
 async def run_tool(c: Ctx, name: str, args: dict[str, Any]) -> tuple[str, str, bool]:

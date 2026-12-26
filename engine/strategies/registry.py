@@ -177,7 +177,13 @@ CLUB_STRATEGY = "club_pullback"
 CONVICTION_STRATEGY = "conviction"
 
 
+# Claude's own strategies from the idea desk (engine/analysis/ideadesk.py): ai_idea_<number>
+AI_IDEA = "ai_idea_"
+
+
 def strategy_name(name: str | None) -> str:
+    if name and name.startswith(AI_IDEA):
+        return f"Claude's idea #{name.removeprefix(AI_IDEA)}"
     return STRATEGY_NAMES.get(name or "pullback", name or "pullback")
 
 
