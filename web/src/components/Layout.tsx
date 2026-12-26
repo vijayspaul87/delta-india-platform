@@ -16,6 +16,8 @@ import { MindsetTicker } from "./Mindset";
 
 // Shown in the phone bottom bar; the rest sit behind "More".
 export const PHONE_NAV = new Set(["/", "/trade", "/positions", "/news"]);
+/** Seldom needed: behind "More" on a desktop too. */
+const RARE_NAV = new Set(["/strategies", "/audit", "/server", "/commands"]);
 
 export const NAV: [string, string][] = [
   ["/", "Dashboard"],
@@ -27,14 +29,14 @@ export const NAV: [string, string][] = [
   ["/news", "News"],
   ["/bot", "Bot"],
   ["/jarvis", "Jarvis"],
-  ["/strategies", "Strategies"],
   ["/review", "Weekly review"],
   ["/risk", "Risk"],
-  ["/audit", "Audit"],
   ["/multichart", "Multi-chart"],
+  ["/settings", "Settings"],
+  ["/strategies", "Strategies"],
+  ["/audit", "Audit"],
   ["/server", "Server"],
   ["/commands", "Commands"],
-  ["/settings", "Settings"],
 ];
 
 const COLLAPSE_KEY = "ta.nav.collapsed";
@@ -153,7 +155,7 @@ export function Layout({
             <Link
               key={to}
               to={to}
-              className={`${section === to ? "on" : ""} ${PHONE_NAV.has(to) ? "pm" : ""}`}
+              className={`${section === to ? "on" : ""} ${PHONE_NAV.has(to) ? "pm" : ""} ${RARE_NAV.has(to) ? "rare" : ""}`}
               title={label}
               onClick={() => setMore(false)}
             >

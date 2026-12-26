@@ -10,7 +10,6 @@
 #   bash scripts/server.sh backfill SYMS [d]  all candles 1m..1d for symbols, e.g. BTCUSD 365
 #   bash scripts/server.sh history [d]      Delta 1m BTCUSD + XAUTUSD for backtests (730 d; gold since 2026-04)
 #   bash scripts/server.sh backfill-flow [d]  BTC 1m/5m candles + funding/OI history (365 d)
-#   bash scripts/server.sh research [d]  order-flow filters research on the real data (read-only)
 #   bash scripts/server.sh frvp-backtest [d]  FRVP POC retest backtest, BTC + ETH (read-only)
 #   bash scripts/server.sh autopilot-review   autopilot: re-learn playbook + exits, readiness now
 #   bash scripts/server.sh strategy-tuneup    weekly tune-up now: re-test strategies, judge alerts
@@ -210,10 +209,6 @@ case "${1:-}" in
     read -r -p "Delete the stored Bybit history (${2:-BTCUSD,XAUTUSD})? Type yes: " ok
     [[ "$ok" == "yes" ]] || { echo "kept"; exit 0; }
     "${COMPOSE[@]}" run --rm market_data python -m engine.scripts.bybit_history forget ${2:+"$2"}
-    ;;
-  research)
-    # order-flow filters research on the server's real data (read-only)
-    "${COMPOSE[@]}" run --rm market_data python -m engine.scripts.flow_research --days "${2:-180}"
     ;;
   kill)
     "${COMPOSE[@]}" --profile trading run --rm --no-deps risk \

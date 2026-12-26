@@ -102,7 +102,7 @@ def create_app(
         resp = await call_next(request)
         for k, v in SECURITY_HEADERS.items():
             resp.headers.setdefault(k, v)
-        is_page = request.url.path.startswith(("/ui", "/app", "/docs", "/openapi.json"))
+        is_page = request.url.path.startswith(("/app", "/docs", "/openapi.json"))
         if not request.url.path.startswith(("/docs", "/openapi.json")):
             resp.headers.setdefault("Content-Security-Policy", PAGE_CSP if is_page else API_CSP)
         return resp
@@ -144,7 +144,6 @@ def create_app(
         stats,
         stream,
         trading,
-        ui,
         web,
         webhooks,
     )
@@ -155,7 +154,6 @@ def create_app(
     app.include_router(stream.router)
     app.include_router(push.router)
     app.include_router(market.router)
-    app.include_router(ui.router)
     app.include_router(web.router)
     app.include_router(webhooks.router)
     app.include_router(backtests.router)

@@ -151,7 +151,8 @@
 :root[data-look="hud"] h2,
 :root[data-look="hud"] h3,
 :root[data-look="hud"] th,
-:root[data-look="hud"] nav.nav a {
+:root[data-look="hud"] nav.nav a,
+:root[data-look="hud"] nav.nav button.nav-more {
   font-family: ui-monospace, "JetBrains Mono", SFMono-Regular, Menlo, monospace;
   text-transform: uppercase;
   letter-spacing: 0.12em;
@@ -189,7 +190,7 @@
 :root[data-look="hud"] input,
 :root[data-look="hud"] select,
 :root[data-look="hud"] textarea,
-:root[data-look="hud"] button:not(.kill):not(.primary):not(.danger):not(.released-btn):not(.link):not(.co-buy):not(.co-sell):not(.buy):not(.sell):not(.on) {
+:root[data-look="hud"] button:not(.kill):not(.primary):not(.danger):not(.released-btn):not(.link):not(.co-buy):not(.co-sell):not(.buy):not(.sell):not(.on):not(.nav-more) {
   background: rgba(var(--hud-rgb), 0.04);
 }
 :root[data-look="hud"] .tabs button.on {
@@ -250,7 +251,7 @@
 :root[data-theme="astral-day"] input,
 :root[data-theme="astral-day"] select,
 :root[data-theme="astral-day"] textarea,
-:root[data-theme="astral-day"] button:not(.kill):not(.primary):not(.danger):not(.released-btn):not(.link):not(.co-buy):not(.co-sell):not(.buy):not(.sell):not(.on) {
+:root[data-theme="astral-day"] button:not(.kill):not(.primary):not(.danger):not(.released-btn):not(.link):not(.co-buy):not(.co-sell):not(.buy):not(.sell):not(.on):not(.nav-more) {
   background: #ffffff;
   border: 2px solid #3a4352;
   color: var(--text);
@@ -323,7 +324,7 @@
   transition: box-shadow 0.18s, transform 0.18s;
 }
 /* plain buttons get the soft panel; coloured ones (kill, primary, danger, buy/sell) keep theirs */
-:root[data-theme="soft"] button:not(.kill):not(.primary):not(.danger):not(.released-btn):not(.link):not(.co-buy):not(.co-sell):not(.buy):not(.sell):not(.on) {
+:root[data-theme="soft"] button:not(.kill):not(.primary):not(.danger):not(.released-btn):not(.link):not(.co-buy):not(.co-sell):not(.buy):not(.sell):not(.on):not(.nav-more) {
   background: var(--panel);
 }
 :root[data-theme="soft"] button:active:not(:disabled) {

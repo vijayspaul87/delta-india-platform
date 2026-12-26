@@ -22,7 +22,7 @@ import { STOPPED, STRATEGY_NAMES, isIdeaStrategy, strategyLabel } from "../strat
 import { Inr } from "../components/Inr";
 import { RangeBar, rMultiple, rangeProgress } from "../components/RangeBar";
 import { ago, fmt, time, signedUsd } from "../format";
-import { useAction, useNow, useQuery } from "../hooks";
+import { useAction, useNow, useFirst, useQuery } from "../hooks";
 import { navigate } from "../router";
 import { useLive } from "../stream";
 import { Link } from "../router";
@@ -168,7 +168,7 @@ export interface BotStatus {
 }
 
 const MODE: Record<BotMode, { kind: string; label: string; hint: string }> = {
-  off: { kind: "", label: "OFF", hint: "The bot takes no trades." },
+  off: { kind: "", label: "OFF", hint: "The pullback bot is off. The others run on their own." },
   paper: {
     kind: "info",
     label: "PAPER",
@@ -914,8 +914,11 @@ function StrategyLibrary({ b, onDone }: { b: BotStatus; onDone: () => void }) {
   const pb = b.by_strategy?.pullback;
   const [showAll, setShowAll] = useState(false);
   const runners = list.data?.filter((s) => s.has_runner) ?? [];
-  const isStopped = (s: Strategy) => STOPPED.includes(s.name) && s.paused;
-  const pullbackOff = b.config.mode === "off";
+  const first = useFirst(list.data);
+  const isStopped = (s: Strategy) =>
+    STOPPED.includes(s.name) && s.paused && !!first?.find((x) => x.name === s.name)?.paused;
+  const firstMode = useFirst(b.config.mode);
+  const pullbackOff = b.config.mode === "off" && firstMode === "off";
   const stopped = runners.filter(isStopped).length + (pullbackOff ? 1 : 0);
   return (
     <>
@@ -987,6 +990,7 @@ const BOT_TABS = [
 export function BotPage() {
   const q = useQuery<BotStatus>("/bot?limit=200", { pollMs: 30_000 });
   const b = q.data;
+  const firstMode = useFirst(b?.config.mode);
   const [tab, setTab] = useState<(typeof BOT_TABS)[number][0]>("overview");
   return (
     <>
@@ -1013,7 +1017,10 @@ export function BotPage() {
             {b && (
               <>
                 <RunningNow b={b} />
-                <h4>Pullback (bot)</h4>
+                <details open={b.config.mode !== "off" || firstMode !== "off"}>
+                <summary>
+                  Pullback (bot): {b.config.mode === "off" ? "stopped" : b.config.mode} · its settings and caps
+                </summary>
                 <p className={`bot-banner big ${b.config.mode}`}>
                   <ModeBadge mode={b.config.mode} /> {MODE[b.config.mode].hint}
                 </p>
@@ -1043,6 +1050,7 @@ export function BotPage() {
                   Also from Mattermost: /bot off · /bot paper · /bot live (code)
                   · /bot risk 5 (risk $5 a trade) · /bot trades 3 (3 live trades a day).
                 </p>
+                </details>
               </>
             )}
           </Card>

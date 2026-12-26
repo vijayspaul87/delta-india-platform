@@ -112,20 +112,6 @@ async def upsert_order(
     )
 
 
-async def mark_orders_missing_closed(
-    conn: asyncpg.Pool | asyncpg.Connection, open_ids: set[int]
-) -> int:
-    """After a full REST snapshot of open orders: anything we think is open but the exchange
-    no longer lists is closed (filled or cancelled)."""
-    res: str = await conn.execute(
-        "UPDATE orders SET state = 'closed', updated_at = now()"
-        " WHERE state = ANY($1::text[]) AND NOT (id = ANY($2::bigint[]))",
-        list(OPEN_STATES),
-        list(open_ids),
-    )
-    return int(res.split()[-1])
-
-
 async def replace_positions(
     conn: asyncpg.Pool | asyncpg.Connection, rows: list[dict[str, Any]]
 ) -> None:

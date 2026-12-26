@@ -48,10 +48,6 @@ class Side(StrEnum):
     def sign(self) -> int:
         return 1 if self is Side.BUY else -1
 
-    @property
-    def opposite(self) -> Side:
-        return Side.SELL if self is Side.BUY else Side.BUY
-
 
 class OrderKind(StrEnum):
     MARKET = "market"
@@ -113,14 +109,6 @@ class PlaceParams(_Params):
         if self.bracket_take_profit_limit_price and not self.bracket_take_profit_price:
             raise ValueError("bracket_take_profit_limit_price needs bracket_take_profit_price")
         return self
-
-    @property
-    def has_bracket(self) -> bool:
-        return bool(
-            self.bracket_stop_loss_price
-            or self.bracket_take_profit_price
-            or self.bracket_trail_amount
-        )
 
 
 class ModifyParams(_Params):

@@ -5,7 +5,6 @@
 #   bash scripts/local.sh status    containers + agent health
 #   bash scripts/local.sh logs      follow agent logs (Ctrl-C to stop following)
 #   bash scripts/local.sh report    data-quality report (Phase 2 acceptance), default 24h
-#   bash scripts/local.sh smoke     Phase 1 check: products, tickers, wallet on demo
 #   bash scripts/local.sh test      lint, type checks, unit + integration tests (uses the stack's DB)
 #   bash scripts/local.sh web-test  web app: lint, type checks, unit tests, build (needs Node)
 #   bash scripts/local.sh e2e       browser tests: desktop, Android and iPhone screens (after web-test)
@@ -115,9 +114,6 @@ case "${1:-}" in
     echo "== as the execution container receives them (read key is blank there by design)"
     "${COMPOSE[@]}" --profile trading run --rm --no-deps -T execution \
       python -m engine.scripts.keycheck || true
-    ;;
-  smoke)
-    uv run python -m engine.scripts.phase1_smoke
     ;;
   web-test)
     (cd web && { [[ -d node_modules ]] || npm ci; } && npm run lint && npm run typecheck \

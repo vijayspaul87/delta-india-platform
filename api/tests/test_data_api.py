@@ -78,8 +78,8 @@ async def test_security_headers(api):
     assert "max-age" in r.headers["strict-transport-security"]
     # the app's own pages may use the microphone (Jarvis voice), nothing else may
     assert r.headers["permissions-policy"] == "geolocation=(), camera=(), microphone=(self)"
-    ui = await api.c.get("/ui")
-    assert ui.status_code == 200 and "script-src 'self'" in ui.headers["content-security-policy"]
+    ui = await api.c.get("/app/")  # built or not
+    assert "script-src 'self'" in ui.headers["content-security-policy"]
 
 
 async def test_push_subscribe_and_test_alert(api, bus):
@@ -117,5 +117,5 @@ async def test_push_subscribe_and_test_alert(api, bus):
     assert r.status_code == 200
     tests = [(k, d["severity"]) for _, k, d in await bus.read("alerts") if k == "test"]
     assert tests == [("test", "critical")]
-    sw = await api.c.get("/ui/sw.js")
-    assert sw.status_code == 200 and sw.headers["content-type"].startswith("text/javascript")
+    old = await api.c.get("/ui")  # the first login page is gone: its address opens the app
+    assert old.status_code == 307 and old.headers["location"] == "/app/"

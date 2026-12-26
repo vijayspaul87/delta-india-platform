@@ -38,6 +38,7 @@ async def root() -> RedirectResponse:
     return RedirectResponse("/app/", status_code=307)
 
 
+@router.get("/ui")  # the first login page, long replaced by the app: old bookmarks still work
 @router.get("/app")
 async def app_no_slash() -> RedirectResponse:
     return RedirectResponse("/app/", status_code=307)

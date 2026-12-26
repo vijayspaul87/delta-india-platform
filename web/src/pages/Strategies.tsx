@@ -10,8 +10,9 @@ import {
 } from "../indicator/bayes";
 import { Badge, Card, Empty, ErrorText, Tabs, toast } from "../components/ui";
 import { time } from "../format";
-import { useAction, useQuery } from "../hooks";
+import { useAction, useFirst, useQuery } from "../hooks";
 import { BASE, navigate } from "../router";
+import { STOPPED } from "../strategyNames";
 
 export const STATES = [
   "research",
@@ -132,6 +133,11 @@ export function Strategies({ name }: { name?: string } = {}) {
   // /strategies/<name> opens that strategy's settings (e.g. from the Bot page)
   const [open, setOpen] = useState<string | null>(name ?? null);
   const selected = q.data?.find((s) => s.name === open);
+  const [showAll, setShowAll] = useState(false);
+  const first = useFirst(q.data);
+  const folded = (s: Strategy) =>
+    STOPPED.includes(s.name) && !!s.paused && s.name !== name && !!first?.find((x) => x.name === s.name)?.paused;
+  const stopped = q.data?.filter(folded).length ?? 0;
   const change = (s: Strategy, body: { state?: string; paused?: boolean }) =>
     a.run(async () => {
       await put(`/strategies/${encodeURIComponent(s.name)}/state`, body);
@@ -157,7 +163,7 @@ export function Strategies({ name }: { name?: string } = {}) {
               <div key={st} className="column">
                 <h4>{st.replace("_", " ")}</h4>
                 {q.data
-                  ?.filter((s) => s.state === st)
+                  ?.filter((s) => s.state === st && (showAll || !folded(s)))
                   .map((s) => (
                     <div
                       key={s.name}
@@ -255,6 +261,11 @@ export function Strategies({ name }: { name?: string } = {}) {
           </div>
         ) : (
           <Empty>No strategies registered.</Empty>
+        )}
+        {stopped > 0 && (
+          <button className="small" onClick={() => setShowAll((v) => !v)}>
+            {showAll ? "Hide" : "Show"} {stopped} stopped bots
+          </button>
         )}
       </Card>
       {selected && (

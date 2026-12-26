@@ -2097,8 +2097,7 @@ ul.news a:hover {
 
 /* ---------- phone-only controls are hidden on wider screens ---------- */
 .ts-mtabs,
-.ts-mbar,
-nav.nav .nav-more {
+.ts-mbar {
   display: none;
 }
 
@@ -5922,5 +5921,30 @@ header.top .clock,
   /* the bot leaderboard: its table needs two columns */
   .grid > .card:has([data-testid="bot-leaderboard"]) {
     grid-column: span 2;
+  }
+}
+
+/* wider screens: the seldom used pages sit behind "More", like on the phone */
+@media (min-width: 801px) {
+  nav.nav:not(.more-open) a.rare:not(.on) {
+    display: none;
+  }
+  nav.nav button.nav-more {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 9px 12px;
+    border: none;
+    background: none;
+    color: var(--muted);
+    font-weight: 500;
+    justify-content: flex-start;
+  }
+  nav.nav button.nav-more:hover {
+    color: var(--text);
+  }
+  .nav-collapsed nav.nav button.nav-more {
+    justify-content: center;
+    padding: 10px 0;
   }
 }

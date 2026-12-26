@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Changed (a simpler app)
+- **A shorter menu on the desktop**: Strategies, Audit, Server and Commands sit behind **More**, like on the
+  phone. Multi-chart is with the daily pages. Nothing is gone; links and voice commands open them as before.
+- **Stopped bots are folded away on the Strategies page too** ("Show stopped bots" brings them back), and the
+  stopped Pullback bot's settings on Bot -> Overview are one closed line.
+- Removed: the old `/ui` login page (the address opens the app), the finished order-flow research script
+  (`server.sh research`; its findings stay in docs/archive) and the Phase 1 check (`local.sh smoke`), and code
+  nothing used.
+
 ### Changed (smooth screens on desktop and phone)
 - **Scrolling is smooth in the HUD and Aurora themes**: the blur behind every card is gone (cards are a
   little more solid instead). Bot, Risk, Strategies and Dashboard took 30 to 48 ms a frame, now 17.
