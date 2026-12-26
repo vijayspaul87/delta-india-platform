@@ -23,6 +23,7 @@ export interface DeskIdea {
   paused: boolean;
   open: number;
   paper: Stats;
+  luck_paper?: number | null; // 0 to 1: how sure the paper record is not the luckiest of all tried
   test: { older: Stats; exam?: Stats; older_days: number; exam_days: number };
 }
 
@@ -33,7 +34,11 @@ export interface Desk {
   tested: number;
   max_paper: number;
   judge_n: number;
+  together?: Stats & { not_luck: number | null };
 }
+
+const NEED = 95; // % sure before an idea counts as proven (ideadesk.SURE)
+const pct = (x: number) => `${Math.floor(x * 100)}%`;
 
 const WORD: Record<DeskIdea["status"], string> = {
   failed: "did not hold",
@@ -75,6 +80,7 @@ function Running({ i, judge, onDone }: { i: DeskIdea; judge: number; onDone: () 
       <p className="small">
         Paper: <R s={i.paper} />
         {i.open > 0 && " · 1 open"} · {Math.min(i.paper.n, judge)} of {judge} trades to a verdict
+        {i.luck_paper != null && ` · ${pct(i.luck_paper)} sure it is not luck (needs ${NEED}%)`}
         <br />
         Older prices: <R s={i.test.older} />
         {i.test.exam && (
@@ -125,9 +131,16 @@ export function IdeaDesk() {
           </p>
           <p className="small muted">
             {d.tested} tested · {(d.counts.paper ?? 0) + (d.counts.proven ?? 0)} of {d.max_paper} paper places used ·{" "}
-            {d.counts.proven ?? 0} proven. Passing on past prices can be luck, so only {d.judge_n} paper trades that
-            earn after fees count as proven.
+            {d.counts.proven ?? 0} proven. Passing on past prices can be luck, so an idea only counts as proven after{" "}
+            {d.judge_n} or more paper trades that earn after fees, when we are {NEED}% sure it is not luck. The more
+            ideas are tried, the harder that gets.
           </p>
+          {d.together && d.together.n > 0 && (
+            <p className="small" data-testid="desk-together">
+              All ideas together on paper: <R s={d.together} />
+              {d.together.not_luck != null && ` · ${pct(d.together.not_luck)} sure it is not luck`}
+            </p>
+          )}
           {d.run && (
             <p className="small">
               Last session {time(d.run.created_at)}: {busy ? "running now" : d.run.note}

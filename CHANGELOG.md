@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Added (idea desk: funding, open interest, a stricter test)
+- **Claude's ideas can use funding and open interest** (who is crowded, is new money behind a move).
+  Two years of it are downloaded from Delta by itself. 12 new ideas come with it; 1 passed and goes on
+  paper: a BTC 1h breakout with the trend while open interest rises. A hint, not proof
+  (docs/strategies/idea_desk.md).
+- **"Proven" is harder to reach.** Besides 30+ paper trades that earn after fees, an idea must now be
+  95% sure not to be luck, and that bar rises with every idea tried. The screen and Jarvis show the
+  percentage, and the paper result of all ideas together.
+- Fixed: Claude's pattern table always showed 0.00 for conditions without a side (volume, squeeze); it
+  now follows the way the price was going.
+
 ### Added (Claude's idea desk)
 - **Claude now invents strategies itself** (Bot -> **Claude's ideas**). Every night at 02:30 IST it
   reads the BTC and gold charts, writes up to 12 new strategies, and code tests each one on past

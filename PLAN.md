@@ -233,7 +233,10 @@ class Strategy:
   and exits 25% tighter / wider, then the last 180 days (15+ trades, +0.05R), of which Claude is told
   only pass or fail. Passed ideas are paper traded as `ai_idea_<id>` (8 at most) by the setups agent
   with the tested exits, no AI needed. 12+ trades at -0.20R or 30+ without profit retires one; 30+
-  at +0.10R with t >= 2 is called proven. PAPER ONLY: no path to live settings or orders. Sessions
+  at +0.10R with t >= 2 AND a Deflated Sharpe Ratio of 95% (`not_luck`: the bar rises with every idea
+  ever put on paper) is called proven. Conditions also read Delta's funding (24h average, rank in 30
+  days) and open interest (% change), hourly, at least 10 min old (`Chart.flow`; two years are
+  downloaded by the session, then the market data agent's 5m series keeps it live). PAPER ONLY: no path to live settings or orders. Sessions
   run in their own process (`python -m engine.analysis.ideadesk <run>`). Migration 0076. Jarvis:
   `idea_desk` (read), `ask_idea_desk` (safe), `test_strategy_idea` (paper).
 - **Conviction score** (`engine/analysis/conviction.py`, reviewer agent every 10 min): both

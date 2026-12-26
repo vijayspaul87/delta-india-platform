@@ -809,6 +809,16 @@ async def seed_desk(pool: asyncpg.Pool) -> None:
                          "exam_days": 180}).decode(), note,
         )  # fmt: skip
     await ideadesk.fill_slots(pool)
+    # a paper record long enough for the "sure it is not luck" line
+    name = await pool.fetchval("SELECT name FROM strategies WHERE name LIKE 'ai_idea_%' LIMIT 1")
+    for k, r in enumerate([1.8, -1.0, 0.6, -1.0] * 3):
+        await pool.execute(
+            "INSERT INTO bot_trades (mode, strategy, symbol, side, size, entry, stop_loss,"
+            " take_profit, risk_usd, setup_id, result, r_mult, opened_at, closed_at) VALUES"
+            " ('paper', $1, 'BTCUSD', 'buy', 1, 100, 99, 102, 1, $2, 'sl', $3,"
+            " now() - interval '40 days', now() - interval '39 days')",
+            name, f"desk-{k}", r,
+        )  # fmt: skip
 
 
 async def jarvis_heartbeat(pool: asyncpg.Pool, bus: RedisBus) -> None:

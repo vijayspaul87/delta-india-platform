@@ -29,5 +29,27 @@ Random rules through the same gate: 2,042 drawn, 1,333 had too few trades, 700 f
 about 1 in 80 of the 709 judged. Of the 25 that reached the exam, 9 passed it, about what a random
 rule does (a third of them were above zero in that period). So the exam filters little, and with 12
 ideas a night one passes by luck every week or so. That is why an idea only counts as proven after 30
-paper trades, on prices nobody had seen, at +0.10R or more and t of 2 or more. Even then, with many
-ideas tried, some proven ones will be luck.
+paper trades, on prices nobody had seen, at +0.10R or more, t of 2 or more, and 95% sure by the test
+below.
+
+## The stricter test (2026-12-26)
+
+`not_luck` is the Deflated Sharpe Ratio (Bailey and Lopez de Prado, 2014): the chance that a record is
+better than the best of N worthless ideas would look. N is every idea ever put on paper (for the paper
+record) or every idea with 50+ older trades (for the older prices). With one idea t 1.65 is enough;
+with 10 it takes about t 3.2, with 50 about t 3.9. So proof takes longer than 30 trades: at +0.3R a
+trade with a spread of 1.5R, about 250 trades with 10 ideas tried. That is the honest price of trying
+many. The line "all ideas together" needs no such allowance: nothing was picked afterwards.
+
+## Funding and open interest: 12 more ideas, 1 passed (2026-12-26)
+
+Delta's hourly funding and open interest go back to November 2024 for BTC and April 2026 for gold. Gold's
+funding hardly ever moves from 0.005%, so its rank says nothing; its open interest does move.
+
+- Alone they told nothing about the next 24 hours of BTC (every t under 1).
+- The 12 ideas were written before any result was seen and judged once. Passed: **1h breakout of 48
+  bars, with the 4h trend, when open interest rose 5% in 24h** (54 older trades +0.17R; last 180 days 18
+  at +0.31R). Without the open interest condition: +0.02R. After all ideas tried, 3% sure it is not luck.
+- All four breakouts did better with "open interest up" than without. Check: the same rules with the
+  open interest shifted to wrong dates, 100 times. The real dates beat 86 of them; funding "not
+  crowded" beat 71 and "positions closed" 73. A hint for new money, nothing more.

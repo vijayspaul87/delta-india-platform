@@ -543,6 +543,8 @@ async def test_strategy_idea(c: Ctx, a: dict[str, Any]) -> str:
             f" Older prices: {(o['avg_r'] or 0):+.2f}R a trade over {o['n']} trades.")  # fmt: skip
     if e and out["status"] == "waiting":  # a failed one: no numbers to fit the next idea to
         text += f" Last {ideadesk.EXAM_DAYS} days: {(e['avg_r'] or 0):+.2f}R over {e['n']}."
+    if (sure := ideadesk.not_luck(o, (await ideadesk.tried(c.pool))[0])) is not None:
+        text += f" {sure * 100:.0f} % sure it is not luck, after all ideas tried."
     if started:
         text += " Paper trading starts now; no real money."
     return text
@@ -1848,8 +1850,9 @@ TOOLS: tuple[Tool, ...] = (
          " own paper record beside it.",
          _obj({"days": {"type": "integer", "minimum": 1, "maximum": 365}}), quality_book),
     Tool("idea_desk", "read", "Claude's idea desk: the strategies it invented from the charts, what"
-         " each trades, its test on older and recent prices, its paper record, which are on paper,"
-         " proven or retired, and the last session. Paper only.", _obj(), idea_desk),
+         " each trades, its test on older and recent prices, its paper record, how sure it is that"
+         " this is not luck given all ideas tried, which are on paper, proven or retired,"
+         " and the last session. Paper only.", _obj(), idea_desk),
     Tool("ask_idea_desk", "safe", "Start an idea desk session now: Claude reads the BTC and gold"
          " charts, writes new strategies, code tests them, the ones that hold are paper traded."
          " Runs every night anyway; use it when the owner asks for new strategies now.", _obj(),
@@ -1864,7 +1867,7 @@ TOOLS: tuple[Tool, ...] = (
                "when": {"type": "array", "items": {"type": "object", "properties": {
                    "is": {"type": "string", "enum": list(_rules.WORDS)},
                    "n": {"type": "integer", "description": "bars or average length"},
-                   "x": {"type": "number", "description": "size: ATRs, RSI level or times"}},
+                   "x": {"type": "number", "description": "size: ATRs, RSI level, times or %"}},
                    "required": ["is"], "additionalProperties": False}},
                "hours_utc": {"type": "array", "items": {"type": "integer"}},
                "stop_atr": {"type": "number", "description": "0.8-6"},

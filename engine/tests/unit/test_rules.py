@@ -61,12 +61,26 @@ def test_every_condition_reads_only_the_past_and_mirrors():
     top = max(b.high for b in bars) + min(b.low for b in bars)
     flip = [Bar(b.time, top - b.open, top - b.low, top - b.high, top - b.close, b.volume)
             for b in bars]  # fmt: skip
-    full, mirror, seen = R.Chart(bars), R.Chart(flip), set()
-    cut = R.Chart(bars[: 45 * 288])
+    g, t0 = random.Random(3), bars[0].time  # noqa: S311
+    fund = [(t0 + h * 3600, round(g.gauss(0, 0.01), 5)) for h in range(60 * 24)]
+    oi = [(t, 1000 * (1 + 0.1 * math.sin(k / 9))) for k, (t, _) in enumerate(fund)]
+    full, seen = R.Chart(bars, {"FUNDING": fund, "OI": oi}), set()
+    mirror = R.Chart(flip, {"FUNDING": [(t, -v) for t, v in fund], "OI": oi})
+    end = t0 + 45 * 86400 - R.FLOW_LAG_S  # what was known when the last candle closed
+    cut = R.Chart(bars[: 45 * 288], {"FUNDING": [x for x in fund if x[0] <= end],
+                                     "OI": [x for x in oi if x[0] <= end]})  # fmt: skip
     for w, (_, nums) in R.WORDS.items():
         c = {"is": w} | ({"n": 14} if "n" in nums else {})
         c |= (
-            {"x": {"rsi_below": 40, "rsi_above": 60, "squeeze": 0.95}.get(w, 1.0)}
+            {
+                "x": {
+                    "rsi_below": 40,
+                    "rsi_above": 60,
+                    "squeeze": 0.95,
+                    "funding_low": 40.3,
+                    "funding_high": 60.3,
+                }.get(w, 1.0)
+            }
             if "x" in nums
             else {}
         )
@@ -78,6 +92,25 @@ def test_every_condition_reads_only_the_past_and_mirrors():
                 if got:
                     seen.add(w)
     assert seen >= set(R.WORDS) - {"trend_4h", "against_4h"}  # those need 200 4h candles
+
+
+def test_flow_missing_or_old_is_never_true():
+    bars = walk(days=40)
+    t0 = bars[0].time
+    flat = [(t0 + h * 3600, 0.01) for h in range(40 * 24)]
+    up = [(t, 100.0 + h) for h, (t, _) in enumerate(flat)]
+    none, ch = R.Chart(bars), R.Chart(bars, {"FUNDING": flat, "OI": up})
+    gap = R.Chart(bars, {"OI": up[:-10]})  # the last ten hours were not stored
+    i = len(ch.bars(60)) - 1
+    for w in R.FLOW:
+        c = {"is": w, "x": 40 if w != "funding_high" else 60} | ({"n": 5} if w[:2] == "oi" else {})
+        assert not any(R._true(none, 60, c, i, d) for d in (1, -1))
+    assert ch.funding_rank(60)[i] == 50  # always the same rate: nobody is crowded
+    rise = {"is": "oi_up", "n": 5, "x": 0.3}
+    assert R._true(ch, 60, rise, i, 1) and R._true(ch, 60, rise, i, -1)
+    assert not R._true(gap, 60, rise, i, 1)
+    # the sample of the candle's own close is not used: it is not known yet at that moment
+    assert ch.oi(60)[i] == up[i][1]
 
 
 def test_a_trade_pays_fees_and_a_stop_is_minus_one_and_more():

@@ -37,6 +37,13 @@ it("shows the running idea with its tests and how far the proof is; failures on 
   expect(screen.getByTestId("desk-failed").textContent).toContain("Day break");
 });
 
+it("says how sure it is that a record is not luck", async () => {
+  const s = { n: 34, avg_r: 0.3, total_r: 10, wins: 15 };
+  const t = await show({ ...desk, ideas: [idea({ paper: s, luck_paper: 0.819 })], together: { ...s, n: 90, not_luck: 0.97 } });
+  expect(t).toContain("81% sure it is not luck (needs 95%)");
+  expect(screen.getByTestId("desk-together").textContent).toContain("+0.30R a trade (90) · 97% sure");
+});
+
 it("cannot be asked twice while Claude is working", async () => {
   await show({ ...desk, ideas: [], run: { ...desk.run!, status: "running" } });
   expect(screen.getByText("Claude is working…").hasAttribute("disabled")).toBe(true);

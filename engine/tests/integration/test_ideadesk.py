@@ -48,7 +48,11 @@ def no_download(monkeypatch):
     async def fill(pool, syms, days):
         calls.append(syms)
 
+    async def fill_flow(settings, pool, syms, now):
+        pass
+
     monkeypatch.setattr("engine.jarvis.lab.fill_history", fill)
+    monkeypatch.setattr(I, "fill_flow", fill_flow)
     return calls
 
 
@@ -135,6 +139,48 @@ async def test_spare_usage_gate_and_asking(pg_pool, bus, monkeypatch):
     assert await I.next_run(*args, NOW.replace(hour=12)) == mine  # asked for: any hour
 
 
+def test_more_ideas_tried_means_a_higher_bar():
+    s = I._stats([1.5, -1.0, 1.0] * 10)
+    one, ten, many = (I.not_luck(s, n) for n in (1, 10, 1000))
+    assert one > 0.98 and one > ten > many and many < 0.5
+    assert (
+        I.not_luck(I._stats([1.0] * 5), 1) is None and I.not_luck(I._stats([1.0] * 20), 1) is None
+    )
+    assert I.not_luck({"n": 60, "avg_r": 0.3}, 5) is None  # saved before this test existed
+
+
+async def test_flow_history_is_downloaded_once_and_used(pg_pool, monkeypatch, chart):
+    monkeypatch.undo()  # the real fill_flow
+    from engine.common.marketdata.backfill import MAX_PER_CALL
+
+    asked = []
+
+    async def get(self, symbol, resolution, start, end):
+        asked.append((symbol, start))
+        assert resolution == "1h" and (end - start) // 3600 <= MAX_PER_CALL
+        return [{"time": t, "open": 1, "high": 1, "low": 1, "close": 1 + t % 7, "volume": None}
+                for t in range(start, end, 3600)]  # fmt: skip
+
+    monkeypatch.setattr("engine.common.delta.client.DeltaClient.get_candles", get)
+    await I.fill_flow(settings(), pg_pool, ["BTCUSD"], NOW)
+    first = len(asked)
+    assert {s for s, _ in asked} == {"FUNDING:BTCUSD", "OI:BTCUSD"} and first >= 18
+    await I.fill_flow(settings(), pg_pool, ["BTCUSD"], NOW + timedelta(hours=1))
+    assert len(asked) == first + 2  # only what is new
+    fl = await I.flow(pg_pool, "BTCUSD", NOW - timedelta(days=300), NOW)
+    ts = [t for t, _ in fl["OI"]]
+    assert ts == sorted(set(ts)) and ts[-1] <= NOW.timestamp() and len(ts) > 300 * 24
+    text = I.pack(rules.Chart(chart.b5, fl), "BTCUSD", chart.t5[-1])
+    assert "funding now" in text and "history starts" in text
+    assert "no funding or open interest history" in I.pack(chart, "BTCUSD", chart.t5[-1])
+
+
+async def test_an_idea_on_flow_needs_its_history(pg_pool, chart):
+    idea = IDEA | {"when": [{"is": "oi_up", "n": 5, "x": 3}]}
+    out = await I.try_idea(pg_pool, chart, chart.t5[-1], idea, "t")
+    assert out["error"] == "no history for oi_up on BTCUSD"
+
+
 async def on_paper(pool, spec=IDEA, title="Buy the break"):
     clean = rules.check(spec)
     iid = await pool.fetchval(
@@ -159,19 +205,24 @@ async def paper(pool, iid, rs):
 
 
 async def test_paper_trades_decide(pg_pool, bus):
-    loser, winner, early, off = [await on_paper(pg_pool, title=t) for t in "abcd"]
+    loser, winner, early, off, lucky = [await on_paper(pg_pool, title=t) for t in "abcde"]
     await paper(pg_pool, loser, [-1.0] * 10 + [0.5] * 2)
-    await paper(pg_pool, winner, [1.5, -1.0, 1.0] * 10)
+    await paper(pg_pool, winner, [1.5, -0.5, 1.0] * 10)
+    await paper(pg_pool, lucky, [1.5, -1.0, 1.0] * 10)  # t 2.4: not enough as one of five
     await paper(pg_pool, early, [-1.0] * 5)
     await pg_pool.execute("UPDATE strategies SET paused = true, updated_at = now() - interval"
                           " '20 days' WHERE name = $1", f"ai_idea_{off}")  # fmt: skip
     a = SetupsAgent(pg_pool, bus, ["BTCUSD"], "http://x")
     await a.desk_review()
     st = {i["id"]: i for i in await I.ideas(pg_pool)}
-    assert [st[k]["status"] for k in (loser, winner, early, off)] == [
-        "retired", "proven", "paper", "retired"]  # fmt: skip
+    assert [st[k]["status"] for k in (loser, winner, early, off, lucky)] == [
+        "retired", "proven", "paper", "retired", "paper"]  # fmt: skip
     assert st[loser]["paused"] and "lost on paper" in st[loser]["note"]
     assert not st[winner]["paused"]
+    assert st[winner]["luck_paper"] >= I.SURE > st[lucky]["luck_paper"] > 0.5
+    assert st[lucky]["paper"]["t"] >= I.PROVEN_T
+    every = (await I.board(pg_pool))["together"]
+    assert every["n"] == 77 and every["not_luck"] is not None
     said = [str(m) for m in await bus.redis.xrange(bus.prefix + ALERTS)]
     assert len(said) == 3 and any("PROVEN on paper" in m for m in said)
     assert await I.review(pg_pool) == []  # each verdict once

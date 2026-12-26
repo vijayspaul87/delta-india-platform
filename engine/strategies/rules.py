@@ -53,7 +53,21 @@ WORDS: dict[str, tuple[str, dict[str, tuple[float, float]]]] = {
     "day_break": ("first close above yesterday's high (UTC)", {}),
     "day_sweep": ("low under yesterday's low, close back above it", {}),
     "volume": ("volume at least x times its 20-bar average", {"x": (1, 6)}),
+    # flow (Chart.flow): hourly samples, always at least FLOW_LAG_S old, so a test and the live
+    # reading see the same number
+    "funding_low": ("funding of the last 24h in the lowest x % of its last 30 days (longs are not"
+                    " crowded)", {"x": (2, 45)}),
+    "funding_high": ("funding of the last 24h above x % of its last 30 days (longs pay up)",
+                     {"x": (55, 98)}),
+    "oi_up": ("open interest up at least x % over the last n bars (new money; the same for both"
+              " sides)", {"n": (1, 100), "x": (0.5, 40)}),
+    "oi_down": ("open interest down at least x % over the last n bars (positions closed; the same"
+                " for both sides)", {"n": (1, 100), "x": (0.5, 40)}),
 }  # fmt: skip
+FLOW = {"funding_low": "FUNDING", "funding_high": "FUNDING", "oi_up": "OI", "oi_down": "OI"}
+FLOW_LAG_S = 600
+FLOW_STALE_S = 3 * 3600  # a sample older than this counts as missing
+FUNDING_DAYS = 30
 EXITS: dict[str, tuple[float, float]] = {
     "stop_atr": (0.8, 6), "target_r": (0, 10), "be_r": (0, 5), "trail_atr": (0, 15),
     "trail_after_r": (0, 5),
@@ -152,8 +166,12 @@ def rsi(src: Sequence[float], n: int) -> list[float]:
 class Chart:
     """The candles of one symbol with the indicators asked for, each worked out once."""
 
-    def __init__(self, bars5: Sequence[Bar]) -> None:
+    def __init__(
+        self, bars5: Sequence[Bar], flow: dict[str, list[tuple[int, float]]] | None = None
+    ) -> None:
+        """`flow`: "FUNDING" and "OI" as (whole hour it was read at, value), oldest first."""
         self.b5 = list(bars5)
+        self.flow = flow or {}
         self.t5 = [b.time for b in self.b5]
         self._bars: dict[int, list[Bar]] = {}
         self._memo: dict[tuple[Any, ...], Any] = {}
@@ -232,6 +250,59 @@ class Chart:
 
         return self.get(("yday", tf), make)  # type: ignore[no-any-return]
 
+    def _samples(self, name: str, tf: int) -> list[int]:
+        """Per bar of tf: the number of the newest usable sample at its close, or -1."""
+
+        def make() -> list[int]:
+            ts = [t for t, _ in self.flow.get(name, [])]
+            out = []
+            for b in self.bars(tf):
+                t = b.time + tf * 60 - FLOW_LAG_S
+                j = bisect.bisect_right(ts, t) - 1
+                out.append(j if j >= 0 and t - ts[j] <= FLOW_STALE_S else -1)
+            return out
+
+        return self.get(("smp", name, tf), make)  # type: ignore[no-any-return]
+
+    def funding_rank(self, tf: int) -> list[float]:
+        """0 to 100: where the 24h average funding stands in its last 30 days. Equal values count
+        half, so funding stuck at one rate reads 50 (neither side is crowded)."""
+
+        def rank() -> list[float]:
+            s = self.flow.get("FUNDING", [])
+            avg: list[float] = []
+            out: list[float] = []
+            win: list[float] = []  # win: the last 30 days, sorted
+            total, a = 0.0, 0
+            for i, (t, v) in enumerate(s):
+                total += v
+                while s[a][0] <= t - 86400:
+                    total -= s[a][1]
+                    a += 1
+                avg.append(round(total / (i - a + 1), 6))
+            j = 0
+            for i, (t, _) in enumerate(s):
+                bisect.insort(win, avg[i])
+                while s[j][0] <= t - FUNDING_DAYS * 86400:
+                    win.pop(bisect.bisect_left(win, avg[j]))
+                    j += 1
+                lo, hi = bisect.bisect_left(win, avg[i]), bisect.bisect_right(win, avg[i])
+                full = len(win) >= FUNDING_DAYS * 24 * 0.8
+                out.append(50.0 * (lo + hi) / len(win) if full else math.nan)
+            return out
+
+        r = self.get(("frank",), rank)
+        return self.get(  # type: ignore[no-any-return]
+            ("frank", tf),
+            lambda: [r[j] if j >= 0 else math.nan for j in self._samples("FUNDING", tf)],
+        )
+
+    def oi(self, tf: int) -> list[float]:
+        s = self.flow.get("OI", [])
+        return self.get(  # type: ignore[no-any-return]
+            ("oi", tf), lambda: [s[j][1] if j >= 0 else math.nan for j in self._samples("OI", tf)]
+        )
+
     def volume(self, tf: int) -> list[float]:
         return self.get(("vol", tf), lambda: sma([b.volume for b in self.bars(tf)], 20))  # type: ignore[no-any-return]
 
@@ -251,6 +322,16 @@ def _true(ch: Chart, tf: int, c: dict[str, Any], i: int, d: int) -> bool:
     if w == "rsi_above":
         r = ch.rsi(tf, n)[i]
         return (r if d == 1 else 100 - r) > x
+    if w in ("funding_low", "funding_high"):
+        f = ch.funding_rank(tf)[i]
+        f = f if d == 1 else 100 - f
+        return f <= x if w == "funding_low" else f >= x
+    if w in ("oi_up", "oi_down"):
+        was = ch.oi(tf)[i - n] if i >= n else math.nan
+        if isna(was) or was <= 0:
+            return False
+        pct = (ch.oi(tf)[i] / was - 1) * 100
+        return pct >= x if w == "oi_up" else pct <= -x
     if w == "volume":
         v = ch.volume(tf)[i]
         return v > 0 and b.volume >= x * v
