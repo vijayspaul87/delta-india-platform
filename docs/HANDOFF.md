@@ -22,6 +22,9 @@ the autopilot and Jarvis books stay paper until the owner turns each one live.
 
 ## What is built (pointers, newest first)
 
+- The bots on 2020 to 2023 (2026-12-26, engine/analysis/oldyears.py, docs/strategies/old_years.md):
+  autopilot, Confluence, the missed ideas, FRVP and smart money 15m / 1h lost in every year. The
+  owner decides which to pause (button on Bot -> Overview).
 - Idea desk (2026-12-26, engine/analysis/ideadesk.py, engine/strategies/rules.py): Claude writes
   strategies nightly, code tests them, survivors are paper traded and judged by 30+ paper trades and a
   95% not-luck test that counts every idea tried. Conditions include funding and open interest

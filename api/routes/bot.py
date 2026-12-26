@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 
 from api.deps import Ctx, ctx, jload
 from engine.agents.setups.bot import Bot
-from engine.analysis import entrytags, ideadesk, paper, qualitybook
+from engine.analysis import entrytags, ideadesk, oldyears, paper, qualitybook
 from engine.analysis.entry import StrategyParams
 from engine.common.trading.streams import ALERTS
 from engine.strategies.registry import CLUB_STRATEGY, CONVICTION_STRATEGY, SMC_STRATEGIES
@@ -209,6 +209,13 @@ async def bot_quality(
     """The quality book (engine/analysis/qualitybook.py): paper trades of the strategies that held
     up out of sample, one position per symbol, R after fees. Read-only."""
     return await qualitybook.board(c.st.pool, days)
+
+
+@router.get("/bot/old-years")
+async def bot_old_years(c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
+    """The bots on 2020 to 2023, years they were not tuned on (engine/analysis/oldyears.py), and
+    which are trading now. Read-only: pausing is PUT /strategies/{name}/state."""
+    return await oldyears.board(c.st.pool)
 
 
 @router.get("/bot/ideas")

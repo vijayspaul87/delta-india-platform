@@ -319,6 +319,7 @@ def test_signal_records_are_free_brain_rules():
         ("anything in the weekly review", "paper_changes"),
         ("how is the challenge going", "challenge_board"),
         ("how is the quality book", "quality_book"),
+        ("which bots are losing", "old_years"),
         ("show me claude's ideas", "idea_desk"),
         ("morning", "morning_verdict"),
         ("daily verdict", "morning_verdict"),

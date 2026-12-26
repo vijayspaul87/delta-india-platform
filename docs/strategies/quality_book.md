@@ -16,6 +16,9 @@ settings were tuned on about the last 190 days, so the time before that is the h
 Club (confluence after a deep pullback), four half-year blocks: +0.90R (9 trades), +0.16R (18),
 -0.06R (15), +0.59R (11): 53 trades, +0.31R.
 
+(Later, 2026-12-26: on 2020 to 2023 MTF trend made -0.10R over 416 trades and Club 0.00R over 89, so
+neither has an edge that lasts: docs/strategies/old_years.md.)
+
 So the book is MTF trend and Club: about 2 to 3 trades a week, not 1 to 2 a day. Adding the others
 adds trades and loses money outside the tuned period.
 

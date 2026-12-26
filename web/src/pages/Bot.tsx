@@ -16,6 +16,7 @@ import { noTarget } from "../paperStats";
 import { BotLeaderboard } from "../components/BotLeaderboard";
 import { AutopilotPanel } from "../components/AutopilotPanel";
 import { IdeasPanel } from "../components/IdeasPanel";
+import { OldYears } from "../components/OldYears";
 import { IdeaDesk } from "../components/IdeaDesk";
 import { STRATEGY_NAMES, isIdeaStrategy, strategyLabel } from "../strategyNames";
 import { Inr } from "../components/Inr";
@@ -979,6 +980,7 @@ export function BotPage() {
           <StrategyLibrary b={b} onDone={q.reload} />
         )}
         {tab === "overview" && <QualityBook />}
+        {tab === "overview" && <OldYears />}
         {tab === "overview" && <EntryTags />}
         {tab === "overview" && <BotLeaderboard />}
         {tab === "autopilot" && <AutopilotPanel />}

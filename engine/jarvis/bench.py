@@ -97,6 +97,7 @@ CASES: tuple[Case, ...] = (
     ),
     C("Who is ahead in the challenge, the app or me?", "challenge_board"),
     C("How is the quality book doing this month?", "quality_book"),
+    C("Which of our bots lost money every year from 2020 to 2023?", "old_years"),
     C("Which strategies did Claude invent and how do they do on paper?", "idea_desk"),
     C("Let Claude study the charts and come up with new strategies now", "ask_idea_desk"),
     C(

@@ -226,6 +226,11 @@ class Strategy:
   on two years of candles (docs/strategies/quality_book.md). The morning card has its line. STRONG
   alerts are paper-traded as `conviction` by the setups agent (within 3 min, once, not when Claude
   held them), watched beside the book. Migration 0074. Jarvis: `quality_book` (read).
+- **Bots on unseen years** (`engine/analysis/oldyears.py`, `GET /bot/old-years`, Bot -> Overview):
+  `engine/scripts/old_years.py` runs every strategy (default settings) over Bybit's 1m bitcoin candles
+  of June 2020 to November 2023 and writes `old_years.json`; the card shows R by year, marks "lost
+  every year" (100+ trades, t <= -2, every year negative) and offers Pause. Nothing pauses by itself.
+  Jarvis: `old_years` (read).
 - **Idea desk** (`engine/analysis/ideadesk.py`, `GET /bot/desk`, Bot -> Claude's ideas): every night
   on spare Claude usage, or on request, the deep model reads a chart pack and writes strategies in a
   fixed rule language (`engine/strategies/rules.py`: data, never code). Code tests each on up to two

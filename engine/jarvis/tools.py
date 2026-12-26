@@ -510,6 +510,13 @@ async def quality_book(c: Ctx, a: dict[str, Any]) -> str:
     return qualitybook.text(await qualitybook.board(c.pool, days))
 
 
+async def old_years(c: Ctx, a: dict[str, Any]) -> str:
+    """The bots on 2020 to 2023 (engine/analysis/oldyears.py). Read-only."""
+    from engine.analysis import oldyears
+
+    return oldyears.text(await oldyears.board(c.pool))
+
+
 async def idea_desk(c: Ctx, a: dict[str, Any]) -> str:
     """Claude's own strategies (engine/analysis/ideadesk.py). Read-only."""
     from engine.analysis import ideadesk
@@ -1849,6 +1856,11 @@ TOOLS: tuple[Tool, ...] = (
          " after fees, trades a week, which members are trading or paused, and the STRONG alerts'"
          " own paper record beside it.",
          _obj({"days": {"type": "integer", "minimum": 1, "maximum": 365}}), quality_book),
+    Tool("old_years", "read", "How the app's own bots (MTF trend, OB bands, OB zones, autopilot,"
+         " Confluence, missed ideas, FRVP, smart money, Club) did on bitcoin from 2020 to 2023,"
+         " years they were not tuned on: R per trade by year, which lost every year, and which of"
+         " those are still trading. Use it for: which bots to pause, why the bots lose.",
+         _obj(), old_years),
     Tool("idea_desk", "read", "Claude's idea desk: the strategies it invented from the charts, what"
          " each trades, its test on older and recent prices, its paper record, how sure it is that"
          " this is not luck given all ideas tried, which are on paper, proven or retired,"

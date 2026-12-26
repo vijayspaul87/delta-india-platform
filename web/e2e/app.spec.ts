@@ -1355,6 +1355,10 @@ test("bot overview: the quality book says who is in it and that it is early", as
   await expect(book).toContainText("watched, not in the book");
   await expect(book).toContainText("Too few trades to judge");
   await expect(page.getByTestId("entry-tags")).toContainText("Measured only");
+  const old = page.getByTestId("old-years");
+  await expect(old).toContainText("still trading");
+  await old.getByRole("button", { name: "Pause Smart money 1h (2R)" }).click();
+  await expect(old.getByRole("button", { name: "Pause Smart money 1h (2R)" })).toHaveCount(0);
   errs.check();
 });
 

@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Added (your bots on 2020 to 2023)
+- **Bot -> Overview shows how every bot did on four years nobody tuned it on**, with a Pause button for
+  the ones that lost in every year and still trade: the autopilot, Confluence, trend reversal, false
+  break and smart money 1h (FRVP, retests and smart money 15m did too; they are off by default). Only OB zones (trailing) and OB bands earned something, not proven. The quality
+  book's two members made nothing. Nothing is paused by itself. Jarvis: "which bots are losing".
+
 ### Added (idea desk: funding, open interest, a stricter test)
 - **Claude's ideas can use funding and open interest** (who is crowded, is new money behind a move).
   Two years of it are downloaded from Delta by itself. 12 new ideas come with it; 1 passed and goes on
