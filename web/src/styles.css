@@ -1607,7 +1607,7 @@ dl.calc dd.full {
 }
 .mindset-pill {
   position: fixed;
-  right: 14px;
+  right: 64px; /* beside the pop-out button */
   bottom: 14px;
   z-index: 20;
   font-size: calc(12px * var(--fs, 1));
@@ -3061,9 +3061,17 @@ span.inr.inline,
     font-size: calc(11px * var(--fs, 1));
     letter-spacing: 0.03em;
   }
-  .full-strip .full-sym {
+  /* a wide phone font: the symbol gives way, never KILL SWITCH */
+  .full-strip > .full-sym {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
     font-size: calc(13px * var(--fs, 1));
     color: var(--muted);
+  }
+  :root .full-strip :is(.chart-bare-btn, .full-back) {
+    padding: 0 4px;
   }
   .full-strip .full-price {
     font-size: calc(16px * var(--fs, 1));
@@ -3648,12 +3656,27 @@ span.inr.inline,
 .chart-full > .card {
   position: relative;
 }
+/* exactly the screen: the chart takes what the top line leaves, so nothing scrolls the top line
+   away, and both stay clear of the notch and the home bar */
 .chart-full.bare {
-  padding: 0;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
 }
 .chart-full.bare > .card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
   padding: 2px;
   border: 0;
+}
+.chart-full.bare > .card > * {
+  flex: none;
+}
+.chart-full.bare .chart-wrap {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 200px;
 }
 .chart-full.bare .chart-controls,
 .chart-full.bare .chart-warmup,
@@ -3669,7 +3692,10 @@ span.inr.inline,
 .chart-full.bare .chart,
 .ts-chart .chart-full.bare .chart,
 .trade-screen[data-mtab] .ts-chart .chart-full.bare .chart {
-  height: calc(100dvh - 36px);
+  flex: 1 1 0;
+  height: auto;
+  min-height: 0;
+  margin-top: 0; /* the top line has its own gap */
 }
 .move-bar {
   display: flex;
@@ -5353,25 +5379,59 @@ label:has(> input[type="radio"]:first-child) {
 }
 
 /* The chart's floating chat with Jarvis (components/ChartChat.tsx) */
-.chart-chat-launch {
+/* the pop-out button and what pops out above it (components/Dock.tsx) */
+.dock {
   position: fixed;
-  right: 16px;
-  bottom: 84px;
+  right: calc(6px + env(safe-area-inset-right));
+  bottom: calc(6px + env(safe-area-inset-bottom));
   z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+.dock-btn {
+  width: 46px;
+  height: 38px;
+  min-height: 0;
+  padding: 0;
+  font-size: calc(17px * var(--fs, 1));
+  line-height: 1;
   border-radius: 999px;
-  padding: 8px 14px;
-  background: var(--accent);
-  color: var(--on-accent);
-  border: none;
+  background: var(--panel2);
+  border: 1px solid var(--accent);
+}
+.dock .chart-story-launch,
+.dock .chart-chat-launch,
+.ai-spend.floating {
+  min-height: 40px;
+  padding: 8px 16px;
+  border-radius: 999px;
   font-weight: 600;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
 }
-@media (min-width: 900px) {
-  /* wide screens: the empty corner under the price scale, off the RSI pane's labels */
-  .chart-chat-launch {
-    bottom: 6px;
-    right: 6px;
-    padding: 6px 12px;
+.ai-spend.floating {
+  background: var(--panel);
+}
+/* a full-screen chart: the empty corner under the price scale, beside the times */
+:is(.dock-corner, .dock-multi) .dock-btn {
+  width: 44px;
+  height: 26px;
+  font-size: 1em;
+}
+.dock-corner {
+  right: calc(4px + env(safe-area-inset-right));
+  bottom: calc(4px + env(safe-area-inset-bottom));
+}
+@media (max-width: 800px) {
+  .dock-page {
+    bottom: calc(66px + env(safe-area-inset-bottom)); /* above the tab bar */
+  }
+  .dock-multi {
+    bottom: calc(107px + env(safe-area-inset-bottom)); /* the times' row, above Short / Long */
+  }
+  .dock-bar {
+    bottom: calc(134px + env(safe-area-inset-bottom)); /* above Short / Long too */
   }
 }
 .chart-chat {
@@ -5585,26 +5645,6 @@ header.top .clock,
 
 
 /* "What's happening" on the chart, in plain words (components/ChartStory.tsx) */
-.chart-story-launch {
-  position: fixed;
-  right: calc(104px * var(--fs, 1));
-  bottom: 84px;
-  z-index: 60;
-  border-radius: 999px;
-  padding: 8px 14px;
-  background: var(--accent);
-  color: var(--on-accent);
-  border: none;
-  font-weight: 600;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
-}
-@media (min-width: 900px) {
-  .chart-story-launch {
-    bottom: 6px;
-    right: calc(90px * var(--fs, 1));
-    padding: 6px 12px;
-  }
-}
 .chart-story {
   position: fixed;
   right: 8px;
@@ -5737,32 +5777,9 @@ header.top .clock,
     display: inline-flex;
   }
 }
-/* the top line has room for it on wide screens only (KILL SWITCH must never be pushed off);
-   elsewhere it sits on the Explain / Ask row */
-.ai-spend.floating {
-  position: fixed;
-  right: calc(196px + 250px * (var(--fs, 1) - 1));
-  bottom: 6px;
-  height: 38px;
-  padding: 0 12px;
-  z-index: 60;
-  background: var(--panel);
-}
-@media (min-width: 1500px) {
-  .ai-spend.floating {
-    display: none;
-  }
-}
 @media (max-width: 1499px) {
   .full-strip .ai-spend {
     display: none;
-  }
-}
-@media (max-width: 899px) {
-  .ai-spend.floating {
-    right: auto;
-    left: 12px;
-    bottom: 84px;
   }
 }
 .chart-story-call {
@@ -5904,7 +5921,7 @@ header.top button.kill {
 }
 /* a phone's crowded bars keep their size: KILL SWITCH is never pushed off or cut */
 @media (max-width: 700px) {
-  :root[data-text="big"] :is(header.top, .full-strip, .chart-story-launch, .chart-chat-launch, .ai-spend.floating, .indicator-table) {
+  :root[data-text="big"] :is(header.top, .full-strip, .indicator-table) {
     --fs: 1;
   }
 }

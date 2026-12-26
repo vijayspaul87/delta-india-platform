@@ -55,7 +55,8 @@ Jarvis's own book stays paper until the owner turns it live.
   Strategies -> Settings edits the paper and the live set apart; proven paper settings become a
   copy-to-live card (engine/analysis/papertolive.py: 10 paper trades + the backtest rule).
 - AI spend pill (web/src/components/AiSpend.tsx, `GET /jarvis/budget`): on the chart's top
-  line at 1500 px and wider, otherwise floating by the Explain / Ask buttons.
+  line at 1500 px and wider, otherwise in the pop-out 💬 button with Explain / Ask
+  (`web/src/components/Dock.tsx`, on every page but Jarvis's own).
 - What's happening (engine/analysis/story.py, web/src/components/ChartStory.tsx): the chart's
   💡 Explain popup, `GET /market/story`, Jarvis `chart_story` and quick answer kind `story`;
   rules only, free. "Ask Jarvis for more" opens the chart chat (AI) via the `ta:chart-ask`

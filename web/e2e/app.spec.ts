@@ -1470,6 +1470,7 @@ test("full-screen chart: symbol switches in place, chat window asks about the ch
   await expect(page.locator(".full-sym-long")).toHaveText("XAUTUSD");
   expect(await page.evaluate(() => (window as unknown as { kept?: number }).kept)).toBe(1);
   // the floating chat: opens, asks about this chart, closes
+  await page.getByRole("button", { name: "Show the Jarvis buttons" }).click();
   await page.getByRole("button", { name: "Ask Jarvis about this chart" }).click();
   const chat = page.getByTestId("chart-chat");
   await expect(chat).toContainText("XAUTUSD");
@@ -1971,6 +1972,7 @@ test("chart: What's happening popup explains the chart in plain words, for free"
   await page.setViewportSize({ width: 1400, height: 860 });
   await page.goto("/app/chart/BTCUSD?res=15m");
   const answered = page.waitForResponse(/\/market\/story\?/);
+  await page.getByRole("button", { name: "Show the Jarvis buttons" }).click();
   await page.getByRole("button", { name: "What's happening on this chart" }).click();
   const r = await answered;
   expect(r.status()).toBe(200);
@@ -1986,10 +1988,11 @@ test("chart: What's happening popup explains the chart in plain words, for free"
   await expect(box).toContainText("free");
   // the launcher does not sit on the chat's launcher
   await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Show the Jarvis buttons" }).click();
   const a = await page.getByRole("button", { name: "What's happening on this chart" }).boundingBox();
   const b = await page.getByRole("button", { name: "Ask Jarvis about this chart" }).boundingBox();
-  expect(a && b && a.x + a.width <= b.x).toBeTruthy();
-  // today's AI spend sits by them (the top line has room for it only on very wide screens)
+  expect(a && b && a.y + a.height <= b.y).toBeTruthy();
+  // today's AI spend pops out with them
   const spend = page.getByTestId("ai-spend-floating");
   await expect(spend).toHaveText(/^\$\d+\.\d\d of \$\d/);
   await spend.click();
@@ -2013,6 +2016,7 @@ test("chart: What's happening popup explains the chart in plain words, for free"
   await page.reload();
   await expect(topPill).toHaveText("Claude 5h 23%");
   await page.goBack();
+  await page.getByRole("button", { name: "Show the Jarvis buttons" }).click();
   await expect(spend).toHaveText("Claude 5h 23%");
   errs.check();
 });

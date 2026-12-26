@@ -872,3 +872,80 @@ test("largest text: the kill switch stays whole and nothing scrolls sideways", a
     expect(await page.evaluate(() => document.documentElement.scrollWidth), path).toBeLessThanOrEqual(width);
   }
 });
+
+test("full-screen chart: exactly the screen, the top line and the times are never cut", async ({ page }) => {
+  await login(page);
+  // a wide phone font (Android lets the owner pick one) must not push KILL SWITCH off either
+  for (const spacing of ["normal", "0.8px"]) {
+    await page.goto("/app/chart/BTCUSD?res=7m");
+    const { width, height } = page.viewportSize()!;
+    const full = page.locator(".chart-full");
+    await expect(full.locator(".chart canvas").first()).toBeVisible();
+    await expect(page.getByTestId("full-price")).toHaveText(/\d/);
+    await page.getByTestId("full-strip").evaluate((e, v) => {
+      for (const x of e.querySelectorAll<HTMLElement>("*")) x.style.letterSpacing = v;
+    }, spacing);
+    // a swipe up moves nothing
+    await full.evaluate((e) => e.scrollTo(0, 500));
+    expect(await full.evaluate((e) => [e.scrollTop, e.scrollLeft])).toEqual([0, 0]);
+    const chart = (await full.locator(".chart").boundingBox())!;
+    expect(chart.y + chart.height).toBeLessThanOrEqual(height);
+    expect(chart.y + chart.height).toBeGreaterThan(height - 12); // and it uses the room
+    const strip = (await page.getByTestId("full-strip").boundingBox())!;
+    for (const name of ["Show chart controls", "Back to Trade", "Kill switch"]) {
+      const b = (await page.getByLabel(name).or(page.getByRole("button", { name })).first().boundingBox())!;
+      expect(b.y, name).toBeGreaterThanOrEqual(strip.y);
+      expect(b.x + b.width, name).toBeLessThanOrEqual(width - 2);
+    }
+  }
+});
+
+test("Explain / Ask pop out of one small button on every page and tuck away again", async ({ page }) => {
+  await login(page);
+  const show = page.getByRole("button", { name: "Show the Jarvis buttons" });
+  const ask = page.getByRole("button", { name: /^Ask Jarvis( about this chart)?$/ });
+  // on a full-screen chart it sits in the corner under the price scale: nothing covers the RSI
+  await page.goto("/app/chart/BTCUSD?res=7m");
+  await expect(show).toBeVisible();
+  const explain = page.getByRole("button", { name: "What's happening on this chart" });
+  await expect(explain).toHaveCount(0);
+  const { height } = page.viewportSize()!;
+  expect((await show.boundingBox())!.y).toBeGreaterThan(height - 34);
+  await show.click();
+  await expect(explain).toBeVisible();
+  await expect(ask).toBeVisible();
+  await page.touchscreen.tap(120, 300); // elsewhere: tucked away
+  await expect(explain).toHaveCount(0);
+  await show.click();
+  await explain.click(); // picked: the window opens, the buttons go
+  await expect(page.getByTestId("chart-story")).toBeVisible();
+  await expect(ask).toHaveCount(0);
+  // the other pages: the same button, clear of the tab bar and the Long / Short buttons
+  for (const path of ["/app/", "/app/bot", "/app/trade/BTCUSD", "/app/multichart", "/app/multichart/full"]) {
+    await page.goto(path);
+    await expect(show, path).toBeVisible();
+    const b = (await show.boundingBox())!;
+    expect(
+      await page.evaluate(([x, y]) => !!document.elementFromPoint(x!, y!)?.closest(".dock"), [b.x + 23, b.y + b.height - 3]),
+      path,
+    ).toBe(true);
+    for (const n of [/^Long/i, /^Short/i]) {
+      const t = await page.getByRole("button", { name: n }).last().boundingBox({ timeout: 300 }).catch(() => null);
+      if (t && t.y < height) expect(b.y + b.height <= t.y || b.y >= t.y + t.height || b.x >= t.x + t.width, `${path} ${n}`).toBe(true);
+    }
+  }
+  // without a chart: a general question; "open positions page" is done at once
+  await page.goto("/app/");
+  await show.click();
+  await ask.click();
+  const chat = page.getByTestId("chart-chat");
+  await chat.getByLabel("Your question to Jarvis").fill("open positions page");
+  await chat.getByRole("button", { name: "Send" }).click();
+  await expect(page).toHaveURL(/\/app\/positions$/);
+  await expect(chat).toContainText("Opening positions");
+  await chat.getByRole("button", { name: "Close the chat" }).click();
+  // the Jarvis page is Jarvis: no button
+  await page.goto("/app/jarvis");
+  await expect(page.getByRole("button", { name: "Kill switch" }).first()).toBeVisible();
+  await expect(show).toHaveCount(0);
+});

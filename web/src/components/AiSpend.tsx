@@ -67,8 +67,7 @@ export function planText(p: PlanUsage): {
   };
 }
 
-/** `floating`: the phone copy, at the bottom left by the Explain / Ask buttons (the top line
- * has no room for it there). `top`: in every page's top bar (Layout). */
+/** `floating`: the copy that pops out with the Explain / Ask buttons (Dock.tsx). `top`: in every page's top bar (Layout). */
 export function AiSpend({
   floating = false,
   top = false,

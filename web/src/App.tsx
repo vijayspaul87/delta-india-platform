@@ -24,6 +24,7 @@ import { Orders } from "./pages/Orders";
 import { Positions } from "./pages/Positions";
 import { Trade } from "./pages/Trade";
 import { match, usePath } from "./router";
+import { Dock } from "./components/Dock";
 import { JarvisAnywhere } from "./components/JarvisAnywhere";
 import { Charts } from "./pages/Charts";
 import { live } from "./stream";
@@ -164,6 +165,7 @@ export function App() {
     return (
       <>
         <MultiChart cfg={boot.cfg} standalone />
+        <Dock />
         <StepUpDialog />
         <UrgentPopups />
         <Toasts />
@@ -180,6 +182,7 @@ export function App() {
           standalone
           initialRes={new URLSearchParams(window.location.search).get("res") ?? undefined}
         />
+        <Dock />
         <JarvisAnywhere path="/chart" />
         <StepUpDialog />
         <UrgentPopups />
@@ -199,6 +202,7 @@ export function App() {
           />
         </Suspense>
       </Layout>
+      <Dock />
       <StepUpDialog />
       <UrgentPopups />
       <OrderSounds />

@@ -4,9 +4,11 @@
 // timeframe, so "analyse this", "buy or sell now?" and "where is support?" are about that
 // chart. Jarvis reads the chart with its tools and answers BUY, SELL or WAIT with entry, stop
 // and target when asked for a call: a suggestion, it places nothing. The talk stays for the
-// browser tab (sessionStorage); every answer is also on the Jarvis screen.
+// browser tab (sessionStorage); every answer is also on the Jarvis screen. On a page without a
+// chart it is a general question; a screen command ("open gold 1 hour chart") runs at once.
 import { useEffect, useRef, useState } from "react";
 import { ApiError, get, post } from "../api";
+import { commandFrom, parseCommand, runCommand, type Command, type ScreenFields } from "../commands";
 import { langOfText } from "../indic";
 import { bcpOf, canSpeak, speak, speakable } from "../voice";
 import { CHART_ASK_EVENT } from "./ChartStory";
@@ -36,6 +38,8 @@ export const CHAT_CHIPS = [
   "What does smart money say?",
   "Is the trend with me?",
 ];
+
+export const PAGE_CHIPS = ["How is my day going?", "What is open?", "How are the bots doing?", "Any news to watch?"];
 
 /** The BUY / SELL / WAIT call an answer makes, if it makes one (the first one it names). */
 export function callOf(text: string): "BUY" | "SELL" | "WAIT" | null {
@@ -110,7 +114,17 @@ function nowHm(): string {
   });
 }
 
-export function ChartChat({ symbol, res }: { symbol: string; res: string }) {
+export function ChartChat({
+  chart: at,
+  launch,
+  onLaunch,
+}: {
+  /** the chart on the page, if it has one */
+  chart: { symbol: string; res: string } | null;
+  /** show the Ask button (the dock is open) */
+  launch: boolean;
+  onLaunch: () => void;
+}) {
   const [open, setOpen] = useState(
     () => localStorage.getItem(OPEN_KEY) === "1",
   );
@@ -122,7 +136,8 @@ export function ChartChat({ symbol, res }: { symbol: string; res: string }) {
   const box = useRef<HTMLDivElement | null>(null);
   const list = useRef<HTMLDivElement | null>(null);
   const busy = msgs.some((m) => m.pending);
-  const chart = `${symbol} ${res}`;
+  const chart = at ? `${at.symbol} ${at.res}` : "";
+  const name = at ? "Ask Jarvis about this chart" : "Ask Jarvis";
 
   const show = (v: boolean) => {
     setOpen(v);
@@ -205,19 +220,27 @@ export function ChartChat({ symbol, res }: { symbol: string; res: string }) {
       { who: "me", text: question, at: nowHm(), chart },
       {
         who: "jv",
-        text: "Reading the chart…",
+        text: at ? "Reading the chart…" : "Thinking…",
         at: nowHm(),
         chart,
         pending: true,
       },
     ]);
+    const go = (c: Command) => {
+      answer(c.say);
+      runCommand(c, { speakIt: false, lang: bcpOf(langOfText(question)) });
+    };
+    const cmd = at ? null : parseCommand(question);
+    if (cmd) return go(cmd);
     try {
-      const r = await post<{ id: number; status: string }>("/jarvis/ask", {
+      const r = await post<{ id: number; status: string; screen?: ScreenFields }>("/jarvis/ask", {
         text: question,
         lang: langOfText(question),
         via: "text",
-        chart: { symbol, res },
+        ...(at ? { chart: { symbol: at.symbol, res: at.res } } : {}),
       });
+      const sc = r.screen ? commandFrom(r.screen) : null;
+      if (sc) return go(sc);
       const until = Date.now() + ANSWER_WAIT_MS;
       for (;;) {
         const t = await get<{
@@ -264,12 +287,15 @@ export function ChartChat({ symbol, res }: { symbol: string; res: string }) {
   };
 
   if (!open)
-    return (
+    return !launch ? null : (
       <button
         type="button"
         className="primary chart-chat-launch"
-        aria-label="Ask Jarvis about this chart"
-        onClick={() => show(true)}
+        aria-label={name}
+        onClick={() => {
+          show(true);
+          onLaunch();
+        }}
       >
         💬 Ask
       </button>
@@ -281,7 +307,7 @@ export function ChartChat({ symbol, res }: { symbol: string; res: string }) {
       className={`chart-chat${small ? " small" : ""}`}
       style={{ left: pos.x, top: pos.y }}
       role="dialog"
-      aria-label="Ask Jarvis about this chart"
+      aria-label={name}
       data-testid="chart-chat"
     >
       <div
@@ -292,7 +318,7 @@ export function ChartChat({ symbol, res }: { symbol: string; res: string }) {
         onPointerCancel={onUp}
       >
         <span className="chart-chat-title">
-          Jarvis · <b>{chart}</b>
+          Jarvis{at && <> · <b>{chart}</b></>}
         </span>
         <button
           type="button"
@@ -316,9 +342,9 @@ export function ChartChat({ symbol, res }: { symbol: string; res: string }) {
           <div className="chart-chat-list" ref={list} aria-live="polite">
             {msgs.length === 0 && (
               <p className="muted small">
-                Ask anything about this chart: the trend, levels, smart money,
-                or "buy or sell now?". Jarvis answers with a call and its
-                reasons; it places no order.
+                {at
+                  ? `Ask anything about this chart: the trend, levels, smart money, or "buy or sell now?". Jarvis answers with a call and its reasons; it places no order.`
+                  : "Ask anything: your trades, the bots, the market, or \"open the gold chart\". Jarvis places no order from here."}
               </p>
             )}
             {msgs.map((m, i) => {
@@ -329,7 +355,8 @@ export function ChartChat({ symbol, res }: { symbol: string; res: string }) {
                   className={`chart-chat-msg ${m.who}${m.pending ? " pending" : ""}`}
                 >
                   <div className="chart-chat-meta">
-                    {m.who === "me" ? "You" : "Jarvis"} · {m.chart} · {m.at}
+                    {m.who === "me" ? "You" : "Jarvis"} · {m.chart && `${m.chart} · `}
+                    {m.at}
                     {call && (
                       <span className={`chart-chat-call ${call.toLowerCase()}`}>
                         {call}
@@ -352,7 +379,7 @@ export function ChartChat({ symbol, res }: { symbol: string; res: string }) {
             })}
           </div>
           <div className="chart-chat-chips">
-            {CHAT_CHIPS.map((c) => (
+            {(at ? CHAT_CHIPS : PAGE_CHIPS).map((c) => (
               <button
                 key={c}
                 type="button"
@@ -372,9 +399,9 @@ export function ChartChat({ symbol, res }: { symbol: string; res: string }) {
             }}
           >
             <textarea
-              aria-label="Your question about the chart"
+              aria-label={at ? "Your question about the chart" : "Your question to Jarvis"}
               placeholder={
-                busy ? "Jarvis is answering…" : `Ask about ${symbol}…`
+                busy ? "Jarvis is answering…" : at ? `Ask about ${at.symbol}…` : "Ask Jarvis…"
               }
               rows={2}
               value={text}

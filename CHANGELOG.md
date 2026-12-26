@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Fixed (the phone's full-screen chart)
+- **The top row is no longer cut**: the chart was taller than the screen, so a small swipe pushed the top row
+  under the phone's status bar and hid the times at the bottom. It now fits the screen exactly and stays
+  clear of the camera notch and the home bar. A wide phone font can't push KILL SWITCH off the edge either.
+- **Explain and Ask no longer cover the RSI**: they and the AI usage pop out of one small 💬 button in the
+  bottom right corner, and tuck away when you pick one or tap elsewhere.
+- **The same button is on every page** (not on Jarvis's own page). On a page without a chart, Ask takes any
+  question, or does screen commands at once ("open gold 1 hour chart").
+
 ### Added (text size)
 - **Make all text bigger**: Normal, Large, Larger or Largest. Pick it in the top bar beside the theme, on the
   phone under More, in Settings -> Account, or with **Aa** on the full-screen chart's left rail. It covers

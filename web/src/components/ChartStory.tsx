@@ -38,7 +38,18 @@ export function storyMinutes(res: string): number {
   return Math.min(Math.max(Math.round(RES_MIN[res] ?? 15), 1), 240);
 }
 
-export function ChartStory({ symbol, res }: { symbol: string; res: string }) {
+export function ChartStory({
+  symbol,
+  res,
+  launch,
+  onLaunch,
+}: {
+  symbol: string;
+  res: string;
+  /** show the Explain button (the dock is open) */
+  launch: boolean;
+  onLaunch: () => void;
+}) {
   const [open, setOpen] = useState(false);
   const minutes = storyMinutes(res);
   const q = useQuery<Story>(
@@ -57,13 +68,16 @@ export function ChartStory({ symbol, res }: { symbol: string; res: string }) {
   }, [open]);
 
   if (!open)
-    return (
+    return !launch ? null : (
       <button
         type="button"
         className="primary chart-story-launch"
         aria-label="What's happening on this chart"
         title="What's happening on this chart, in plain words (free, no AI)"
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          setOpen(true);
+          onLaunch();
+        }}
       >
         💡 Explain
       </button>

@@ -42,6 +42,7 @@ import {
   setTheme,
   type Theme,
 } from "../theme";
+import { setDockChart } from "../components/Dock";
 import { TEXT_SIZES, setTextSize, textScale, useTextSize } from "../textSize";
 import {
   DRAW_COLORS,
@@ -121,8 +122,6 @@ import {
   type OrderWithBracket,
 } from "../orderLines";
 import { toast } from "../components/ui";
-import { ChartChat } from "../components/ChartChat";
-import { ChartStory } from "../components/ChartStory";
 import { AiSpend } from "../components/AiSpend";
 import { live } from "../stream";
 
@@ -890,6 +889,13 @@ export function Charts({
       wickDownColor: colors.down,
     });
   }, [colors]);
+
+  // the pop-out Explain / Ask button is about this chart (not from each multi-chart panel)
+  useEffect(() => {
+    if (onSymbol) return;
+    setDockChart({ symbol: sym, res });
+    return () => setDockChart(null);
+  }, [onSymbol, sym, res]);
 
   // bigger text: the axis, and the names drawn on the chart
   const textSize = useTextSize();
@@ -2637,10 +2643,6 @@ export function Charts({
           </a>
         </p>
       </Card>
-      {/* one chat per screen: not in each multi-chart panel */}
-      {!onSymbol && <AiSpend floating />}
-      {!onSymbol && <ChartStory symbol={sym} res={res} />}
-      {!onSymbol && <ChartChat symbol={sym} res={res} />}
     </div>
   );
 }
