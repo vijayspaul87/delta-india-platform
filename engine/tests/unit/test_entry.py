@@ -91,14 +91,13 @@ def test_strategy_settings_change_the_setup() -> None:
     assert strict.status == "skip"
 
 
-def test_setup_card_says_where_place_order_goes_and_what_the_bot_did() -> None:
+def test_setup_card_says_where_place_order_goes() -> None:
     s = build("BTCUSD", m1(1), report(1), stop_pct=0.5, rr=2).to_dict()
     s["valid_until"] = 1_797_255_294  # 2026-12-14 13:34:54 UTC
     btn = [{"name": "Place order"}]
-    att = setup_message(s, btn, 25, live=True, bot_note="PAPER: skipped: x")["attachments"][0]
+    att = setup_message(s, btn, 25, live=True)["attachments"][0]
     t = att["text"]
     assert "| :inbox_tray: **Place order** | **LIVE · real money** on Delta · 25 contracts" in t
-    assert "| :robot_face: **Auto-trading bot** | PAPER: skipped: x |" in t
     assert "13:34 UTC (19:04 IST)" in t and "<t:" not in t
     assert "(1R) |" in t and "(2.0R) |" in t  # distances from the entry, in R
     assert ":green_circle:" not in str(att)  # Mattermost's name is large_green_circle

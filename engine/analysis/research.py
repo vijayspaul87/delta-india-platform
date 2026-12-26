@@ -1,7 +1,7 @@
 """The nightly research session: the plan's spare Claude usage turned into tested ideas.
 
 Claude reads a summary of what we recorded (every graded alert call in market_calls, every closed
-bot / idea / autopilot trade in bot_trades with its R) and writes a few ideas, each as a FILTER
+bot / idea trade in bot_trades with its R) and writes a few ideas, each as a FILTER
 in a fixed vocabulary (alert kind or strategy, symbol, side, UTC hours, weekdays, the call, how
 many timeframes agreed...) with "skip" (leave these out) or "only" (keep only these). Plain code
 then tests every idea on the records, split in time into an older and a newer half: an idea

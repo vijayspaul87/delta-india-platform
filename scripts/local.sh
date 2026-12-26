@@ -22,7 +22,7 @@
 # Phase 4 (control API and web app on http://localhost:8000/app/, and the Alert agent):
 #   bash scripts/local.sh add-user NAME  create a login; prints the TOTP secret ONCE
 #   bash scripts/local.sh admin ARGS     user admin, e.g.: admin list-users | admin vapid
-#   bash scripts/local.sh control-up     start the API, Alerts, Jarvis, Autopilot, setups, reviewer, news
+#   bash scripts/local.sh control-up     start the API, Alerts, Jarvis, setups, reviewer, news
 #   bash scripts/local.sh control-down   stop them
 #   bash scripts/local.sh tunnel-up      start the Cloudflare Tunnel (needs TUNNEL_TOKEN)
 #   bash scripts/local.sh tunnel-down    stop the tunnel
@@ -35,7 +35,7 @@ cd "$(dirname "$0")/.."
 export DOCKER_CLI_HINTS=false
 COMPOSE=(docker compose -f infra/docker-compose.yml --env-file .env)
 TRADING=(risk execution reconciliation strategy_runner)
-CONTROL=(api alerts setups autopilot reviewer jarvis news)
+CONTROL=(api alerts setups reviewer jarvis news)
 ALL_PROFILES=(--profile trading --profile control --profile tunnel)
 no_prod() { grep -qE '^DELTA_ENV=production' .env && { echo "Refusing: .env points at production."; exit 1; } || true; }
 envval() { grep -E "^$1=" .env | head -1 | cut -d= -f2-; }

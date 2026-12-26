@@ -25,7 +25,7 @@ async def main() -> None:
         s.md_symbol_list,
         f"{s.api_internal_url}/integrations/mattermost/action",
         per_hour=s.setups_per_hour,  # 0 = no setup posts (the bot still runs)
-        bot=Bot(pool, bus, s.trade_symbol_list, s.paper_contracts),
+        bot=Bot(pool, bus, s.paper_contracts),
         ob_symbols=s.signal_symbol_list,  # every symbol alike (the bot: trade_symbols)
         ob_minutes=s.ob_signal_minutes,
     )

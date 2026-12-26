@@ -268,7 +268,7 @@ test("weekly review: the tuner's paper changes with evidence and an undo", async
   await login(page);
   await page.goto("/app/review");
   const row = page.getByTestId("paper-change").first();
-  await expect(row).toContainText("MTF trend: trailing stop (ATR) 12 -> 10");
+  await expect(row).toContainText("OB bands: trailing stop (ATR) 12 -> 10");
   await expect(row.getByRole("button", { name: "Undo" })).toBeVisible();
   await expect(page.getByTestId("live-suggestions")).toContainText("Nothing to decide");
   await expect(page.getByTestId("models")).toContainText("Analyst and trade reviews: Opus 5.5");
@@ -356,7 +356,7 @@ test("chart renders candles with attribution and no CSP errors", async ({
 test("strategies: each card says how its settings did on older prices", async ({ page }) => {
   await login(page);
   await page.goto("/app/strategies");
-  await expect(page.getByTestId("strategy-mtf_trend").getByTestId("older-check")).toContainText("held on older prices");
+  await expect(page.getByTestId("strategy-ob_bands").getByTestId("older-check")).toContainText("held on older prices");
   await expect(page.getByTestId("strategy-ob_zones_7m").getByTestId("older-check")).toContainText("lost on older prices");
 });
 
@@ -364,7 +364,7 @@ test("strategies board lists the registered strategies", async ({ page }) => {
   const errs = watchErrors(page);
   await login(page);
   await nav(page, "Strategies");
-  for (const name of ["mtf_trend", "ob_bands", "vj_bayes_ob"])
+  for (const name of ["ob_bands", "ob_zones_7m", "vj_bayes_ob"])
     await expect(page.getByTestId(`strategy-${name}`)).toBeVisible();
   await expect(page.getByTestId("strategy-vj_bayes_ob")).toContainText(
     "chart only",
@@ -374,10 +374,10 @@ test("strategies board lists the registered strategies", async ({ page }) => {
       .getByTestId("strategy-vj_bayes_ob")
       .getByRole("button", { name: "Start" }),
   ).toHaveCount(0);
-  // mtf_trend starts in paper (migration 0031): pause it (never asks), then start it again
+  // ob_bands starts in paper (migration 0031): pause it (never asks), then start it again
   // (asks for a code). This e2e server is testnet, where Paper sends orders: only one
-  // strategy may trade a symbol, so pause the other BTCUSD ones first.
-  for (const other of ["ob_bands", "ob_zones_7m", "ob_zones_tp"]) {
+  // strategy may trade a symbol, so pause the other one first.
+  for (const other of ["ob_zones_7m"]) {
     const r = await page.request.put(`/strategies/${other}/state`, {
       data: { paused: true },
       headers: {
@@ -389,25 +389,25 @@ test("strategies board lists the registered strategies", async ({ page }) => {
   }
   await expireStepUp(page.request);
   await page
-    .getByTestId("strategy-mtf_trend")
+    .getByTestId("strategy-ob_bands")
     .getByRole("button", { name: "Pause" })
     .click();
-  await expect(page.getByTestId("strategy-mtf_trend")).toContainText("stopped");
+  await expect(page.getByTestId("strategy-ob_bands")).toContainText("stopped");
   await page
-    .getByTestId("strategy-mtf_trend")
+    .getByTestId("strategy-ob_bands")
     .getByRole("button", { name: "Start" })
     .click();
   await answerStepUp(page);
-  await expect(page.getByTestId("strategy-mtf_trend")).toContainText("trading");
-  await expect(page.getByTestId("strategy-mtf_trend")).toContainText(
+  await expect(page.getByTestId("strategy-ob_bands")).toContainText("trading");
+  await expect(page.getByTestId("strategy-ob_bands")).toContainText(
     "flat (no position)",
   );
 
-  // settings box for mtf_trend: change two values, save, still there after a reload; the
+  // settings box for ob_bands: change two values, save, still there after a reload; the
   // tuned settings are folded away under "Advanced settings"
-  const card = page.getByTestId("strategy-mtf_trend");
+  const card = page.getByTestId("strategy-ob_bands");
   await card.getByRole("button", { name: "Settings" }).click();
-  const form = page.getByTestId("strategy-form-mtf_trend");
+  const form = page.getByTestId("strategy-form-ob_bands");
   await expect(form.getByLabel("Trend timeframe", { exact: true })).toHaveValue(
     "240",
   );
@@ -421,22 +421,22 @@ test("strategies board lists the registered strategies", async ({ page }) => {
   await expireStepUp(page.request);
   await form.getByRole("button", { name: "Save 2 changes" }).click();
   await answerStepUp(page); // a paper (trading) strategy: changes ask for a code
-  await expect(page.getByText("mtf_trend (paper): 2 settings saved")).toBeVisible();
+  await expect(page.getByText("ob_bands (paper): 2 settings saved")).toBeVisible();
   // the live settings are another set: untouched, and the differences are listed
   await expect(page.getByTestId("paper-vs-live")).toContainText("Limit order valid (bars): paper 4, live");
   await page.getByRole("tab", { name: "Live settings" }).click();
   await expect(form.getByLabel("Limit order valid (bars)", { exact: true })).not.toHaveValue("4");
   await page.reload();
   await page
-    .getByTestId("strategy-mtf_trend")
+    .getByTestId("strategy-ob_bands")
     .getByRole("button", { name: "Settings" })
     .click();
   await expect(
-    page.getByTestId("strategy-form-mtf_trend").getByLabel("Symbol"),
+    page.getByTestId("strategy-form-ob_bands").getByLabel("Symbol"),
   ).toHaveValue("BTCUSD");
   await expect(
     page
-      .getByTestId("strategy-form-mtf_trend")
+      .getByTestId("strategy-form-ob_bands")
       .getByLabel("Risk per trade (% of equity)"),
   ).toHaveValue("0.25");
   // the chart indicator's box opens here too
@@ -447,7 +447,7 @@ test("strategies board lists the registered strategies", async ({ page }) => {
   await expect(page.getByLabel("Posterior threshold")).toBeVisible();
 
   // backtests: the seed has only 4 h of candles, so the run explains what is missing
-  await page.getByLabel("Backtest strategy").selectOption("mtf_trend");
+  await page.getByLabel("Backtest strategy").selectOption("ob_bands");
   await expect(page.getByLabel("Backtest symbol")).toHaveValue("BTCUSD"); // saved above
   await page.getByRole("button", { name: "Run backtest" }).click();
   await expect(
@@ -819,7 +819,7 @@ test("jarvis: the core, panels, thoughts with answers and the live behind-the-sc
   await expect(j).toContainText("today: 3 thoughts · 3 actions");
   await expect(j).toContainText("Sonnet 5.5 for routine · Sonnet 5.5 for your questions · Opus 5.5 for live money and plans");
   await expect(page.getByTestId("jv-market")).toContainText("Bitcoin");
-  await expect(page.getByTestId("jv-tools")).toContainText("pause_autopilot");
+  await expect(page.getByTestId("jv-tools")).toContainText("pause_strategy");
   await expect(page.getByTestId("jv-wakes")).toContainText("second opinion");
   // thoughts keep their full height in the scrolling list (a squashed row overlapped the next)
   const squashed = await page
@@ -831,7 +831,7 @@ test("jarvis: the core, panels, thoughts with answers and the live behind-the-sc
   const neural = page.getByTestId("jv-neural");
   await expect(neural.locator("svg")).toBeVisible();
   await expect(neural).toContainText("Chart watch");
-  await expect(neural).toContainText("pause_autopilot");
+  await expect(neural).toContainText("pause_strategy");
   await expect(page.getByTestId("jv-neural-trace").locator("li").first()).not.toBeEmpty();
   await page.getByTestId("jv-tab-books").click();
   const bk = page.getByTestId("jv-book");
@@ -869,17 +869,17 @@ test("jarvis: the core, panels, thoughts with answers and the live behind-the-sc
   await expect(page.getByTestId("jv-memory")).toContainText("tested twice before keep failing");
   await page.getByTestId("jv-tab-activity").click();
   const feed = page.getByTestId("jv-feed");
-  await expect(feed).toContainText("Losing streak: AUTOPILOT BTCUSD 4 losses in a row");
-  await expect(feed).toContainText("pause_autopilot");
+  await expect(feed).toContainText("Losing streak: OB bands BTCUSD 4 losses in a row");
+  await expect(feed).toContainText("pause_strategy");
   await expect(feed).toContainText("Cooling down (trade_lost)");
   await feed.getByRole("button", { name: "Actions only" }).click();
   await expect(feed).not.toContainText("Cooling down");
-  await feed.getByText(/pause_autopilot\(/).click();
-  await expect(feed).toContainText("Paused BTCUSD autopilot (no new trades).");
+  await feed.getByText(/pause_strategy\(/).click();
+  await expect(feed).toContainText("Paused ob_bands (no new trades).");
   await feed.getByRole("button", { name: /Open thought #/ }).click();
   const picked = page.getByTestId("jv-picked");
   await expect(picked.locator("strong").first()).toHaveText("What happened:");
-  await expect(picked).toContainText("paused the BTC autopilot for 6 hours");
+  await expect(picked).toContainText("paused OB bands");
   await page.getByTestId("jv-tab-live").click();
   const tasks = page.getByTestId("jv-tasks");
   await expect(tasks).toContainText("thinking");
@@ -889,15 +889,15 @@ test("jarvis: the core, panels, thoughts with answers and the live behind-the-sc
   await page.getByTestId("jv-tab-needs").click();
   const needs = page.getByTestId("jv-needs");
   await expect(needs).toContainText("Needs you (1)");
-  await expect(page.getByTestId("jv-proposal")).toContainText("Turn the XAUTUSD autopilot LIVE");
+  await expect(page.getByTestId("jv-proposal")).toContainText("Looser guard: warn in your losing hours");
   await expect(page.getByTestId("jv-proposal")).toContainText("Approve (asks for your code)");
-  await expect(needs).toContainText("risk per trade 5 -> 3.0");
+  await expect(needs).toContainText("bad hours warn -> block");
   await expect(page.getByTestId("jv-ideas")).toContainText("Skip pullbacks at a level tested twice");
-  // undo the hold from the feed: the change is struck through, and the hold is gone
+  // undo a change from the feed: it is struck through
   await page.getByTestId("jv-tab-activity").click();
   await feed.getByTestId("jv-feed-undo").click();
   await page.getByTestId("jv-tab-needs").click();
-  await expect(needs.locator(".jv-undone", { hasText: "held BTCUSD pullback" })).toBeVisible();
+  await expect(needs.locator(".jv-undone", { hasText: "smart money alerts say WAIT" })).toBeVisible();
   await expect(feed.getByTestId("jv-feed-undo")).toHaveCount(0);
   await page.getByTestId("jv-proposal").getByRole("button", { name: "Reject" }).click();
   await expect(needs).toContainText("rejected by e2e");
@@ -1358,9 +1358,9 @@ test("bot overview: the quality book says who is in it and that it is early", as
   await expect(book).toContainText("Too few trades to judge");
   await expect(page.getByTestId("entry-tags")).toContainText("Measured only");
   const old = page.getByTestId("old-years");
-  await expect(old).toContainText("still trading");
-  await old.getByRole("button", { name: "Pause Smart money 1h (2R)" }).click();
-  await expect(old.getByRole("button", { name: "Pause Smart money 1h (2R)" })).toHaveCount(0);
+  // only the bots that are left, and none of them lost in every one of those years
+  await expect(old).toContainText("No bot that lost in every one of these years is trading");
+  await expect(old.getByTestId("old-bot")).toHaveCount(2);
   errs.check();
 });
 
@@ -1498,18 +1498,16 @@ test("commands page: every slash command, searchable", async ({ page }) => {
   errs.check();
 });
 
-test("bot: ideas tab: scoreboard by type, each type on / off, recent ideas with paper results", async ({ page }) => {
+test("bot: ideas tab: scoreboard by type, its paper bots on / off, recent ideas with paper results", async ({ page }) => {
   const errs = watchErrors(page);
   await login(page);
   await nav(page, "Bot");
   await page.getByRole("tab", { name: "Ideas", exact: true }).click();
-  await expect(page.getByTestId("idea-confluence")).toContainText("PAPER");
-  // the bots stopped after the long tests are folded away
-  await expect(page.getByTestId("idea-smc_15m")).toHaveCount(0);
-  await page.getByRole("button", { name: "Show stopped types" }).click();
-  await expect(page.getByTestId("idea-smc_15m")).toContainText("OFF");
+  // only the two bots that trade ideas have a switch
+  await expect(page.getByTestId("idea-confluence_wide")).toContainText("PAPER");
+  await expect(page.getByTestId("idea-conviction")).toBeVisible();
+  await expect(page.locator(".idea-type")).toHaveCount(2);
   await expect(page.getByTestId("idea-totals")).toContainText("3 ideas");
-  await expect(page.getByTestId("idea-frvp_poc")).toContainText("PAPER");
   await expect(page.getByText("target hit")).toHaveCount(2);
   await expect(page.getByText("+2.00R").first()).toBeVisible();
   await page.getByRole("group", { name: "Idea type" }).getByRole("button", { name: /Near miss/ }).click();
@@ -1518,47 +1516,7 @@ test("bot: ideas tab: scoreboard by type, each type on / off, recent ideas with 
     "aria-selected",
     "true",
   );
-  await expect(page.getByText(/Judge a type after 20 closed trades/)).toBeVisible();
-  errs.check();
-});
-
-test("bot: autopilot tab: a book per symbol, playbook, journal with why in / why out", async ({ page }) => {
-  const errs = watchErrors(page);
-  await login(page);
-  await nav(page, "Bot");
-  await page.getByRole("tab", { name: "Autopilot", exact: true }).click();
-  const btc = page.getByTestId("ap-book-BTCUSD");
-  const gold = page.getByTestId("ap-book-XAUTUSD");
-  await expect(btc).toContainText("PAPER");
-  await expect(btc).toContainText("target 3R");
-  await expect(gold).toContainText("target 2.5R");
-  await expect(gold).toContainText("0.1–0.8%");
-  await expect(page.getByTestId("ap-open-BTCUSD")).toContainText("stop at break-even");
-  await expect(page.getByTestId("ap-open-BTCUSD")).toContainText("500 pts"); // original stop 49,700
-  await expect(page.getByTestId("ap-playbook")).toContainText("DROPPED");
-  // pullback setups with their replay on past prices, and the key levels learned from them
-  await expect(page.getByTestId("ap-playbook")).toContainText("Trend pullback");
-  await expect(page.getByTestId("ap-playbook")).toContainText("42 trades · +0.31R / trade · 48% won (90 days)");
-  await expect(page.getByTestId("ap-playbook")).toContainText("Counter-trend pullback");
-  const lv = page.getByTestId("ap-levels-BTCUSD");
-  await expect(lv).toContainText(/Resistance .*\(3 swings, held 2 of 2\)/);
-  await expect(lv).toContainText(/Support .*\(4 swings, held 3 of 4\)/);
-  await expect(lv).not.toContainText("held 0 of 3"); // a level that keeps breaking is not shown
-  await expect(lv).toContainText("2 strong of 3 levels");
-  await expect(page.getByTestId("ap-levels-XAUTUSD")).toContainText("none strong yet");
-  const journal = page.getByTestId("ap-journal");
-  await expect(journal.locator("tbody tr")).toHaveCount(4);
-  await page.getByRole("group", { name: "Journal symbol" }).getByRole("button", { name: "XAUTUSD" }).click();
-  await expect(journal.locator("tbody tr")).toHaveCount(2);
-  await expect(journal).toContainText("trailing stop hit (profit locked)");
-  await expect(journal).toContainText("Worked: the trailing stop kept");
-  await expect(journal).toContainText("1,000 pips"); // gold: 4,000 -> 3,990 stop, in pips
-  await page.getByRole("button", { name: "XAUTUSD autopilot off" }).click();
-  await expect(gold).toContainText("OFF");
-  await page.getByRole("button", { name: "XAUTUSD autopilot paper" }).click();
-  await expect(gold.locator(".badge").first()).toHaveText("PAPER");
-  // real orders only once every readiness check passes (then with the owner's code)
-  await expect(page.getByRole("button", { name: "XAUTUSD autopilot live" })).toBeDisabled();
+  await expect(page.getByText(/Judge one after 20 closed trades/)).toBeVisible();
   errs.check();
 });
 
@@ -1946,7 +1904,7 @@ test("smart money layer: a chart checkbox, its buy signal in the order card (Use
   await expect(row).toContainText("1m ·");
   // its track record beside it: the newest backtest and the paper trades (losing reads red)
   const rec = card.getByTestId("co-smc-record");
-  await expect(rec).toHaveText("Backtest 1m: losing −0.40R · 2482 trades · paper 4 closed +0.25R");
+  await expect(rec).toHaveText("Backtest 1m: losing −0.40R · 2482 trades");
   await expect(rec).toHaveClass(/neg/);
   expect(seen.smc[0]).toContain("minutes=1");
   expect(seen.smc[0]).toContain("symbol=BTCUSD");

@@ -68,7 +68,6 @@ def minutes(folder: Path, start: float, end: float) -> list[Any]:
 
 
 def job(a: tuple[Path, int, str]) -> tuple[int, dict[str, list[float]]]:
-    from engine.autopilot.profiles import PROFILES
     from engine.jarvis import lab
     from engine.strategies.registry import SCHEMAS
 
@@ -80,9 +79,7 @@ def job(a: tuple[Path, int, str]) -> tuple[int, dict[str, list[float]]]:
     if part == "bots":
         return year, {n: lab._mtf(one, n, {**d, "symbol": SYM}, INFO["cv"], start)
                       for n, (_, d) in SCHEMAS.items()}  # fmt: skip
-    ap = lab._autopilot(one, SYM, PROFILES[SYM].exits, INFO, (end - start) // 86400)
     return year, {
-        "autopilot": [r for rs in ap.values() for r in rs],
         "frvp_poc": lab._frvp(one, INFO["cv"], start),
         **lab.smc_trades(one, start, INFO),
     }

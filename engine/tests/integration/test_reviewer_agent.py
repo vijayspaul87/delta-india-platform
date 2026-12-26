@@ -1,6 +1,6 @@
 """The reviewer agent on a real database: every trade (live from fills, paper from bot_trades)
 gets an AI review at open and at close, kept in the journal; closed trades first; a daily cap;
-a failed review is retried later, not hammered; reviews of live and autopilot trades are
+a failed review is retried later, not hammered; reviews of live trades are
 posted; the daily digest says what to change."""
 
 from datetime import UTC, datetime, timedelta
@@ -61,9 +61,9 @@ async def trades(pool):
             " VALUES ($1, 'manual', 'BTCUSD', $2, 2, $3, 'taker', $4)",
             fid, side, px, NOW - timedelta(minutes=ago),
         )  # fmt: skip
-    # paper: an open strategy trade and a closed autopilot trade
+    # paper: an open strategy trade and a closed bot trade
     for strat, closed, pnl, r in (("ob_zones", None, None, None),
-                                  ("autopilot", NOW - timedelta(minutes=5), -5, -1)):  # fmt: skip
+                                  ("ob_bands", NOW - timedelta(minutes=5), -5, -1)):  # fmt: skip
         await pool.execute(
             "INSERT INTO bot_trades (mode, strategy, symbol, side, size, entry, stop_loss,"
             " take_profit, risk_usd, setup_id, opened_at, filled_at, closed_at, exit_price,"
@@ -75,14 +75,14 @@ async def trades(pool):
         )  # fmt: skip
 
 
-async def test_reviews_every_trade_closed_first_and_posts_live_and_autopilot(pg_pool, bus):
+async def test_reviews_every_trade_closed_first_and_posts_live(pg_pool, bus):
     await trades(pg_pool)
     fake = FakeClaude()
     agent = ReviewerAgent(settings(), pg_pool, bus, client=fake)
     todo = await agent.todo(NOW)
     assert [(p, ph, f["key"][:6]) for p, ph, f in todo] == [
         (0, "close", "L1"),
-        (1, "close", "paper:"),
+        (3, "close", "paper:"),
         (5, "open", "paper:"),
     ]
     assert await agent.cycle(NOW) == 3
@@ -95,7 +95,7 @@ async def test_reviews_every_trade_closed_first_and_posts_live_and_autopilot(pg_
     live, auto, _ = rows
     assert live["trade_key"] == "L1" and live["grade"] == "B"
     assert live["tags"] == ["with_trend", "stop_too_tight"]  # unknown tags dropped
-    assert auto["strategy"] == "autopilot" and float(auto["r_mult"]) == -1
+    assert auto["strategy"] == "ob_bands" and float(auto["r_mult"]) == -1
     # what Claude was sent: the trade's facts as data, a fixed schema, no tools
     kw = fake.calls[0]
     assert kw["output_config"]["format"]["type"] == "json_schema"
@@ -104,14 +104,14 @@ async def test_reviews_every_trade_closed_first_and_posts_live_and_autopilot(pg_
     content = kw["messages"][0]["content"]
     assert content.startswith("<data>") and "Phase: close" in content
     assert "Trade L1 (live, manual): BUY 2 BTCUSD @ 50,000" in content
-    # the autopilot trade was reviewed with its own journal context
+    # the bot's trade was reviewed with its own journal context
     assert "OB zone idea" in fake.calls[1]["messages"][0]["content"]
-    # nothing left; live + autopilot posted, the strategy's open review kept in the journal only
+    # nothing left; live posted, the paper ones kept in the journal only
     assert await agent.todo(NOW) == []
     posted = [(k, d) for _, k, d in await bus.read(ALERTS)]
-    assert [k for k, _ in posted] == ["trade.review", "trade.review"]
+    assert [k for k, _ in posted] == ["trade.review"]
     assert "REVIEW BTCUSD BUY closed (live): B." in posted[0][1]["title"]
-    assert posted[1][1]["note"] == "Improve: Widen the stop to 1 ATR below the zone."
+    assert posted[0][1]["note"] == "Improve: Widen the stop to 1 ATR below the zone."
 
 
 async def test_cap_retry_later_and_daily_digest(pg_pool, bus):

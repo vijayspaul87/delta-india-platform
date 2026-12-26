@@ -79,7 +79,7 @@ gaps, BOS / CHoCH, liquidity sweeps), else "unchanged".
 kind "page": go to a page: / dashboard or home, /positions, /history (closed trades, P&L),
 /orders, /news (and calendar), /journal, /strategies, /review (weekly review),
 /multichart, /risk, /settings,
-/bot (bots, autopilot), /jarvis, /audit, /server, /trade.
+/bot (bots), /jarvis, /audit, /server, /trade.
 kind "none": anything else: a question about the market, a fact (a price, "how many positions"),
 an opinion, advice, a trade instruction. When unsure, "none".
 Fields that do not apply: "none", false or "unchanged". The sentence may be English, Hindi or

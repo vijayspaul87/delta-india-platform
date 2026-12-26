@@ -37,7 +37,6 @@ from api.auth import AuthStore
 from engine.agents.execution.agent import ExecutionAgent
 from engine.agents.reconciliation.agent import ReconciliationAgent
 from engine.agents.risk.agent import RiskAgent
-from engine.autopilot.policy import lesson
 from engine.common import jsonx
 from engine.common.bus import RedisBus
 from engine.common.config import Settings
@@ -246,7 +245,7 @@ async def seed(pool: asyncpg.Pool) -> str:
     # the weekly test: one strategy held on older prices, one only worked lately
     from engine.analysis import longcheck, tuneup
 
-    for name, old, now_r in (("mtf_trend", 0.14, 0.56), ("ob_zones_7m", -0.2, 0.33)):
+    for name, old, now_r in (("ob_bands", 0.14, 0.56), ("ob_zones_7m", -0.2, 0.33)):
         saved = await pool.fetchval("SELECT params FROM strategies WHERE name = $1", name)
         await pool.execute(
             "INSERT INTO strategy_tuneups (strategy, days, base, verdict, note)"
@@ -258,19 +257,21 @@ async def seed(pool: asyncpg.Pool) -> str:
         )  # fmt: skip
     # Bot ledger: one open paper trade near the mark and two closed today (Dashboard bot card).
     await pool.execute(
-        "INSERT INTO bot_trades (mode, symbol, side, size, entry, stop_loss, take_profit, risk_usd,"
-        " setup_id, opened_at, closed_at, exit_price, result, pnl_usd, fees_usd) VALUES"
-        " ('paper','BTCUSD','buy',20,49900,49600,50500,5,'e2e-open',now() - interval '40 min',"
-        "  NULL,NULL,NULL,NULL,NULL),"
-        " ('paper','ETHUSD','sell',30,3020,3050,2960,5,'e2e-tp',now() - interval '5 hour',"
-        "  now() - interval '3 hour',2960,'tp',9.6,0.4),"
-        " ('paper','BTCUSD','buy',20,50100,49800,50700,5,'e2e-sl',now() - interval '8 hour',"
-        "  now() - interval '7 hour',49800,'sl',-5.2,0.2)"
+        "INSERT INTO bot_trades (mode, strategy, symbol, side, size, entry, stop_loss,"
+        " take_profit, risk_usd, setup_id, opened_at, closed_at, exit_price, result,"
+        " pnl_usd, fees_usd) VALUES"
+        " ('paper','ob_bands','BTCUSD','buy',20,49900,49600,50500,5,'e2e-open',"
+        "  now() - interval '40 min',NULL,NULL,NULL,NULL,NULL),"
+        " ('paper','ob_bands','ETHUSD','sell',30,3020,3050,2960,5,'e2e-tp',"
+        "  now() - interval '5 hour',now() - interval '3 hour',2960,'tp',9.6,0.4),"
+        " ('paper','ob_bands','BTCUSD','buy',20,50100,49800,50700,5,'e2e-sl',"
+        "  now() - interval '8 hour',now() - interval '7 hour',49800,'sl',-5.2,0.2)"
     )
     await pool.execute(  # a limit entry waiting for the pullback
-        "INSERT INTO bot_trades (mode, symbol, side, size, entry, stop_loss, take_profit, risk_usd,"
-        " setup_id, entry_kind, expires_at) VALUES ('paper','ETHUSD','buy',50,2990,2960,3050,5,"
-        " 'e2e-limit','limit', now() + interval '10 min')"
+        "INSERT INTO bot_trades (mode, strategy, symbol, side, size, entry, stop_loss,"
+        " take_profit, risk_usd, setup_id, entry_kind, expires_at)"
+        " VALUES ('paper','ob_bands','ETHUSD','buy',50,2990,2960,3050,5,'e2e-limit','limit',"
+        " now() + interval '10 min')"
     )
     # Deploy history, as the deployer leaves it (wide rows: catches phone layout overflow).
     await pool.execute(
@@ -421,35 +422,9 @@ async def seed(pool: asyncpg.Pool) -> str:
             jsonx.dumps({"setup": setup, "setup_name": sname, "signal_why": why,
                           "session": "London", "trend_4h": "up"}).decode(),
             jsonx.dumps({"stop_method": method, "risk_pct": rpct, "risk_atr": 1.2}).decode(),
-            lesson(reason, r, mfe, mae, sname, "up", 0.7),
+            f"{'Worked' if r > 0 else 'Lost'}: {text}; best {mfe:+.1f}R, worst {-mae:+.1f}R.",
         )  # fmt: skip
-    await pool.execute(
-        "INSERT INTO bot_trades (mode, strategy, symbol, side, size, entry, stop_loss,"
-        " take_profit, risk_usd, setup_id, opened_at, filled_at, runner_managed, context, plan,"
-        " events) VALUES ('paper','autopilot','BTCUSD','buy',16,50200,50200,51100,5,"
-        " 'autopilot:BTCUSD:open', now() - interval '20 minutes', now() - interval '20 minutes',"
-        " TRUE, $1::jsonb,"
-        " '{\"stop_method\": \"structure\", \"risk_pct\": 1.0, \"stop\": 49700}'::jsonb,"
-        " '[{\"e\": \"be\", \"stop\": 50200, \"r\": 1.1}]'::jsonb)",
-        jsonx.dumps({"setup": "retest", "setup_name": "Retest",
-                      "signal_why": "a missed idea's level came back and held"}).decode(),
-    )  # fmt: skip
-    await pool.executemany(
-        "INSERT INTO autopilot_playbook (symbol, setup, state, trades, avg_r, win_rate, reason)"
-        " VALUES ($1, $2, $3, $4, $5, $6, $7)",
-        [
-            ("BTCUSD", "idea", "on", 24, 0.42, 46, "pays +0.42R a trade over 24 trades"),
-            ("BTCUSD", "reversal", "off", 21, -0.31, 29, "loses -0.31R a trade over 21 trades"),
-            ("XAUTUSD", "frvp", "learning", 6, 0.12, 50, "6 of 20 trades: still collecting"),
-        ],
-    )
-    # the history replay of the pullback setups, and key levels learned from past prices
-    await pool.executemany(
-        "INSERT INTO autopilot_playbook (symbol, setup, state, trades, reason, hist_trades,"
-        " hist_avg_r, hist_win_rate, hist_days, hist_at) VALUES ($1, $2, 'learning', 0,"
-        " '0 of 20 trades: still collecting', $3, $4, $5, 90, now())",
-        [("BTCUSD", "pullback", 42, 0.31, 48.0), ("BTCUSD", "countertrend", 17, -0.12, 35.0)],
-    )
+    # key levels learned from past prices (the chart alerts and Jarvis read them)
     last_btc = float(await pool.fetchval(
         "SELECT close FROM candles WHERE symbol = 'BTCUSD' AND resolution = '1m'"
         " ORDER BY ts DESC LIMIT 1"
@@ -464,7 +439,8 @@ async def seed(pool: asyncpg.Pool) -> str:
          for d, t, h, b, strong in ((-1200, 4, 3, 1, True), (900, 3, 2, 0, True),
                                     (-600, 2, 0, 3, False))],
     )  # fmt: skip
-    # AI trade reviews (journal): the newest closed gold autopilot trade, reviewed at entry and
+    # AI trade reviews (journal): the newest closed gold trade of the removed autopilot (its
+    # history stays), reviewed at entry and
     # exit, one question about it; a general /ask answer; a digest of what to improve
     gold = await pool.fetchval(
         "SELECT id FROM bot_trades WHERE strategy = 'autopilot' AND symbol = 'XAUTUSD'"
@@ -501,7 +477,7 @@ async def seed(pool: asyncpg.Pool) -> str:
         jsonx.dumps({
             "summary": "Trend retests pay +0.6R a trade; counter-trend reversals lost 4R.",
             "changes": [{"what": "Skip reversal setups until 30 trades prove them",
-                         "why": "5 of 6 lost, -4.1R", "where": "autopilot playbook"}],
+                         "why": "5 of 6 lost, -4.1R", "where": "Claude's ideas"}],
             "keep": "Trailing winners from +1.5R.",
         }).decode(),
         "Trend retests pay +0.6R a trade; counter-trend reversals lost 4R.",
@@ -539,10 +515,10 @@ async def seed(pool: asyncpg.Pool) -> str:
 
 
 JARVIS_ANSWER = (
-    "**What happened:** the BTC autopilot lost 4 trades in a row (-4.1R) this morning.\n"
+    "**What happened:** OB bands lost 4 bitcoin trades in a row (-4.1R) this morning.\n"
     "**What it means:** 3 of the 4 were trend pullbacks at a level that had already been"
     " tested twice; the replay agrees (31 trades, -0.21R each).\n"
-    "**What I did:** paused the BTC autopilot for 6 hours and remembered the pattern.\n"
+    "**What I did:** paused OB bands and remembered the pattern.\n"
     "**For you:** consider skipping pullbacks at a third test of a level."
 )
 
@@ -550,7 +526,7 @@ JARVIS_ANSWER = (
 async def seed_review(pool: asyncpg.Pool) -> None:
     """One change of the paper tuner for the Weekly review page."""
     evidence = {
-        "title": "MTF trend: trailing stop (ATR) 12 -> 10",
+        "title": "OB bands: trailing stop (ATR) 12 -> 10",
         "why": "Last 180 days: +0.31R per trade vs +0.22R now (44 vs 41 trades); better in both"
         " halves (+0.25 / +0.37 vs +0.18 / +0.26); drawdown 4.8% vs 5.1%."
         " Past results, after fees; one setting at a time.",
@@ -559,7 +535,7 @@ async def seed_review(pool: asyncpg.Pool) -> None:
     await pool.execute(
         "INSERT INTO paper_tuning_log (strategy, ts, before, after, evidence)"
         " SELECT name, now() - interval '1 day', paper_params || '{\"trail_atr\": 12}'::jsonb,"
-        " paper_params, $1::jsonb FROM strategies WHERE name = 'mtf_trend'",
+        " paper_params, $1::jsonb FROM strategies WHERE name = 'ob_bands'",
         jsonx.dumps(evidence).decode(),
     )
 
@@ -578,7 +554,7 @@ async def seed_jarvis(pool: asyncpg.Pool) -> None:
             ago, origin, kind, title, model, status, rounds, cost, answer,
         )  # fmt: skip
 
-    t1 = await task(95, "event", "loss_streak", "Losing streak: AUTOPILOT BTCUSD 4 losses in a"
+    t1 = await task(95, "event", "loss_streak", "Losing streak: OB bands BTCUSD 4 losses in a"
                     " row", "claude-opus-5-5", "done", 4, 0.042, JARVIS_ANSWER)  # fmt: skip
     t2 = await task(40, "owner", "ask", "You asked: How is gold doing today?", "claude-opus-5-5",
                     "done", 2, 0.018, "**What happened:** gold is ranging under 2,650.\n"
@@ -586,11 +562,11 @@ async def seed_jarvis(pool: asyncpg.Pool) -> None:
     t3 = await task(1, "event", "market_btc.move", "Market: BTCUSD moved 1.6% in 15 min",
                     "claude-sonnet-5-5", "running", 1, 0.004, None)  # fmt: skip
     steps = [
-        (t1, 95, "trigger", "Losing streak: AUTOPILOT BTCUSD 4 losses in a row", None, 0),
+        (t1, 95, "trigger", "Losing streak: OB bands BTCUSD 4 losses in a row", None, 0),
         (t1, 95, "think", "Checking the book and the last trades first.", {"text": "Check"},
          0.009),
-        (t1, 95, "tool", "autopilot({}) -> Autopilot books: BTCUSD paper risk $5.00 ...",
-         {"tool": "autopilot", "tier": "read", "input": {}, "result": "Autopilot books: ..."}, 0),
+        (t1, 95, "tool", "bots({}) -> Bots: OB bands on, today -4.10R ...",
+         {"tool": "bots", "tier": "read", "input": {}, "result": "Bots: OB bands on ..."}, 0),
         (t1, 94, "tool", 'trades({"symbol": "BTCUSD"}) -> 6 closed trades in 3 days; 2 won',
          {"tool": "trades", "tier": "read", "input": {"symbol": "BTCUSD"},
           "result": "6 closed trades in 3 days; 2 won; total -2.10R."}, 0),
@@ -598,12 +574,12 @@ async def seed_jarvis(pool: asyncpg.Pool) -> None:
          {"text": "pattern"}, 0.012),
         (t1, 94, "act", 'remember({"kind": "pattern", ...}) -> Remembered as #1',
          {"tool": "remember", "tier": "safe", "input": {"kind": "pattern"}, "result": "#1"}, 0),
-        (t1, 94, "act", 'pause_autopilot({"symbol": "BTCUSD", "hours": 6}) -> Paused BTCUSD',
-         {"tool": "pause_autopilot", "tier": "safe", "input": {"symbol": "BTCUSD", "hours": 6},
-          "result": "Paused BTCUSD autopilot (no new trades)."}, 0),
-        (t1, 94, "answer", "What happened: the BTC autopilot lost 4 trades in a row ...",
+        (t1, 94, "act", 'pause_strategy({"strategy": "ob_bands"}) -> Paused ob_bands',
+         {"tool": "pause_strategy", "tier": "safe", "input": {"strategy": "ob_bands"},
+          "result": "Paused ob_bands (no new trades)."}, 0),
+        (t1, 94, "answer", "What happened: OB bands lost 4 trades in a row ...",
          {"text": JARVIS_ANSWER}, 0.021),
-        (None, 60, "skip", "Cooling down (trade_lost): Trade closed: AUTOPILOT PAPER XAUTUSD"
+        (None, 60, "skip", "Cooling down (trade_lost): Trade closed: JARVIS PAPER XAUTUSD"
          " stop: -1R", None, 0),
         (t2, 40, "trigger", "You asked: How is gold doing today?", None, 0),
         (t2, 40, "tool", 'journal({"symbol": "XAUTUSD"}) -> 40% hit rate · 5 calls',
@@ -635,38 +611,34 @@ async def seed_jarvis(pool: asyncpg.Pool) -> None:
             kind, sym, text, conf, t1, jsonx.dumps(check).decode() if check else None, n, agree,
         )  # fmt: skip
     # phase 3: changes it made (one undoable, linked from the feed), a proposal, a build idea
-    hold = await pool.fetchval(
-        "INSERT INTO autopilot_playbook (symbol, setup, state, reason, hold_until, hold_reason)"
-        " VALUES ('BTCUSD', 'pullback', 'learning', 'not reviewed yet', now() + interval"
-        " '23 hours', 'Jarvis: 4 stops') ON CONFLICT (symbol, setup) DO UPDATE SET"
-        " hold_until = EXCLUDED.hold_until, hold_reason = EXCLUDED.hold_reason"
-        " RETURNING hold_until"
+    await pool.execute(
+        "INSERT INTO alert_trust (source, trusted, why, updated_by) VALUES ('signal.smc', false,"
+        " 'wrong 14 of 20', 'jarvis') ON CONFLICT (source) DO UPDATE SET trusted = false"
     )
     cid = await pool.fetchval(
         "INSERT INTO jarvis_changes (ts, task_id, tool, symbol, summary, before, after) VALUES"
-        " (now() - interval '94 minutes', $1, 'hold_setup', 'BTCUSD',"
-        " 'held BTCUSD pullback off for 24 h (4 stops at the second test of a level)',"
-        " '{\"setup\": \"pullback\", \"hold_until\": null, \"hold_reason\": null}',"
-        " jsonb_build_object('setup', 'pullback', 'hold_until', $2::text,"
-        " 'hold_reason', 'Jarvis: 4 stops')) RETURNING id", t1, hold.isoformat(),
+        " (now() - interval '94 minutes', $1, 'doubt_alert_kind', 'signal.smc',"
+        " 'smart money alerts say WAIT until their calls are right again (wrong 14 of 20)',"
+        " '{\"trusted\": true}', '{\"trusted\": false}') RETURNING id", t1,
     )  # fmt: skip
     await pool.execute(
         "INSERT INTO jarvis_changes (ts, task_id, tool, symbol, summary, before, after, undone_at,"
-        " undone_by) VALUES (now() - interval '3 hours', NULL, 'book_settings', 'XAUTUSD',"
-        " 'XAUTUSD paper book: risk per trade 5 -> 3.0 (3 losses)', '{}', '{}', now()"
+        " undone_by) VALUES (now() - interval '3 hours', NULL, 'risk_limits', NULL,"
+        " 'stricter guards: bad hours warn -> block (3 losses)', '{}', '{}', now()"
         " - interval '2 hours', 'user:vijay')"
     )
     await pool.execute(
         "INSERT INTO jarvis_steps (task_id, ts, kind, title, detail) VALUES ($1, now() -"
-        " interval '94 minutes', 'act', 'hold_setup({\"symbol\": \"BTCUSD\", \"setup\":"
-        " \"pullback\"}) -> Held BTCUSD pullback off', $2::jsonb)",
-        t1, jsonx.dumps({"tool": "hold_setup", "tier": "paper", "change": cid}).decode(),
+        " interval '94 minutes', 'act', 'doubt_alert_kind({\"kind\": \"signal.smc\"}) -> Smart"
+        " money alerts say WAIT', $2::jsonb)",
+        t1, jsonx.dumps({"tool": "doubt_alert_kind", "tier": "safe", "change": cid}).decode(),
     )  # fmt: skip
     await pool.execute(
-        "INSERT INTO jarvis_proposals (task_id, kind, symbol, title, why, evidence) VALUES"
-        " ($1, 'go_live', 'XAUTUSD', 'Turn the XAUTUSD autopilot LIVE (real orders)',"
-        " 'The gold paper book passed every readiness check: 64 trades, +0.31R a trade.',"
-        " 'profit factor 1.6; both halves positive; last 20 trades +4.2R')", t1,
+        "INSERT INTO jarvis_proposals (task_id, kind, symbol, args, title, why, evidence) VALUES"
+        " ($1, 'risk_limits', '', '{\"changes\": {\"bad_hours_mode\": \"warn\"}}',"
+        " 'Looser guard: warn in your losing hours, do not block',"
+        " 'The block in your losing hours stopped 9 trades this month; 6 of them won.',"
+        " '9 trades stopped, +4.2R missed')", t1,
     )  # fmt: skip
     await pool.execute(
         "INSERT INTO jarvis_ideas (task_id, title, why, evidence) VALUES ($1,"
@@ -681,9 +653,9 @@ async def seed_jarvis(pool: asyncpg.Pool) -> None:
         for r in (
             ("ob_zones_7m", "OB zones (3m, trailing)", "BTCUSD", 142, 0.21, 41.0, 1.52, 29.8,
              6.1, 0.18, 0.24, "promising"),
-            ("mtf_trend", "MTF trend", "XAUTUSD", 61, 0.06, 36.1, 1.11, 3.7, 8.4, 0.12, -0.01,
+            ("ob_bands", "OB bands", "XAUTUSD", 61, 0.06, 36.1, 1.11, 3.7, 8.4, 0.12, -0.01,
              "not proven"),
-            ("autopilot:countertrend", "Autopilot: counter-trend at a key level", "BTCUSD", 12,
+            ("confluence_wide", "Confluence with room", "BTCUSD", 12,
              0.4, 50.0, 1.9, 4.8, 2.0, 0.5, 0.3, "too few trades"),
             ("frvp_poc", "FRVP POC retest (2R)", "XAUTUSD", 310, -0.22, 21.0, 0.7, -68.2, 74.0,
              -0.2, -0.24, "losing"),
@@ -772,7 +744,7 @@ async def seed_jarvis(pool: asyncpg.Pool) -> None:
         if r is not None:
             await pool.execute(
                 "INSERT INTO jarvis_verdicts (trade_id, symbol, strategy, verdict)"
-                " VALUES ($1, $2, 'autopilot', $3)", tid, sym, "AGREE" if r > 0 else "DISAGREE",
+                " VALUES ($1, $2, 'ob_bands', $3)", tid, sym, "AGREE" if r > 0 else "DISAGREE",
             )  # fmt: skip
 
 

@@ -48,6 +48,5 @@ Parallel work with the app's Jarvis flow (nothing built twice):
   and closes those drafts ("already built") and ideas by itself, closing a sent issue too.
 
 Playbooks (`.claude/skills/`): one per recurring job. `ship` (the "done" checklist, commit,
-push, what to tell the owner) before every delivery; `screenshot` to show a screen;
-`autopilot` for any autopilot / trade-journal change. When a playbook turns out wrong or
+push, what to tell the owner) before every delivery; `screenshot` to show a screen. When a playbook turns out wrong or
 missing a step, fix the playbook in the same commit rather than working around it.

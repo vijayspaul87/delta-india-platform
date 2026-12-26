@@ -54,7 +54,7 @@ const PAGES: [RegExp, string, string][] = [
   [/\bmulti ?-?charts?\b/, "/multichart", "multi chart"],
   [/\brisk\b/, "/risk", "risk"],
   [/\bsettings?\b/, "/settings", "settings"],
-  [/\b(bot|bots|autopilot|auto pilot)\b/, "/bot", "bot"],
+  [/\b(bot|bots)\b/, "/bot", "bot"],
   [/\bjarvis\b/, "/jarvis", "Jarvis"],
   [/\baudit\b/, "/audit", "audit"],
   [/\bserver\b/, "/server", "server"],

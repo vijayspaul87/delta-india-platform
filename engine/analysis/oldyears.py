@@ -36,14 +36,12 @@ def verdict(r: dict[str, Any]) -> str:
 async def board(pool: Any) -> dict[str, Any]:
     state = {r["name"]: "off" if r["paused"] else str(r["state"]) for r in await pool.fetch(
         "SELECT name, state, paused FROM strategies")}  # fmt: skip
-    state["missed_near"] = "off"  # near misses are alerts only (engine/agents/setups NOT_PAPER)
-    # the autopilot is switched per symbol, on its own page
-    state["autopilot"] = str(await pool.fetchval(
-        "SELECT mode FROM autopilot_books WHERE symbol = 'BTCUSD'") or "off")  # fmt: skip
     rows = []
     for name, r in record()["rows"].items():
-        s = state.get(name)
-        on = None if s is None else s in ("paper", "live_small", "live")
+        if name not in state:
+            continue  # removed since (they lost here; docs/strategies/old_years.md has them all)
+        s = state[name]
+        on = s in ("paper", "live_small", "live")
         rows.append(r | {"strategy": name, "name": strategy_name(name), "verdict": verdict(r),
                          "on": on, "live": s in ("live_small", "live")})  # fmt: skip
     rows.sort(key=lambda r: -r["avg_r"])
@@ -54,9 +52,10 @@ async def board(pool: Any) -> dict[str, Any]:
 def text(b: dict[str, Any]) -> str:
     """For Jarvis."""
     out = ["The bots on bitcoin, June 2020 to November 2023: years they were not tuned on, default"
-           " settings, R after fees (funding left out)."]  # fmt: skip
+           " settings, R after fees (funding left out). The bots that lost there were"
+           " removed."]  # fmt: skip
     for r in b["rows"]:
-        on = "" if r["on"] is None else "; trading now" if r["on"] else "; paused"
+        on = "; trading now" if r["on"] else "; paused"
         years = ", ".join(f"{y} {a:+.2f}R" for y, (n, a) in r["years"].items() if n)
         out.append(f"- {r['name']} ({r['strategy']}): {SAYS[r['verdict']]}, {r['avg_r']:+.2f}R x"
                    f" {r['trades']} ({years}){on}")  # fmt: skip

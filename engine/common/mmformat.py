@@ -217,7 +217,6 @@ def alert_message(
             payload.get("mm_actions"),
             payload.get("size"),
             live=payload.get("live"),
-            bot_note=payload.get("bot_note"),
         )
     icon = ICON.get(kind.split(":")[0], ":information_source:")
     color = color_for(kind, severity, payload)
@@ -675,11 +674,9 @@ def setup_message(
     size: int | None = None,
     *,
     live: bool | None = None,
-    bot_note: str | None = None,
 ) -> dict[str, Any]:
     """An entry setup card (engine.analysis.entry.Setup.to_dict()) with optional buttons.
-    `live`: what Place order sends (real money or testnet); `bot_note`: what the auto-trading
-    bot did with this setup."""
+    `live`: what Place order sends (real money or testnet)."""
     long = s.get("side") == "buy"
     head = {"ready": "READY", "wait": "SETUP", "skip": "SKIP", "no_trade": "NO TRADE"}.get(
         s.get("status", ""), "SETUP"
@@ -744,8 +741,6 @@ def setup_message(
                 " Mattermost: app → Risk → Order size → set a small **Default order size**"
                 " (e.g. 10 to 50). Paper trading is not affected.",
             ))  # fmt: skip
-        if bot_note:
-            rows.append((":robot_face: **Auto-trading bot**", bot_note))
         if rows:
             lines += ["", "| | |", "|:---|:---|"] + [f"| {a} | {b} |" for a, b in rows]
     if s.get("notes"):

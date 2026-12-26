@@ -31,7 +31,7 @@ export const COMMANDS: { group: string; items: SlashCommand[] }[] = [
       {
         cmd: "/jarvis <question>",
         what: "Ask Jarvis, the operator: it reads everything, may pause a book or stop trading, never places orders. The answer is posted in the alerts channel. /jarvis alone: what it is doing.",
-        example: "/jarvis why did the BTC autopilot lose today?",
+        example: "/jarvis why did the bots lose today?",
       },
     ],
   },
@@ -61,38 +61,21 @@ export const COMMANDS: { group: string; items: SlashCommand[] }[] = [
     ],
   },
   {
-    group: "Auto-trading bot and strategies",
+    group: "Trading bots",
     items: [
       {
         cmd: "/bot",
-        what: "Status: mode, caps, today's trades and the strategies that are on.",
-      },
-      {
-        cmd: "/bot paper",
-        what: "Bot to paper (simulated, no orders). At once.",
-      },
-      { cmd: "/bot off", what: "Bot off. At once." },
-      {
-        cmd: "/bot live",
-        what: "Bot to live: real orders.",
-        code: true,
-        live: true,
+        what: "Status: which bots are on, today's results and open trades.",
       },
       {
         cmd: "/bot risk <$>",
-        what: "Dollars risked per live trade, e.g. 5 = $5. Lowering is at once; raising asks for the code.",
+        what: "Dollars risked per paper trade, e.g. 5 = $5. Lowering is at once; raising asks for the code.",
         example: "/bot risk 5",
         code: true,
       },
       {
-        cmd: "/bot trades <n>",
-        what: "Live trades a day (paper has no limit). Raising asks for the code.",
-        example: "/bot trades 3",
-        code: true,
-      },
-      {
         cmd: "/bot confirm <code>",
-        what: "Confirm a /bot live / risk / trades change when the code box does not open.",
+        what: "Confirm a higher /bot risk when the code box does not open.",
         code: true,
       },
       {
@@ -107,7 +90,7 @@ export const COMMANDS: { group: string; items: SlashCommand[] }[] = [
       { cmd: "/bot report month", what: "The same for this month so far." },
       {
         cmd: "/bot week",
-        what: "Weekly performance report: equity, your trades, the bot.",
+        what: "Weekly performance report: equity, your trades, the bots.",
       },
     ],
   },

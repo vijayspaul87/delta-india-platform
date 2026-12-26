@@ -43,43 +43,33 @@ def settings(**kw):
     return Settings(anthropic_api_key="test-key", **kw)
 
 
-async def books(pool):
-    await pool.execute(
-        "INSERT INTO autopilot_books (symbol) VALUES ('BTCUSD'), ('XAUTUSD') ON CONFLICT DO NOTHING"
-    )
-
-
-async def test_a_losing_streak_becomes_a_thought_that_pauses_the_book(pg_pool, bus):
-    await books(pg_pool)
+async def test_a_losing_streak_becomes_a_thought_that_pauses_the_bot(pg_pool, bus):
     fake = FakeClaude(
         [
-            [text("Checking the book first."), use("t1", "autopilot", {})],
+            [text("Checking the bots first."), use("t1", "bots", {})],
             [
                 use("t2", "remember", {"kind": "pattern", "symbol": "BTCUSD",
                                        "text": "Pullbacks at the 2nd test of a level lose",
                                        "evidence": "4 of 4 stops"}),
-                use("t3", "pause_autopilot", {"symbol": "BTCUSD", "hours": 6,
-                                              "reason": "4 losses in a row at retested levels"}),
+                use("t3", "pause_strategy", {"strategy": "ob_bands",
+                                             "reason": "4 losses in a row at retested levels"}),
             ],
-            [text("**What happened:** four stops.\n**What I did:** paused BTC for 6 h.")],
+            [text("**What happened:** four stops.\n**What I did:** paused OB bands.")],
         ]
     )  # fmt: skip
     agent = JarvisAgent(settings(), pg_pool, bus, client=fake, block_ms=10)
     await bus.ensure_group(ALERTS, "jarvis")
-    await bus.publish_json(
-        ALERTS, "autopilot.demote", {"title": "BTCUSD LIVE turned off: 4 losses"}
-    )
+    await bus.publish_json(ALERTS, "strategy.paused", {"title": "OB bands stopped: 4 losses"})
     await bus.publish_json(ALERTS, "jarvis.act", {"title": "its own alert: ignored"})
     await agent.cycle()
 
     t = await pg_pool.fetchrow("SELECT * FROM jarvis_tasks")
     assert t["status"] == "done" and t["origin"] == "event" and t["trigger_kind"] == "loss_streak"
     assert t["model"] == "claude-opus-5-5" and t["rounds"] == 3 and float(t["cost_usd"]) > 0
-    assert "paused BTC" in t["answer"]
+    assert "paused OB bands" in t["answer"]
     kinds = [r["kind"] for r in await pg_pool.fetch("SELECT kind FROM jarvis_steps ORDER BY id")]
     assert kinds == ["trigger", "think", "tool", "think", "act", "act", "answer"]
-    book = await pg_pool.fetchrow("SELECT * FROM autopilot_books WHERE symbol = 'BTCUSD'")
-    assert book["paused_until"] is not None and book["pause_reason"].startswith("Jarvis:")
+    assert await pg_pool.fetchval("SELECT paused FROM strategies WHERE name = 'ob_bands'")
     mem = await pg_pool.fetchrow("SELECT * FROM jarvis_memory")
     assert (
         mem["kind"] == "pattern" and mem["task_id"] == t["id"] and float(mem["confidence"]) == 0.5
@@ -89,21 +79,21 @@ async def test_a_losing_streak_becomes_a_thought_that_pauses_the_book(pg_pool, b
     # every request: the system prompt, all tools, tool results sent back with their ids
     first, second = fake.calls[0], fake.calls[1]
     assert first["model"] == "claude-opus-5-5" and first["tool_choice"] == {"type": "auto"}
-    assert {x["name"] for x in first["tools"]} >= {"market", "pause_autopilot", "kill_switch"}
+    assert {x["name"] for x in first["tools"]} >= {"market", "pause_strategy", "kill_switch"}
     assert second["messages"][-1]["content"][0]["tool_use_id"] == "t1"
-    assert "Autopilot books" in second["messages"][-1]["content"][0]["content"]
+    assert "Bots (closed trades" in second["messages"][-1]["content"][0]["content"]
     assert first["cache_control"] == {"type": "ephemeral"} and "fallbacks" in first
 
 
 async def test_cooldown_budget_and_paper_wins_cost_nothing(pg_pool, bus):
     agent = JarvisAgent(settings(jarvis_cooldown_min=20), pg_pool, bus, client=FakeClaude([]))
-    loss = {"title": "AUTOPILOT PAPER BTCUSD stop: -1R", "pnl": -5}
+    loss = {"title": "PAPER BTCUSD stop: -1R", "pnl": -5}
     assert await agent.on_event("bot.close", loss) is not None
     assert await agent.on_event("bot.close", loss) is None  # same trigger within 20 min
     assert await agent.on_event("bot.close", {"title": "PAPER win", "pnl": 9}) is None
     await pg_pool.execute("UPDATE jarvis_tasks SET cost_usd = 5")
     agent.s = settings(jarvis_cooldown_min=0, jarvis_daily_usd=3)
-    assert await agent.on_event("autopilot.demote", {"title": "x"}) is None
+    assert await agent.on_event("strategy.paused", {"title": "x"}) is None
     skips = [
         r["title"]
         for r in await pg_pool.fetch("SELECT title FROM jarvis_steps WHERE kind = 'skip'")
@@ -181,7 +171,6 @@ async def test_kill_switch_needs_a_reason_and_owner_task_without_a_key_fails(pg_
 async def test_every_read_tool_runs_on_a_real_database(pg_pool, bus):
     from engine.jarvis import tools as T
 
-    await books(pg_pool)
     c = T.Ctx(pg_pool, bus, None)
     _, out, ok = await T.run_tool(c, "remember", {"kind": "note", "text": "gold quiet on Mondays"})
     assert ok and "#" in out

@@ -46,7 +46,7 @@ export interface SmcData {
   record?: SmcRecord;
 }
 
-/** How these signals have done: the newest backtest-lab run and the live paper trades. */
+/** How these signals have done: the newest backtest-lab run. */
 export interface SmcRecord {
   minutes: number;
   tested: boolean;
@@ -56,13 +56,6 @@ export interface SmcRecord {
     trades: number;
     avg_r: number | null;
     win_rate: number | null;
-  } | null;
-  paper: {
-    strategy: string;
-    closed: number;
-    open: number;
-    wins: number;
-    avg_r: number | null;
   } | null;
 }
 
@@ -92,9 +85,6 @@ export function smcRecordLine(
   } else {
     parts.push("Backtested on 15m, 1h, 4h only");
   }
-  if (r.paper?.closed)
-    parts.push(`paper ${r.paper.closed} closed ${sr(r.paper.avg_r)}`);
-  else if (r.paper) parts.push("paper: none closed yet");
   return { text: parts.join(" · "), tone };
 }
 

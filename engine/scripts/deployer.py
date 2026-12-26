@@ -45,7 +45,6 @@ AGENTS = [
     "alerts",
     "news",
     "setups",
-    "autopilot",
     "reviewer",
     "jarvis",
 ]
@@ -473,9 +472,28 @@ class Deployer:
             self.step(f"remove {len(old)} leftover Claude sign-in container(s)",
                       ["docker", "rm", "-f", *old], timeout=120)  # fmt: skip
 
+    def remove_retired(self) -> None:
+        """Containers of services this app no longer has: `up` leaves them running the old
+        code. Only named ones, and only while the running compose file has no such service."""
+        for name in RETIRED:
+            rc, services = self.sh([*self.compose, *self.profiles, "config", "--services"],
+                                   timeout=60)  # fmt: skip
+            if rc != 0 or not services.strip() or name in services.split():
+                continue
+            rc, out = self.sh(
+                ["docker", "ps", "-aq", "--filter", f"label=com.docker.compose.project={PROJECT}",
+                 "--filter", f"label=com.docker.compose.service={name}"],
+                timeout=60,
+            )  # fmt: skip
+            if rc == 0 and out.split():
+                self.step(f"remove the old {name} container",
+                          ["docker", "rm", "-f", *out.split()], timeout=120)  # fmt: skip
+
     def tick(self) -> str:
         with contextlib.suppress(Exception):
             self.remove_stale_signins()
+        with contextlib.suppress(Exception):
+            self.remove_retired()
         try:  # never in the way of a deploy (e.g. before the table's migration has run)
             connected = self.claude_connect()
         except RuntimeError as e:
@@ -565,6 +583,8 @@ class Deployer:
 
 
 SIGNIN_PREFIX = "delta-claude-signin-"
+PROJECT = "delta-india"  # name: in infra/docker-compose.yml
+RETIRED = ("autopilot",)  # services removed from the compose file
 
 
 def is_one_off(row: dict[str, Any]) -> bool:

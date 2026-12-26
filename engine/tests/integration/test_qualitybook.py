@@ -9,7 +9,6 @@ from engine.agents.setups import SetupsAgent
 from engine.analysis import morning
 from engine.analysis import qualitybook as Q
 from engine.jarvis import tools as T
-from engine.strategies.registry import KEPT, STOPPED
 
 NOW = datetime.now(UTC).replace(microsecond=0)
 
@@ -115,30 +114,3 @@ async def test_a_strong_alert_is_paper_traded_once(pool, bus):
     await pool.execute("UPDATE strategies SET paused = true WHERE name = 'conviction'")
     await call(pool, "later", "send: ok", age_s=1)
     assert await a.conviction_paper() == 0
-
-
-@pytest.mark.as_shipped
-async def test_only_the_bots_under_test_trade(pg_pool):
-    rows = await pg_pool.fetch("SELECT name FROM strategies WHERE state = 'paper' AND paused")
-    off = {r["name"] for r in rows}
-    assert off >= set(STOPPED) - {"autopilot", "pullback"} and not off & set(KEPT)
-    assert await pg_pool.fetchval("SELECT count(*) FROM autopilot_books WHERE mode <> 'off'") == 0
-    assert await pg_pool.fetchval("SELECT mode FROM bot_config") == "off"
-
-
-async def test_a_live_bot_is_never_switched_off_by_the_update(pg_pool):
-    from pathlib import Path
-
-    import engine.db
-
-    await pg_pool.execute("UPDATE strategies SET state = 'live' WHERE name = 'mtf_trend'")
-    await pg_pool.execute("UPDATE autopilot_books SET mode = 'live' WHERE symbol = 'BTCUSD'")
-    await pg_pool.execute("UPDATE bot_config SET mode = 'live'")
-    sql = Path(next(iter(engine.db.__path__))) / "migrations" / "0078_minimal_bots.sql"
-    await pg_pool.execute(sql.read_text())
-    on = "SELECT NOT paused FROM strategies WHERE name = $1"
-    assert await pg_pool.fetchval(on, "mtf_trend")
-    assert not await pg_pool.fetchval(on, "confluence")
-    books = await pg_pool.fetch("SELECT symbol, mode FROM autopilot_books")
-    assert {b["symbol"]: b["mode"] for b in books} == {"BTCUSD": "live", "XAUTUSD": "off"}
-    assert await pg_pool.fetchval("SELECT mode FROM bot_config") == "live"

@@ -33,14 +33,6 @@ function recall<T>(path: string): T | undefined {
 /** Signed out: nothing of the account stays in memory. */
 export const forgetAll = () => kept.clear();
 
-/** The first value that arrived. Lists fold what was off when the page opened, so a card never
- * disappears under the finger that just switched it off. */
-export function useFirst<T>(value: T | undefined): T | undefined {
-  const [first, setFirst] = useState(value);
-  if (first === undefined && value !== undefined) setFirst(value);
-  return first ?? value;
-}
-
 // first answers still on their way, for useSettled
 let waiting = 0;
 

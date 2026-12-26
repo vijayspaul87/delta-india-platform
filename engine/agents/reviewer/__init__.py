@@ -3,9 +3,9 @@
 Every minute it looks for trades without a review and asks the AI analyst
 (engine/analysis/tradereview.py) for one:
   - live trades (grouped from fills, the real account): when they open and when they close;
-  - paper trades (bot_trades: the strategies and the autopilot): when they open and close.
-Closed trades go first, then live, then the autopilot, then the rest, within a daily cap
-(AI_REVIEW_DAILY_LIMIT, the API bill). Reviews of live and autopilot trades are also posted to
+  - paper trades (bot_trades: the strategies): when they open and close.
+Closed trades go first, then live, then the rest, within a daily cap
+(AI_REVIEW_DAILY_LIMIT, the API bill). Reviews of live trades are also posted to
 Mattermost. Once a day (AI_REVIEW_DIGEST_UTC) it writes the digest: what to change, from the
 last 7 days of reviews and the market journal's scorecard.
 
@@ -33,12 +33,11 @@ from typing import Any
 from engine.analysis import marketjournal as mj
 from engine.analysis import modelcheck, morning
 from engine.analysis import tradereview as tr
-from engine.autopilot.data import product_info
-from engine.autopilot.profiles import PROFILES
 from engine.common import claudecli, claudeusage, modelswitch
 from engine.common.bus import RedisBus
 from engine.common.config import Settings
 from engine.common.trading.journal import group_trades
+from engine.common.trading.products import gold_closed, product_info
 from engine.common.trading.streams import ALERTS
 
 log = logging.getLogger("reviewer")
@@ -46,7 +45,7 @@ AGENT = "reviewer"
 BUSY_5H, BUSY_WEEK, BUSY_MINUTES = 70.0, 85.0, 30  # the check-ins slow down on a busy plan
 PER_CYCLE = 4  # reviews per minute at most
 RETRY_S = 1800  # after a failure, try the same trade again in 30 min
-POSTED = ("live", "autopilot")  # reviews posted to Mattermost (the rest: journal only)
+POSTED = ("live",)  # reviews posted to Mattermost (the rest: journal only)
 
 
 class ReviewerAgent:
@@ -118,7 +117,7 @@ class ReviewerAgent:
             f = tr.live_facts(t, prod, hi, lo)
             f |= await tr.live_brackets(self.pool, f, prod.get("cv"))
             out.append((0 if t.closed else 2, phase, f))
-        # paper trades: strategies and autopilot (live bot trades are covered by the fills)
+        # paper trades: the strategies (live bot trades are covered by the fills)
         rows = await self.pool.fetch(
             "SELECT * FROM bot_trades WHERE mode = 'paper' AND filled_at IS NOT NULL"
             " AND result IS DISTINCT FROM 'refused' AND result IS DISTINCT FROM 'cancelled'"
@@ -132,8 +131,7 @@ class ReviewerAgent:
             phase = "close" if r["closed_at"] else "open"
             if (f"paper:{r['id']}", phase) in done:
                 continue
-            auto = r["strategy"] == "autopilot"
-            prio = (1 if auto else 3) if phase == "close" else (4 if auto else 5)
+            prio = 3 if phase == "close" else 5
             out.append((prio, phase, await tr.bot_facts(self.pool, r)))
         out.sort(key=lambda x: x[0])
         return out
@@ -211,8 +209,7 @@ class ReviewerAgent:
         for sym in self.checkin_symbols():
             if left <= 0:
                 break
-            prof = PROFILES.get(sym)
-            if prof is not None and prof.closed(now):
+            if sym.startswith("XAU") and gold_closed(now):
                 continue
             last = await self.pool.fetchrow(
                 "SELECT created_at, bias FROM market_checkins WHERE symbol = $1"

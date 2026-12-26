@@ -1,19 +1,14 @@
-"""The autopilot's live desk: how a LIVE book trades with real orders.
+"""The live desk: how Jarvis's own book trades with real orders once the owner turned it live.
 
-The autopilot holds no keys and never calls Delta. Everything here is an order intent
-(origin "autopilot") that goes Risk -> Execution like every other order, so Risk's limits
-(order size, leverage, daily loss), the kill switch and the testnet / production setting apply
-as always:
-  - entry: a market order with its bracket stop-loss and take-profit (the designed plan);
-  - break-even, trailing and the trend lock: a MODIFY of that stop-loss order (like the global
-    trailing stop does), only ever towards profit;
-  - time stop and the trend cut: a CLOSE_POSITION;
+It holds no keys and never calls Delta. Everything here is an order intent (origin "jarvis")
+that goes Risk -> Execution like every other order, so Risk's limits, the kill switch and the
+testnet / production setting apply as always:
+  - entry: a market order with its bracket stop-loss and take-profit;
+  - the stop is only ever moved towards profit (MODIFY); a close is a CLOSE_POSITION;
   - the stop and target themselves are Delta's bracket orders: they work even if the platform
     is down.
-A live book only opens when the symbol has no position and no working entry order (Delta nets
-positions per symbol, so the trade stays the autopilot's alone), and never while the kill
-switch is on. Going live needs the owner's step-up and a book that passed its readiness checks
-(API: PUT /autopilot/{symbol}); four losses in a row put a live book back to paper.
+A live trade only opens when the symbol has no position and no working entry order (Delta nets
+positions per symbol), and never while the kill switch is on.
 """
 
 from __future__ import annotations
@@ -30,9 +25,7 @@ from engine.common.trading.killswitch import get_kill_state
 from engine.common.trading.models import Action, OrderIntent, OrderKind
 from engine.common.trading.streams import submit_intent
 
-log = logging.getLogger("autopilot.live")
-ORIGIN = "autopilot"
-ACTOR = "agent:autopilot"
+log = logging.getLogger("jarvis.live")
 
 
 @dataclass
@@ -44,9 +37,9 @@ class Status:
 
 
 class LiveDesk:
-    def __init__(self, pool: Any, bus: RedisBus, origin: str = ORIGIN, actor: str = ACTOR) -> None:
+    def __init__(self, pool: Any, bus: RedisBus, origin: str, actor: str) -> None:
         self.pool, self.bus = pool, bus
-        self.origin, self.actor = origin, actor  # Jarvis's live book uses its own (jarvis)
+        self.origin, self.actor = origin, actor
 
     async def why_not(self, sym: str) -> str | None:
         """Why a live entry cannot be sent now (None: it can)."""

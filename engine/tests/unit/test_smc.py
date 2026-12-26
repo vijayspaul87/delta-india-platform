@@ -144,13 +144,11 @@ def test_smc_record_text():
         "minutes": 15,
         "tested": True,
         "lab": lab,
-        "paper": {"strategy": "smc_15m", "closed": 3, "open": 0, "wins": 1, "avg_r": 0.2},
     }
     t = record_text(rec)
     assert "run #7" in t and "losing, -0.40R per trade over 2482 trades" in t
-    assert "Paper: 3 closed, +0.20R" in t
     assert "not in a lab run yet" in record_text({**rec, "lab": None})
-    t = record_text({"minutes": 5, "tested": False, "lab": None, "paper": None})
+    t = record_text({"minutes": 5, "tested": False, "lab": None})
     assert "15m, 1h and 4h" in t
 
 

@@ -31,7 +31,7 @@ ZONES = ((80, "RISK_ON"), (40, "NEUTRAL"), (0, "RISK_OFF"))
 WEIGHTS = {"trend": 0.35, "drawdown_vol": 0.25, "funding": 0.20, "momentum": 0.20}
 MIN_WEIGHT = 0.55  # less than this much of the model available -> UNKNOWN
 
-# circuit breaker (R units; the autopilot book's own daily cap is used when there is one)
+# circuit breaker (R units)
 DAILY_LOSS_R, STREAK_N, COOLDOWN_H, WEEKLY_R, MONTHLY_R = 3.0, 3, 12, 6.0, 10.0
 REVENGE_MIN = 30  # an entry this soon after a losing close is a revenge-risk entry
 
@@ -285,7 +285,7 @@ def evaluate_circuit(
 
 
 async def circuit(
-    pool: Any, *, strategy: str | None = "autopilot", symbol: str | None = None,
+    pool: Any, *, strategy: str | None = None, symbol: str | None = None,
     now: datetime | None = None,
 ) -> Circuit:  # fmt: skip
     now = now or datetime.now(UTC)
@@ -295,15 +295,9 @@ async def circuit(
         " AND ($3::text IS NULL OR symbol = $3) ORDER BY closed_at",
         now - timedelta(days=40), strategy, symbol,
     )  # fmt: skip
-    daily = DAILY_LOSS_R
-    if strategy == "autopilot" and symbol:
-        cap = await pool.fetchval(
-            "SELECT daily_loss_r FROM autopilot_books WHERE symbol = $1", symbol
-        )
-        daily = float(cap) if cap is not None else daily
     scope = " ".join(x for x in (strategy or "all strategies", symbol or "") if x)
     return evaluate_circuit([(r["closed_at"], float(r["r_mult"])) for r in rows], now,
-                            daily_r=daily, scope=scope)  # fmt: skip
+                            daily_r=DAILY_LOSS_R, scope=scope)  # fmt: skip
 
 
 # ------------------------------------------------------------------ pre-trade gate
@@ -351,12 +345,12 @@ async def gate(
             add("stop", "review", f"stop {pct:.1f}% away: very wide for a perpetual")
         else:
             add("stop", "pass", f"stop {pct:.2f}% away")
-    # 2. size within plan (the autopilot book's risk per trade as the yardstick)
-    plan = await pool.fetchval("SELECT risk_usd FROM autopilot_books WHERE symbol = $1", symbol)
+    # 2. size within plan (the bots' risk per trade as the yardstick)
+    plan = await pool.fetchval("SELECT risk_usd FROM bot_config WHERE id = 1")
     if risk_usd is None:
         add("size", "review", "risk in $ not given: size it from the stop first")
     elif plan is not None and risk_usd > float(plan) * 2:
-        add("size", "review", f"${risk_usd:g} at risk, over twice the book's ${float(plan):g}")
+        add("size", "review", f"${risk_usd:g} at risk, over twice your usual ${float(plan):g}")
     else:
         add("size", "pass", f"${risk_usd:g} at risk")
     # 3. revenge risk: a losing close (journal) in the last REVENGE_MIN minutes

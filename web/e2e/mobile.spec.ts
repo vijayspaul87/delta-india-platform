@@ -201,16 +201,15 @@ async function expireAndRestore(
   expect((await put({ max_order_size: "500" }, "b")).ok()).toBeTruthy();
 }
 
-test("bot page: PAPER / LIVE is unmistakable", async ({ page }) => {
+test("bot page: what is running, and whether its engine reports", async ({ page }) => {
   const errs = watchErrors(page);
   await login(page);
   await nav(page, "Bot");
-  await expect(page.locator(".bot-banner.big")).toContainText(/PAPER|OFF|LIVE/);
-  await expect(page.locator(".bot-banner.big")).toContainText("PAPER");
-  await expect(page.getByText("No orders are sent").first()).toBeVisible();
-  // what runs, and whether its engine reports (the e2e server has no setups agent)
-  await expect(page.getByTestId("running-now")).toContainText("Pullback (bot)");
+  // the e2e server has no strategies agent: said, not hidden
+  await expect(page.getByTestId("running-now")).toContainText("OB bands (uses vj_bayes_ob)");
   await expect(page.getByTestId("running-now")).toContainText("not running");
+  await expect(page.getByTestId("running-now")).not.toContainText("Pullback");
+  await expect(page.getByRole("tab", { name: "Autopilot" })).toHaveCount(0);
   const overflow = await page.evaluate(
     () =>
       document.documentElement.scrollWidth -
@@ -220,45 +219,27 @@ test("bot page: PAPER / LIVE is unmistakable", async ({ page }) => {
   errs.check();
 });
 
-test("bot: mode buttons, strategy settings, going live needs the code", async ({
+test("bot: paper risk (raising it needs the code) and the setup card settings", async ({
   page,
 }) => {
   const errs = watchErrors(page);
   await login(page);
   await expireStepUp(page.request);
   await nav(page, "Bot");
-  const modes = page.getByRole("group", { name: "Bot mode" });
-  await modes.getByRole("button", { name: "OFF" }).click();
-  await expect(page.locator(".bot-banner.big")).toContainText("OFF");
-  await modes.getByRole("button", { name: "PAPER" }).click();
-  await expect(page.locator(".bot-banner.big")).toContainText("PAPER");
-  // strategy: change the pullback zone depth and save (paper: no code needed)
   await page.getByRole("tab", { name: "Strategies" }).click();
   await expect(page.getByText("OB bands (uses vj_bayes_ob)")).toBeVisible();
-  await page.getByRole("button", { name: "Pullback settings" }).click();
+  const risk = page.getByLabel("Risk per paper trade");
+  const more = String(Number(await risk.inputValue()) + 1);
+  await risk.fill(more);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await answerStepUp(page);
+  await expect(page.getByText("Risk per paper trade saved").first()).toBeVisible();
+  // the setup cards for manual orders keep their settings: no code
+  await page.getByRole("button", { name: "Show setup card settings" }).click();
   const zone = page.getByLabel("Pullback zone depth (x 5m ATR)");
   await zone.fill((await zone.inputValue()) === "0.8" ? "0.9" : "0.8"); // a real change
   await page.getByRole("button", { name: "Save settings" }).click();
-  await expect(page.getByText("Strategy settings saved").first()).toBeVisible();
-  // live: confirm, then the passkey / code check
-  await page.getByRole("tab", { name: "Overview" }).click();
-  await modes.getByRole("button", { name: "LIVE" }).click();
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Go live" })
-    .click();
-  await answerStepUp(page);
-  await expect(page.locator(".bot-banner.big")).toContainText("LIVE");
-  await modes.getByRole("button", { name: "PAPER" }).click();
-  await expect(page.locator(".bot-banner.big")).toContainText("PAPER");
-  // limit entries for WAIT setups (paper: no code needed); flip it, whatever it was
-  const limit = page.getByLabel("Limit entries");
-  const was = await limit.isChecked();
-  await limit.setChecked(!was);
-  if (!was) await page.getByLabel("Limit wait minutes").fill("20");
-  await page.getByRole("button", { name: "Save entries" }).click();
-  await expect(page.getByText("Bot entries saved").first()).toBeVisible();
-  await expect(page.getByLabel("Limit entries")).toBeChecked({ checked: !was });
+  await expect(page.getByText("Setup card settings saved").first()).toBeVisible();
   errs.check();
 });
 
@@ -287,7 +268,7 @@ test("dashboard bot card: today, open trade live, last results", async ({
 }) => {
   const errs = watchErrors(page);
   await login(page);
-  const card = page.locator(".card", { hasText: "Auto-trading bot" });
+  const card = page.locator(".card", { hasText: "Trading bots" });
   await expect(card.getByTestId("bot-tiles")).toContainText("Win rate");
   await expect(card.getByTestId("bot-tiles")).toContainText(/\+\$4\.40/);
   const open = card.getByTestId("bot-open").first();

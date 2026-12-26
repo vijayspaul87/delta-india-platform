@@ -15,7 +15,11 @@ def test_the_rule() -> None:
     assert edge_fading([-1.0] * 20, record[:29]) is None  # not enough record
 
 
-async def seed(pool, strategy="ob_retest", recent=-1.0):
+async def seed(pool, strategy="ob_retest", recent=-1.0, exists=True):
+    if exists:
+        await pool.execute("INSERT INTO strategies (name, state, paused)"
+                           " VALUES ($1, 'paper', false) ON CONFLICT (name) DO NOTHING",
+                           strategy)  # fmt: skip
     t0 = datetime.now(UTC) - timedelta(days=60)
     rows = []
     for i in range(60):
@@ -41,18 +45,15 @@ async def test_alert_then_quiet_for_a_week(pg_pool, bus):
 
 async def test_pause_skip_and_off(pg_pool, bus):
     await seed(pg_pool)
-    await seed(pg_pool, "autopilot")
-    await pg_pool.execute(
-        "INSERT INTO strategies (name, state, paused) VALUES ('ob_retest', 'paper', false)"
-        " ON CONFLICT (name) DO UPDATE SET paused = false"
-    )
+    await seed(pg_pool, "jarvis", exists=False)  # its own switch: only told
+    await seed(pg_pool, "autopilot", exists=False)  # a removed bot: its history is left alone
     store = LimitStore(pg_pool)
     await store.set("edge_guard", "pause", actor="test")
     got = {g["strategy"]: g["action"] for g in await check_edges(pg_pool, bus, datetime.now(UTC))}
-    assert got == {"ob_retest": "pause", "autopilot": "alert_only"}
+    assert got == {"ob_retest": "pause", "jarvis": "alert_only"}
     assert await pg_pool.fetchval("SELECT paused FROM strategies WHERE name = 'ob_retest'")
     await pg_pool.execute("DELETE FROM edge_checks")
-    await store.set("edge_guard_skip", "ob_retest, autopilot", actor="test")
+    await store.set("edge_guard_skip", "ob_retest, jarvis", actor="test")
     assert await check_edges(pg_pool, bus, datetime.now(UTC)) == []
     await store.set("edge_guard_skip", "", actor="test")
     await store.set("edge_guard", "off", actor="test")

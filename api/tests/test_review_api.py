@@ -12,7 +12,7 @@ PAPER = {"trail_atr": 12.0}
 
 
 async def both(pool):
-    r = await pool.fetchrow("SELECT params, paper_params FROM strategies WHERE name = 'mtf_trend'")
+    r = await pool.fetchrow("SELECT params, paper_params FROM strategies WHERE name = 'ob_bands'")
     return json.loads(r["params"]), json.loads(r["paper_params"])
 
 
@@ -46,7 +46,7 @@ async def test_weekly_review(api, monkeypatch):
     await pool.execute("UPDATE strategies SET state = 'research'")
     await pool.execute(
         "UPDATE strategies SET state = 'paper', paused = false, params = $1::jsonb,"
-        " paper_params = $2::jsonb WHERE name = 'mtf_trend'",
+        " paper_params = $2::jsonb WHERE name = 'ob_bands'",
         json.dumps(LIVE), json.dumps(PAPER),
     )  # fmt: skip
     assert (await api.c.get("/review/weekly")).status_code == 401
@@ -60,11 +60,14 @@ async def test_weekly_review(api, monkeypatch):
 
     d = (await api.c.get("/review/weekly")).json()
     (c,) = d["changes"]
-    assert c["evidence"]["title"] == "MTF trend: trailing stop (ATR) 12 -> 8" and c["can_undo"]
+    assert (
+        c["evidence"]["title"] == "OB bands (vj_bayes_ob): trailing stop (ATR) 12 -> 8"
+        and c["can_undo"]
+    )
     assert d["last_run"]["results"][0]["verdict"] == "changed"
     m = d["models"]  # the Claude models: shown, with no way to change them here
     assert len(m["tasks"]) == 6 and m["switches"] == [] and m["check"] is None
-    (s,) = [x for x in d["suggestions"] if x["strategy"] == "mtf_trend"]
+    (s,) = [x for x in d["suggestions"] if x["strategy"] == "ob_bands"]
     assert s["args"] == {"trail_atr": 8.0} and s["state"] == "paper"
     assert await both(pool) == (LIVE, {"trail_atr": 8.0})  # suggested, not applied
 

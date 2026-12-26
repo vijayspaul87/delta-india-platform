@@ -6,7 +6,7 @@ confidence and trend) and the last calls go back into the next check-in and into
 digest: ask -> write down -> check -> learn.
 
 Read-only: one Messages API call per check-in, no tools, a fixed JSON schema. It never places,
-changes or cancels anything; the autopilot does not trade on it.
+changes or cancels anything; no bot trades on it.
 """
 
 from __future__ import annotations
@@ -486,18 +486,12 @@ SAME_S, SAME_PCT = 3600, 0.3  # the same side within the hour, entry this close:
 MAX_ENTRY_PCT = 0.5  # the entry must be this close to the price (a signal for now, not later)
 DEFAULT_STRATEGY = "ob_zones_7m"
 RULES = {
-    "mtf_trend": "trade only with the 4h trend; enter when a pullback on the lower timeframes"
-    " turns back the trend's way (EMA cross back, higher low in an uptrend / lower high in a"
-    " downtrend); stop beyond the pullback's swing; let a trailing stop run it.",
     "ob_bands": "order-block bands: buy at a demand band (last down candle before a strong up"
     " move) in an uptrend, sell at a supply band in a downtrend, on a rejection candle; stop"
     " just beyond the band.",
     "ob_zones_7m": "order-block zones on 3m with the 4h trend: price comes back into a fresh"
     " demand zone (uptrend) / supply zone (downtrend) and closes strongly out of it; stop beyond"
     " the zone plus an ATR buffer; trailing stop.",
-    "ob_zones_tp": "order-block zones on 3m with the 4h trend: price comes back into a fresh"
-    " demand zone (uptrend) / supply zone (downtrend) and closes strongly out of it; stop beyond"
-    " the zone plus an ATR buffer; fixed 1:4 target.",
 }
 
 

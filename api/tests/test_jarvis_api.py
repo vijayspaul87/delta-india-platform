@@ -67,12 +67,9 @@ async def test_page_feed_ask_steer_finish_cancel(api):
     await api.create_user()
     await api.login()
     pool = api.pool
-    await pool.execute(
-        "INSERT INTO autopilot_books (symbol) VALUES ('BTCUSD'), ('XAUTUSD') ON CONFLICT DO NOTHING"
-    )
     t = await E.create_task(pool, origin="event", trigger_kind="loss_streak", title="Losing streak",
                             prompt="p", model="claude-opus-5-5")  # fmt: skip
-    await E.step(pool, t, "act", "pause_autopilot(BTCUSD) -> paused", {"tier": "safe"}, 0.01)
+    await E.step(pool, t, "act", "pause_strategy(BTCUSD) -> paused", {"tier": "safe"}, 0.01)
     await pool.execute(
         "INSERT INTO jarvis_memory (kind, symbol, text) VALUES ('pattern', 'BTCUSD', 'x')"
     )
@@ -151,7 +148,7 @@ async def test_quick_answers_come_from_the_apps_data_without_ai(api):
         ("show open orders", "orders"), ("today's P&L", "pnl"), ("any news?", "news"),
         ("how much have you spent today", "budget"), ("is the kill switch on", "kill"),
         ("btc key levels", "levels"), ("how did the bots do today", "trades"),
-        ("is the autopilot running", "autopilot"), ("what's the btc trend", "trend"),
+        ("is the autopilot running", "bots"), ("what's the btc trend", "trend"),
         ("is everything running", "health"), ("why no BTC trades today?", "why_no_trades"),
         ("what time is it", "time"),
     ]  # fmt: skip
@@ -376,42 +373,33 @@ async def test_memory_evidence_schedule_and_mattermost_jarvis(api):
 
 
 async def test_needs_you_undo_approve_with_step_up_reject_and_build_list(api):
+    from engine.common.trading.limits import LimitStore
     from engine.jarvis import tools as T
 
     await api.create_user()
     await api.login()
     pool = api.pool
-    await pool.execute(
-        "INSERT INTO autopilot_books (symbol) VALUES ('BTCUSD'), ('XAUTUSD') ON CONFLICT DO NOTHING"
-    )
     c = T.Ctx(pool, None, None)
-    await T.run_tool(c, "book_settings", {"symbol": "XAUTUSD", "risk_usd": 3, "reason": "losing"})
+    await T.run_tool(c, "pause_strategy", {"strategy": "ob_bands", "reason": "losing"})
     cid = c.change
-    t0 = datetime.now(UTC) - timedelta(days=20)
-    for i in range(60):
-        await pool.execute(
-            "INSERT INTO bot_trades (mode, symbol, side, size, entry, stop_loss, take_profit,"
-            " risk_usd, setup_id, opened_at, closed_at, result, r_mult, strategy)"
-            " VALUES ('paper', 'BTCUSD', 'buy', 1, 100, 99, 102, 5, $1, $2, $2, 'closed', $3,"
-            " 'autopilot')",
-            f"s{i}", t0 + timedelta(hours=i), 2.0 if i % 2 else -1.0,
-        )  # fmt: skip
-    await T.run_tool(
-        c, "propose", {"kind": "go_live", "symbol": "BTCUSD", "why": "60 trades +0.5R"}
+    store = LimitStore(pool)
+    await store.set("bad_hours_mode", "block", actor="user:vijay")
+    await T.run_tool(c, "propose", {"kind": "risk_limits", "why": "one bad week only",
+                                    "changes": {"bad_hours_mode": "warn"}})  # fmt: skip
+    # one of the removed autopilot, still open from before the update
+    await pool.execute(
+        "INSERT INTO jarvis_proposals (kind, symbol, args, title, why, evidence, expires_at)"
+        " VALUES ('go_live', 'BTCUSD', '{}', 'Turn the BTCUSD autopilot LIVE', 'w', '',"
+        " now() + interval '1 day')"
     )
-    await pool.execute("UPDATE autopilot_books SET paused_until = now() + interval '1 hour'"
-                       " WHERE symbol = 'XAUTUSD'")  # fmt: skip
-    await pool.execute("UPDATE autopilot_books SET mode = 'live' WHERE symbol = 'XAUTUSD'")
-    await T.run_tool(c, "propose", {"kind": "resume", "symbol": "XAUTUSD", "why": "calm again now"})
     await T.run_tool(c, "suggest_build", {"title": "Funding alert", "why": "funding hit 2 longs",
                                           "evidence": "trades 41, 57"})  # fmt: skip
 
     d = (await api.c.get("/jarvis")).json()
-    assert [p["kind"] for p in d["proposals"]] == ["resume", "go_live"]
+    assert [p["kind"] for p in d["proposals"]] == ["go_live", "risk_limits"]
     assert d["changes"][0]["id"] == cid and d["ideas"][0]["title"] == "Funding alert"
 
-    # undo: the gold book is live now, so putting its risk back up needs step-up
-    await pool.execute("UPDATE autopilot_books SET paused_until = NULL WHERE symbol = 'XAUTUSD'")
+    # undo: the bot trades again, so it needs step-up
     await api.expire_stepup()
     r = await api.req("POST", f"/jarvis/changes/{cid}/undo")
     assert r.status_code == 403 and r.json()["detail"]["error"] == "step_up_required"
@@ -420,24 +408,31 @@ async def test_needs_you_undo_approve_with_step_up_reject_and_build_list(api):
     assert r.status_code == 200 and r.json()["undone"]
     assert (await api.req("POST", f"/jarvis/changes/{cid}/undo")).status_code == 409
 
+    # the old card of the removed autopilot can only say so
     gl = next(p for p in d["proposals"] if p["kind"] == "go_live")
+    r = await api.req("POST", f"/jarvis/proposals/{gl['id']}/approve")
+    assert r.status_code == 409 and "was removed" in r.json()["detail"]["detail"]
+    q = "SELECT status FROM jarvis_proposals WHERE id = $1"
+    assert await pool.fetchval(q, gl["id"]) == "failed"
+
+    rl = next(p for p in d["proposals"] if p["kind"] == "risk_limits")
     await api.expire_stepup()
-    r = await api.req("POST", f"/jarvis/proposals/{gl['id']}/approve")
-    assert r.status_code == 403  # going live always asks for the code
-    assert await pool.fetchval("SELECT status FROM jarvis_proposals WHERE id = $1", gl["id"]) == (
-        "pending"
-    )
+    r = await api.req("POST", f"/jarvis/proposals/{rl['id']}/approve")
+    assert r.status_code == 403  # looser always asks for the code
+    assert await pool.fetchval(q, rl["id"]) == "pending"
     await api.step_up()
-    r = await api.req("POST", f"/jarvis/proposals/{gl['id']}/approve")
-    assert r.status_code == 200 and r.json()["changed"] == {"mode": "live"}
-    assert await pool.fetchval("SELECT mode FROM autopilot_books WHERE symbol = 'BTCUSD'") == "live"
-    assert (await api.req("POST", f"/jarvis/proposals/{gl['id']}/approve")).status_code == 409
-    rs = next(p for p in d["proposals"] if p["kind"] == "resume")
-    assert (await api.req("POST", f"/jarvis/proposals/{rs['id']}/reject")).json()["status"] == (
+    r = await api.req("POST", f"/jarvis/proposals/{rl['id']}/approve")
+    assert r.status_code == 200 and (await store.load(None)).bad_hours_mode == "warn"
+    assert (await api.req("POST", f"/jarvis/proposals/{rl['id']}/approve")).status_code == 409
+    await store.set("bad_hours_mode", "block", actor="user:vijay")
+    await T.run_tool(c, "propose", {"kind": "risk_limits", "why": "one bad week only",
+                                    "changes": {"bad_hours_mode": "warn"}})  # fmt: skip
+    rid = await pool.fetchval("SELECT max(id) FROM jarvis_proposals")
+    assert (await api.req("POST", f"/jarvis/proposals/{rid}/reject")).json()["status"] == (
         "rejected"
     )
     actions = {r["action"] for r in await pool.fetch("SELECT action FROM audit_log")}
-    assert {"jarvis.undo", "jarvis.approve", "jarvis.reject", "autopilot.book"} <= actions
+    assert {"jarvis.undo", "jarvis.approve", "jarvis.reject"} <= actions
 
     ideas = (await api.c.get("/jarvis/ideas")).json()
     assert (
@@ -778,9 +773,8 @@ async def test_guard_cards_approve_through_the_owners_own_routes(api):
     assert await pool.fetchval(q) is False
 
 
-async def test_needs_you_handles_the_position_cap_and_the_paused_pullback_bot(api):
-    """A looser cap is a card that needs the code; Undo of the bot's pause needs it only when
-    the bot was live."""
+async def test_needs_you_handles_the_position_cap(api):
+    """A looser cap is a card that needs the code."""
     from engine.common.trading.limits import LimitStore
     from engine.jarvis import tools as T
 
@@ -798,18 +792,6 @@ async def test_needs_you_handles_the_position_cap_and_the_paused_pullback_bot(ap
     await api.step_up()
     r = await api.req("POST", f"/jarvis/proposals/{card['id']}/approve")
     assert r.status_code == 200 and (await store.load(None)).max_position_risk_pct == 2
-
-    for mode, code in (("paper", 200), ("live", 403)):
-        await pool.execute("UPDATE bot_config SET mode = $1", mode)
-        await T.run_tool(T.Ctx(pool, None, None), "pause_strategy",
-                         {"strategy": "pullback", "reason": "five stops today"})  # fmt: skip
-        cid = await pool.fetchval("SELECT max(id) FROM jarvis_changes")
-        await api.expire_stepup()
-        r = await api.req("POST", f"/jarvis/changes/{cid}/undo")
-        assert r.status_code == code, r.text
-        assert await pool.fetchval("SELECT mode FROM bot_config") == (
-            "paper" if mode == "paper" else "off"
-        )
 
 
 async def test_hindi_and_kannada_quick_answers(api, fake_screen):
@@ -867,8 +849,8 @@ async def test_free_brain_learns_from_questions_and_answers_them_without_ai(api,
     journal = [("tool", "journal", {"symbol": "BTCUSD"})]
     await _ai_answered(pool, "show me the market journal", journal, via="voice")
     # acted (an action step): never learned; one-off wordings: not yet
-    await _ai_answered(pool, "pause the autopilot please", [("act", "pause_autopilot", {})])
-    await _ai_answered(pool, "pause the autopilot please", [("act", "pause_autopilot", {})])
+    await _ai_answered(pool, "pause the autopilot please", [("act", "pause_strategy", {})])
+    await _ai_answered(pool, "pause the autopilot please", [("act", "pause_strategy", {})])
     await _ai_answered(pool, "show the trade reviews", [("tool", "reviews", {})])
 
     r = await api.req("POST", "/jarvis/learned/train")

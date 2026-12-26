@@ -46,7 +46,7 @@ PLAN = (
     "Morning plan for the owner. Start with the daily_check playbook (regime and circuit"
     " breaker -> posture per symbol). For bitcoin (BTCUSD) and gold (XAUTUSD): the 4h trend and the"
     " key levels that matter today, what the market journal's calls are worth lately, the"
-    " autopilot books (paused? losing?), open trades, and news / economic events today. Then:"
+    " bots (on? losing?), open trades, and news / economic events today. Then:"
     " what you will watch today and the one or two things the owner should decide, if any."
     " Use your rules. If a setup is ready now, take it in your book (take_trade); look at"
     " my_book for your record. Answer format: **Bitcoin:** ... **Gold:** ... **Today I watch:** ..."
@@ -152,7 +152,7 @@ class JarvisAgent:
             if not self.s.jarvis_positions or await watch.held_by_bot(
                 self.pool, str(data.get("symbol") or "")
             ):
-                return None  # a bot's / the autopilot's / its own: covered elsewhere
+                return None  # a bot's / its own: covered elsewhere
         if t is None or not self.on:
             return None
         if await E.spent_today(self.pool) >= self.s.jarvis_daily_usd:

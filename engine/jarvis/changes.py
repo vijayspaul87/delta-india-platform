@@ -11,8 +11,6 @@ import json
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-BOOK_KEYS = ("risk_usd", "max_trades_day", "daily_loss_r", "mode", "paused_until", "pause_reason")
-
 
 def _load(v: Any) -> dict[str, Any]:
     return json.loads(v) if isinstance(v, str) else dict(v or {})
@@ -36,15 +34,9 @@ def same(cur: Any, v: Any) -> bool:
 
 def _val(k: str, v: Any) -> Any:
     """The JSON value back as a DB value."""
-    if v is None or isinstance(v, bool) or k in ("mode", "pause_reason", "hold_reason"):
+    if v is None or isinstance(v, bool) or k == "mode":
         return v
     if k == "side":
-        return int(v)
-    if k in ("paused_until", "hold_until"):
-        from datetime import datetime
-
-        return datetime.fromisoformat(v)
-    if k == "max_trades_day":
         return int(v)
     return Decimal(str(v))
 
@@ -54,21 +46,7 @@ async def adds_risk(pool: Any, ch: Any) -> str | None:
     if ch["tool"] == "risk_limits":  # Jarvis only ever tightens: undoing it loosens
         return "loosening your guards back (" + ", ".join(_load(ch["before"])) + ")"
     if ch["tool"] == "pause_strategy":
-        if _load(ch["before"]).get("mode") == "paper":
-            return None  # the pullback bot back to paper: no money at risk
         return f"resuming the {ch['symbol']} strategy"
-    if ch["tool"] != "book_settings":
-        return None
-    before = _load(ch["before"])
-    b = await pool.fetchrow("SELECT * FROM autopilot_books WHERE symbol = $1", ch["symbol"])
-    if b is None:
-        return None
-    if before.get("mode") == "live":
-        return f"putting the {ch['symbol']} autopilot back LIVE (real orders)"
-    if b["mode"] == "live":
-        for k in ("risk_usd", "max_trades_day", "daily_loss_r"):
-            if k in before and Decimal(str(before[k])) > Decimal(str(b[k])):
-                return f"raising the live {ch['symbol']} {k.replace('_', ' ')} back"
     return None
 
 
@@ -81,22 +59,17 @@ async def undo(pool: Any, cid: int, actor: str) -> tuple[bool, str]:
         return False, f"Already undone by {ch['undone_by']}."
     before, after = _load(ch["before"]), _load(ch["after"])
     sym = ch["symbol"]
-    if ch["tool"] in ("pause_autopilot", "book_settings"):
-        table, where, args = "autopilot_books", "symbol = $1", [sym]
-        keys = [k for k in after if k in BOOK_KEYS]
-    elif ch["tool"] == "hold_setup":
-        table, where = "autopilot_playbook", "symbol = $1 AND setup = $2"
-        args = [sym, after.get("setup")]
-        keys = ["hold_until", "hold_reason"]
-    elif ch["tool"] == "risk_limits":
+    if ch["tool"] in ("pause_autopilot", "book_settings", "hold_setup"):
+        return False, "The autopilot was removed from the app: there is nothing to undo."
+    if ch["tool"] == "pause_strategy" and "mode" in after:
+        return False, "The pullback bot was removed from the app: there is nothing to undo."
+    if ch["tool"] == "risk_limits":
         return await _undo_limits(pool, ch, cid, actor, before, after)
     elif ch["tool"] == "paper_undo":  # the tuner's paper settings again (paper only)
         from engine.analysis import papertuner
 
         ok, text = await papertuner.redo(pool, int(after["log_id"]), actor)
         return await _done(pool, ch, cid, actor) if ok else (ok, text)
-    elif ch["tool"] == "pause_strategy" and "mode" in after:  # the pullback bot (bot_config)
-        table, where, args, keys = "bot_config", "id = $1", [1], ["mode"]
     elif ch["tool"] == "pause_strategy":
         table, where, args, keys = "strategies", "name = $1", [sym], ["paused"]
     elif ch["tool"] == "doubt_alert_kind":  # back to trusted: its calls say BUY / SELL again
@@ -117,7 +90,7 @@ async def undo(pool: Any, cid: int, actor: str) -> tuple[bool, str]:
     if table == "position_plans" and before.get("side") is None:  # there was no plan
         await pool.execute("DELETE FROM position_plans WHERE symbol = $1", sym)
         return await _done(pool, ch, cid, actor)
-    if table in ("autopilot_books", "strategies", "alert_trust", "bot_config"):
+    if table in ("strategies", "alert_trust"):
         vals.append(actor)
         extra = f", updated_by = ${len(vals)}, updated_at = now()"
     await pool.execute(

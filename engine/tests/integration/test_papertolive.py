@@ -47,7 +47,7 @@ async def pool(pg_pool, monkeypatch):
     await pg_pool.execute("UPDATE strategies SET state = 'research'")
     await pg_pool.execute(
         "UPDATE strategies SET params = $1::jsonb, paper_params = $2::jsonb, state = 'paper',"
-        " paper_updated_at = now() - interval '30 days' WHERE name = 'mtf_trend'",
+        " paper_updated_at = now() - interval '30 days' WHERE name = 'ob_bands'",
         json.dumps(LIVE), json.dumps(PAPER),
     )  # fmt: skip
     return pg_pool
@@ -59,7 +59,7 @@ async def trades(pool, n, r, days_ago=5, mode="paper"):
         await pool.execute(
             "INSERT INTO bot_trades (setup_id, strategy, symbol, side, mode, size, entry,"
             " stop_loss, take_profit, opened_at, closed_at, r_mult, risk_usd) VALUES"
-            " ($1, 'mtf_trend', 'BTCUSD', 'buy', $2, 1, 100, 99, 102, $3, $3, $4, 1)",
+            " ($1, 'ob_bands', 'BTCUSD', 'buy', $2, 1, 100, 99, 102, $3, $3, $4, 1)",
             f"t{mode}{days_ago}{r}{i}", mode, at + timedelta(seconds=i), r,
         )  # fmt: skip
 
@@ -87,11 +87,11 @@ async def test_a_proven_setting_is_a_card_and_live_stays(pool):
     card = await pool.fetchrow("SELECT * FROM jarvis_proposals")
     # the owner's risk % and contract cap are never part of it
     assert card["kind"] == "strategy_params" and json.loads(card["args"]) == {"trail_atr": 8.0}
-    assert card["title"] == "Copy to live: MTF trend: trailing stop (ATR) 10 -> 8"
+    assert card["title"] == "Copy to live: OB bands (vj_bayes_ob): trailing stop (ATR) 10 -> 8"
     assert "10 trades since" in card["why"] and "+0.60R each after fees" in card["why"]
     assert "+0.40R per trade vs +0.20R with the live settings" in card["why"]
     assert "It also held on the 500 days before: +0.60R vs +0.50R now" in card["why"]
-    live = await pool.fetchval("SELECT params FROM strategies WHERE name = 'mtf_trend'")
+    live = await pool.fetchval("SELECT params FROM strategies WHERE name = 'ob_bands'")
     assert json.loads(live) == LIVE
     (x,) = await L.propose(pool)
     assert x["proposal"] is None and "waiting" in x["note"]  # one card, not one a night
@@ -130,11 +130,15 @@ async def test_nothing_to_copy(pool):
         "UPDATE strategies SET paper_params = params || '{\"risk_pct\": 2}'::jsonb",  # size only
         "UPDATE strategies SET state = 'live', paper_params = '{\"trail_atr\": 8}'::jsonb",
     ):
-        await pool.execute(sql + " WHERE name = 'mtf_trend'")
+        await pool.execute(sql + " WHERE name = 'ob_bands'")
         assert await L.propose(pool) == []
 
 
 async def test_jarvis_says_how_far_it_is(pool, bus):
     await trades(pool, 4, 0.5)
     _, said, ok = await T.run_tool(T.Ctx(pool, bus, None), "paper_changes", {})
-    assert ok and "MTF trend: trailing stop (ATR) 10 -> 8. 4 of 10 paper trades since" in said
+    assert (
+        ok
+        and "OB bands (vj_bayes_ob): trailing stop (ATR) 10 -> 8. 4 of 10 paper trades since"
+        in said
+    )

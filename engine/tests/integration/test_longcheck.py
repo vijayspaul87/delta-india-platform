@@ -35,7 +35,7 @@ def test_the_verdict(b, v) -> None:
 
 def test_the_size_is_not_part_of_what_was_tested() -> None:
     def k(**kw):
-        return L.key(tuneup._saved_params("mtf_trend", kw))
+        return L.key(tuneup._saved_params("ob_zones_7m", kw))
 
     assert k(risk_pct=0.5) == k(risk_pct=1.0) == k(max_contracts=7)
     assert k(trail_atr=8.0) != k(trail_atr=10.0)
@@ -53,16 +53,21 @@ async def store(pool, name, b):
 async def test_real_money_warning_and_jarvis(pg_pool, bus):
     await pg_pool.execute("UPDATE strategies SET state = 'research', paused = false")
     await store(pg_pool, "ob_bands", base(-0.2))
-    await store(pg_pool, "mtf_trend", base(0.14))
+    await store(pg_pool, "ob_zones_7m", base(0.14))
     rows = await L.latest(pg_pool)
-    assert rows["ob_bands"]["verdict"] == "lost" and rows["ob_zones_tp"]["verdict"] == "unknown"
+    assert rows["ob_bands"]["verdict"] == "lost"
     assert L.warnings(rows) == []  # nothing trades real money
 
     await pg_pool.execute("UPDATE strategies SET state = 'live' WHERE name LIKE 'ob_%'")
     (w,) = L.warnings(await L.latest(pg_pool))
     assert "lost on older prices: -0.20R a trade over 90 trades in the 500 days before" in w
     _, said, ok = await T.run_tool(T.Ctx(pg_pool, bus, None), "strategy_tuneup", {})
-    assert ok and w in said and "[TRADES REAL MONEY]" in said and "MTF trend: held" in said
+    assert (
+        ok
+        and w in said
+        and "[TRADES REAL MONEY]" in said
+        and "OB zones (3m, trailing): held" in said
+    )
 
     await pg_pool.execute("UPDATE strategies SET paused = true WHERE name = 'ob_bands'")
     assert L.warnings(await L.latest(pg_pool)) == []
@@ -72,7 +77,7 @@ async def test_real_money_warning_and_jarvis(pg_pool, bus):
         " WHERE name = 'ob_bands'"
     )
     rows = await L.latest(pg_pool)
-    assert rows["ob_bands"]["stale"] and not rows["mtf_trend"]["stale"]
+    assert rows["ob_bands"]["stale"] and not rows["ob_zones_7m"]["stale"]
     assert L.warnings(rows) == []
 
 
@@ -80,6 +85,6 @@ async def test_claudes_strategy_of_the_week_is_not_one_that_lost_before(pg_pool)
     await pg_pool.execute("DELETE FROM strategy_tuneups")
     await store(pg_pool, "ob_bands", base(-0.2) | {"first": 0.9, "second": 0.9})
     assert ", but lost on older prices" in (await mj.strategy_of_week(pg_pool))[2]
-    await store(pg_pool, "mtf_trend", base(0.14))
+    await store(pg_pool, "ob_zones_7m", base(0.14))
     name, _, why = await mj.strategy_of_week(pg_pool)
-    assert name == "mtf_trend" and "older" not in why
+    assert name == "ob_zones_7m" and "older" not in why

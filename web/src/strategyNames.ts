@@ -1,4 +1,5 @@
-/** How each strategy is called in the app (engine/strategies/registry.py STRATEGY_NAMES). */
+/** How each strategy is called in the app (engine/strategies/registry.py STRATEGY_NAMES). Removed
+ * bots keep their name: their trades are still in the history. */
 export const STRATEGY_NAMES: Record<string, string> = {
   pullback: "Pullback (bot)",
   mtf_trend: "MTF trend",
@@ -20,13 +21,6 @@ export const STRATEGY_NAMES: Record<string, string> = {
   autopilot: "Autopilot (paper: BTC, gold)",
   jarvis: "Jarvis (its own paper book)",
 };
-
-/** Bots stopped on 2026-12-26: they lost or did not hold in the long tests (registry.py STOPPED). */
-export const STOPPED = [
-  "mtf_trend", "ob_zones_tp", "confluence", "confluence_strong", "club_pullback", "missed_near",
-  "missed_reversal", "missed_retest", "missed_failed", "frvp_poc", "smc_15m", "smc_60m",
-  "autopilot", "pullback",
-];
 
 /** The idea types paper-traded to measure them (migration 0032): their own leaderboard. */
 export const isIdeaStrategy = (name: string) =>

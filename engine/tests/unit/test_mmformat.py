@@ -143,9 +143,9 @@ def test_monitor_names_the_account_and_who_opened_the_position() -> None:
         async def fetchrow(self, *_a):
             return self.row
 
-    m = TradeMonitor(Pool({"strategy": "autopilot"}), None, "", env="testnet")  # type: ignore[arg-type]
+    m = TradeMonitor(Pool({"strategy": "ob_bands"}), None, "", env="testnet")  # type: ignore[arg-type]
     assert m.tag() == "LIVE TESTNET" and "test money" in m.account()
-    assert asyncio.run(m.opened_by("BTCUSD")) == "Autopilot"
+    assert asyncio.run(m.opened_by("BTCUSD")) == "bot strategy 'ob_bands'"
     prod = TradeMonitor(Pool(None), None, "", env="production")  # type: ignore[arg-type]
     assert prod.tag() == "LIVE REAL" and "real money" in prod.account()
     assert asyncio.run(prod.opened_by("BTCUSD")) == "you (manual order)"
@@ -179,7 +179,7 @@ def test_jarvis_code_card() -> None:
 def test_jarvis_proposal_card_says_how_to_approve() -> None:
     p = {"severity": "important", "agent": "jarvis:proposal:3", "note": "60 trades, +0.5R",
          "proposal": 3}  # fmt: skip
-    title = "JARVIS proposes: Turn the BTCUSD autopilot LIVE"
+    title = "JARVIS proposes: Turn JARVIS live"
     a = att("important", "jarvis.proposal", title, "", p)
     assert a["title"].startswith(":raised_hand: JARVIS proposes") and "60 trades" in a["text"]
     assert "Approve or reject on the Jarvis screen" in a["text"] and "expires in 24 h" in a["text"]

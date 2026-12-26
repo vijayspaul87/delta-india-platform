@@ -25,12 +25,10 @@ from engine.agents.setups.bot import (
     open_paper_trade,
 )
 from engine.agents.setups.monitor import TradeMonitor
-from engine.analysis import challenge, ideadesk, verdict, widestop
-from engine.analysis.club import club_now
+from engine.analysis import challenge, ideadesk, keylevels, verdict, widestop
 from engine.analysis.entry import VALID_S, Setup, load_params, load_setup
 from engine.analysis.entrytags import tag_new
 from engine.analysis.obsignals import ob_signals
-from engine.analysis.smc import smc as smc_read
 from engine.analysis.trend import load_report
 from engine.common.bus import RedisBus
 from engine.common.mmactions import action_key, button, sign
@@ -39,16 +37,14 @@ from engine.common.trading.entryguard import entry_block, resolve_blocks
 from engine.common.trading.limits import LimitStore, live_environment
 from engine.common.trading.streams import ALERTS
 from engine.strategies.registry import (
-    CLUB_STRATEGY,
     CONVICTION_STRATEGY,
-    IDEA_STRATEGIES,
-    SMC_STRATEGIES,
     WIDE_STRATEGY,
 )
 from engine.strategies.ta import bucket_start
 
-NOT_PAPER = {"filtered"}  # near misses: a filter rejected them, so they are not traded
 CONVICTION_FRESH_S = 180  # a STRONG alert older than this is not paper-traded at its price
+LEVELS_EVERY_S = 3600  # how often the age of the key levels is looked at (rebuilt daily)
+LEVEL_SYMBOLS = ("BTCUSD", "XAUTUSD")
 RESOLVE_EVERY_S = 600  # how often blocked signals are scored (entry_blocks)
 EDGE_EVERY_S = 3600  # how often the edge-fading guard looks (engine/common/trading/edge.py)
 log = logging.getLogger("setups")
@@ -134,9 +130,9 @@ class SetupsAgent:
     ob_symbols: list[str] = field(default_factory=list)  # OB signal alerts (manual ideas)
     ob_minutes: int = 0  # their candle size; 0 = off
     _ob_bucket: int = 0
-    _smc_bucket: dict[int, int] = field(default_factory=dict)
     _desk_seen: dict[int, int] = field(default_factory=dict)  # Claude's idea -> last candle
     _resolved: float = 0.0
+    _levels: float = 0.0
     _edged: float = 0.0
     _tuning: Any = None  # the background task of the weekly tune-up or the paper tuner
     _posted: list[float] = field(default_factory=list)
@@ -148,17 +144,6 @@ class SetupsAgent:
     async def check(self, symbol: str) -> Setup | None:
         s, size = await load_setup(self.pool, symbol)
         self.stats[s.status] = self.stats.get(s.status, 0) + 1
-        bot_note = None
-        if self.bot is not None:
-            if await self.bot.consider(s):
-                self.stats["bot_taken"] = self.stats.get("bot_taken", 0) + 1
-                return s  # the bot took it: its own message replaces the setup card
-            mode = self.bot.last_mode.upper()
-            bot_note = (
-                f"{mode}: skipped: {self.bot.last_skip}"
-                if self.bot.last_mode != "off"
-                else f"OFF: {self.bot.last_skip}"
-            )
         if not s.tradable:
             return None
         now = time.time()
@@ -179,7 +164,6 @@ class SetupsAgent:
                 "setup": s.to_dict(),
                 "size": size,
                 "live": live_environment(),
-                "bot_note": bot_note,
                 "mm_actions": await setup_buttons(self.bus, s, self.action_url),
             },
         )
@@ -284,8 +268,6 @@ class SetupsAgent:
                 tag = ("BUY" if long else "SELL") + ("? near miss" if near else " idea")
                 title = f"{tag} {sym} ({self.ob_minutes}m OB zones): rejected at {s['entry']:,.1f}"
                 strong = conf and is_strong(s, res["signals"])
-                # the clubbed rule: with the 4h trend, after the 4h structure broke against it
-                club = conf and (await club_now(self.pool, sym, now=now))["side"] == s["side"]
                 if conf:
                     title = (
                         f"{'STRONG ' if strong else ''}PROBABLE {'BUY' if long else 'SELL'}"
@@ -344,8 +326,6 @@ class SetupsAgent:
                         s["side"],
                         float(s["entry"]),
                     )
-                    if status in IDEA_STRATEGIES and status not in NOT_PAPER:
-                        await self._paper_idea(IDEA_STRATEGIES[status], sym, s)
                     if status == "confluence":
                         await self._paper_wide(sym, s)
                     continue
@@ -381,7 +361,6 @@ class SetupsAgent:
                         "zone_kind": s.get("zone_kind"),
                         "checklist": s.get("checklist"),
                         "strong": strong,
-                        "club": club,
                         "score": s.get("score"),
                         "max": s.get("max"),
                         # the guide's row for this case: what it means, what to do
@@ -389,16 +368,10 @@ class SetupsAgent:
                         "note": (
                             "Confluence of the chart's indicators: an idea for a manual order,"
                             " not a strategy signal. Your call, your risk. Not placed by the bot."
-                            + (
-                                " Club setup: a deep pullback in the 4h trend, the combination"
-                                " that tested best (still small numbers: check the lab)."
-                                if club
-                                else ""
-                            )
                             if conf
                             else "A retest of the FRVP 1 POC (volume profile of the last big"
-                            " swing) with the 4h trend: an idea for a manual order, measured in"
-                            " paper. Your call, your risk. Not placed by the bot."
+                            " swing) with the 4h trend: an idea for a manual order."
+                            " Your call, your risk. Not placed by the bot."
                             if fr
                             else "A zone price closed through flips: wait for the retest (an alert"
                             " follows if it comes). Not a strategy signal; not placed by the bot."
@@ -427,17 +400,8 @@ class SetupsAgent:
                                            s["target_2r"], title)  # fmt: skip
                     except Exception:
                         log.exception("saving the call for %s", sid)
-                # every idea type is paper-traded as its own strategy: its record decides
-                # whether it is ever worth real orders
-                # (a near miss is a setup a filter rejected: alerted, not paper-traded)
-                if status in IDEA_STRATEGIES and status not in NOT_PAPER:
-                    await self._paper_idea(IDEA_STRATEGIES[status], sym, s)
-                if conf:
+                if conf:  # paper-traded as Confluence with room; the other types are alerts only
                     await self._paper_wide(sym, s)
-                if strong:
-                    await self._paper_idea("confluence_strong", sym, s)
-                if club:
-                    await self._paper_idea(CLUB_STRATEGY, sym, s)
                 sent += 1
         if ready:
             self._ob_bucket = bucket
@@ -503,37 +467,6 @@ class SetupsAgent:
                 SAME_PCT,
             )
         )
-
-    async def smc_paper(self, now: float | None = None) -> int:
-        """Once per closed candle of each smart money timeframe (15m, 1h): a fresh SMC signal
-        becomes a paper trade of its strategy (smc_15m / smc_60m), like the idea types. No alert
-        is sent: the 2-year backtest found these losing after fees, so they are only measured.
-        Each signal once (its setup_id), also across restarts."""
-        if not self.ob_symbols:
-            return 0
-        now = now or time.time()
-        opened = 0
-        for minutes, strategy in SMC_STRATEGIES.items():
-            bucket = bucket_start(int(now), minutes)
-            if self._smc_bucket.get(minutes) == bucket:
-                continue
-            ready = True
-            for sym in self.ob_symbols:
-                res = await smc_read(self.pool, sym, minutes, days=1, now=now)
-                ready = ready and bar_seen(res, bucket, minutes, now)
-                for s in res.get("signals") or []:
-                    if now - s["close_time"] > BAR_WAIT_S:
-                        continue  # only the bar that just closed: its close is the entry
-                    ref = f"{strategy}:{sym}:{s['time']}"
-                    if await self.pool.fetchval(
-                        "SELECT 1 FROM bot_trades WHERE setup_id = $1", ref
-                    ):
-                        continue
-                    if await self._paper_idea(strategy, sym, s):
-                        opened += 1
-            if ready:
-                self._smc_bucket[minutes] = bucket
-        return opened
 
     async def conviction_paper(self) -> int:
         """STRONG alerts (saved by the reviewer agent) as paper trades of the `conviction`
@@ -656,11 +589,6 @@ class SetupsAgent:
                 self.stats["errors"] += 1
                 log.exception("ob signal check failed")
             try:
-                await self.smc_paper()
-            except Exception:
-                self.stats["errors"] += 1
-                log.exception("smc paper check failed")
-            try:
                 await self.conviction_paper()
             except Exception:
                 self.stats["errors"] += 1
@@ -670,6 +598,13 @@ class SetupsAgent:
             except Exception:
                 self.stats["errors"] += 1
                 log.exception("idea desk paper check failed")
+            if time.time() - self._levels >= LEVELS_EVERY_S:
+                self._levels = time.time()
+                try:  # key levels from past prices, for Jarvis and the chart watch
+                    await keylevels.refresh(self.pool, LEVEL_SYMBOLS)
+                except Exception:
+                    self.stats["errors"] += 1
+                    log.exception("key levels failed")
             if time.time() - self._resolved >= RESOLVE_EVERY_S:
                 self._resolved = time.time()
                 try:  # score blocked signals: what the entry guards saved or missed

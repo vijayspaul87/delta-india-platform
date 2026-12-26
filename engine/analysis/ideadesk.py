@@ -484,7 +484,7 @@ async def ideas(pool: Any, limit: int = 60) -> list[dict[str, Any]]:
 async def paper_rs(pool: Any) -> dict[int, list[float]]:
     """Idea -> R of its closed paper trades, oldest first, after the funding of the time held (the
     paper book itself only charges fees)."""
-    from engine.autopilot.data import product_info
+    from engine.common.trading.products import product_info
 
     rows = await pool.fetch(
         "SELECT strategy, symbol, side, r_mult::float8 AS r, size * entry::float8 AS lots,"
@@ -522,7 +522,7 @@ async def try_idea(pool: Any, ch: Chart, end: int, raw: dict[str, Any], by: str,
                    run: int | None = None, early: Chart | None = None
                    ) -> dict[str, Any]:  # fmt: skip
     """Check, test and store one idea. {error} when it is not a valid rule or a repeat."""
-    from engine.autopilot.data import product_info
+    from engine.common.trading.products import product_info
 
     title = " ".join(str(raw.get("title") or "").split())[:100] or "Untitled idea"
     why = " ".join(str(raw.get("why") or "").split())[:500]
@@ -564,7 +564,7 @@ BEFORE_NOTE = "did not hold from 2020 to 2023"
 
 async def recheck(pool: Any, early: Chart | None) -> int:
     """Ideas that passed before the 2020 to 2023 test existed take it now. How many fell."""
-    from engine.autopilot.data import product_info
+    from engine.common.trading.products import product_info
 
     if early is None:
         return 0

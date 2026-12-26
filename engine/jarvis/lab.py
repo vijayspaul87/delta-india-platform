@@ -6,13 +6,12 @@ queues a run in jarvis_backtests. The jarvis agent runs it in a separate process
 aloud in the app and posts it to Mattermost.
 
 A run tests, on each symbol (BTCUSD, XAUTUSD):
-  - the four bot strategies with their SAVED settings (mtf_trend, ob_bands, ob_zones_7m,
-    ob_zones_tp; engine/backtest/run.py, Delta's fees + GST and slippage);
-  - the autopilot's two setups with its current exits (engine/autopilot/pullback.py history);
+  - the bot strategies with their SAVED settings (ob_bands, ob_zones_7m;
+    engine/backtest/run.py, Delta's fees + GST and slippage);
   - FRVP POC retests (2R, stop to entry at +1R; engine/scripts/frvp_backtest.py);
   - smart money signals on 15m, 1h and 4h, and 1h with the 4h trend (engine/analysis/smc.py),
     traded like the idea alerts;
-  - the bot's idea strategies, as it paper-trades them: Confluence (30m, 2R), Confluence
+  - the idea alerts, each traded as a paper trade would be: Confluence (30m, 2R), Confluence
     STRONG, and the missed ideas (near miss, trend reversal, retest, false break). The live
     alert code (obsignals.signals_from) is replayed on a rolling window every 5 days, and each
     idea is traded like the bot's paper trade (its stop, a 2R target, on 1m candles).
@@ -31,10 +30,9 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from engine.analysis import widestop
-from engine.analysis.club import club_filter
 from engine.common import jsonx
 from engine.jarvis.tools import SYMBOLS
-from engine.strategies.registry import CLUB_STRATEGY, WIDE_STRATEGY
+from engine.strategies.registry import WIDE_STRATEGY
 
 log = logging.getLogger("jarvis.lab")
 
@@ -47,7 +45,7 @@ WARMUP_DAYS = 40  # the 4h EMA 200 and the zone indicators need ~33 days first
 MIN_TRADES = 30
 PROMISING_R, PROMISING_PF = 0.10, 1.3
 VERDICTS = ("promising", "not proven", "too few trades", "losing", "no data")
-# the bot's idea strategies (paper-traded live from the OB zones alerts): replayed here
+# the idea alerts (OB zones alerts), replayed here: what following each type would have made
 IDEAS = {"confluence": "confluence", "confluence_strong": "confluence_strong",
          "filtered": "missed_near", "reversal": "missed_reversal", "retest": "missed_retest",
          "failed": "missed_failed"}  # fmt: skip
@@ -58,8 +56,6 @@ IDEA_BE_R = 0.8  # as engine/agents/setups/bot.py
 # stop, 2R, stop to entry at +0.8R): name -> (candle minutes, only with the 4h trend)
 SMC = {"smc_15m": (15, False), "smc_60m": (60, False), "smc_240m": (240, False),
        "smc_60m_trend": (60, True)}  # fmt: skip
-AUTOPILOT = {"pullback": "Autopilot: pullback in the 4h trend",
-             "countertrend": "Autopilot: counter-trend at a key level"}  # fmt: skip
 
 
 def verdict(trades: int, avg_r: float | None, pf: float | None, h1: float, h2: float) -> str:
@@ -76,7 +72,7 @@ def verdict(trades: int, avg_r: float | None, pf: float | None, h1: float, h2: f
 
 def result(strategy: str, label: str, symbol: str, rs: list[float]) -> dict[str, Any]:
     """One row from a list of R results in time order."""
-    from engine.autopilot.review import halves, stats
+    from engine.analysis.record import halves, stats
 
     s = stats(rs)
     h1, h2 = halves(rs)
@@ -146,14 +142,6 @@ def _mtf(one: list[Any], name: str, params: dict[str, Any], cv: float, start: in
 
     out = run_backtest(one, MtfParams.from_params(params), risk_pct=1.0, contract_value=cv)
     return [float(t["r"]) for t in out["trades"] if t["entry_time"] >= start]
-
-
-def _autopilot(one: list[Any], sym: str, exits: Any, info: dict[str, float],
-               days: int) -> dict[str, list[float]]:  # fmt: skip
-    from engine.autopilot.profiles import PROFILES
-    from engine.autopilot.pullback import history
-
-    return history(one, PROFILES[sym], exits, info["tick"], info["taker"], days=days)
 
 
 def _frvp(one: list[Any], cv: float, start: int) -> list[float]:
@@ -262,7 +250,6 @@ def _ideas(one: list[Any], start: int, info: dict[str, float],
     for status, name in IDEAS.items():
         strong = name == "confluence_strong"
         out[name] = idea_trades(one, sigs, "confluence" if strong else status, strong, info)
-    out[CLUB_STRATEGY] = idea_trades(one, club_filter(one, sigs), "confluence", False, info)
     out[WIDE_STRATEGY] = widestop.trades(one, sigs, info)
     return out
 
@@ -306,9 +293,8 @@ def series(source: str, sym: str) -> str:
 
 async def test_symbol(pool: Any, source: str, sym: str, days: int) -> list[dict[str, Any]]:
     from engine.analysis.obsignals import has_mark
-    from engine.autopilot.data import product_info
-    from engine.autopilot.profiles import PROFILES, Exits
     from engine.common.config import get_settings
+    from engine.common.trading.products import product_info
     from engine.strategies.data import load_1m
     from engine.strategies.registry import SCHEMAS, strategy_name
 
@@ -317,9 +303,9 @@ async def test_symbol(pool: Any, source: str, sym: str, days: int) -> list[dict[
     mark = source == "delta" and await has_mark(pool, sym)
     one = await load_1m(pool, series(source, sym), now - timedelta(days=days + WARMUP_DAYS),
                         mark=mark)  # fmt: skip
-    names = [*SCHEMAS, *AUTOPILOT, "frvp_poc", *IDEAS.values(), CLUB_STRATEGY, WIDE_STRATEGY, *SMC]
+    names = [*SCHEMAS, "frvp_poc", *IDEAS.values(), WIDE_STRATEGY, *SMC]
     if not one or (one[-1].time - one[0].time) < (WARMUP_DAYS + MIN_DAYS) * 86400:
-        return [{"strategy": n, "label": AUTOPILOT.get(n) or strategy_name(n), "symbol": sym,
+        return [{"strategy": n, "label": strategy_name(n), "symbol": sym,
                  "trades": 0, "avg_r": None, "win_rate": None, "pf": None, "total_r": 0.0,
                  "max_dd_r": 0.0, "h1": 0.0, "h2": 0.0, "verdict": "no data"}
                 for n in names]  # fmt: skip
@@ -329,13 +315,6 @@ async def test_symbol(pool: Any, source: str, sym: str, days: int) -> list[dict[
         params = {**await _saved(pool, name), "symbol": sym}
         rs = await asyncio.to_thread(_mtf, one, name, params, info["cv"], start)
         rows.append(result(name, strategy_name(name), sym, rs))
-    book = await pool.fetchrow("SELECT exits FROM autopilot_books WHERE symbol = $1", sym)
-    ex_raw = book["exits"] if book else None
-    ex_d = jsonx.loads(ex_raw) if isinstance(ex_raw, str | bytes) else ex_raw
-    exits = Exits.from_dict(ex_d, PROFILES[sym].exits)
-    ap = await asyncio.to_thread(_autopilot, one, sym, exits, info, days)
-    for setup, label in AUTOPILOT.items():
-        rows.append(result(f"autopilot:{setup}", label, sym, ap.get(setup, [])))
     rs = await asyncio.to_thread(_frvp, one, info["cv"], start)
     rows.append(result("frvp_poc", strategy_name("frvp_poc"), sym, rs))
     minutes = get_settings().ob_signal_minutes or 7
@@ -518,54 +497,15 @@ async def _lab_row(pool: Any, name: str, symbol: str) -> dict[str, Any] | None:
             "avg_r": row["avg_r"], "win_rate": row["win_rate"], "pf": row["pf"]}  # fmt: skip
 
 
-async def _paper_row(pool: Any, strategy: str, symbol: str) -> dict[str, Any]:
-    """A paper strategy's live record on `symbol`."""
-    p = await pool.fetchrow(
-        "SELECT count(*) FILTER (WHERE closed_at IS NOT NULL) AS closed,"
-        " count(*) FILTER (WHERE closed_at IS NULL) AS open,"
-        " avg(coalesce(r_mult, pnl_usd / NULLIF(risk_usd, 0))) FILTER (WHERE closed_at IS NOT"
-        " NULL) AS avg_r, count(*) FILTER (WHERE pnl_usd > 0) AS wins"
-        " FROM bot_trades WHERE strategy = $1 AND symbol = $2 AND mode = 'paper'"
-        " AND result IS DISTINCT FROM 'refused'",
-        strategy, symbol,
-    )  # fmt: skip
-    return {"strategy": strategy, "closed": int(p["closed"]), "open": int(p["open"]),
-            "wins": int(p["wins"]),
-            "avg_r": round(float(p["avg_r"]), 3) if p["avg_r"] is not None else None}  # fmt: skip
-
-
 async def smc_record(pool: Any, symbol: str, minutes: int) -> dict[str, Any]:
     """How smart money signals on `minutes` candles have done: the newest finished lab run's row
-    (tested on 15m, 1h, 4h) and the live paper trades (15m, 1h). For the chart card and Jarvis."""
-    from engine.strategies.registry import SMC_STRATEGIES
-
+    (tested on 15m, 1h, 4h). For the chart card and Jarvis."""
     name = f"smc_{minutes}m"
-    strat = SMC_STRATEGIES.get(minutes)
     return {
         "minutes": minutes,
         "tested": name in SMC,
         "lab": await _lab_row(pool, name, symbol) if name in SMC else None,
-        "paper": await _paper_row(pool, strat, symbol) if strat else None,
     }
-
-
-async def club_record(pool: Any, symbol: str) -> dict[str, Any]:
-    """The clubbed strategy's record on `symbol`: its lab row and its paper trades."""
-    return {"lab": await _lab_row(pool, CLUB_STRATEGY, symbol),
-            "paper": await _paper_row(pool, CLUB_STRATEGY, symbol)}  # fmt: skip
-
-
-def club_record_text(rec: dict[str, Any]) -> str:
-    lab, p = rec.get("lab"), rec["paper"]
-    head = (
-        f"Backtest (run #{lab['run']}): {lab['verdict']}, {(lab['avg_r'] or 0):+.2f}R per trade"
-        f" over {lab['trades']} trades after fees."
-        if lab
-        else "Backtest: not in a lab run yet (backtest everything to test it)."
-    )
-    if p["closed"]:
-        return head + f" Paper: {p['closed']} closed, {(p['avg_r'] or 0):+.2f}R per trade."
-    return head + " Paper: no closed trades yet."
 
 
 def record_text(rec: dict[str, Any]) -> str:
@@ -581,11 +521,6 @@ def record_text(rec: dict[str, Any]) -> str:
         head = f"Backtest: {m}m signals not in a lab run yet (backtest everything to test them)."
     else:
         head = f"Backtest: the lab tests 15m, 1h and 4h smart money signals, not {m}m."
-    p = rec.get("paper")
-    if p and p["closed"]:
-        head += f" Paper: {p['closed']} closed, {(p['avg_r'] or 0):+.2f}R per trade."
-    elif p:
-        head += " Paper: no closed trades yet."
     return head
 
 

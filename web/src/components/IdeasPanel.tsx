@@ -3,7 +3,6 @@ import { put, type Dec } from "../api";
 import { fmt, price, time, signedUsd } from "../format";
 import { useAction, useQuery } from "../hooks";
 import { Link } from "../router";
-import { STOPPED } from "../strategyNames";
 import { Badge, Card, Empty, ErrorText, toast } from "./ui";
 
 /** GET /bot/ideas (api/routes/bot.py). */
@@ -34,63 +33,28 @@ interface IdeasResp {
 }
 type Stats = { closed: number; wins: number; total_pnl: Dec; open: number };
 
-/** The idea types: strategy name, short label, what it is. */
+/** The kinds of idea alerts: name, short label, what it is. */
 export const IDEA_TYPES = [
-  [
-    "confluence",
-    "Confluence",
-    "Most of the chart's indicators agree on 30m (scored out of 8, 6+ sent)",
-  ],
-  [
-    "confluence_strong",
-    "Confluence STRONG",
-    "8/8, or 7/8 with an OB idea or a retest (a subset of Confluence)",
-  ],
-  [
-    "missed_near",
-    "Near miss",
-    "An OB zone rejection the strategy skipped (one rule failed)",
-  ],
-  [
-    "missed_reversal",
-    "Reversal",
-    "A possible 30m trend reversal (change of character)",
-  ],
+  ["confluence", "Confluence", "Most of the chart's indicators agree on 30m (scored out of 8, 6+ sent)"],
+  ["confluence_strong", "Confluence STRONG", "8/8, or 7/8 with an OB idea or a retest (a subset of Confluence)"],
+  ["missed_near", "Near miss", "An OB zone rejection the strategy skipped (one rule failed)"],
+  ["missed_reversal", "Reversal", "A possible 30m trend reversal (change of character)"],
   ["missed_retest", "Retest", "A missed idea's level came back and held"],
-  [
-    "missed_failed",
-    "False break",
-    "A reversal's level gave way: the old trend goes on",
-  ],
-  [
-    "frvp_poc",
-    "FRVP POC",
-    "With the 4h trend, a pullback to the FRVP 1 POC rejected by a 7m candle",
-  ],
-  [
-    "club_pullback",
-    "Club: deep pullback",
-    "A confluence idea with the 4h trend, after the 4h structure broke against it",
-  ],
+  ["missed_failed", "False break", "A reversal's level gave way: the old trend goes on"],
+  ["frvp_poc", "FRVP POC", "With the 4h trend, a pullback to the FRVP 1 POC rejected by a 7m candle"],
+] as const;
+
+/** The two bots that trade ideas on paper by themselves. */
+export const IDEA_BOTS = [
   [
     "confluence_wide",
     "Confluence with room",
-    "The same idea with a stop 4 times as far away and a trailing exit: same dollars at risk, smaller size",
+    "Takes the Confluence ideas with a stop 4 times as far away and a trailing exit: same dollars at risk, smaller size",
   ],
-  [
-    "conviction",
-    "STRONG alerts",
-    "The STRONG alerts sent to your phone, traded on paper: 2R target",
-  ],
-  [
-    "smc_15m",
-    "Smart money 15m",
-    "Price dips into a fair value gap with the structure and closes back out (15m)",
-  ],
-  ["smc_60m", "Smart money 1h", "The same smart money rule on 1h candles"],
+  ["conviction", "STRONG alerts", "The STRONG alerts sent to your phone, traded on paper: 2R target"],
 ] as const;
 const LABEL: Record<string, string> = Object.fromEntries(
-  IDEA_TYPES.map(([n, l]) => [n, l]),
+  [...IDEA_TYPES, ...IDEA_BOTS].map(([n, l]) => [n, l]),
 );
 
 const usd = signedUsd;
@@ -125,9 +89,8 @@ export function filterIdeas(ideas: Idea[], f: string): Idea[] {
   return ideas.filter((i) => i.type === f);
 }
 
-/** Bot -> Ideas, below the scoreboard by idea type: each type's paper strategy (OFF / PAPER)
- * and the recent ideas with how each did as a paper trade. Ideas for manual orders; the
- * paper strategies only measure them, the bot never trades them for real. */
+/** Bot -> Ideas: the two paper bots that trade ideas (OFF / PAPER) and the recent ideas, with the
+ * paper trade of the ones a bot took. Ideas are for manual orders: never traded for real. */
 export function IdeasPanel({
   stats,
 }: {
@@ -147,9 +110,6 @@ export function IdeasPanel({
       toast("ok", `${LABEL[name] ?? name}: ${on ? "PAPER" : "OFF"}`);
       q.reload();
     });
-  const [showAll, setShowAll] = useState(false);
-  const isStopped = (name: string) => STOPPED.includes(name) && !!q.data?.strategies[name]?.paused;
-  const stopped = IDEA_TYPES.filter(([name]) => isStopped(name)).length;
   const all = q.data?.ideas ?? [];
   const ideas = filterIdeas(all, filter);
   const tot = ideaTotals(ideas);
@@ -157,17 +117,16 @@ export function IdeasPanel({
   const count = (f: string) => filterIdeas(all, f).length;
   return (
     <>
-      <Card title="Idea types">
+      <Card title="Paper bots on the ideas">
         <p className="small">
           Idea alerts (Mattermost and the chart&apos;s markers) are{" "}
-          <b>ideas for your own orders</b>: the bot never trades them for real.
-          Each type is also traded in <b>paper</b> (entry at the alert, its
-          stop, a 2R target, fees in) so its record shows whether it is worth
-          acting on. Judge a type after 20 closed trades.
+          <b>ideas for your own orders</b>: no bot trades them for real. These two
+          bots trade some of them on <b>paper</b>, so their record shows whether
+          they are worth acting on. Judge one after 20 closed trades.
         </p>
         <ErrorText error={q.error} />
         <div className="idea-types">
-          {IDEA_TYPES.filter(([name]) => showAll || !isStopped(name)).map(([name, label, hint]) => {
+          {IDEA_BOTS.map(([name, label, hint]) => {
             const st = q.data?.strategies[name];
             const on = !!st && !st.paused && st.state === "paper";
             const s = stats?.[name];
@@ -227,22 +186,12 @@ export function IdeasPanel({
             );
           })}
         </div>
-        {stopped > 0 && (
-          <p className="small muted">
-            {stopped} types lost in the long tests and no longer trade on paper; their alerts still come.{" "}
-            <button className="small" onClick={() => setShowAll((v) => !v)}>
-              {showAll ? "Hide" : "Show"} stopped types
-            </button>
-          </p>
-        )}
       </Card>
       <Card title={`Recent ideas (${days} days)`}>
         <div className="idea-filter" role="group" aria-label="Idea type">
           {[
             ["all", "All"] as const,
-            ...IDEA_TYPES.filter(
-              ([n]) => !n.startsWith("smc_") && n !== "club_pullback" && n !== "confluence_wide" && n !== "conviction",
-            ).map(([n, l]) => [n, l] as const),
+            ...IDEA_TYPES.map(([n, l]) => [n, l] as const),
           ].map(([f, l]) => (
             <button
               key={f}
@@ -342,9 +291,9 @@ export function IdeasPanel({
                         ) : (
                           <span
                             className="muted"
-                            title="Not traded in paper: the type was off, or a trade on that symbol was still open"
+                            title="Only an alert: no paper bot took it"
                           >
-                            not traded
+                            alert only
                           </span>
                         )}
                       </td>

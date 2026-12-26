@@ -41,7 +41,7 @@ export interface JProposal {
   ts: string;
   task_id: number | null;
   kind:
-    | "go_live"
+    | "go_live" // old cards of the removed autopilot
     | "live_risk"
     | "resume"
     | "jarvis_live"
@@ -100,7 +100,7 @@ export interface JState {
     counts: Record<string, number>;
     latest: JMemory[];
   };
-  market: { symbol: string; price: number | null; book: string | null; paused: boolean; today_r: number | null; open: number }[];
+  market: { symbol: string; price: number | null; today_r: number | null; open: number }[];
   agents: { name: string; up: boolean }[];
   kill: boolean;
   tools: { name: string; tier: string; about: string }[];

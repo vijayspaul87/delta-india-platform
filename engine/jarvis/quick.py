@@ -27,7 +27,7 @@ MAX_WORDS = 16  # longer questions are rarely a plain fact
 
 KINDS = (
     "why_no_trades", "kill", "budget", "awake", "time", "positions", "orders", "pnl",
-    "trades", "autopilot", "levels", "news", "story", "trend", "health", "price", "unclear",
+    "trades", "bots", "levels", "news", "story", "trend", "health", "price", "unclear",
 )  # fmt: skip
 
 
@@ -103,7 +103,7 @@ _RULES: list[tuple[str, re.Pattern[str]]] = [
             r"how (did|is|are) (the )?(bots?|autopilot|trades?) (do|doing|done|going))\b"
         ),
     ),
-    ("autopilot", re.compile(r"\b(autopilot|auto pilot|bot status|is the bot|bots? running)\b")),
+    ("bots", re.compile(r"\b(autopilot|auto pilot|bot status|is the bot|bots? running)\b")),
     (
         "story",
         re.compile(
@@ -253,7 +253,7 @@ async def price(c: T.Ctx, sym: str) -> str:
         out += f" (24 h range {_px(sym, float(day['lo']))} to {_px(sym, float(day['hi']))})"
     out += "."
     try:
-        from engine.autopilot import levels
+        from engine.analysis import keylevels as levels
 
         strong = [x for x in await levels.load(pool, sym) if x.strong]
         above = min((x.price for x in strong if x.price > p), default=None)
@@ -410,8 +410,8 @@ async def answer(c: T.Ctx, q: Quick, *, daily_usd: float = 3.0, lang: str = "en"
         return await pnl(c)
     if q.kind == "trades":
         return await T.trades(c, {"days": 1, **a})
-    if q.kind == "autopilot":
-        return await T.autopilot(c, {})
+    if q.kind == "bots":
+        return await T.bots(c, {})
     if q.kind == "levels":
         return "\n\n".join([await T.key_levels(c, {"symbol": s}) for s in syms])
     if q.kind == "news":

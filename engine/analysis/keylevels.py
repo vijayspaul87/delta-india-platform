@@ -6,9 +6,8 @@ of `k` bars on each side) are clustered into levels (within half an ATR). Each l
 tested on everything that happened after it formed: every time price came back to it, did it
 bounce at least one ATR away (held) or close through it (broke)? A level is "strong" when it
 held at least 60% of its tests with 2+ bounces (or formed from 3+ swings and was never
-retested). Rebuilt every day (and in the history replay, each day from the data known then), so
-the knowledge grows as candles accumulate: the autopilot uses it for its pullback setups
-(engine/autopilot/pullback.py) and to refuse trades with a strong level in the way.
+retested). Rebuilt once a day by the setups agent, so the knowledge grows as candles
+accumulate: Jarvis, the chart watch and the pre-trade check read it.
 """
 
 from __future__ import annotations
@@ -216,3 +215,13 @@ async def age_h(pool: Any, symbol: str) -> float | None:
         symbol,
     )
     return None if v is None else float(v)
+
+
+async def refresh(pool: Any, symbols: Sequence[str], hours: float = 24) -> int:
+    """Rebuild the levels older than a day; how many symbols were rebuilt."""
+    n = 0
+    for sym in symbols:
+        age = await age_h(pool, sym)
+        if age is None or age >= hours:
+            n += bool(await rebuild(pool, sym))
+    return n

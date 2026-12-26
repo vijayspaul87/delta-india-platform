@@ -14,7 +14,7 @@ from engine.analysis.frvp import (
 )
 from engine.common.mmformat import alert_message
 from engine.scripts import frvp_backtest
-from engine.strategies.registry import IDEA_STRATEGIES, STRATEGY_NAMES
+from engine.strategies.registry import STRATEGY_NAMES
 from engine.strategies.ta import Bar
 
 
@@ -132,7 +132,7 @@ def test_confluence_counts_the_frvp_poc_as_a_level() -> None:
 
 
 def test_frvp_idea_is_routed_and_named() -> None:
-    assert IDEA_STRATEGIES["frvp"] == "frvp_poc" and "FRVP" in STRATEGY_NAMES["frvp_poc"]
+    assert "FRVP" in STRATEGY_NAMES["frvp_poc"]
     msg = alert_message(
         "info",
         "signal.frvp",

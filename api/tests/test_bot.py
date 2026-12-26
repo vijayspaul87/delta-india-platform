@@ -1,15 +1,17 @@
-"""Auto-trading bot: paper trade from setup to take-profit; caps; live -> bot intent to Risk;
-/bot status, off / paper at once, live and raising caps only with the authenticator code."""
+"""The trade book: open trades nobody runs are managed to their exit (paper on 1m candles, live by
+the position), limits left waiting are filled or cancelled; /bot status and the risk per paper
+trade (raising it only with the authenticator code); the idea alerts; paper sizes."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
+from decimal import Decimal
 
 import pytest
 
 from api.tests.test_phase5_api import BTC, add_products
 from engine.agents.setups.bot import Bot
-from engine.analysis.entry import Setup
 from engine.common import jsonx
-from engine.common.trading.streams import ALERTS
+from engine.common.trading.models import Action, OrderIntent, OrderKind
+from engine.common.trading.streams import ALERTS, submit_intent
 
 URL = "/integrations/mattermost"
 
@@ -25,20 +27,26 @@ def settings(settings):
     )
 
 
-def setup(sid: str = "s1", entry: float = 50_000) -> Setup:
-    return Setup(
-        "BTCUSD",
-        "ready",
-        "buy",
-        entry,
-        entry - 300,
-        entry + 600,
-        2,
-        1.8,
-        created=int.from_bytes(sid.encode()) % 10**6 * 300,  # each sid its own setup id
-        valid_until=0,
-        price=entry,
-    )
+async def taken(api, sid="s1", *, mode="paper", limit=False, tp=50_600, intent=False):
+    """An open trade as the removed pullback bot left it: 16 BTCUSD long at 50,000."""
+    intent_id = None
+    if intent:
+        it = OrderIntent.create(
+            "bot", Action.PLACE, "BTCUSD", idempotency_key=f"bot:{sid}", side="buy", size=16,
+            kind=OrderKind.LIMIT if limit else OrderKind.MARKET,
+            **({"limit_price": Decimal(50_000)} if limit else {}),
+            bracket_stop_loss_price=Decimal(49_700), bracket_take_profit_price=Decimal(tp),
+        )  # fmt: skip
+        rec, _ = await submit_intent(api.pool, api.app.state.core.bus, it, actor="agent:bot")
+        intent_id = rec.intent.id
+    return await api.pool.fetchrow(
+        "INSERT INTO bot_trades (mode, symbol, side, size, entry, stop_loss, take_profit,"
+        " risk_usd, setup_id, intent_id, entry_kind, filled_at, expires_at) VALUES"
+        " ($1, 'BTCUSD', 'buy', 16, 50000, 49700, $2, 4.8, $3, $4, $5,"
+        " CASE WHEN $5 = 'limit' THEN NULL ELSE now() END,"
+        " CASE WHEN $5 = 'limit' THEN now() + interval '15 minutes' END) RETURNING *",
+        mode, tp, sid, intent_id, "limit" if limit else "market",
+    )  # fmt: skip
 
 
 def slash(text: str) -> dict:
@@ -48,17 +56,11 @@ def slash(text: str) -> dict:
     }
 
 
-async def test_paper_trade_and_caps(api):
+async def test_a_paper_trade_reaches_its_target(api):
     await add_products(api.pool, BTC)
     bus = api.app.state.core.bus
     bot = Bot(api.pool, bus)
-    t = await bot.consider(setup())
-    assert t and t["mode"] == "paper" and t["size"] == 16 and float(t["risk_usd"]) == 4.8
-    assert await bot.consider(setup("s2")) is None  # one open trade per symbol
-    assert await bot.consider(setup("s1")) is None  # each setup once
-    wait = setup("s3")
-    wait.status = "wait"
-    assert await bot.consider(wait) is None  # READY only
+    t = await taken(api)
     # the price reaches the take-profit on a later 1m candle
     ts = t["opened_at"].replace(second=0, microsecond=0) + timedelta(minutes=2)
     await api.pool.execute(
@@ -69,80 +71,62 @@ async def test_paper_trade_and_caps(api):
     )  # the second candle is still forming: only closed candles count
     (c,) = await bot.manage()
     assert c["result"] == "tp" and c["pnl"] > 0
-    kinds = [k for _, k, _ in await bus.read(ALERTS)]
-    assert kinds.count("bot.open") == 1 and kinds.count("bot.close") == 1
-    # paper has no daily cap (3 a day is for live): it keeps taking trades
-    for sid in ("a", "b", "c"):
-        x = await bot.consider(setup(sid))
-        assert x, bot.last_skip
-        await api.pool.execute(
-            "UPDATE bot_trades SET closed_at = now(), result = 'sl', pnl_usd = -1 WHERE id = $1",
-            x["id"],
-        )
-    # ... until three longs lost in a row: longs cool down (any strategy, paper too)
-    assert await bot.consider(setup("d")) is None
-    assert bot.last_skip.startswith("side cooldown: 3 losing BTCUSD longs")
+    assert [k for _, k, _ in await bus.read(ALERTS)].count("bot.close") == 1
 
 
-async def test_live_mode_sends_bot_intent(api):
+async def test_a_live_trade_whose_order_was_refused_is_closed(api):
     await add_products(api.pool, BTC)
-    await api.pool.execute("UPDATE bot_config SET mode = 'live'")
     bot = Bot(api.pool, api.app.state.core.bus)
-    t = await bot.consider(setup("L1"))
-    assert t and t["mode"] == "live" and t["intent_id"]
-    row = await api.pool.fetchrow("SELECT origin, action, params FROM order_intents")
-    p = jsonx.loads(row["params"])
-    assert row["origin"] == "bot" and p["kind"] == "market" and p["size"] == 16
-    assert p["bracket_stop_loss_price"] and p["bracket_take_profit_price"]
+    await taken(api, mode="live", intent=True)
+    assert await bot.manage() == []
     await api.pool.execute(
         "UPDATE order_intents SET status = 'rejected', reject_reason = 'daily_loss'"
     )
     (c,) = await bot.manage()
     assert c["result"] == "refused"
-    # kill switch on: no new trades
-    await api.pool.execute("UPDATE kill_switch SET active = true")
-    assert await bot.consider(setup("L2")) is None
 
 
 async def test_bot_command(api):
     await api.create_user()
     r = await api.c.post(f"{URL}/command", **slash(""))
     att = r.json()["attachments"][0]
-    assert "PAPER" in att["text"] and "$5 risk per trade" in att["text"]
-    r = await api.c.post(f"{URL}/command", **slash("live"))
-    assert "authenticator code" in r.json()["attachments"][0]["text"]
-    assert await api.pool.fetchval("SELECT mode FROM bot_config") == "paper"
-    r = await api.c.post(f"{URL}/command", **slash("confirm 000000"))
-    assert "Not changed" in r.json()["text"]
-    r = await api.c.post(f"{URL}/command", **slash(f"confirm {await api.code()}"))
-    assert "mode live" in r.json()["text"]
-    assert await api.pool.fetchval("SELECT mode FROM bot_config") == "live"
-    r = await api.c.post(f"{URL}/command", **slash("paper"))  # back to paper: at once
-    assert await api.pool.fetchval("SELECT mode FROM bot_config") == "paper"
+    assert "**Risk per paper trade:** $5" in att["text"] and "**Bots on:**" in att["text"]
+    for old in ("live", "paper", "off", "trades 5"):  # the pullback bot's switches are gone
+        r = await api.c.post(f"{URL}/command", **slash(old))
+        assert "was removed" in r.json()["text"]
+    assert await api.pool.fetchval("SELECT mode FROM bot_config") == "off"
     await api.c.post(f"{URL}/command", **slash("risk 3"))  # lowering: at once
     assert float(await api.pool.fetchval("SELECT risk_usd FROM bot_config")) == 3
+    for bad in ("risk x", "risk -1", "risk nan"):
+        r = await api.c.post(f"{URL}/command", **slash(bad))
+        assert "Use" in r.json()["text"]
     r = await api.c.post(f"{URL}/command", **slash("risk 10"))  # raising: code
     assert "authenticator code" in r.json()["attachments"][0]["text"]
     assert float(await api.pool.fetchval("SELECT risk_usd FROM bot_config")) == 3
+    r = await api.c.post(f"{URL}/command", **slash("confirm 000000"))
+    assert "Not changed" in r.json()["text"]
+    r = await api.c.post(f"{URL}/command", **slash(f"confirm {await api.code()}"))
+    assert "risk usd 10" in r.json()["text"]
+    assert float(await api.pool.fetchval("SELECT risk_usd FROM bot_config")) == 10
     assert (
-        await api.pool.fetchval("SELECT count(*) FROM audit_log WHERE action = 'bot.config'") == 3
+        await api.pool.fetchval("SELECT count(*) FROM audit_log WHERE action = 'bot.config'") == 2
     )
     r = await api.c.post(f"{URL}/command", **slash("week"))  # the weekly report, now
     att = r.json()["attachments"][0]
     assert "Weekly report" in att["title"] and att["fields"][2]["value"] == "none closed"
     assert "Orders refused by Risk" in att["text"]
-    _ = datetime.now(UTC)
 
 
 async def test_bot_api(api):
     await add_products(api.pool, BTC)
     await api.create_user()
     await api.login()
-    await Bot(api.pool, api.app.state.core.bus).consider(setup("api1"))
+    await taken(api, "api1")
     r = await api.req("GET", "/bot")
     assert r.status_code == 200
     j = r.json()
-    assert j["config"]["mode"] == "paper" and j["open"][0]["symbol"] == "BTCUSD"
+    assert set(j["config"]) == {"risk_usd", "updated_by", "updated_at", "params"}
+    assert j["open"][0]["symbol"] == "BTCUSD"
     assert j["trades"][0]["mode"] == "paper" and j["paper"]["today"] == 1
 
 
@@ -153,33 +137,22 @@ async def test_bot_config_from_the_app(api):
     assert j["config"]["params"]["trend_tfs"] == ["1h", "4h"] and j["param_defaults"]
     await api.expire_stepup()
     put = lambda body: api.req("PUT", "/bot/config", json=body)  # noqa: E731
-    # paper strategy changes and lowering caps: at once
+    # the setup cards' settings and a lower risk: at once
     p = {**j["param_defaults"], "direction": "long", "zone_atr": 0.8}
     assert (await put({"params": p, "risk_usd": "3"})).status_code == 200
-    assert (await put({"mode": "off"})).status_code == 200
     assert (await put({"params": {**p, "zone_atr": 9}})).status_code == 422  # out of range
-    # going live and raising a cap: step-up
-    assert (await put({"mode": "live"})).status_code == 403
+    # a higher risk: step-up
     assert (await put({"risk_usd": "10"})).status_code == 403
     await api.step_up()
-    assert (await put({"mode": "live", "risk_usd": "10"})).status_code == 200
-    await api.expire_stepup()
-    # changing the strategy of a live bot: step-up
-    assert (await put({"params": {**p, "touch_bars": 3}})).status_code == 403
-    assert (await put({"mode": "paper"})).status_code == 200  # back to paper: at once
+    assert (await put({"risk_usd": "10"})).status_code == 200
+    # the removed bot's switch does nothing
+    assert (await put({"mode": "live"})).json() == {"changed": {}}
+    assert await api.pool.fetchval("SELECT mode FROM bot_config") == "off"
     cfg = (await api.req("GET", "/bot")).json()["config"]
-    assert cfg["mode"] == "paper" and cfg["params"]["direction"] == "long"
-    assert float(cfg["risk_usd"]) == 10
+    assert cfg["params"]["direction"] == "long" and float(cfg["risk_usd"]) == 10
     assert (
-        await api.pool.fetchval("SELECT count(*) FROM audit_log WHERE action = 'bot.config'") == 4
+        await api.pool.fetchval("SELECT count(*) FROM audit_log WHERE action = 'bot.config'") == 2
     )
-
-
-def wait_setup(sid: str, entry: float = 50_000, price: float = 50_200) -> Setup:
-    """A WAIT setup: price still above the entry (a long waiting for the pullback)."""
-    s = setup(sid, entry)
-    s.status, s.price = "wait", price
-    return s
 
 
 async def candle(api, ts, high, low) -> None:
@@ -196,13 +169,7 @@ async def test_paper_limit_entry_fills_then_take_profit(api):
     await add_products(api.pool, BTC)
     bus = api.app.state.core.bus
     bot = Bot(api.pool, bus)
-    assert await bot.consider(wait_setup("w0")) is None  # limit entries off: READY only
-    await api.pool.execute("UPDATE bot_config SET limit_entries = true, limit_wait_min = 15")
-    in_zone = wait_setup("w1", price=49_990)  # price already at / past the entry: not a limit
-    assert await bot.consider(in_zone) is None
-    t = await bot.consider(wait_setup("w2"))
-    assert t and t["entry_kind"] == "limit" and t["filled_at"] is None and t["expires_at"]
-    assert await bot.consider(setup("r1")) is None  # the waiting limit is the symbol's trade
+    t = await taken(api, "w2", limit=True)
     assert await bot.manage() == []  # nothing reached the entry yet
     m0 = t["opened_at"].replace(second=0, microsecond=0)
     await candle(api, m0 + timedelta(minutes=1), 50_150, 50_050)  # not down to 50,000
@@ -217,15 +184,13 @@ async def test_paper_limit_entry_fills_then_take_profit(api):
     (c,) = await bot.manage()
     assert c["result"] == "tp" and c["pnl"] > 0
     titles = [d.get("title", "") for _, k, d in await bus.read(ALERTS) if k == "bot.open"]
-    assert any("LIMIT LONG" in x and "waits 15 min" in x for x in titles)
     assert any("LIMIT FILLED" in x for x in titles)
 
 
 async def test_paper_limit_expires_and_is_not_a_trade(api):
     await add_products(api.pool, BTC)
-    await api.pool.execute("UPDATE bot_config SET limit_entries = true")
     bot = Bot(api.pool, api.app.state.core.bus)
-    t = await bot.consider(wait_setup("x1"))
+    t = await taken(api, "x1", limit=True)
     await api.pool.execute(
         "UPDATE bot_trades SET expires_at = now() - interval '1 min' WHERE id = $1", t["id"]
     )
@@ -233,14 +198,12 @@ async def test_paper_limit_expires_and_is_not_a_trade(api):
     assert c["result"] == "cancelled" and c["pnl"] is None
     st = await bot.status()
     assert st["paper"]["today"] == 0 and st["paper"]["closed"] == 0
-    assert await bot.consider(wait_setup("x2"))  # the symbol is free again
 
 
 async def test_paper_limit_fill_candle_that_also_hits_the_stop(api):
     await add_products(api.pool, BTC)
-    await api.pool.execute("UPDATE bot_config SET limit_entries = true")
     bot = Bot(api.pool, api.app.state.core.bus)
-    t = await bot.consider(wait_setup("y1"))
+    t = await taken(api, "y1", limit=True)
     m0 = t["opened_at"].replace(second=0, microsecond=0)
     await candle(api, m0 + timedelta(minutes=1), 50_100, 49_600)  # entry and stop 49,700
     (c,) = await bot.manage()
@@ -253,9 +216,8 @@ async def test_paper_limit_fill_candle_that_also_hits_the_stop(api):
 
 async def test_live_limit_entry_cancelled_at_expiry_or_filled(api):
     await add_products(api.pool, BTC)
-    await api.pool.execute("UPDATE bot_config SET mode = 'live', limit_entries = true")
     bot = Bot(api.pool, api.app.state.core.bus)
-    t = await bot.consider(wait_setup("L1"))
+    t = await taken(api, "L1", mode="live", limit=True, intent=True)
     it = await api.pool.fetchrow("SELECT id, params, client_order_id FROM order_intents")
     p = jsonx.loads(it["params"])
     assert p["kind"] == "limit" and float(p["limit_price"]) == 50_000
@@ -290,7 +252,7 @@ async def test_live_limit_entry_cancelled_at_expiry_or_filled(api):
     assert c["result"] == "cancelled"
 
     # a second one fills
-    t = await bot.consider(wait_setup("L2"))
+    t = await taken(api, "L2", mode="live", limit=True, intent=True)
     it = await api.pool.fetchrow(
         "SELECT id, client_order_id FROM order_intents WHERE id = $1", t["intent_id"]
     )
@@ -304,9 +266,8 @@ async def test_live_limit_entry_cancelled_at_expiry_or_filled(api):
 
 async def test_live_limit_cancelled_when_another_position_appears(api):
     await add_products(api.pool, BTC)
-    await api.pool.execute("UPDATE bot_config SET mode = 'live', limit_entries = true")
     bot = Bot(api.pool, api.app.state.core.bus)
-    await bot.consider(wait_setup("P1"))
+    await taken(api, "P1", mode="live", limit=True, intent=True)
     it = await api.pool.fetchrow("SELECT id, client_order_id FROM order_intents")
     await api.pool.execute("UPDATE order_intents SET status = 'done'")
     await api.pool.execute(
@@ -323,25 +284,6 @@ async def test_live_limit_cancelled_when_another_position_appears(api):
     assert await api.pool.fetchval("SELECT count(*) FROM order_intents WHERE action = 'cancel'")
 
 
-async def test_limit_entries_setting_from_the_app(api):
-    await api.create_user()
-    await api.login()
-    await api.expire_stepup()
-    put = lambda body: api.req("PUT", "/bot/config", json=body)  # noqa: E731
-    assert (await put({"limit_entries": True, "limit_wait_min": 30})).status_code == 200  # paper
-    assert (await put({"limit_entries": False})).status_code == 200
-    await api.step_up()
-    assert (await put({"mode": "live"})).status_code == 200
-    await api.expire_stepup()
-    assert (await put({"limit_entries": True})).status_code == 403  # live: needs the code
-    assert (await put({"limit_wait_min": 10})).status_code == 200  # shorter: at once
-    assert (await put({"limit_wait_min": 200})).status_code == 422
-    await api.step_up()
-    assert (await put({"limit_entries": True})).status_code == 200
-    cfg = (await api.req("GET", "/bot")).json()["config"]
-    assert cfg["limit_entries"] is True and cfg["limit_wait_min"] == 10
-
-
 async def test_usd_inr_rate_shown_in_bot_messages(api):
     await api.create_user()
     await api.login()
@@ -356,7 +298,7 @@ async def test_usd_inr_rate_shown_in_bot_messages(api):
     await add_products(api.pool, BTC)
     bus = api.app.state.core.bus
     bot = Bot(api.pool, bus)
-    t = await bot.consider(setup("inr1"))
+    t = await taken(api, "inr1")
     ts = t["opened_at"].replace(second=0, microsecond=0) + timedelta(minutes=2)
     await api.pool.execute(
         "INSERT INTO candles (symbol, resolution, ts, open, high, low, close, volume, source)"
@@ -378,31 +320,6 @@ async def test_usd_inr_rate_shown_in_bot_messages(api):
     # cleared: no rupees anywhere
     r = await api.req("PUT", "/display/usd-inr", json={"usd_inr": None})
     assert r.status_code == 200 and (await api.req("GET", "/app-config")).json()["usd_inr"] is None
-
-
-async def test_bot_says_why_it_skipped_a_setup(api):
-    await add_products(api.pool, BTC)
-    bot = Bot(api.pool, api.app.state.core.bus)
-    w = setup("why1")
-    w.status, w.price = "wait", w.entry + 200  # a WAIT setup above the entry: a limit wait
-    assert await bot.consider(w) is None
-    assert bot.last_mode == "paper" and "limit entries are off" in bot.last_skip
-    await api.pool.execute("UPDATE bot_config SET mode = 'off'")
-    assert await bot.consider(setup("why2")) is None and "bot is off" in bot.last_skip
-    await api.pool.execute("UPDATE bot_config SET mode = 'live', max_trades_day = 0")
-    assert await bot.consider(setup("why3")) is None and "trades are used" in bot.last_skip
-    await api.pool.execute("UPDATE bot_config SET mode = 'paper'")
-    assert await bot.consider(setup("why4"))  # no daily cap on paper
-
-
-async def test_bot_trades_only_trade_symbols(api):
-    await add_products(api.pool, BTC)
-    bot = Bot(api.pool, api.app.state.core.bus, ["BTCUSD"])
-    eth = setup("e1")
-    eth.symbol = "ETHUSD"
-    assert await bot.consider(eth) is None
-    assert bot.last_skip == "the bot trades only BTCUSD (TRADE_SYMBOLS)"
-    assert await bot.consider(setup("b1"))  # BTC still trades
 
 
 async def test_paper_strategy_trade_trails_and_closes(api):
@@ -441,9 +358,7 @@ async def test_paper_bot_trade_trails_by_the_global_rule(api):
     trails a live one: 10 x ATR(30m) behind the best price once 1R in profit."""
     await add_products(api.pool, BTC)
     bot = Bot(api.pool, api.app.state.core.bus)
-    s = setup("trail1")
-    s.take_profit = 60_000  # far away: the trail does the exit
-    t = await bot.consider(s)
+    t = await taken(api, "trail1", tp=60_000)  # far away: the trail does the exit
     m0 = t["opened_at"].replace(second=0, microsecond=0)
     hist = [(m0 - timedelta(minutes=600 - i), 50_000) for i in range(600)]  # ATR(30m) ~ 100
     run = [(m0 + timedelta(minutes=i), 51_000) for i in (1, 2)]  # +1000 = 3.3R
@@ -488,7 +403,7 @@ async def test_leaderboard_ranks_closed_and_open_trades(api):
     await add_products(api.pool, BTC)
     await api.create_user()
     await api.login()
-    for i, (strat, pnl) in enumerate([("ob_zones_7m", 10), ("ob_zones_7m", -5), ("mtf_trend", 4)]):
+    for i, (strat, pnl) in enumerate([("ob_zones_7m", 10), ("ob_zones_7m", -5), ("ob_bands", 4)]):
         await api.pool.execute(
             "INSERT INTO bot_trades (mode, strategy, symbol, side, size, entry, stop_loss,"
             " take_profit, risk_usd, setup_id, opened_at, filled_at, closed_at, result, pnl_usd)"
@@ -496,11 +411,11 @@ async def test_leaderboard_ranks_closed_and_open_trades(api):
             " 'tp',$3)",
             strat, f"lb{i}", pnl,
         )  # fmt: skip
-    # mtf_trend also has an open trade: 1000 contracts x 0.001 x +300 = +$300 = +1R on $300 risk
+    # ob_bands also has an open trade: 1000 contracts x 0.001 x +300 = +$300 = +1R on $300 risk
     await api.pool.execute(
         "INSERT INTO bot_trades (mode, strategy, symbol, side, size, entry, stop_loss,"
         " take_profit, risk_usd, setup_id, opened_at, filled_at)"
-        " VALUES ('paper','mtf_trend','BTCUSD','buy',1000,50000,49700,60000,300,'lbo',now(),now())"
+        " VALUES ('paper','ob_bands','BTCUSD','buy',1000,50000,49700,60000,300,'lbo',now(),now())"
     )
     await api.pool.execute(
         "INSERT INTO mark_prices (symbol, ts, price) VALUES ('BTCUSD', now(), 50300)"
@@ -508,7 +423,7 @@ async def test_leaderboard_ranks_closed_and_open_trades(api):
     r = await api.req("GET", "/bot/leaderboard?mode=paper&period=today")
     assert r.status_code == 200
     rows = r.json()["rows"]
-    assert [(x["rank"], x["strategy"]) for x in rows] == [(1, "mtf_trend"), (2, "ob_zones_7m")]
+    assert [(x["rank"], x["strategy"]) for x in rows] == [(1, "ob_bands"), (2, "ob_zones_7m")]
     m = rows[0]
     assert m["total_r"] == 0.8 and m["open"] == 1 and m["open_r"] == 1.0 and m["live_r"] == 1.8
     assert m["live_usd"] == 304.0 and rows[1]["live_r"] == 1.0
@@ -520,8 +435,6 @@ async def test_ob_signal_alerts_once_per_fresh_signal(api, monkeypatch):
     import engine.agents.setups as setups_mod
     from engine.agents.setups import SetupsAgent
 
-    # paused by default since migration 0074: the owner turned it back on
-    await api.pool.execute("UPDATE strategies SET paused = false WHERE name = 'missed_retest'")
     now = 1_797_000_000.0
     sig = {"time": int(now) - 900, "close_time": int(now) - 480, "side": "buy", "entry": 45000.0,
            "stop": 44600.0, "risk_points": 400.0, "target_2r": 45800.0, "target_4r": 46600.0,
@@ -554,9 +467,6 @@ async def test_ob_signal_alerts_once_per_fresh_signal(api, monkeypatch):
         return {"trend": "up", "value_area": None,
                 "signals": [old, sig, near, rev, rt, brk, fl, cf]}  # fmt: skip
 
-    async def deep_pullback(pool, symbol, now=None):
-        return {"symbol": symbol, "ema": "up", "structure": "down", "side": "buy"}
-
     from engine.analysis.trend import Frame, Report
     from engine.common.mmformat import GREEN, alert_message
 
@@ -568,7 +478,6 @@ async def test_ob_signal_alerts_once_per_fresh_signal(api, monkeypatch):
                       "strong up", None, None, None, "")  # fmt: skip
 
     monkeypatch.setattr(setups_mod, "ob_signals", fake)
-    monkeypatch.setattr(setups_mod, "club_now", deep_pullback)
     monkeypatch.setattr(setups_mod, "load_report", report)
     bus = api.app.state.core.bus
     agent = SetupsAgent(api.pool, bus, ["BTCUSD"], "http://x", ob_symbols=["BTCUSD"], ob_minutes=7)
@@ -599,26 +508,10 @@ async def test_ob_signal_alerts_once_per_fresh_signal(api, monkeypatch):
     assert calls["signal.reversal"]["call"] == "WAIT"
     assert "the 4h and 1d trend are against it" in calls["signal.reversal"]["why"]
     assert "signal.zone" not in calls  # a broken zone is news, not an entry: no call
-    # and the "confluence" strategy took it in paper: entry, the idea's stop, 2R target
-    t = await api.pool.fetchrow("SELECT * FROM bot_trades WHERE strategy = 'confluence'")
-    assert t["mode"] == "paper" and t["side"] == "buy" and t["entry"] == 45000
-    assert t["stop_loss"] == 44600 and t["take_profit"] == 45800 and not t["runner_managed"]
-    # every idea type is still paper-traded as its own strategy, merged into an alert or not
-    # (the zone break has no entry; a near miss is a setup a filter rejected: not traded)
-    strategies = {
-        r["strategy"]
-        for r in await api.pool.fetch("SELECT strategy FROM bot_trades WHERE mode = 'paper'")
-    }
-    # the confluence BUY came with the 4h trend after the 4h structure broke down: the clubbed
-    # strategy took it too (and the alert says so)
-    assert strategies == {
-        "confluence", "confluence_strong", "club_pullback", "confluence_wide",
-        "missed_reversal", "missed_retest",
-        "missed_failed",
-    }  # fmt: skip
-    assert cc["club"] and "Club setup: a deep pullback" in cc["note"]
-    tr = jsonx.loads(t["trail"]) if isinstance(t["trail"], str) else t["trail"]
-    assert tr == {"be_r": 0.8, "risk_pts": 400.0}  # break-even at +0.8R
+    # only the confluence trade with room is paper-traded: the other ideas are alerts
+    [t] = await api.pool.fetch("SELECT * FROM bot_trades")
+    assert (t["strategy"], t["mode"], t["side"]) == ("confluence_wide", "paper", "buy")
+    assert t["entry"] == 45000 and t["stop_loss"] < 44600 and not t["runner_managed"]
     assert await agent.ob_signal_alerts(now + 10) == 0  # same 7m candle: not checked again
     [zb] = [d for _, k, d in await bus.read(ALERTS) if k == "signal.zone"]
     assert zb["severity"] == "info" and zb["guide"]["move"] == "break" and zb["verdict"] is None
@@ -688,14 +581,12 @@ async def test_paper_sizes_by_risk_capped_at_one_percent_of_equity(api):
     assert await capped_risk(pool, Decimal(200)) == Decimal("135.00")
     assert await capped_risk(pool, Decimal(50)) == 50
     bus = api.app.state.core.bus
-    bot = Bot(pool, bus, ["BTCUSD"], 1000)
+    bot = Bot(pool, bus, 1000)
     agent = SetupsAgent(pool, bus, ["BTCUSD"], "http://x", bot=bot)
-    await pool.execute("UPDATE strategies SET state = 'paper', paused = false"
-                       " WHERE name = 'confluence'")  # fmt: skip
     # stop 300 points away: $135 / (300 x 0.001) = 450 contracts (a fixed 1000 risked $300)
     s = {"side": "sell", "entry": 46000.0, "stop": 46300.0, "target_2r": 45400.0, "time": 1}
-    await agent._paper_idea("confluence", "BTCUSD", s)
-    t = await pool.fetchrow("SELECT size, risk_usd FROM bot_trades WHERE strategy = 'confluence'")
+    await agent._paper_idea("confluence_wide", "BTCUSD", s)
+    t = await pool.fetchrow("SELECT size, risk_usd FROM bot_trades")
     assert t["size"] == 450 and t["risk_usd"] == Decimal("135.00")
 
 

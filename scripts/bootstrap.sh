@@ -11,7 +11,7 @@
 #      made on this machine. It never writes, prints or asks for an API key: you put your Delta
 #      (testnet) keys and any optional ones into .env yourself, then run it again
 #   3. builds and starts everything: database, Redis, market data, the control API and web app,
-#      Alerts, Jarvis, Autopilot, setups, reviewer, news; the trading agents only once a trade
+#      Alerts, Jarvis, setups, reviewer, news; the trading agents only once a trade
 #      key is in .env. It refuses a .env that points at production (testnet only)
 #   4. waits until the services are healthy, creates your login if you passed --user NAME
 #      (prints the TOTP secret once), lists the optional keys still empty, and how long it took

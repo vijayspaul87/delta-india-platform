@@ -32,12 +32,7 @@ for (const [name, width, height] of [["wide", 1400, 900], ["phone", 412, 860]] a
     expect(blurred).toBe(0);
   });
 
-test("simple: seldom used pages behind More, stopped bots folded away", async ({ page }) => {
-  await page.route(/\/strategies$/, async (route) => {
-    const r = await route.fetch();
-    const all = (await r.json()) as { name: string; paused: boolean }[];
-    await route.fulfill({ response: r, json: all.map((s) => (s.name === "mtf_trend" ? { ...s, paused: true } : s)) });
-  });
+test("simple: seldom used pages behind More", async ({ page }) => {
   await page.setViewportSize({ width: 1500, height: 900 });
   await login(page);
   const menu = page.locator("nav.nav");
@@ -49,7 +44,4 @@ test("simple: seldom used pages behind More, stopped bots folded away", async ({
   await expect(menu.getByRole("link", { name: "Strategies", exact: true })).toBeVisible(); // the open page stays shown
   await expect(menu.getByRole("link", { name: "Audit", exact: true })).toBeHidden();
   await expect(page.getByTestId("strategy-ob_zones_7m")).toBeVisible();
-  await expect(page.getByTestId("strategy-mtf_trend")).toBeHidden();
-  await page.getByRole("button", { name: /Show \d+ stopped/ }).click();
-  await expect(page.getByTestId("strategy-mtf_trend")).toBeVisible();
 });

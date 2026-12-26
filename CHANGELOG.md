@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+### Removed (the stopped bots)
+- **The 14 stopped bots are gone from the app**: the autopilot, the pullback bot, MTF trend, OB zones 1:4,
+  Confluence 2R and STRONG, Club, the four missed-idea bots, FRVP POC and smart money 15m / 1h. They lost or
+  did not hold in the long tests. Left: Confluence with room, OB zones (trailing), OB bands, Claude's ideas,
+  Jarvis's own book and the STRONG alerts' record.
+- **Nothing you use is lost**: every trade stays in the Journal and Analysis, every alert, chart layer and
+  setup card still comes. A trade of a removed bot that is still open keeps its stop and target and runs to
+  its exit.
+- Bot page: no Autopilot tab and no pullback switch; Ideas has a switch only for the two bots that trade
+  ideas; **Risk per paper trade** and the setup cards' settings are at the end of the Strategies tab.
+- Mattermost `/bot`: status, risk, report, week. `off`, `paper`, `live` and `trades` say the bot was removed.
+- Jarvis: `bots` shows each bot (on / off, R today, 7 and 30 days); its autopilot tools and cards are gone.
+  An old open card or undo for them says so instead of failing.
+- Fixed: Escape closes a window (kill switch too) from the first moment it shows.
+- Deploying removes the old `autopilot` container by itself (migration 0079 cleans the settings).
+
 ### Changed (a simpler app)
 - **A shorter menu on the desktop**: Strategies, Audit, Server and Commands sit behind **More**, like on the
   phone. Multi-chart is with the daily pages. Nothing is gone; links and voice commands open them as before.

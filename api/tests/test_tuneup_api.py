@@ -12,10 +12,10 @@ from engine.jarvis import tools as T
 from engine.strategies.ta import Bar
 
 
-def win(p):  # MTF trend's settings now: a tighter trail wins; the others keep theirs
+def win(p):  # OB bands' settings now: a tighter trail wins; the others keep theirs
     base = {"all": {"trades": 40, "avg_r": 0.2, "max_dd_pct": 5.0}, "first": 0.1, "second": 0.3}
     best = None
-    if p.ltf_minutes == 30:
+    if p.ltf_minutes == 15:
         best = {"knob": "trail_atr", "from": p.trail_atr, "to": 8.0, "gain": 0.15, "ok": True,
                 "trades": 42, "avg_r": 0.35, "first": 0.2, "second": 0.5,
                 "max_dd_pct": 4.5}  # fmt: skip
@@ -44,29 +44,29 @@ async def test_tuneup_cards_and_alert_trust(api, monkeypatch):
     monkeypatch.setattr(tuneup, "load_older", older)
     monkeypatch.setattr(tuneup, "tune", lambda one, p, start: win(p))
     await pool.execute(
-        "UPDATE strategies SET state = 'live', paused = false WHERE name = 'ob_bands'"
+        "UPDATE strategies SET state = 'live', paused = false WHERE name = 'ob_zones_7m'"
     )
     text = await tuneup.weekly(pool, bus)
     assert "lost on older prices" not in text  # it made money there
-    await api.pool.execute("UPDATE strategies SET state = 'paper' WHERE name = 'ob_bands'")
-    row = next(s for s in (await api.c.get("/strategies")).json() if s["name"] == "ob_bands")
+    await api.pool.execute("UPDATE strategies SET state = 'paper' WHERE name = 'ob_zones_7m'")
+    row = next(s for s in (await api.c.get("/strategies")).json() if s["name"] == "ob_zones_7m")
     assert row["older"]["verdict"] == "held" and row["older"]["older"]["days"] == 500
     assert not row["older"]["stale"] and not row["older"]["real_money"]
-    assert "💡 MTF trend: Last 180 days: +0.35R per trade vs +0.20R now" in text
-    assert "✅ OB bands (vj_bayes_ob): no setting beat the current ones" in text
+    assert "💡 OB bands (vj_bayes_ob): Last 180 days: +0.35R per trade vs +0.20R now" in text
+    assert "✅ OB zones (3m, trailing): no setting beat the current ones" in text
     [card] = await pool.fetch("SELECT * FROM jarvis_proposals WHERE kind = 'strategy_params'")
-    assert card["symbol"] == "mtf_trend" and jsonx.loads(card["args"]) == {"trail_atr": 8.0}
-    assert card["title"] == "Tune MTF trend: trailing stop (ATR) 10 -> 8"
+    assert card["symbol"] == "ob_bands" and jsonx.loads(card["args"]) == {"trail_atr": 8.0}
+    assert card["title"] == "Tune OB bands (vj_bayes_ob): trailing stop (ATR) 10 -> 8"
     kinds = [k for _, k, _ in await bus.read(ALERTS)]
     assert "jarvis.proposal" in kinds and "tuneup.weekly" in kinds
-    assert await pool.fetchval("SELECT count(*) FROM strategy_tuneups") == 4
+    assert await pool.fetchval("SELECT count(*) FROM strategy_tuneups") == 2
     await tuneup.weekly(pool, bus)  # next week, still pending: one card, not two
     assert await pool.fetchval("SELECT count(*) FROM jarvis_proposals") == 1
 
     # the strategy paper-trades: approving changes a trading strategy, so it asks for the code
     await pool.execute(
         "UPDATE strategies SET state = 'paper', paused = false,"
-        " params = '{\"risk_pct\": 0.5}'::jsonb WHERE name = 'mtf_trend'"
+        " params = '{\"risk_pct\": 0.5}'::jsonb WHERE name = 'ob_bands'"
     )
     await api.expire_stepup()
     r = await api.req("POST", f"/jarvis/proposals/{card['id']}/approve")
@@ -75,7 +75,7 @@ async def test_tuneup_cards_and_alert_trust(api, monkeypatch):
     r = await api.req("POST", f"/jarvis/proposals/{card['id']}/approve")
     assert r.status_code == 200, r.text
     saved = jsonx.loads(
-        await pool.fetchval("SELECT params FROM strategies WHERE name = 'mtf_trend'")
+        await pool.fetchval("SELECT params FROM strategies WHERE name = 'ob_bands'")
     )
     assert saved == {"risk_pct": 0.5, "trail_atr": 8.0}  # the other settings kept
 
@@ -114,5 +114,5 @@ async def test_tuneup_cards_and_alert_trust(api, monkeypatch):
     assert r.status_code == 200 and await verdict.doubts(pool) == {}
 
     _, said, ok = await T.run_tool(c, "strategy_tuneup", {})
-    assert ok and "mtf_trend: proposed: Last 180 days" in said
+    assert ok and "ob_bands: proposed: Last 180 days" in said
     assert "Doubted alert kinds (calls say WAIT): none" in said

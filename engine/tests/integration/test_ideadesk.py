@@ -325,7 +325,7 @@ async def test_a_signal_opens_one_paper_trade_with_the_tested_exits(pg_pool, bus
         " VALUES (84, 'BTCUSD', 'perpetual_futures', 'live', 0.5, 0.001, '{}')"
     )
     iid = await on_paper(pg_pool)
-    a = SetupsAgent(pg_pool, bus, ["BTCUSD"], "http://x", bot=Bot(pg_pool, bus, ["BTCUSD"]))
+    a = SetupsAgent(pg_pool, bus, ["BTCUSD"], "http://x", bot=Bot(pg_pool, bus))
     assert await a.desk_paper(close + 30) == 1
     assert await a.desk_paper(close + 40) == 0  # each candle once
     t = await pg_pool.fetchrow("SELECT * FROM bot_trades")

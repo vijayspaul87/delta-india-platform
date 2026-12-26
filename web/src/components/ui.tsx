@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -18,7 +19,8 @@ export function Modal({
   onClose?: () => void;
   danger?: boolean;
 }) {
-  useEffect(() => {
+  // before it is drawn: Escape works from the first moment it is on the screen
+  useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose?.();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

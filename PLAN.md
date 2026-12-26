@@ -72,9 +72,8 @@ Webhook path: `TradingView alert → Control API /inbound → Risk → Execution
                    clock, agents.py (the one list of agents), trading/ (trail, report card,
                    time machine, guards)
   /agents          one process each: market_data, risk, execution, reconciliation,
-                   strategy_runner, alerts, news, setups, autopilot, reviewer, jarvis;
+                   strategy_runner, alerts, news, setups, reviewer, jarvis;
                    metrics (shared health); allocator (placeholder, §4.3)
-  /autopilot       autopilot policy, symbol profiles, nightly review (§4.9)
   /analysis        AI trade reviews and the market journal (§4.10-4.11)
   /jarvis          Jarvis: tools, quick answers, free brain, lab, codeflow (§4.13, docs/JARVIS.md)
   /strategies      strategy classes (shared by backtest, paper, live)
@@ -152,10 +151,10 @@ class Strategy:
     "closes the entire position" (docs: Place Bracket order), so it keeps covering the rest.
   - *Live bot / Jarvis trades and bot paper trades:* the global rule (`trailing_stop`,
     `trail_atr` x ATR(`trail_minutes`) from +`trail_after_r` R).
-  - *Never:* positions a strategy holds (it trails its own stop) and live autopilot trades.
+  - *Never:* positions a strategy holds (it trails its own stop).
 - **Your report card and losing hours** (`engine/common/trading/report.py`, `GET /stats/mine`,
-  History -> Report card): your round trips (opening order not a bot / autopilot / Jarvis /
-  strategy) by IST hour, weekday, symbol, side, 4h trend (the autopilot's EMA rule) and hold
+  History -> Report card): your round trips (opening order not a bot / Jarvis /
+  strategy) by IST hour, weekday, symbol, side, 4h trend (EMA 50 / 200) and hold
   time; net = gross minus estimated maker / taker fees (funding not tracked); per trade the
   planned entry (limit, else the mark when sent), entry slippage, stop-exit slippage and R
   (from the order's bracket stop). Hours with 3+ trades and a net loss are suggested as
@@ -165,7 +164,7 @@ class Strategy:
 - **Edge check** (`engine/common/trading/edge.py`, hourly in the setups agent; Bot page):
   last 20 closed bot_trades R of each strategy vs the ones before (>= 30): flagged when the
   recent average is < 0 and more than 1.5 standard errors below the record. `edge_guard`:
-  off / alert / pause (strategies.paused; autopilot and Jarvis alert only); once a week per
+  off / alert / pause (strategies.paused; Jarvis alerts only); once a week per
   strategy (`edge_checks`, migration 0054); `edge_guard_skip`.
 - **Weekly tune-up** (`engine/analysis/tuneup.py`, Sundays 00:30 IST in the setups agent, in
   the background; `server.sh strategy-tuneup`; migration 0065): each strategy with a settings
@@ -321,18 +320,9 @@ class Strategy:
   asked when the distances or symbol change and otherwise every 30 s while the page is
   visible; the better side is marked only when its average R is 0.05R+ ahead; Jarvis
   `odds_both_sides`).
-- **Clubbed strategy** (`engine/analysis/club.py`, strategy `club_pullback`, Jarvis `club`):
-  the one combination that held when every signal stream was tested together (2026-12-20; 2
-  years of BTC 1m; chosen on the first 60 %, checked on the last 40 % and on gold; the idea
-  alerts' exit: their stop, 2R, stop to entry at +0.8R, fees + GST). Rule: a 30m confluence
-  idea counts only when the last closed 4h candle closed on its side of the EMA 50 **and** the
-  last 4h smart money structure break was against it (the trend intact, a pullback deep enough
-  to break 4h structure). Closed 4h candles only. BTC as the lab trades it: 53 trades, +0.31R,
-  PF 1.84, halves +0.35 / +0.28 (plain confluence 318 trades, -0.03R); gold 16 trades, +0.08R
-  (too few). Every stream alone loses after fees. It is a lab row, a paper strategy beside
-  `confluence` (Ideas screen switch; excluded from the Bot card), and a `club` flag and note on
-  the confluence alert. Never an order: going further needs a longer paper record and the
-  owner's decision.
+- **Clubbed strategy** (`club_pullback`; removed 2026-12-26): a 30m confluence idea counted only
+  with the last 4h candle on its side of the EMA 50 and the last 4h structure break against it.
+  2 years of BTC: 53 trades, +0.31R; it did not hold on 2020 to 2023 (docs/strategies/old_years.md).
 - **Smart money concepts** (`engine/analysis/smc.py`, `GET /market/smc`, the chart's **SMC**
   layer, Jarvis `smc`; concepts as in the open-source smart-money-concepts library, MIT idea,
   own code): on the chart's own timeframe (1m to 4h), closed bars only. Swing highs / lows (3
@@ -433,66 +423,22 @@ Alerts are read in a self-hosted Mattermost (compose profile `chat`) on the phon
   channel (MATTERMOST_BTC_WEBHOOK_URL). Read-only.
 - Summarizes news/sentiment into a score feature. Read-only. Never places orders.
 
-### 4.9 Autopilot agent (paper 2026-12-17; live 2026-12-18)
-Owner's goal: trades taken by the platform itself, learned from the paper and live journal,
-cutting losses and letting profits run; BTCUSD and XAUTUSD paper-traded **separately**.
-Design: an **agent** for the real-time part (take trades, run SL / TP every minute) and a
-**nightly job** for the learning part (the review), because one reacts to every candle and
-the other is batch work over the journal.
-- Code: `engine/agents/autopilot` (agent, own container `autopilot`, no keys),
-  `engine/autopilot/{profiles,policy,review}.py`, migration 0035, `api/routes/autopilot.py`,
-  Bot -> Autopilot tab.
-- **Books**: one per symbol (`autopilot_books`): own on / off, risk $ per trade, trades per day,
-  daily loss cap in R, losing-streak pause, learned exits, readiness. Symbol profiles carry
-  what differs: stop band in % (BTC 0.25-1.5 %, gold 0.1-0.8 %), default exits (BTC 3R / 12 h,
-  gold 2.5R / 8 h), gold's market hours (no new gold trade Fri 21:00 - Sun 22:00 UTC and
-  21-22 UTC on weekdays). Sizes and PnL come from the product's contract value and tick.
-  Distances are shown in each symbol's units: BTCUSD points ($1), XAUTUSD pips ($0.01), so
-  1000 BTC points sit next to 10000 gold pips ($100), as the owner counts them.
-- **Entries**: the newest fresh idea on a closed 7m candle (OB zone idea, retest, false break,
-  confluence, FRVP POC, near miss, reversal) unless the playbook dropped that type, the side
-  guard holds that side (cooldown / reversal lock, §5), or the price is over 0.15 ATR(15m)
-  from the signal's price (chasing).
-- **Stop-loss**: beyond the setup's structure, widened to >= 0.8 ATR(15m) and the symbol's
-  minimum %, no trade when it would exceed the maximum %; tick-rounded away from the entry.
-- **Cutting losses / letting profits run**: break-even at +1R, trailing 1.5 ATR from +1.5R,
-  take-profit at the book's R target, time stop, daily loss cap (-3R), pause 12 h after 4
-  losses in a row.
-- **Trend, checked every cycle**: new trades only with the 4h trend (longs in an up trend,
-  shorts in a down trend, none without a clear trend; reversal and countertrend setups are the
-  exceptions, judged by the playbook and the history replay, §4.12). When the trend turns against an open trade: cut it while it is losing
-  (exit `invalidated`), move the stop to lock at least half the gain (never below break-even)
-  while it is winning. Every trend change is posted to the owner (alert `autopilot.trend`).
-- **Lesson** (bot_trades.lesson, migration 0036): one sentence per closed trade on why it
-  worked or failed (ran to target, trail kept X of Y, break-even saved 1R, failed fast, went
-  +X then reversed, cut by the trend, went nowhere), shown in the journal and the alert.
-- **Journal** (bot_trades: context, plan, events, exit_reason, mfe_r, mae_r, r_mult): why it
-  was taken, how SL / TP were designed, what moved, why it closed, best / worst move in R,
-  result in R after fees. Decisions (also skips, with the reason) in Redis for the app.
-- **Review** (nightly 00:15 IST, `server.sh autopilot-review`): playbook per setup type
-  (learning < 20 trades, on while R / trade > 0, off when not); exits re-tested on each
-  trade's 1m candles (target 1.5-4R x break-even x trailing) and changed only with >= 30
-  trades, > 0.05R / trade gain and a gain in both halves; readiness checks (>= 50 trades,
-  >= +0.10R / trade after fees, PF >= 1.3, both halves positive, drawdown <= 10R, last 20
-  positive).
-- **Going live (built 2026-12-18; engine/agents/autopilot/live.py)**: the autopilot never goes
-  live by itself. A book can be set LIVE (PUT /autopilot/{symbol} mode "live", the LIVE button)
-  only when its paper record passes every readiness check (else 409 `not_ready`) and with the
-  owner's step-up; raising risk / trades a day / daily loss cap on a live book needs step-up
-  again, less risk never does. The autopilot container still holds no keys: a live book sends
-  - the entry as a PLACE intent (market, with Delta bracket stop-loss and take-profit at the
-    designed SL / TP; size from the book's risk per trade, default $5),
-  - break-even, trailing and the trend lock as a MODIFY of that stop order (only towards
-    profit), the time stop and the trend cut as a CLOSE_POSITION,
-  all through Risk -> Execution (origin `autopilot`), so Risk's limits, the kill switch and the
-  testnet / production setting apply as for every order. The bracket works on Delta even when
-  the platform is down. It opens only when the symbol has no position and no working entry
-  order (Delta nets per symbol) and the kill switch is off. The trade is a bot_trades row with
-  mode 'live' (intent_id; entry and R from the real fill; the close found from the fills when
-  the position is gone); a refused entry is recorded as result 'refused' and posted. The
-  global trailing stop skips a live autopilot position. Caps (trades a day, daily loss in R)
-  count paper and live together; four losses in a row pause the book and put a live book back
-  to paper (critical alert). The journal and the reviewer cover live trades like any other.
+### 4.9 Autopilot agent (built 2026-12-17, removed 2026-12-26)
+Two paper books (BTCUSD, XAUTUSD) that took the ideas by a playbook. It lost in every year from
+2020 to 2023 (846 trades, -0.23R; docs/strategies/old_years.md) and did not hold in tuning, so the
+owner had it removed with the other stopped bots. What stayed: its trades (bot_trades, the Journal
+and old reviews), its tables (never dropped), key levels (§4.12), the readiness checks
+(engine/analysis/record.py: 50+ trades, +0.10R after fees, PF 1.3, both halves positive, drawdown
+<= 10R, last 20 positive) and the live desk Jarvis's own book uses (engine/jarvis/livedesk.py:
+market + bracket, stop MODIFY only towards profit, CLOSE_POSITION, all through Risk -> Execution).
+
+**Bots removed 2026-12-26** (owner: "remove the stopped bots code"; migration 0079): autopilot,
+the pullback bot, `mtf_trend`, `ob_zones_tp`, `confluence`, `confluence_strong`, `club_pullback`,
+`missed_*`, `frvp_poc`, `smc_15m`, `smc_60m`. Left: `confluence_wide`, `ob_zones_7m`, `ob_bands`,
+Claude's ideas, Jarvis's own book and the STRONG alerts' record. Every alert, chart layer and lab
+row stays: only their paper trading is gone. Open trades of removed bots keep their stop and
+target; the trade manager in the setups agent runs them to their exit. The deployer removes the
+old autopilot container.
 
 ---
 
@@ -500,21 +446,21 @@ the other is batch work over the journal.
 The platform's loop is run -> analyse -> get better -> build -> run. The reviewer is "analyse".
 - Every trade is reviewed by the AI analyst (engine/analysis/tradereview.py) when it opens
   and when it closes: live trades (grouped from fills, journal key = opening fill id) and
-  paper trades (bot_trades: strategies and the autopilot, key `paper:<id>`). Live bot trades
+  paper trades (bot_trades, key `paper:<id>`). Live bot trades
   are covered by their fills, not reviewed twice.
 - One Messages API call per review, no tools, a fixed JSON schema: grade A-D, verdict,
   analysis, one improvement, tags from a closed list (with/against trend, location, stop too
   tight/wide, gave back profit, let winner run ...). Input: the trade's facts, the strategy's
   record and earlier reviews (so a repeating lesson is called out), the latest digest, the
   market snapshot of /ask. Everything is data inside <data>, never instructions.
-- Order: closed trades first, then live, autopilot, the rest; at most 4 a minute and
+- Order: closed trades first, then live, the rest; at most 4 a minute and
   AI_REVIEW_DAILY_LIMIT (60) a day; a failed review is retried after 30 min. Reviews of live
-  and autopilot trades are posted (`trade.review`); the rest stay in the journal.
+  trades are posted (`trade.review`); the rest stay in the journal.
 - Daily digest (AI_REVIEW_DIGEST_UTC, 19:00 UTC = 00:30 IST): the last 7 days of reviews,
   tallied (grades, tags with their R, by strategy), turned into at most 3 changes (what, why
   with the evidence, where) and what to keep. Stored in improvement_digests, posted
   (`trade.digest`), fed to later reviews and to /ask. The changes are proposals: the owner or
-  a Claude session builds them (and the autopilot's own review still decides its exits).
+  a Claude session builds them.
 - Questions are kept too: Mattermost `/ask` answers and the app's "Ask the analyst" go to
   Journal -> Analysis; `/ask trade <key> ...` and "Ask about this trade" stay on the trade.
 - Tables: trade_reviews (one open and one close review per trade, plus questions),
@@ -586,36 +532,17 @@ The reviewer agent also keeps a journal of the market itself (engine/analysis/ma
   (migration 0039). API: GET /checkins (items, scorecards), POST /checkins/{symbol} ("Ask now":
   shared /ask daily limit, audited). Screen: Journal -> Market.
 
-### 4.12 Trend first, pullbacks and key levels learned from history (2026-12-18)
-The autopilot trades with the 4h trend first and adds two pullback setups (15m bars), built
-on key levels it learns from past prices.
-- Key levels (engine/autopilot/levels.py): 1h swing highs / lows of the last 60 days (3 bars
-  each side), clustered within 0.5 ATR. Each later return to a level is scored: held (bounced
-  1 ATR away within 24 bars) or broke (closed beyond it). A level is strong when it held at
-  least 60% of its tests with 2+ bounces, or formed from 3+ swings and was never retested.
-  Rebuilt by the nightly review (table key_levels, migration 0040) and by the agent when older
-  than 26 h; the replay rebuilds them each day from the data known then (no look-ahead).
-- "pullback" (with the trend): the last move against the trend is 1.5+ ATR deep, retraced
-  30-80% of the leg, made its extreme in the last 3 bars, sits at a strong level (within
-  0.5 ATR) or in the 45-65% zone, and the bar closes strongly back with the trend. Stop beyond
-  the extreme + 0.25 ATR. Skipped when a strong opposite level is closer than 1.5 R.
-- "countertrend": a momentum candle against the trend (range 1.5+ ATR, closing in its far
-  quarter) that closes through a strong level. Target: the next strong level (or the 62% zone),
-  at least 1.5 R away; tp_r is capped there. It skips the trend gate and is not cut when the
-  trend stays as it was; its stop and target run it.
-- With-trend first: when several signals are ready, pick_signal takes a with-trend one.
-- History replay (pullback.history / replay): every night each pullback setup is replayed over
-  the last 90 days of 1m candles with the book's exits (one trade at a time, fees included)
-  and stored on autopilot_playbook (hist_trades, hist_avg_r, hist_win_rate, hist_pf, hist_days,
-  hist_at). Gates: countertrend trades only after 20+ replayed trades with avg R > 0; any setup
-  whose replay has 30+ trades and avg R < 0 is skipped; a LIVE book takes only setups whose
-  playbook is 'on' or whose replay pays (learning setups stay in paper).
-- Screen: Bot -> Autopilot shows the nearest strong support / resistance per book (touches,
-  held of tested, distance in the symbol's unit) and a "History replay" column in the playbook.
+### 4.12 Key levels learned from history (2026-12-18)
+`engine/analysis/keylevels.py`: 1h swing highs / lows of the last 60 days (3 bars each side),
+clustered within 0.5 ATR. Each later return to a level is scored: held (bounced 1 ATR away within
+24 bars) or broke (closed beyond it). A level is strong when it held at least 60% of its tests
+with 2+ bounces, or formed from 3+ swings and was never retested. Kept in `key_levels` (migration
+0040), rebuilt once a day by the setups agent (checked hourly). Jarvis, the chart watch and the
+alerts read them.
 
 ### 4.13 Jarvis: the operator agent (phases 1-4 built 2026-12-18)
 - Backtest lab (built 2026-12-18, docs/JARVIS.md §10): `backtest_all` / panel 12 tests every
-  strategy (bot strategies, autopilot setups, FRVP) on Bybit history or Delta's candles in a
+  strategy (bot strategies, idea types, FRVP) on Bybit history or Delta's candles in a
   separate process; fixed-rule verdicts; result posted and spoken. Table jarvis_backtests
   (migration 0046).
 - Deploy flow (built 2026-12-18, docs/JARVIS.md §11): `request_code_change` (tier propose)
@@ -638,8 +565,8 @@ docs/JARVIS.md.
   server-side fallbacks); every round saved (resumes after a restart, 3 attempts at most);
   round cap 12, minutes cap 3, then a final round with tool_choice none ("write it up").
   The owner's questions use the deep model and go first; steer / write it up now / cancel.
-- tools.py tiers: read (market, positions, trades, autopilot, key_levels, journal, reviews,
-  health, recall) and safe (remember, pause_autopilot 1-24 h, kill_switch with a reason: it
+- tools.py tiers: read (market, positions, trades, bots, key_levels, journal, reviews,
+  health, recall) and safe (remember, pause_strategy, kill_switch with a reason: it
   sets the switch only, never flattens; the owner's kill also stores `flatten_wanted`, which
   Execution polls and retries until flat). After outside text (news) in a task, the acting
   tools (kill_switch, take_trade, remember, request_code_change) are refused for that task.
@@ -671,17 +598,14 @@ docs/JARVIS.md.
   of schedules, Mattermost questions and thoughts that acted are posted as `jarvis.answer`.
   Mattermost `/jarvis` (status / ask, audited). Read tools news and my_day. Bench:
   engine/jarvis/bench.py (`ta jarvis-bench`), one round per request, first tool scored.
-- Phase 3 (built): tiers read / safe / paper / propose (tools.TIERS). paper: `book_settings`
-  (paper book: risk, trades a day, loss cap within x0.5-x2 per change, mode paper / off,
-  resume; live book: only lower values, paper, off; never live) and `hold_setup`
-  (autopilot_playbook.hold_until / hold_reason, 1-168 h; the agent skips a held setup; release
-  only on paper books). Every change (also pause_autopilot) goes to jarvis_changes with
-  before / after; engine/jarvis/changes.py undoes it only if the values are unchanged since,
-  and `adds_risk` makes the API ask for step-up when the undo adds live risk. propose:
-  jarvis_proposals go_live (only when readiness passes) / live_risk / resume, one pending per
-  kind and symbol, 24 h expiry, posted as `jarvis.proposal`; approving calls the autopilot's
-  own PUT /autopilot/{symbol} (same readiness, step-up, audit). safe: `suggest_build` ->
-  jarvis_ideas (the build list; GET /jarvis/ideas has Markdown; `ta jarvis-ideas`).
+- Phase 3 (built): tiers read / safe / paper / propose (tools.TIERS). Every change goes to
+  jarvis_changes with before / after; engine/jarvis/changes.py undoes it only if the values are
+  unchanged since, and `adds_risk` makes the API ask for step-up when the undo adds risk.
+  propose: jarvis_proposals (risk_limits, plan_off, and the app's own jarvis_live,
+  strategy_params, alert_trust), one pending per kind and symbol, 24 h expiry, posted as
+  `jarvis.proposal`; approving runs the same route, step-up and audit as the screen. safe:
+  `suggest_build` -> jarvis_ideas (the build list; GET /jarvis/ideas has Markdown;
+  `ta jarvis-ideas`).
   API: POST /jarvis/changes/{id}/undo, /jarvis/proposals/{id}/approve|reject,
   /jarvis/ideas/{id}. Migration 0043.
 - Phase 4 (built): engine/jarvis/desk.py, adapted from claude-trading-skills (MIT): `regime`
@@ -705,7 +629,7 @@ docs/JARVIS.md.
   `take_trade` (tier trade; bot_trades strategy 'jarvis', mode paper via open_paper_trade;
   guards in code: last price, stop 0.1-5 %, >= 1.2R, JARVIS_PAPER_RISK_USD, one open per
   symbol, JARVIS_PAPER_MAX_DAY, desk.circuit(strategy 'jarvis'), product contract value) and
-  `my_book` (review.readiness on its R). The paper bot sets r_mult = pnl / risk for strategy
+  `my_book` (record.readiness on its R). The paper bot sets r_mult = pnl / risk for strategy
   'jarvis' only. Second opinions: book.save_verdict after each setup_* thought ->
   jarvis_verdicts (migration 0044), scored on close. GET /jarvis has `book`.
 - Stages 2-3 (owner's go-ahead 2026-12-18; migration 0045): jarvis_book (mode off / paper /
@@ -713,7 +637,7 @@ docs/JARVIS.md.
   the paper record passes readiness. Only the owner turns it live: PUT /jarvis/book (readiness
   + step-up; more live risk needs step-up; less never) or approving that card. Live trades are
   order intents (origin 'jarvis', actor agent:jarvis) through Risk -> Execution via the
-  autopilot's LiveDesk (now taking origin / actor); Execution stays the only key holder.
+  LiveDesk (engine/jarvis/livedesk.py); Execution stays the only key holder.
   book.sync_live follows them (intent, fills, positions) and grades R; 3 live losses in a row
   or -2R in a day -> back to paper. The global trailing stop trails its live position like
   a live bot trade (its paper trades trail the same way).
@@ -753,7 +677,7 @@ docs/JARVIS.md.
   to the Claude API and posts the answer. No tools, no order path: the LLM can only produce
   text; the key is in the API container only. No LLM ever sits between a signal and an order.
 - **Step-up re-auth** for: going live, raising limits, changing strategy state, orders above a configurable size, leverage changes, cancelling the stop-loss of an open position (moving it does not). **Kill switch never requires step-up.**
-- *Order safety nets (2026-12-20, code review):* Execution checks the bus with its own ping (the local dead-man fires only when Redis is really unreachable); an approved order that opens or adds risk expires 60 s after approval if not yet sent; the kill switch stores `flatten_wanted`, which Execution polls (10 s, and at startup) and retries until flat; Risk refuses new risk when the newest wallet snapshot is older than 2 min (`account_data_fresh`); a refused close from the strategy runner or the live autopilot is re-sent 3 times, then the critical alert `close.failed` (engine/common/trading/closes.py). Closes, cancels and stop moves are never held back by any of these.
+- *Order safety nets (2026-12-20, code review):* Execution checks the bus with its own ping (the local dead-man fires only when Redis is really unreachable); an approved order that opens or adds risk expires 60 s after approval if not yet sent; the kill switch stores `flatten_wanted`, which Execution polls (10 s, and at startup) and retries until flat; Risk refuses new risk when the newest wallet snapshot is older than 2 min (`account_data_fresh`); a refused close from the strategy runner is re-sent 3 times, then the critical alert `close.failed` (engine/common/trading/closes.py). Closes, cancels and stop moves are never held back by any of these.
 - Endpoints (all audited):
   - `GET /positions`, `GET /orders/open`, `GET /orders/history`, `GET /fills`, `GET /positions/closed`, `GET /pnl?period=`
   - `POST /orders` (place), `PATCH /orders/{id}` (modify), `DELETE /orders/{id}`, `DELETE /orders?symbol=` (cancel all)
@@ -831,25 +755,14 @@ docs/JARVIS.md.
 
 ---
 
-- **Auto-trading bot** (owner's decision, 2026-12-13): the setups agent may take READY
-  entries by itself. It starts in **paper** (simulated on live prices, no orders); **live**
-  (market order + bracket as an intent, origin `bot`, through Risk -> Execution) only after
-  the owner's authenticator code (`/bot live`). Caps: $ risk per trade (default 5) sizing
-  the trade from the stop, max trades per UTC day (default 3), one open bot trade per
-  symbol, never adding to an open position, the Risk page's daily loss (paper too), nothing
-  under the kill switch. Lowering caps or switching off / to paper needs no code; raising a
-  cap or going live does (the app's Bot page follows the same rules with step-up; changing
-  the strategy of a live bot also needs it). Every change and trade is audited and posted
-  to Mattermost.
-  **Limit entries** (owner's choice, 2026-12-13; off by default): also WAIT setups whose price
-  is still away from the entry, as a limit order at the entry with the bracket attached,
-  cancelled by the bot (a `cancel` intent, origin `bot`) when not filled within
-  `limit_wait_min` (default 15, max 120) or when another position on the symbol appears
-  while it waits. A waiting limit counts toward the day's cap; an unfilled one does not.
-  Each setup is taken at most once. Turning it on, or letting it wait longer, for a live bot
-  needs the code.
+- **Pullback bot** (2026-12-13, removed 2026-12-26 with the other stopped bots, §4.9): it could
+  take the READY setup cards by itself. The cards stay, for the owner's own orders (their settings
+  are on Bot -> Strategies). `/bot` and the Bot page keep the status, the reports and the **risk
+  per paper trade** (default $5, never more than 1% of the equity): lowering is at once, raising
+  asks for the code. `Bot.manage` (engine/agents/setups/bot.py) still runs every open paper trade
+  and follows any live trade the old bot left to its close.
 - **Entry guards for every automated entry** (Jarvis build list, 2026-12-19; bot, strategy
-  runner, idea paper trades, autopilot; paper and live; `engine/common/trading/entryguard.py`):
+  runner, idea paper trades; paper and live; `engine/common/trading/entryguard.py`):
   news blackout; circuit breaker (live only); **side cooldown**: 3 losing trades on one side
   of a symbol within 6 h (any strategy) and that side waits 4 h after the last; **reversal
   lock**: after a 30m trend-reversal alert the other side waits until a 1h candle closes
@@ -857,12 +770,11 @@ docs/JARVIS.md.
   (EMA 50/200), price over 1.5 ATR(1h) above the last day's 15m swing low with rising 15m
   lows holds new shorts until a 15m lower high; mirrored in a 4h uptrend (a drop over 1.5
   ATR(1h) from the 15m swing high with falling 15m highs holds new longs until a 15m higher
-  low). The autopilot also skips an entry when the
-  price is over 0.15 ATR(15m) from the signal's price (no chasing a late fill). Every block
+  low). Every block
   is logged with its plan (`entry_blocks`, migration 0050) and scored on the candles by the
   setups agent every 10 min (stop first = loss saved, target first = winner missed; 3 days
   without either = none); Jarvis's `guard_stats` tool reports it. **Lab verdict**: a
-  strategy (or autopilot setup, mapped to its lab row) that the latest backtest run of the
+  strategy that the latest backtest run of the
   last 30 days judged losing in both halves opens nothing new on that symbol, paper or live,
   until a later run says otherwise (`lab_guard`).
 - **Entry tags** (2026-12-26, `engine/analysis/entrytags.py`, `bot_trades.tags`, migration 0075): the

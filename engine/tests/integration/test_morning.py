@@ -56,13 +56,13 @@ async def test_a_failure_is_tried_again(pg_pool, bus, monkeypatch):
 
 async def test_paper_change_waits_and_jarvis_says_the_same(pg_pool, bus):
     await pg_pool.execute(
-        "UPDATE strategies SET paper_params = '{\"a\": 2}' WHERE name = 'mtf_trend'"
+        "UPDATE strategies SET paper_params = '{\"a\": 2}' WHERE name = 'ob_bands'"
     )
     await pg_pool.execute(
-        "INSERT INTO paper_tuning_log (strategy, before, after, evidence) VALUES ('mtf_trend',"
-        ' \'{}\', \'{"a": 2}\', \'{"title": "MTF trend: a 1 to 2", "why": "w"}\')'
+        "INSERT INTO paper_tuning_log (strategy, before, after, evidence) VALUES ('ob_bands',"
+        ' \'{}\', \'{"a": 2}\', \'{"title": "OB bands (vj_bayes_ob): a 1 to 2", "why": "w"}\')'
     )
     text = await morning.build(pg_pool)
-    assert "Keep or undo paper change #" in text and "MTF trend: a 1 to 2" in text
+    assert "Keep or undo paper change #" in text and "OB bands (vj_bayes_ob): a 1 to 2" in text
     tier, said, ok = await T.run_tool(T.Ctx(pg_pool, bus, None), "morning_verdict", {})
     assert (tier, ok) == ("read", True) and said == text

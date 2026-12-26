@@ -228,10 +228,9 @@ Access application**: Mattermost's own login protects it (turn on MFA, no open s
    its token to `MATTERMOST_COMMAND_TOKEN`. It shows the server version and new commits;
    **Deploy latest** asks for your authenticator code and queues the deploy (needs the
    deployer timer from "Deploying from the app").
-10. `/bot` (auto-trading bot): one more slash command, trigger `bot`, same Request URL; add
-   its token to `MATTERMOST_COMMAND_TOKEN`. The bot starts in **paper** ($5 risk per trade,
-   3 trades a day, READY entries only) and posts every trade. `/bot` shows the results;
-   `/bot live` (authenticator code) switches it to real orders; `/bot off` stops it.
+10. `/bot` (the trading bots): one more slash command, trigger `bot`, same Request URL; add
+   its token to `MATTERMOST_COMMAND_TOKEN`. `/bot` shows which bots are on and their results;
+   `/bot risk 5` sets the dollars risked per paper trade (raising it asks for the code).
    `/bot week` shows the weekly performance report now; it is also posted every Sunday at the
    daily summary's time (`ALERT_WEEKLY_REPORT_DAY`, empty = off).
 11. `/ask` (AI analyst, read-only): either your Claude Pro/Max plan or an API key.
@@ -267,7 +266,7 @@ Access application**: Mattermost's own login protects it (turn on MFA, no open s
    (15), `AI_CHECKIN_DAILY_LIMIT` (200) and `AI_CHECKIN_MODEL` (Sonnet by default) control its bill;
    `AI_CHECKIN_ENABLED=false` turns it off.
    The same key runs **Jarvis** (`jarvis` container, docs/JARVIS.md): it wakes on events,
-   reads, may pause an autopilot book or turn the kill switch on, and answers on the Jarvis
+   reads, may pause a bot or turn the kill switch on, and answers on the Jarvis
    screen. `JARVIS_DAILY_USD` (default 3) caps its bill; `JARVIS_ENABLED=false` turns it off.
    It posts a morning plan (08:30 IST, `JARVIS_PLAN_UTC=03:00`) and an evening report (23:30
    IST, `JARVIS_REPORT_UTC=18:00`) to the alerts channel. Ask it from Mattermost with

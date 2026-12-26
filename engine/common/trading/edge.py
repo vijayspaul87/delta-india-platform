@@ -5,7 +5,7 @@ RECENT trades and the ones before (its record, at least MIN_BASE). It is flagged
 recent average R is below zero AND below the record's average by more than Z standard errors
 (sd of the record / sqrt(RECENT)): a bad run that chance alone rarely explains. Then, per the
 Risk page (`edge_guard`): alert, or alert and pause the strategy (strategies.paused; ones
-without a switch there, like the autopilot and Jarvis, are only alerted). Once a week at most
+without a switch there, like Jarvis's own book, are only alerted). Once a week at most
 per strategy (edge_checks); `edge_guard_skip` lists strategies it leaves alone.
 """
 
@@ -20,12 +20,13 @@ from typing import Any
 from engine.common.bus import RedisBus
 from engine.common.trading.limits import LimitStore
 from engine.common.trading.streams import ALERTS
+from engine.strategies.registry import AI_IDEA
 
 RECENT = 20
 MIN_BASE = 30
 Z = 1.5
 QUIET_DAYS = 7
-NO_SWITCH = {"autopilot", "jarvis"}  # paused on their own pages (books), not strategies.paused
+NO_SWITCH = {"jarvis"}  # its own switch on the Jarvis screen, not strategies.paused
 
 
 def edge_fading(recent: list[float], base: list[float]) -> dict[str, float] | None:
@@ -41,12 +42,15 @@ def edge_fading(recent: list[float], base: list[float]) -> dict[str, float] | No
 
 
 async def edge_report(pool: Any) -> list[dict[str, Any]]:
-    """Every strategy with closed trades: recent vs record (for the Bot page)."""
+    """Every strategy with closed trades: recent vs record (for the Bot page). A bot that was
+    removed is left out: there is nothing to pause."""
     names = [
         r["strategy"]
         for r in await pool.fetch(
             "SELECT DISTINCT strategy FROM bot_trades WHERE r_mult IS NOT NULL"
-            " AND closed_at IS NOT NULL ORDER BY strategy"
+            " AND closed_at IS NOT NULL AND (strategy LIKE ANY($1::text[])"
+            " OR strategy IN (SELECT name FROM strategies)) ORDER BY strategy",
+            [*NO_SWITCH, AI_IDEA + "%"],
         )
     ]
     out = []
@@ -95,11 +99,6 @@ async def check_edges(pool: Any, bus: RedisBus, now: datetime) -> list[dict[str,
                 " WHERE name = $1 RETURNING name",
                 name,
             )
-            if name == "pullback":  # the bot: its switch is the Bot page's mode
-                paused = await pool.fetchval(
-                    "UPDATE bot_config SET mode = 'off', updated_by = 'agent:edge',"
-                    " updated_at = now() WHERE id = 1 AND mode <> 'off' RETURNING 'pullback'"
-                )
             action = "pause" if paused else "alert_only"
         await pool.execute(
             "INSERT INTO edge_checks (strategy, flagged_at, recent_r, base_r, action)"

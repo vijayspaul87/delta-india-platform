@@ -6,7 +6,6 @@ from datetime import UTC, datetime, timedelta
 
 from engine.jarvis import desk
 from engine.jarvis import tools as T
-from engine.tests.integration.test_jarvis_agent import books
 
 
 async def candles(pool, sym, days, start=50_000.0, step=0.002, mark=False):
@@ -31,7 +30,7 @@ async def trade(pool, r, minutes_ago, *, symbol="BTCUSD", setup="pullback", risk
         "INSERT INTO bot_trades (mode, symbol, side, size, entry, stop_loss, take_profit,"
         " risk_usd, setup_id, opened_at, closed_at, result, r_mult, mfe_r, strategy, context)"
         " VALUES ('paper', $1, 'buy', 1, 100, 99, 102, $2, $3, $4, $5, 'closed', $6, $7,"
-        " 'autopilot', jsonb_build_object('setup', $8::text, 'session', 'asia'))",
+        " 'ob_bands', jsonb_build_object('setup', $8::text, 'session', 'asia'))",
         symbol, risk, f"s{minutes_ago}{r}", opened, closed, r, mfe, setup,
     )  # fmt: skip
 
@@ -60,15 +59,13 @@ async def test_regime_from_stored_candles_and_funding(pg_pool):
 
 
 async def test_circuit_gate_coach_and_playbook(pg_pool, bus):
-    await books(pg_pool)
-    await pg_pool.execute("UPDATE autopilot_books SET daily_loss_r = 2 WHERE symbol = 'BTCUSD'")
     await trade(pg_pool, 1.8, 2900, setup="breakout", mfe=2.0)  # two days ago
     await trade(pg_pool, -1.0, 200, mfe=1.6)
-    await trade(pg_pool, -1.3, 20, risk=8, opened_minutes=170)  # opened 10 min after the -1R
-    cb = await desk.circuit(pg_pool, strategy="autopilot", symbol="BTCUSD")
-    if datetime.now(UTC).hour >= 4:  # both losses closed today (UTC): -2.3R
+    await trade(pg_pool, -2.3, 20, risk=8, opened_minutes=170)  # opened 10 min after the -1R
+    cb = await desk.circuit(pg_pool, strategy="ob_bands", symbol="BTCUSD")
+    if datetime.now(UTC).hour >= 4:  # both losses closed today (UTC): -3.3R
         assert cb.state == "HALTED" and cb.rules[0]["rule"] == "daily_loss"
-    assert cb.streak == 2 and "autopilot BTCUSD" in cb.scope
+    assert cb.streak == 2 and "ob_bands BTCUSD" in cb.scope
 
     g = await desk.gate(pg_pool, "BTCUSD", "buy", 50_000, None, 5)
     checks = {c["check"]: c["result"] for c in g.checks}
@@ -89,17 +86,15 @@ async def test_circuit_gate_coach_and_playbook(pg_pool, bus):
     assert ok and "Base" in out and "claude-trading-skills" in out
     _, out, _ = await T.run_tool(c, "playbook", {"name": "../../etc/passwd"})
     assert out.startswith("Unknown playbook")
-    _, out, ok = await T.run_tool(c, "autopilot", {})
-    assert ok and "Results (closed trades: today; last 7 days):" in out
-    assert "BTCUSD paper:" in out and "7 days 3 trades -0.50R, 1 won" in out
+    _, out, ok = await T.run_tool(c, "bots", {})
+    assert ok and "7 days 3 trades -1.50R" in out and "1 won" in out
     _, out, ok = await T.run_tool(c, "circuit_breaker", {})
-    assert ok and "autopilot BTCUSD" in out and "autopilot XAUTUSD" in out
+    assert ok and "all strategies" in out
+    _, mine, ok = await T.run_tool(c, "circuit_breaker", {"scope": "mine"})
+    assert ok and "jarvis" in mine
 
 
 async def test_why_no_trades_gathers_what_decides_entries(pg_pool, bus):
-    from engine.common import jsonx
-
-    await books(pg_pool)
     now = datetime.now(UTC)
     await pg_pool.execute(
         "INSERT INTO entry_blocks (ts, strategy, mode, symbol, side, guard, reason, entry,"
@@ -109,14 +104,11 @@ async def test_why_no_trades_gathers_what_decides_entries(pg_pool, bus):
     )
     await pg_pool.execute(
         "INSERT INTO strategy_events (name, kind, detail) VALUES"
-        " ('mtf_trend', 'signal', '{}'), ('mtf_trend', 'skip', '{\"why\": \"kill switch is on\"}')"
+        " ('ob_bands', 'signal', '{}'), ('ob_bands', 'skip', '{\"why\": \"kill switch is on\"}')"
     )
-    note = {"ts": now.timestamp() - 60, "text": "skipped Retest SELL: lab verdict"}
-    await bus.redis.lpush(f"{bus.prefix}autopilot:log:BTCUSD", jsonx.dumps(note).decode())
     c = T.Ctx(pg_pool, bus, None)
     _, out, ok = await T.run_tool(c, "why_no_trades", {"symbol": "BTCUSD", "hours": 24})
     assert ok, out
     assert "Kill switch: off" in out and "Trades opened: none" in out
     assert "- bounce filter x1; latest: bounce filter: up 1,900" in out
-    assert "skipped Retest SELL: lab verdict" in out
-    assert "Autopilot book: paper" in out or "Autopilot book: off" in out
+    assert "ob_bands" in out and "kill switch is on" in out and "utopilot" not in out

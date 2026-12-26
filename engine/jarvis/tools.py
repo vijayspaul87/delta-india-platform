@@ -2,24 +2,22 @@
 
 Tiers (docs/JARVIS.md §3):
   read    - look only;
-  safe    - takes risk away or only writes Jarvis's own notes (pause a book or a strategy,
+  safe    - takes risk away or only writes Jarvis's own notes (pause a strategy,
             kill switch, stricter guards, trail / part profit on, remember, an idea to build),
             or starts a backtest (lab.py: reads candles only);
-  paper   - tunes a PAPER book (risk, caps), holds a setup off, or lowers a live book's risk;
-            logged with an undo;
+  paper   - undoes a change of the daily paper tuner (paper settings only); logged with an undo;
   trade   - take_trade only: a trade in Jarvis's OWN book. Paper, unless the owner turned that
             book live (stage 3, after its record passed readiness and with step-up); then an
             order intent through Risk -> Execution with the book's small caps (book.py);
-  propose - asks the owner (go live, more live risk, resume a live book, a looser guard,
-            trail / part profit off for a position): a card they
+  propose - asks the owner (a looser guard, trail / part profit off for a position): a card they
             approve with step-up or reject; or drafts a code change (request_code_change,
             codeflow.py) that only the owner sends to Claude Code, merges and deploys.
             The tool itself changes nothing.
 No other tool places or changes an order; none goes live, raises live risk, loosens a guard,
 or reads a secret. On the owner's own positions Jarvis may only switch trail stop / part profit
 ON (safe: the stop only moves toward profit, the part close goes Risk -> Execution through the
-trail manager); it never opens, sizes or closes them itself, nor the autopilot's. Changes
-(pause, stricter guards, plans, paper settings, holds) are written to jarvis_changes with the
+trail manager); it never opens, sizes or closes them itself, nor a bot's. Changes
+(pause, stricter guards, plans, paper settings) are written to jarvis_changes with the
 values before, so the owner can undo them (engine/jarvis/changes.py).
 A tool returns a short text (the model reads it) and never raises: an error
 becomes a sentence. Results are cut to MAX_CHARS.
@@ -94,15 +92,6 @@ def _check_schema() -> dict[str, Any]:
 
 
 CHECK = _check_schema()
-
-
-def _setups() -> tuple[str, ...]:
-    from engine.autopilot.profiles import SETUPS
-
-    return tuple(SETUPS)
-
-
-SETUP_LIST = _setups()
 
 
 def _sym(args: dict[str, Any]) -> str:
@@ -216,7 +205,7 @@ async def positions(c: Ctx, a: dict[str, Any]) -> str:
         "SELECT mode, strategy, symbol, side, entry, stop_loss, take_profit, opened_at"
         " FROM bot_trades WHERE closed_at IS NULL ORDER BY opened_at DESC LIMIT 20"
     )
-    out.append("Open bot / autopilot trades:")
+    out.append("Open bot trades:")
     out += [
         f"- {r['mode'].upper()} {r['strategy']} {r['symbol']} {r['side']} @ {_n(r['entry'], 1)}"
         f"{_levels(r)}"
@@ -256,7 +245,7 @@ async def trades(c: Ctx, a: dict[str, Any]) -> str:
         *args,
     )
     if not rows:
-        return f"No closed bot / autopilot trades in the last {days} days."
+        return f"No closed bot trades in the last {days} days."
     # the totals cover every trade of the period, not only the newest ones listed
     t = await c.pool.fetchrow(
         "SELECT count(*) AS n, count(*) FILTER (WHERE r_mult > 0) AS won,"
@@ -286,63 +275,48 @@ async def trades(c: Ctx, a: dict[str, Any]) -> str:
     return "\n".join([head, *lines])
 
 
-async def autopilot(c: Ctx, a: dict[str, Any]) -> str:
-    books = await c.pool.fetch("SELECT * FROM autopilot_books ORDER BY symbol")
-    out = ["Autopilot books:"]
-    for b in books:
-        paused = (
-            f" PAUSED until {b['paused_until']:%d %b %H:%M} ({b['pause_reason']})"
-            if b["paused_until"] and b["paused_until"] > datetime.now(UTC)
-            else ""
-        )
-        out.append(
-            f"- {b['symbol']}: {b['mode']} risk ${_n(b['risk_usd'])} max {b['max_trades_day']}/day"
-            f" daily loss {b['daily_loss_r']}R{paused}"
-        )
-    res = await c.pool.fetch(
-        "SELECT symbol, mode,"
-        " count(*) FILTER (WHERE closed_at >= date_trunc('day', now())) AS d_n,"
-        " coalesce(sum(r_mult) FILTER (WHERE closed_at >= date_trunc('day', now())), 0) AS d_r,"
-        " count(*) AS w_n, coalesce(sum(r_mult), 0) AS w_r,"
-        " count(*) FILTER (WHERE r_mult > 0) AS w_win"
-        " FROM bot_trades WHERE strategy = 'autopilot' AND closed_at >= now() - interval '7 days'"
-        " GROUP BY symbol, mode ORDER BY symbol, mode"
+async def bots(c: Ctx, a: dict[str, Any]) -> str:
+    """Every bot: on or off, and its closed trades today and in the last 7 and 30 days, in R."""
+    from engine.strategies.registry import strategy_name
+
+    rows = await c.pool.fetch(
+        "SELECT name, state, paused FROM strategies WHERE state <> 'research' ORDER BY name"
     )
-    out.append("Results (closed trades: today; last 7 days):")
-    out += [
-        f"- {r['symbol']} {r['mode']}: today {r['d_n']} trades {float(r['d_r']):+.2f}R;"
-        f" 7 days {r['w_n']} trades {float(r['w_r']):+.2f}R, {r['w_win']} won"
-        for r in res
-    ] or ["- no closed trades in 7 days"]
-    plays = await c.pool.fetch(
-        "SELECT symbol, setup, state, trades, avg_r, hist_trades, hist_avg_r,"
-        " CASE WHEN hold_until > now() THEN hold_until END AS hold_until, hold_reason"
-        " FROM autopilot_playbook"
-        " ORDER BY symbol, setup"
-    )
-    out.append("Playbook (paper results; 90-day replay):")
-    out += [
-        f"- {p['symbol']} {p['setup']}: {p['state']} {p['trades']} trades {_n(p['avg_r'])}R/trade;"
-        f" replay {p['hist_trades'] if p['hist_trades'] is not None else '-'} trades"
-        f" {_n(p['hist_avg_r'])}R"
-        + (
-            f"; HELD OFF until {p['hold_until']:%d %b %H:%M} ({p['hold_reason']})"
-            if p["hold_until"]
-            else ""
+    rec = {
+        (r["strategy"], r["mode"]): r
+        for r in await c.pool.fetch(
+            "SELECT strategy, mode,"
+            " coalesce(sum(r_mult) FILTER (WHERE closed_at >= date_trunc('day', now())), 0) AS d,"
+            " count(*) FILTER (WHERE closed_at > now() - interval '7 days') AS wn,"
+            " coalesce(sum(r_mult) FILTER (WHERE closed_at > now() - interval '7 days'), 0) AS w,"
+            " count(*) AS mn, coalesce(sum(r_mult), 0) AS m, count(*) FILTER (WHERE r_mult > 0) AS"
+            " won FROM bot_trades WHERE closed_at > now() - interval '30 days' AND r_mult IS NOT"
+            " NULL AND result IS DISTINCT FROM 'refused' GROUP BY strategy, mode"
         )
-        for p in plays
-    ] or ["- empty"]
+    }
+    out = ["Bots (closed trades, R after fees):"]
+    names = [r["name"] for r in rows] + ["jarvis"]
+    state = {r["name"]: "off" if r["paused"] else r["state"] for r in rows}
+    for name in names:
+        got = [(m, rec[name, m]) for m in ("paper", "live") if (name, m) in rec]
+        said = "; ".join(
+            f"{m}: today {float(r['d']):+.2f}R, 7 days {r['wn']} trades {float(r['w']):+.2f}R,"
+            f" 30 days {r['mn']} trades {float(r['m']):+.2f}R, {r['won']} won"
+            for m, r in got
+        )
+        out.append(f"- {strategy_name(name)} ({name}): {state.get(name, 'your own book')};"
+                   f" {said or 'no closed trades in 30 days'}")  # fmt: skip
     return "\n".join(out)
 
 
 async def key_levels(c: Ctx, a: dict[str, Any]) -> str:
-    from engine.autopilot import levels
+    from engine.analysis import keylevels as levels
 
     sym = _sym(a)
     lv = await levels.load(c.pool, sym)
     strong = [x for x in lv if x.strong]
     if not lv:
-        return f"No key levels for {sym} yet (built by the nightly autopilot review)."
+        return f"No key levels for {sym} yet (built once a day from the stored prices)."
     lines = [f"{sym}: {len(strong)} strong of {len(lv)} levels (from 60 days of 1h swings)."]
     lines += [f"- {levels.level_text(x)}" for x in sorted(strong, key=lambda x: x.price)]
     return "\n".join(lines)
@@ -708,7 +682,7 @@ async def health(c: Ctx, a: dict[str, Any]) -> str:
 
 async def why_no_trades(c: Ctx, a: dict[str, Any]) -> str:
     """Everything that decides whether trades are taken on a symbol, over the last hours:
-    switches, what opened, the autopilot's own decision log, guard blocks, strategy skips."""
+    switches, what opened, guard blocks, strategy skips."""
     from engine.common.trading.killswitch import get_kill_state
 
     sym = _sym(a)
@@ -717,8 +691,6 @@ async def why_no_trades(c: Ctx, a: dict[str, Any]) -> str:
     out = [f"Why trades were / were not taken on {sym}, last {hours} h:"]
     k = await get_kill_state(c.pool)
     out.append(f"Kill switch: {'ON (' + str(k.reason) + ')' if k.active else 'off'}")
-    bot = await c.pool.fetchrow("SELECT mode FROM bot_config WHERE id = 1")
-    out.append(f"Bot (READY setups): {bot['mode'] if bot else 'unknown'}")
     strat = await c.pool.fetch(
         "SELECT name, state, paused, params->>'symbol' AS symbol FROM strategies ORDER BY name"
     )
@@ -728,17 +700,6 @@ async def why_no_trades(c: Ctx, a: dict[str, Any]) -> str:
         if (r["symbol"] in (None, sym)) and r["state"] in ("paper", "live")
     ]
     out.append("Strategies switched on for it: " + (", ".join(on) or "none"))
-    book = await c.pool.fetchrow("SELECT * FROM autopilot_books WHERE symbol = $1", sym)
-    if book:
-        paused = book["paused_until"] and book["paused_until"] > datetime.now(UTC)
-        out.append(
-            f"Autopilot book: {book['mode']}"
-            + (
-                f", PAUSED until {book['paused_until']:%H:%M} UTC ({book['pause_reason']})"
-                if paused
-                else ""
-            )
-        )
     opened = await c.pool.fetch(
         "SELECT strategy, mode, count(*) AS n, count(*) FILTER (WHERE closed_at IS NULL) AS open"
         " FROM bot_trades WHERE symbol = $1 AND opened_at >= $2 AND result IS DISTINCT FROM"
@@ -789,19 +750,6 @@ async def why_no_trades(c: Ctx, a: dict[str, Any]) -> str:
         since,
     )
     out.append("Idea alerts: " + (", ".join(f"{r['kind']} x{r['n']}" for r in ideas) or "none"))
-    if c.bus is not None:
-        raw = await c.bus.redis.lrange(f"{c.bus.prefix}autopilot:log:{sym}", 0, 7)
-        notes = []
-        for x in raw:
-            try:
-                d = json.loads(x)
-            except ValueError:
-                continue
-            if d.get("ts", 0) >= since.timestamp():
-                t = datetime.fromtimestamp(d["ts"], UTC)
-                notes.append(f"- {t:%H:%M} {d.get('text')}")
-        out.append("Autopilot decisions (newest first):" if notes else "Autopilot decisions: none")
-        out += notes
     return "\n".join(out)
 
 
@@ -919,45 +867,6 @@ async def remember(c: Ctx, a: dict[str, Any]) -> str:
     return f"Remembered as #{mid} ({kind}).{hint}"
 
 
-async def pause_autopilot(c: Ctx, a: dict[str, Any]) -> str:
-    sym = _sym(a)
-    hours = max(1.0, min(float(a.get("hours") or 4), 24.0))
-    reason = str(a.get("reason") or "paused by Jarvis")[:200]
-    until = datetime.now(UTC) + timedelta(hours=hours)
-    old = await c.pool.fetchrow(
-        "SELECT paused_until, pause_reason FROM autopilot_books WHERE symbol = $1", sym
-    )
-    row = await c.pool.fetchrow(
-        "UPDATE autopilot_books SET paused_until = greatest(coalesce(paused_until, $2), $2),"
-        " pause_reason = $3, updated_by = $4, updated_at = now() WHERE symbol = $1"
-        " RETURNING paused_until",
-        sym,
-        until,
-        f"Jarvis: {reason}",
-        c.actor,
-    )
-    if row is None or old is None:
-        return f"No autopilot book for {sym}."
-    await record(
-        c, "pause_autopilot", sym, f"paused {sym} autopilot for {hours:g} h: {reason}",
-        {"paused_until": _iso(old["paused_until"]), "pause_reason": old["pause_reason"]},
-        {"paused_until": _iso(row["paused_until"]), "pause_reason": f"Jarvis: {reason}"},
-    )  # fmt: skip
-    if c.bus is not None:
-        await c.bus.publish_json(
-            ALERTS,
-            "jarvis.act",
-            {
-                "severity": "important",
-                "agent": f"jarvis:pause:{sym}:{c.task_id}",
-                "title": f"JARVIS paused the {sym} autopilot for {hours:g} h: {reason}",
-                "note": "No new trades until then; open trades keep their stops. Undo: the"
-                " Jarvis screen (or Bot -> Autopilot -> resume).",
-            },
-        )
-    return f"Paused {sym} autopilot until {row['paused_until']:%d %b %H:%M} UTC (no new trades)."
-
-
 async def kill_switch(c: Ctx, a: dict[str, Any]) -> str:
     from engine.common.trading.killswitch import set_kill_state
 
@@ -1023,184 +932,19 @@ async def _act_alert(c: Ctx, key: str, title: str, note: str, severity: str = "i
             "note": note})  # fmt: skip
 
 
-LIMITS = {"risk_usd": (0.5, 100.0), "max_trades_day": (0, 50), "daily_loss_r": (0.5, 20.0)}
-NAMES = {"risk_usd": "risk per trade", "max_trades_day": "trades a day",
-         "daily_loss_r": "daily loss cap (R)"}  # fmt: skip
-
-
-async def book_settings(c: Ctx, a: dict[str, Any]) -> str:
-    """Paper book: risk / caps within x0.5-x2 per change, mode paper / off, resume. Live book:
-    only less risk (lower values, back to paper, off). Never live."""
-    from decimal import Decimal
-
-    sym = _sym(a)
-    reason = str(a.get("reason") or "").strip()[:200]
-    if len(reason) < 5:
-        return "Refused: give the reason (the evidence) for the change."
-    b = await c.pool.fetchrow("SELECT * FROM autopilot_books WHERE symbol = $1", sym)
-    if b is None:
-        return f"No autopilot book for {sym}."
-    live = b["mode"] == "live"
-    changes: dict[str, Any] = {}
-    refused: list[str] = []
-    for k, (lo, hi) in LIMITS.items():
-        if a.get(k) is None:
-            continue
-        cur = float(b[k])
-        v = float(a[k])
-        v = int(v) if k == "max_trades_day" else round(v, 2)
-        if v == cur:
-            continue
-        if live and v > cur:
-            refused.append(f"raising the LIVE {NAMES[k]} needs the owner: use propose(live_risk)")
-        elif not lo <= v <= hi:
-            refused.append(f"{NAMES[k]} must be {lo:g}-{hi:g}")
-        elif cur > 0 and not cur / 2 <= v <= cur * 2:
-            refused.append(f"{NAMES[k]}: change it by at most half / double at a time"
-                           f" ({cur:g} now)")  # fmt: skip
-        else:
-            changes[k] = Decimal(str(v)) if k != "max_trades_day" else v
-    mode = a.get("mode")
-    if mode is not None and mode != b["mode"]:
-        if mode not in ("paper", "off"):
-            refused.append("going live is the owner's call: use propose(go_live)")
-        else:
-            changes["mode"] = mode
-    resume = bool(a.get("resume")) and b["paused_until"] is not None
-    if resume and live:
-        refused.append("resuming a LIVE book needs the owner: use propose(resume)")
-        resume = False
-    if not changes and not resume:
-        return "Nothing changed. " + "; ".join(refused) if refused else "Nothing to change."
-    before = {k: _j(b[k]) for k in changes}
-    after = {k: _j(v) for k, v in changes.items()}
-    if resume:
-        before |= {"paused_until": _iso(b["paused_until"]), "pause_reason": b["pause_reason"]}
-        after |= {"paused_until": None, "pause_reason": None}
-    sets, vals = [], []
-    for k, v in after.items():
-        vals.append(changes.get(k, v) if k in changes else v)
-        sets.append(f"{k} = ${len(vals)}")
-    vals += [c.actor, sym]
-    await c.pool.execute(
-        f"UPDATE autopilot_books SET {', '.join(sets)}, updated_by = ${len(vals) - 1},"  # noqa: S608
-        f" updated_at = now() WHERE symbol = ${len(vals)}",
-        *vals,
-    )
-    what = ", ".join(
-        f"{NAMES.get(k, k)} {before[k]} -> {after[k]}" for k in after if k in changes
-    ) + (", resumed" if resume else "")
-    book = "LIVE" if live else b["mode"]
-    await record(c, "book_settings", sym, f"{sym} {book} book: {what.lstrip(', ')} ({reason})",
-                 before, after)  # fmt: skip
-    await _act_alert(c, f"book:{sym}", f"JARVIS changed the {sym} autopilot ({book}): "
-                     f"{what.lstrip(', ')}",
-                     f"Why: {reason}. Undo: the Jarvis screen.")  # fmt: skip
-    note = f" Not done: {'; '.join(refused)}." if refused else ""
-    return f"Changed {sym} ({book}): {what.lstrip(', ')} (change #{c.change}, undoable).{note}"
-
-
-async def hold_setup(c: Ctx, a: dict[str, Any]) -> str:
-    """Hold one setup off on one book for 1-168 h (less risk, any book), or release a hold
-    (paper books only: on a live book that adds risk back, so the owner undoes it)."""
-    from engine.autopilot.profiles import SETUPS
-
-    sym = _sym(a)
-    setup = str(a.get("setup") or "")
-    if setup not in SETUPS:
-        return f"Unknown setup {setup!r}; one of: {', '.join(SETUPS)}."
-    reason = str(a.get("reason") or "").strip()[:200]
-    if len(reason) < 5:
-        return "Refused: give the reason (the evidence) for the hold."
-    mode = await c.pool.fetchval("SELECT mode FROM autopilot_books WHERE symbol = $1", sym)
-    old = await c.pool.fetchrow(
-        "SELECT hold_until, hold_reason FROM autopilot_playbook WHERE symbol = $1 AND setup = $2",
-        sym, setup,
-    )  # fmt: skip
-    before = {"setup": setup, "hold_until": _iso(old["hold_until"]) if old else None,
-              "hold_reason": old["hold_reason"] if old else None}  # fmt: skip
-    if a.get("action") == "release":
-        if not old or old["hold_until"] is None or old["hold_until"] <= datetime.now(UTC):
-            return f"{sym} {setup} is not held."
-        if mode == "live":
-            return "Refused: releasing a hold on a LIVE book adds risk; the owner can undo it."
-        await c.pool.execute(
-            "UPDATE autopilot_playbook SET hold_until = NULL, hold_reason = NULL"
-            " WHERE symbol = $1 AND setup = $2", sym, setup,
-        )  # fmt: skip
-        await record(c, "hold_setup", sym, f"released the hold on {sym} {setup} ({reason})",
-                     before, {"setup": setup, "hold_until": None, "hold_reason": None})  # fmt: skip
-        return f"Released {sym} {setup}: back to the playbook's judgement (change #{c.change})."
-    hours = max(1.0, min(float(a.get("hours") or 24), 168.0))
-    until = datetime.now(UTC) + timedelta(hours=hours)
-    why = f"Jarvis: {reason}"
-    row = await c.pool.fetchrow(
-        "INSERT INTO autopilot_playbook (symbol, setup, state, reason, hold_until, hold_reason)"
-        " VALUES ($1, $2, 'learning', 'not reviewed yet', $3, $4) ON CONFLICT (symbol, setup)"
-        " DO UPDATE SET hold_until = greatest(autopilot_playbook.hold_until, EXCLUDED.hold_until),"
-        " hold_reason = EXCLUDED.hold_reason RETURNING hold_until",
-        sym, setup, until, why,
-    )  # fmt: skip
-    await record(c, "hold_setup", sym, f"held {sym} {setup} off for {hours:g} h ({reason})",
-                 before, {"setup": setup, "hold_until": _iso(row["hold_until"]),
-                          "hold_reason": why})  # fmt: skip
-    await _act_alert(c, f"hold:{sym}:{setup}", f"JARVIS held {sym} {setup} setups off for"
-                     f" {hours:g} h", f"Why: {reason}. Undo: the Jarvis screen.")  # fmt: skip
-    return (f"Held {sym} {setup} off until {row['hold_until']:%d %b %H:%M} UTC"
-            f" (change #{c.change}, undoable).")  # fmt: skip
-
-
 # ------------------------------------------------------------------ proposals and ideas
 
 
 async def propose(c: Ctx, a: dict[str, Any]) -> str:
-    """A card for the owner; changes nothing. go_live is refused while the book is not ready."""
-    from engine.autopilot.review import readiness
-
-    sym = _sym(a)
+    """A card for the owner; changes nothing. Its own book going live is not here: the platform
+    makes that card by itself when the record passes (book.py)."""
     kind = str(a.get("kind") or "")
     why = str(a.get("why") or "").strip()[:600]
     if len(why) < 10:
         return "Refused: say why (with the numbers) so the owner can decide."
     if kind in ("risk_limits", "plan_off"):
         return await _propose_mine(c, a, kind, why)
-    b = await c.pool.fetchrow("SELECT * FROM autopilot_books WHERE symbol = $1", sym)
-    if b is None:
-        return f"No autopilot book for {sym}."
-    args: dict[str, Any] = {}
-    if kind == "go_live":
-        if b["mode"] == "live":
-            return f"{sym} is already live."
-        rs = [float(x["r_mult"]) for x in await c.pool.fetch(
-            "SELECT r_mult FROM bot_trades WHERE strategy = 'autopilot' AND symbol = $1"
-            " AND mode = 'paper' AND r_mult IS NOT NULL ORDER BY closed_at", sym)]  # fmt: skip
-        ready = readiness(rs)
-        if not ready["ready"]:
-            failed = "; ".join(x["text"] for x in ready["checks"] if not x["ok"])
-            return f"Not proposed: {sym} fails its readiness checks ({failed})."
-        title = f"Turn the {sym} autopilot LIVE (real orders)"
-    elif kind == "live_risk":
-        if b["mode"] != "live":
-            return f"{sym} is not live: change paper settings with book_settings instead."
-        for k in LIMITS:
-            if a.get(k) is not None and float(a[k]) > float(b[k]):
-                lo, hi = LIMITS[k]
-                if not lo <= float(a[k]) <= hi or float(a[k]) > float(b[k]) * 2:
-                    return f"Not proposed: {NAMES[k]} at most double ({b[k]} now), {hi:g} max."
-                args[k] = int(a[k]) if k == "max_trades_day" else round(float(a[k]), 2)
-        if not args:
-            return "Nothing to propose: name a higher risk_usd, max_trades_day or daily_loss_r."
-        title = f"Raise the LIVE {sym} " + ", ".join(
-            f"{NAMES[k]} {b[k]} -> {v}" for k, v in args.items())  # fmt: skip
-    elif kind == "resume":
-        if b["paused_until"] is None:
-            return f"{sym} is not paused."
-        if b["mode"] != "live":
-            return f"{sym} is a paper book: resume it with book_settings(resume=true)."
-        title = f"Resume the paused LIVE {sym} autopilot"
-    else:
-        return "Unknown kind: go_live, live_risk, resume, risk_limits or plan_off."
-    return await _store_proposal(c, kind, sym, args, title, why, a)
+    return "Unknown kind: risk_limits or plan_off."
 
 
 async def suggest_build(c: Ctx, a: dict[str, Any]) -> str:
@@ -1284,12 +1028,8 @@ async def circuit_breaker(c: Ctx, a: dict[str, Any]) -> str:
     from engine.jarvis import desk
 
     sym = _sym(a) if a.get("symbol") else None
-    scope = a.get("scope") or "autopilot"
-    strategy = None if scope == "all" else "autopilot"
-    if sym or strategy is None:
-        return (await desk.circuit(c.pool, strategy=strategy, symbol=sym)).text()
-    out = [(await desk.circuit(c.pool, strategy="autopilot", symbol=s)).text() for s in SYMBOLS]
-    return "\n".join(out)
+    strategy = "jarvis" if a.get("scope") == "mine" else None
+    return (await desk.circuit(c.pool, strategy=strategy, symbol=sym)).text()
 
 
 async def guard_stats(c: Ctx, a: dict[str, Any]) -> str:
@@ -1404,17 +1144,6 @@ async def chart_story(c: Ctx, a: dict[str, Any]) -> str:
 
     minutes = int(a.get("minutes") or 15)
     return story.story_text(await story.story(c.pool, _sym(a), minutes))
-
-
-async def club(c: Ctx, a: dict[str, Any]) -> str:
-    """The clubbed strategy (a confluence idea with the 4h trend after the 4h structure broke
-    against it): where its two inputs stand now, and its backtest and paper record."""
-    from engine.analysis import club as club_mod
-    from engine.jarvis import lab
-
-    sym = _sym(a)
-    text = club_mod.describe(await club_mod.club_now(c.pool, sym))
-    return text + " " + lab.club_record_text(await lab.club_record(c.pool, sym))
 
 
 async def debates(c: Ctx, a: dict[str, Any]) -> str:
@@ -1707,29 +1436,6 @@ async def tighten_my_guards(c: Ctx, a: dict[str, Any]) -> str:
     return f"Done (change #{c.change}): {text}."
 
 
-# the pullback bot is not a row of `strategies`: its switch is the Bot page's mode
-BOT_NAMES = ("pullback", "pullback_3m", "bot")
-
-
-async def _pause_bot(c: Ctx, reason: str) -> str:
-    """The pullback bot off (no new trades; open ones keep their stops)."""
-    mode = await c.pool.fetchval("SELECT mode FROM bot_config WHERE id = 1")
-    if mode is None:
-        return "The pullback bot is not set up."
-    if mode == "off":
-        return "The pullback bot is already off."
-    await c.pool.execute(
-        "UPDATE bot_config SET mode = 'off', updated_by = $1, updated_at = now() WHERE id = 1",
-        c.actor,
-    )
-    await record(c, "pause_strategy", "pullback", f"pullback bot off (was {mode}): {reason}",
-                 {"mode": mode}, {"mode": "off"})  # fmt: skip
-    await _act_alert(c, "strategy:pullback", "JARVIS switched the pullback bot off",
-                     f"{reason}. No new trades from it; open ones keep their stops. Undo: the"
-                     " Jarvis screen (or the Bot page).", "important")  # fmt: skip
-    return f"The pullback bot is off (was {mode}; change #{c.change})."
-
-
 async def pause_strategy(c: Ctx, a: dict[str, Any]) -> str:
     from engine.common.trading.edge import NO_SWITCH
 
@@ -1737,10 +1443,8 @@ async def pause_strategy(c: Ctx, a: dict[str, Any]) -> str:
     reason = str(a.get("reason") or "").strip()[:200]
     if len(reason) < 5:
         return "Refused: give the reason (the evidence) for the pause."
-    if name in BOT_NAMES:
-        return await _pause_bot(c, reason)
     if name in NO_SWITCH:
-        return f"{name} has no strategy switch: use pause_autopilot / your book instead."
+        return f"{name} has no strategy switch: your own book is switched on the Jarvis screen."
     paused = await c.pool.fetchval("SELECT paused FROM strategies WHERE name = $1", name)
     if paused is None:
         return f"No strategy {name!r}."
@@ -1815,13 +1519,13 @@ async def _store_proposal(c: Ctx, kind: str, sym: str, args: dict[str, Any], tit
 TOOLS: tuple[Tool, ...] = (
     Tool("market", "read", "Price, % changes, ranges, 4h trend, value area and recent setups for"
          " one symbol: the analyst's market snapshot.", _obj({"symbol": SYM}, ["symbol"]), market),
-    Tool("positions", "read", "Live Delta positions and open bot / autopilot trades (paper and"
-         " live).", _obj(), positions),
-    Tool("trades", "read", "Closed bot / autopilot trades with R, exit reason and lesson.",
+    Tool("positions", "read", "Live Delta positions and open bot trades (paper and live).",
+         _obj(), positions),
+    Tool("trades", "read", "Closed bot trades with R, exit reason and lesson.",
          _obj({"symbol": SYM, "days": {"type": "integer", "minimum": 1, "maximum": 30}}), trades),
-    Tool("autopilot", "read", "Autopilot books (mode, risk, pause, today / week results) and the"
-         " playbook per setup with paper results and the 90-day replay. Use it for how the books"
-         " are doing.", _obj(), autopilot),
+    Tool("bots", "read", "Every bot: on (paper / live) or off, and its results today and over 7"
+         " and 30 days in R. Use it for how the bots are doing and which are running.",
+         _obj(), bots),
     Tool("key_levels", "read", "Strong support / resistance learned from 60 days of prices.",
          _obj({"symbol": SYM}, ["symbol"]), key_levels),
     Tool("journal", "read", "The market journal: the analyst's 15-minute calls and how often they"
@@ -1863,10 +1567,9 @@ TOOLS: tuple[Tool, ...] = (
          " after fees, trades a week, which members are trading or paused, and beside it the paper"
          " record of the STRONG alerts; each bot with its worst-drop check (broken or unlucky).",
          _obj({"days": {"type": "integer", "minimum": 1, "maximum": 365}}), quality_book),
-    Tool("old_years", "read", "How the app's own bots (MTF trend, OB bands, OB zones, autopilot,"
-         " Confluence, missed ideas, FRVP, smart money, Club) did on bitcoin from 2020 to 2023,"
-         " years they were not tuned on: R per trade by year, which lost every year, and which of"
-         " those are still trading. Use it for: which bots to pause, why the bots lose.",
+    Tool("old_years", "read", "How the app's own bots (OB bands, OB zones) did on bitcoin from 2020"
+         " to 2023, years they were not tuned on: R per trade by year, which lost every year, and"
+         " which of those are still trading. Use it for: which bots to pause, why the bots lose.",
          _obj(), old_years),
     Tool("idea_desk", "read", "Claude's idea desk: the strategies it invented from the charts, what"
          " each trades, its test on older and recent prices, its paper record, how sure it is that"
@@ -1922,11 +1625,11 @@ TOOLS: tuple[Tool, ...] = (
          _obj({"symbol": SYM}), regime),
     Tool("circuit_breaker", "read", "Should new risk be taken today? Realized R vs the daily"
          " loss, losing-streak cooldown, weekly and monthly drawdown limits: TRADING_ALLOWED /"
-         " COOLDOWN / HALTED with until when. scope autopilot (per book) or all strategies.",
-         _obj({"symbol": SYM, "scope": {"type": "string", "enum": ["autopilot", "all"]}}),
+         " COOLDOWN / HALTED with until when. scope all (every bot) or mine (your own book).",
+         _obj({"symbol": SYM, "scope": {"type": "string", "enum": ["all", "mine"]}}),
          circuit_breaker),
     Tool("why_no_trades", "read", "Why trades were or were not taken on a symbol in the last"
-         " hours: kill switch, bot and strategies on / off, autopilot book and its decision log,"
+         " hours: kill switch, bots on / off,"
          " trades opened, orders Risk refused, guard blocks, strategy skips, idea alerts. Call it"
          " FIRST for 'why no trades / orders' questions.",
          _obj({"symbol": SYM, "hours": {"type": "integer", "minimum": 1, "maximum": 168}}),
@@ -1984,19 +1687,12 @@ TOOLS: tuple[Tool, ...] = (
          " Rules only, free; a first read before the deeper tools.",
          _obj({"symbol": SYM, "minutes": {"type": "integer", "minimum": 1, "maximum": 240}},
               ["symbol"]), chart_story),
-    Tool("club", "read", "The clubbed strategy (club_pullback): the one combination of the"
-         " platform's own signals that held up when all of them were tested together. A 30m"
-         " confluence idea counts only with the 4h trend (close vs EMA 50) and after the 4h"
-         " smart money structure broke against it (a deep pullback). Says where the two inputs"
-         " stand now, which side would qualify, and its backtest and paper record. Paper only:"
-         " it places nothing.",
-         _obj({"symbol": SYM}, ["symbol"]), club),
     Tool("debates", "read", "The bull vs bear debates the owner asked for from the chart: each"
          " plan, your verdict (AGREE / CAUTION / DISAGREE) and what the price did next (target,"
          " stop or expired after 3 days, in R), with how often AGREE and DISAGREE were right."
          " Use it before leaning on your own debate verdicts.",
          _obj({"limit": {"type": "integer", "minimum": 1, "maximum": 30}}, []), debates),
-    Tool("coach", "read", "Habits and discipline review (not book results: that is autopilot)"
+    Tool("coach", "read", "Habits and discipline review (not each bot's results: that is bots)"
          " of closed trades (default 30 days): results by setup,"
          " session, side, weekday; behaviour flags with evidence (revenge entries, winners"
          " given back, losses past the stop, size creep); next-session operating rules.",
@@ -2010,7 +1706,7 @@ TOOLS: tuple[Tool, ...] = (
          " smc_glossary (what BOS, CHoCH, FVG, sweeps, premium / discount, OB mean, as the"
          " chart's guide says).",
          _obj({"name": {"type": "string", "enum": list(PLAYBOOKS)}}, ["name"]), playbook),
-    Tool("my_book", "read", "YOUR OWN book (strategy jarvis, not the autopilot): paper or live,"
+    Tool("my_book", "read", "YOUR OWN book (strategy jarvis): paper or live,"
          " the paper record and the live-readiness checks, live results, results by setup, open"
          " trades, and how right your second opinions on other bots' trades were.", _obj(),
          my_book),
@@ -2022,18 +1718,14 @@ TOOLS: tuple[Tool, ...] = (
                "text": {"type": "string"}, "evidence": {"type": "string"}, "symbol": SYM,
                "check": CHECK},
               ["kind", "text"]), remember),
-    Tool("pause_autopilot", "safe", "Pause one autopilot book (no new trades) for 1-24 hours."
-         " Takes risk away only; open trades keep their stops. Use on a bad streak or a"
-         " dangerous market.", _obj({"symbol": SYM, "hours": {"type": "number", "minimum": 1,
-         "maximum": 24}, "reason": {"type": "string"}}, ["symbol", "reason"]), pause_autopilot),
     Tool("kill_switch", "safe", "Emergency: block ALL new orders (kill switch on). Open positions"
          " and their stops are left alone: closing them is the owner's own button. Only for a"
          " real danger (runaway losses, an agent misbehaving, orders failing). The owner"
          " releases it.",
          _obj({"reason": {"type": "string"}}, ["reason"]), kill_switch),
-    Tool("backtest_all", "safe", "Backtest EVERY strategy (the four bot strategies with their"
-         " saved settings, the autopilot's setups, FRVP POC retests, Confluence, Confluence"
-         " STRONG and the missed-idea strategies) on BTCUSD and XAUTUSD, on years of Bybit"
+    Tool("backtest_all", "safe", "Backtest EVERY strategy (the bots with their saved settings,"
+         " Confluence with room) and every kind of idea alert (Confluence, FRVP POC, missed"
+         " ideas, smart money) on BTCUSD and XAUTUSD, on years of Bybit"
          " history (source bybit, default 2 years, up to 3) or Delta's own"
          " candles (source delta, up to 2 years). Use when the owner asks to backtest / test the"
          " strategies. Runs in the background for a few minutes, places no orders; the result"
@@ -2059,17 +1751,8 @@ TOOLS: tuple[Tool, ...] = (
                "what": {"type": "string", "description": "what to change and why, concrete"},
                "done_when": {"type": "string", "description": "how to tell it works"}},
               ["title", "what"]), request_code_change),
-    Tool("book_settings", "paper", "Tune a PAPER autopilot book by the evidence: risk per trade,"
-         " trades a day, daily loss cap (at most half / double per change), mode paper or off,"
-         " resume after a pause. On a LIVE book only less risk (lower values, back to paper,"
-         " off). Logged; the owner can undo it.",
-         _obj({"symbol": SYM, "risk_usd": {"type": "number"},
-               "max_trades_day": {"type": "integer"}, "daily_loss_r": {"type": "number"},
-               "mode": {"type": "string", "enum": ["paper", "off"]},
-               "resume": {"type": "boolean"}, "reason": {"type": "string"}},
-              ["symbol", "reason"]), book_settings),
-    Tool("take_trade", "trade", "Take a trade in YOUR OWN book (strategy jarvis, not the"
-         " autopilot) when you see a setup you would stake money on: a strong key level holding"
+    Tool("take_trade", "trade", "Take a trade in YOUR OWN book (strategy jarvis)"
+         " when you see a setup you would stake money on: a strong key level holding"
          " or breaking, a pullback in the 4h trend, a pattern with evidence. The book is PAPER"
          " (practice) unless the owner turned it LIVE after your record passed readiness; then"
          " this sends a REAL order through Risk -> Execution (small caps, testnet unless the owner"
@@ -2086,28 +1769,18 @@ TOOLS: tuple[Tool, ...] = (
                "reason": {"type": "string", "description": "why, in one or two sentences"},
                "confidence": {"type": "number", "minimum": 0, "maximum": 1}},
               ["symbol", "side", "stop", "target", "setup", "reason"]), take_trade),
-    Tool("hold_setup", "paper", "Hold one setup type off on one book for 1-168 hours (e.g. gold"
-         " pullbacks before London), or release your hold (paper books). The nightly playbook is"
-         " kept; the hold sits on top. Logged; the owner can undo it.",
-         _obj({"symbol": SYM, "setup": {"type": "string", "enum": list(SETUP_LIST)},
-               "action": {"type": "string", "enum": ["hold", "release"]},
-               "hours": {"type": "number", "minimum": 1, "maximum": 168},
-               "reason": {"type": "string"}}, ["symbol", "setup", "reason"]), hold_setup),
     Tool("paper_undo", "paper", "Undo one change of the daily paper tuner (id from"
          " paper_changes): the strategy's PAPER settings from before it come back, and the tuner"
          " does not make that change again for 30 days. Live settings are never touched. Logged;"
          " the owner can undo it.",
          _obj({"id": {"type": "integer", "minimum": 1}, "reason": {"type": "string"}},
               ["id", "reason"]), paper_undo),
-    Tool("propose", "propose", "Ask the OWNER for what only they may do: go_live (a paper book"
-         " that passed readiness), live_risk (higher risk / caps on a live book), resume (a"
-         " paused live book). Puts a card on their screen and in Mattermost; they approve with"
-         " a code or reject. Changes nothing by itself.",
-         _obj({"kind": {"type": "string", "enum": ["go_live", "live_risk", "resume",
-                                                    "risk_limits", "plan_off"]},
+    Tool("propose", "propose", "Ask the OWNER for what only they may do: risk_limits (a looser"
+         " guard value), plan_off (trail or part profit off for a position). Puts a card on"
+         " their screen and in Mattermost; they approve with a code or reject. Changes nothing by"
+         " itself.",
+         _obj({"kind": {"type": "string", "enum": ["risk_limits", "plan_off"]},
                "symbol": SYM, "why": {"type": "string"}, "evidence": {"type": "string"},
-               "risk_usd": {"type": "number"}, "max_trades_day": {"type": "integer"},
-               "daily_loss_r": {"type": "number"},
                "changes": {"type": "object", "description": "risk_limits: guard -> new value"
                            f" ({', '.join(GUARD_KEYS)})"},
                "position": {"type": "string", "description": "plan_off: the position's symbol"},

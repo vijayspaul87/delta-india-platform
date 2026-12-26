@@ -46,7 +46,7 @@ async def test_confluence_ideas_with_paper_results(api):
     assert won["strong"] is True and won["score"] == 7
     assert won["paper"]["result"] == "tp" and won["paper"]["r"] == 2.0
     assert Decimal(str(won["paper"]["pnl_usd"])) == 10
-    assert {"confluence", "confluence_strong", "missed_near"} <= set(r["strategies"])
+    assert set(r["strategies"]) == {"confluence_wide", "conviction"}  # the ones with a switch
     assert {i["type"] for i in ideas} == {"confluence"}
     # a near miss shows with the rest, and alone with ?type=
     await _idea(pool, 4000, "sell", False, 0.2, kind="signal.near")

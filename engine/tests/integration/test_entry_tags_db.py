@@ -59,7 +59,7 @@ async def test_board_verdict_and_jarvis_reads_it(pg_pool, bus):
 
 async def test_a_trade_with_the_entry_as_target_is_refused(pg_pool, bus):
     x = Decimal
-    args = (pg_pool, bus, "mtf_trend", "BTCUSD", "sell", 1)
+    args = (pg_pool, bus, "ob_bands", "BTCUSD", "sell", 1)
     assert await open_paper_trade(*args, x(100), x(105), x(100), "bad1") is None
     assert await open_paper_trade(*args, x(100), x(100), x(90), "bad2") is None
 

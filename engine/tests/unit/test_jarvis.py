@@ -17,7 +17,6 @@ def test_tools_only_read_take_risk_away_tune_paper_trade_own_book_or_ask():
     by = {tier: {t.name for t in T.TOOLS if t.tier == tier} for tier in T.TIERS}
     assert by["safe"] == {
         "remember",
-        "pause_autopilot",
         "kill_switch",
         "suggest_build",
         "backtest_all",
@@ -60,7 +59,7 @@ def test_tools_only_read_take_risk_away_tune_paper_trade_own_book_or_ask():
     for w in ("order_intents", "Execution", "UPDATE strategies", "INSERT INTO strategies"):
         assert w not in lab_src, w
     assert by["paper"] == {
-        "book_settings", "hold_setup", "paper_undo", "test_strategy_idea"}  # fmt: skip
+        "paper_undo", "test_strategy_idea"}  # fmt: skip
     assert by["trade"] == {"take_trade"}  # its own book; live only when the owner said so
     assert by["propose"] == {"propose", "request_code_change"}
     # code changes: Jarvis only drafts; sending, merging and deploying are the owner's (API)
@@ -72,16 +71,13 @@ def test_tools_only_read_take_risk_away_tune_paper_trade_own_book_or_ask():
     for t in T.TOOLS:
         assert not any(w in t.name for w in words), t.name
         assert t.spec()["input_schema"]["additionalProperties"] is False
-    # nothing can set a book live: book_settings' mode is paper / off only
-    mode = T.BY_NAME["book_settings"].schema["properties"]["mode"]
-    assert mode["enum"] == ["paper", "off"]
     # its own trades: no mode, size or risk argument; the book's switch decides
     assert not {"mode", "size", "risk_usd"} & set(T.BY_NAME["take_trade"].schema["properties"])
 
     from engine.jarvis import book
 
     src = inspect.getsource(book)
-    # its only order path: the autopilot's live desk (an intent through Risk -> Execution),
+    # its only order path: the live desk (livedesk.py: an intent through Risk -> Execution),
     # with its own origin; never a modify / cancel / close, never another strategy's trade
     for w in ("Execution(", "Action.", "CLOSE_POSITION", "MODIFY", "cancel", "withdraw"):
         assert w not in src, w
@@ -126,11 +122,11 @@ def test_which_events_deserve_a_thought():
     assert triggers.match("watch.status", {"title": "x"}) is None
     win = {"title": "PAPER BTCUSD tp", "pnl": "12.5", "mode": "paper"}
     assert triggers.match("bot.close", win) is None  # paper wins: the reviewer covers them
-    loss = triggers.match("bot.close", {"title": "AUTOPILOT PAPER BTCUSD stop: -1R", "pnl": -5})
+    loss = triggers.match("bot.close", {"title": "PAPER BTCUSD stop: -1R", "pnl": -5})
     assert loss and loss.name == "trade_lost" and not loss.deep
     live = triggers.match("bot.close", {"title": "LIVE BTCUSD tp", "pnl": 20, "mode": "live"})
     assert live and live.name == "trade_closed_live" and live.deep
-    assert triggers.match("autopilot.demote", {"title": "x"}).deep  # type: ignore[union-attr]
+    assert triggers.match("strategy.paused", {"title": "x"}).deep  # type: ignore[union-attr]
     assert triggers.match("news.major", {"title": "x"}) is None
     news = triggers.match("news.major", {"title": "War", "critical": True})
     assert news and not news.deep and "mm_actions" not in news.prompt
@@ -141,7 +137,7 @@ def test_setup_and_chart_triggers():
     paper = triggers.match(
         "bot.open",
         {
-            "title": "PAPER LONG 1 BTCUSD @ 50000 · Autopilot",
+            "title": "PAPER LONG 1 BTCUSD @ 50000 · OB bands",
             "symbol": "BTCUSD",
             "mode": "paper",
             "stop_loss": "49500",
@@ -180,7 +176,7 @@ def test_setup_and_chart_triggers():
 
 
 def test_chart_watch_rules():
-    from engine.autopilot.levels import Level
+    from engine.analysis.keylevels import Level
     from engine.jarvis import watch
 
     assert watch.move_pct([100.0]) is None and round(watch.move_pct([100.0, 99.4]) or 0, 6) == -0.6
@@ -197,10 +193,13 @@ def test_learning_checks_confidence_and_verdicts():
     assert learn.clean({"expect": "maybe"}) is None and learn.clean("x") is None
     spec = learn.clean({"expect": "loses", "symbol": "BTCUSD", "setup": "nope", "side": "sell",
                         "hour_from": 6, "hour_to": 9, "extra": 1})  # fmt: skip
-    assert spec == {"expect": "loses", "symbol": "BTCUSD", "side": "sell",
+    assert spec == {"expect": "loses", "strategy": "all", "symbol": "BTCUSD", "side": "sell",
                     "hour_from": 6, "hour_to": 9}  # fmt: skip
     assert "hour_from" not in learn.clean({"expect": "wins", "hour_from": 6})
-    assert learn.describe(spec) == "autopilot BTCUSD sells 06-09 UTC lose"
+    assert learn.describe(spec) == "every bot BTCUSD sells 06-09 UTC lose"
+    # one saved before the autopilot was removed still means that bot
+    old = {k: v for k, v in spec.items() if k != "strategy"}
+    assert learn.describe(old) == "autopilot BTCUSD sells 06-09 UTC lose"
     assert learn.confidence(0, 0) == 0.5 and learn.confidence(20, 18) == round(19 / 22, 4)
     assert learn.verdict(learn.confidence(20, 18), 20) == "rule"
     assert learn.verdict(learn.confidence(19, 19), 19) == "pattern"  # not enough trades yet

@@ -813,16 +813,10 @@ async def _queue(st: AppState, data: dict[str, Any], who: str) -> str:
 
 
 async def _bot_apply(st: AppState, changes: dict[str, Any], who: str) -> str:
-    sets, vals = [], []
-    for k in ("mode", "risk_usd", "max_trades_day"):
-        if k in changes:
-            vals.append(Decimal(str(changes[k])) if k == "risk_usd" else changes[k])
-            sets.append(f"{k} = ${len(vals)}")
-    vals.append(f"mattermost:{who}")
     await st.pool.execute(
-        f"UPDATE bot_config SET {', '.join(sets)}, updated_by = ${len(vals)},"  # noqa: S608
-        " updated_at = now() WHERE id = 1",
-        *vals,
+        "UPDATE bot_config SET risk_usd = $1, updated_by = $2, updated_at = now() WHERE id = 1",
+        Decimal(str(changes["risk_usd"])),
+        f"mattermost:{who}",
     )
     await audit(st.pool, f"mattermost:{who}", "bot.config", None, details=changes)
     text = ", ".join(f"{k.replace('_', ' ')} {v}" for k, v in changes.items())
@@ -830,7 +824,7 @@ async def _bot_apply(st: AppState, changes: dict[str, Any], who: str) -> str:
         ALERTS,
         "bot.config",
         {
-            "severity": "critical" if changes.get("mode") == "live" else "important",
+            "severity": "important",
             "agent": "bot.config",
             "title": f"Bot changed: {text}",
             "by": f"mattermost:{who}",
@@ -874,46 +868,39 @@ async def _bot_command(st: AppState, args: list[str], who: str) -> dict[str, Any
         title, body, payload = await build_weekly(st.pool, datetime.now(UTC))
         msg = alert_message("important", "summary.weekly", title, body, payload)
         return {"response_type": "ephemeral", **msg}
-    if args[:1] in (["off"], ["paper"]):  # less risk: at once
-        return {"response_type": "in_channel", "text": await _bot_apply(st, {"mode": args[0]}, who)}
+    if args[:1] in (["off"], ["paper"], ["live"], ["trades"]):
+        return _private(
+            "The pullback bot was removed, so there is nothing to switch here. Each bot has its"
+            " own switch on the Bot page (Strategies)."
+        )
     changes: dict[str, Any] = {}
-    if args[:1] == ["live"]:
-        changes = {"mode": "live"}
-    elif args[:1] in (["risk"], ["trades"]) and len(args) == 2:
+    if args[:1] == ["risk"] and len(args) == 2:
         try:
             n = Decimal(args[1])
         except ArithmeticError:
-            return _private("Use: /bot risk 5 or /bot trades 3")
-        key = "risk_usd" if args[0] == "risk" else "max_trades_day"
-        if n <= 0 if key == "risk_usd" else n < 0:
+            return _private("Use: /bot risk 5")
+        if not n.is_finite() or n <= 0:
             return _private("Use a positive number.")
-        changes = {key: str(n) if key == "risk_usd" else int(n)}  # JSON-safe
-        if Decimal(str(changes[key])) <= Decimal(str(cfg[key])):  # lowering: at once
+        changes = {"risk_usd": str(n)}  # JSON-safe
+        if n <= Decimal(str(cfg["risk_usd"])):  # lowering: at once
             return {"response_type": "in_channel", "text": await _bot_apply(st, changes, who)}
     elif args and args[0] not in ("status",):
         return _private(
-            "Use: /bot · /bot off · /bot paper · /bot live"
-            " · /bot risk 5 ($ risked per trade) · /bot trades 3 (live trades a day)"
-            " · /bot report [week|month]"
+            "Use: /bot · /bot risk 5 ($ risked per paper trade) · /bot report [week|month]"
             " · /bot week"
         )
-    if changes:  # going live or raising a cap: the authenticator code first
+    if changes:  # raising the risk: the authenticator code first
         akey = await action_key(st.bus)
         tok = sign(akey, {"a": "confirm_bot", "changes": changes}, 600)
         await st.bus.redis.set(f"{st.bus.prefix}mm:pending:bot", tok, ex=600)
         text = ", ".join(f"{k.replace('_', ' ')} {v}" for k, v in changes.items())
-        warn = (
-            " **Real money:** the bot will place orders by itself (through Risk)."
-            if changes.get("mode") == "live"
-            else ""
-        )
         return {
             "response_type": "ephemeral",
             "attachments": [
                 {
-                    "color": "#D93F3F" if changes.get("mode") == "live" else "#F0883E",
+                    "color": "#F0883E",
                     "title": f":robot_face: Change the bot: {text}?",
-                    "text": f"Needs your authenticator code.{warn} Or type `/bot confirm <code>`.",
+                    "text": "Needs your authenticator code. Or type `/bot confirm <code>`.",
                     "actions": [
                         button(
                             "Confirm with code",
@@ -926,22 +913,7 @@ async def _bot_command(st: AppState, args: list[str], who: str) -> dict[str, Any
             ],
         }
     s = await bot.status()
-    mode = cfg["mode"]
-    badge = {
-        "off": ":white_circle: OFF",
-        "paper": ":large_blue_circle: PAPER (no orders)",
-        "live": ":red_circle: LIVE (real orders)",
-    }[mode]
-    lines = [
-        f"**Mode:** {badge}",
-        f"**Caps:** ${cfg['risk_usd']} risk per trade · {cfg['max_trades_day']} trades / day"
-        + (
-            f" · READY + limit entries (wait {cfg.get('limit_wait_min', 15)} min)"
-            if cfg.get("limit_entries")
-            else " · READY entries"
-        )
-        + " · one trade per symbol · Risk page daily loss",
-    ]
+    lines = [f"**Risk per paper trade:** ${cfg['risk_usd']} (at most 1 % of equity)"]
     for m in ("paper", "live"):
         x = s[m]
         if x["closed"] or x["today"]:
@@ -968,7 +940,7 @@ async def _bot_command(st: AppState, args: list[str], who: str) -> dict[str, Any
     from engine.strategies.registry import STRATEGY_NAMES as names
 
     lines.append(
-        "**Other strategies on:** "
+        "**Bots on:** "
         + (
             ", ".join(
                 f"{names.get(r['name'], r['name'])}"
@@ -983,16 +955,13 @@ async def _bot_command(st: AppState, args: list[str], who: str) -> dict[str, Any
         "**Bot engine:** "
         + (":large_green_circle: running" if beat else ":red_circle: not reporting")
     )
-    lines.append(
-        "_/bot off · /bot paper · /bot live · /bot risk 5 ($ risked per trade)"
-        " · /bot trades 3 (live trades a day)_"
-    )
+    lines.append("_/bot risk 5 ($ risked per paper trade) · /bot report [week|month] · /bot week_")
     return {
         "response_type": "ephemeral",
         "attachments": [
             {
-                "color": {"off": "#8B949E", "paper": "#3B82F6", "live": "#D93F3F"}[mode],
-                "title": ":robot_face: Auto-trading bot",
+                "color": "#3B82F6",
+                "title": ":robot_face: Trading bots",
                 "text": "\n".join(lines),
             }
         ],

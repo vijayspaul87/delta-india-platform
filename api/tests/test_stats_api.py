@@ -62,7 +62,7 @@ async def test_edges_lists_strategies_against_their_record(api):
     await api.pool.executemany(
         "INSERT INTO bot_trades (mode, strategy, symbol, side, size, entry, stop_loss,"
         " take_profit, risk_usd, setup_id, closed_at, r_mult, result)"
-        " VALUES ('paper', 'ob_retest', 'BTCUSD', 'buy', 1, 50000, 49700, 51000, 10, 'x',"
+        " VALUES ('paper', 'ob_zones_7m', 'BTCUSD', 'buy', 1, 50000, 49700, 51000, 10, 'x',"
         " now() - make_interval(hours => $1), $2, 'sl')",
         [(i, -1.0 if i < 20 else 1.0) for i in range(60)],
     )
@@ -71,7 +71,7 @@ async def test_edges_lists_strategies_against_their_record(api):
     d = (await api.c.get("/stats/edges")).json()
     assert d["mode"] == "alert" and d["recent"] == 20
     (row,) = d["strategies"]
-    assert row["strategy"] == "ob_retest" and row["fading"] is True and row["recent_r"] == -1.0
+    assert row["strategy"] == "ob_zones_7m" and row["fading"] is True and row["recent_r"] == -1.0
     assert row["flagged"] is None and row["skipped"] is False
 
 

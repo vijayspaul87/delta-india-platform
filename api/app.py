@@ -122,7 +122,6 @@ def create_app(
 
     from api.routes import (
         auth,
-        autopilot,
         backtests,
         bot,
         brackets,
@@ -162,7 +161,6 @@ def create_app(
     app.include_router(deploy.router)
     app.include_router(brackets.router)
     app.include_router(bot.router)
-    app.include_router(autopilot.router)
     app.include_router(reviews.router)
     app.include_router(checkins.router)
     app.include_router(jarvis.router)

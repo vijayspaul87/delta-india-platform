@@ -15,7 +15,7 @@ two reasons not to open a new trade, from the Risk page.
     rising, no new short until a 15m lower high forms (the bounce has ended); the same upside
     down in a 4h uptrend: after such a drop from the swing high with falling 15m highs, no
     new long until a 15m higher low.
-- Lab verdict (`lab_guard`): a strategy (or autopilot setup) that the latest backtest run
+- Lab verdict (`lab_guard`): a strategy that the latest backtest run
   on this symbol (within LAB_MAX_AGE_D days) judged losing, in both halves of the period,
   opens nothing new on that symbol until a later run says otherwise. Its blocked signals
   are still logged and scored, so it keeps being measured.
@@ -46,12 +46,6 @@ SWING_BARS = 96  # the swing low: the lowest 15m low of the last day
 PIVOT = 2  # a 15m pivot high / low: higher / lower than 2 bars either side
 RESOLVE_H = 72  # a blocked signal that hit neither stop nor target in 3 days: none
 LAB_MAX_AGE_D = 30  # a backtest run older than this no longer stops anything
-# autopilot setup -> its row in the backtest lab (the idea types are tested as the bot's idea
-# strategies; the OB zone idea has no row of its own)
-LAB_SETUP = {"retest": "missed_retest", "failed": "missed_failed", "confluence": "confluence",
-             "frvp": "frvp_poc", "filtered": "missed_near", "reversal": "missed_reversal",
-             "pullback": "pullback", "countertrend": "countertrend"}  # fmt: skip
-LAB_AUTOPILOT = ("pullback", "countertrend")  # rows the lab tests as the autopilot's own
 
 
 async def news_blackout(pool: Any, lim: RiskLimits, now: datetime) -> str | None:
@@ -277,14 +271,9 @@ async def side_guard(pool: Any, symbol: str, side: str, now: datetime) -> str | 
     )
 
 
-async def lab_guard(
-    pool: Any, key: str, symbol: str, now: datetime, autopilot: bool = False
-) -> str | None:
+async def lab_guard(pool: Any, key: str, symbol: str, now: datetime) -> str | None:
     """Why the backtest lab says no to this strategy on this symbol, or None. `key` is the
-    lab's strategy key; autopilot rows (its own pullback / counter-trend replay) only match
-    with autopilot=True (the bot has a 'pullback' strategy too)."""
-    if autopilot != (key in LAB_AUTOPILOT):
-        return None
+    lab's strategy key."""
     r = await pool.fetchrow(
         "SELECT b.id, b.days, b.source, x.row FROM jarvis_backtests b,"
         " jsonb_array_elements(b.rows) x(row)"

@@ -7,7 +7,7 @@ from engine.strategies.registry import SCHEMAS
 
 def test_the_file_and_the_verdicts():
     rows = O.record()["rows"]
-    assert set(SCHEMAS) | {"autopilot", "confluence", "club_pullback", "smc_15m"} <= set(rows)
+    assert set(SCHEMAS) <= set(rows)
     for r in rows.values():
         assert list(r["years"]) == ["2020", "2021", "2022", "2023"]
         assert sum(n for n, _ in r["years"].values()) == r["trades"]
@@ -22,17 +22,12 @@ def test_the_file_and_the_verdicts():
 async def test_who_is_still_trading(pg_pool, bus):
     b = await O.board(pg_pool)
     rows = {r["strategy"]: r for r in b["rows"]}
-    assert "confluence" in b["losers_on"] and rows["confluence"]["on"]
-    assert rows["missed_near"]["on"] is False and rows["smc_240m"]["on"] is None
-    assert "mtf_trend" not in b["losers_on"]
-    await pg_pool.execute("UPDATE strategies SET paused = true WHERE name = 'confluence'")
-    await pg_pool.execute(
-        "INSERT INTO autopilot_books (symbol, mode) VALUES ('BTCUSD', 'live')"
-        " ON CONFLICT (symbol) DO UPDATE SET mode = 'live'"
-    )
-    b = await O.board(pg_pool)
-    rows = {r["strategy"]: r for r in b["rows"]}
-    assert "confluence" not in b["losers_on"]
-    assert rows["autopilot"]["live"] and "autopilot" in b["losers_on"]
+    assert set(rows) >= set(SCHEMAS)
+    assert not {"autopilot", "mtf_trend", "confluence", "smc_60m"} & set(rows)  # removed bots
+    assert rows["ob_bands"]["on"] and not rows["ob_bands"]["live"]
+    await pg_pool.execute("UPDATE strategies SET paused = true WHERE name = 'ob_bands'")
+    await pg_pool.execute("UPDATE strategies SET state = 'live' WHERE name = 'ob_zones_7m'")
+    rows = {r["strategy"]: r for r in (await O.board(pg_pool))["rows"]}
+    assert not rows["ob_bands"]["on"] and rows["ob_zones_7m"]["live"]
     _, text, ok = await T.run_tool(T.Ctx(pg_pool, bus, None), "old_years", {})
-    assert ok and "lost every year" in text and "pause_strategy" in text
+    assert ok and "(ob_bands)" in text and "autopilot" not in text

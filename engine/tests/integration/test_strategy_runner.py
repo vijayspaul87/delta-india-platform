@@ -61,7 +61,7 @@ async def world(pg_pool, bus, monkeypatch):
     }  # fmt: skip
     await pool.execute(
         "UPDATE strategies SET state = 'paper', paused = false, params = $1::jsonb,"
-        " paper_params = $1::jsonb WHERE name = 'mtf_trend'",
+        " paper_params = $1::jsonb WHERE name = 'ob_bands'",
         jsonx.dumps(params).decode(),
     )
     script = Script()
@@ -95,13 +95,13 @@ async def intents(pool):
 
 
 async def state(pool):
-    raw = await pool.fetchval("SELECT state FROM strategy_state WHERE name = 'mtf_trend'")
+    raw = await pool.fetchval("SELECT state FROM strategy_state WHERE name = 'ob_bands'")
     return RunState.load(raw)
 
 
 async def events(pool):
     return [r["kind"] for r in await pool.fetch(
-        "SELECT kind FROM strategy_events WHERE name = 'mtf_trend' ORDER BY id")]  # fmt: skip
+        "SELECT kind FROM strategy_events WHERE name = 'ob_bands' ORDER BY id")]  # fmt: skip
 
 
 async def done(pool, intent_id, order_id):
@@ -125,7 +125,7 @@ async def set_position(pool, size):
 async def add_order(pool, oid, state="open", stop=None):
     await pool.execute(
         "INSERT INTO orders (id, origin, symbol, side, order_type, size, state, stop_price, raw)"
-        " VALUES ($1, 'strategy:mtf_trend', 'ETHUSD', 'sell', 'market_order', 1, $2, $3, '{}')"
+        " VALUES ($1, 'strategy:ob_bands', 'ETHUSD', 'sell', 'market_order', 1, $2, $3, '{}')"
         " ON CONFLICT (id) DO UPDATE SET state = EXCLUDED.state",
         oid, state, stop,
     )  # fmt: skip
@@ -140,7 +140,7 @@ async def test_trade_life_entry_fill_stop_trail_exit(world):
     await r.cycle()
     ((origin, action, p),) = await intents(pool)
     # size: 0.5% of 10000 = 50 USD / (30 x 0.01) = 166 -> capped at 50 contracts
-    assert origin == "strategy:mtf_trend" and action == "place"
+    assert origin == "strategy:ob_bands" and action == "place"
     assert p["side"] == "buy" and p["size"] == 50 and p["kind"] == "limit"
     assert Decimal(p["limit_price"]) == 3000
     st = await state(pool)
@@ -244,7 +244,7 @@ async def test_no_entry_when_killed_paused_or_symbol_busy(world):
     # paused and flat: not looked at at all
     await pool.execute("DELETE FROM strategy_state")
     await set_position(pool, 0)
-    await pool.execute("UPDATE strategies SET paused = true WHERE name = 'mtf_trend'")
+    await pool.execute("UPDATE strategies SET paused = true WHERE name = 'ob_bands'")
     await r.cycle()
     assert await intents(pool) == []
 
@@ -263,7 +263,7 @@ async def test_no_entry_on_a_symbol_outside_trade_symbols(world):
 
 async def test_live_trade_is_recorded_in_the_ledger_and_breaker_pauses(world):
     r, pool, script, _ = world
-    await pool.execute("UPDATE strategies SET state = 'live_small' WHERE name = 'mtf_trend'")
+    await pool.execute("UPDATE strategies SET state = 'live_small' WHERE name = 'ob_bands'")
     bar0 = int(DAY.timestamp())
     script.by_bar[bar0] = ((1, "pullback", 2970.0, 0.0, 3000.0), 1, 10.0)
     await add_minutes(pool, DAY, 17)
@@ -294,7 +294,7 @@ async def test_live_trade_is_recorded_in_the_ledger_and_breaker_pauses(world):
         await pool.execute(
             "INSERT INTO bot_trades (mode, strategy, symbol, side, size, entry, stop_loss,"
             " take_profit, risk_usd, setup_id, opened_at, closed_at, result, pnl_usd)"
-            " VALUES ($1,'mtf_trend','ETHUSD','sell',1,3000,2970,3060,1,$2,now(),now(),'sl',-1)",
+            " VALUES ($1,'ob_bands','ETHUSD','sell',1,3000,2970,3060,1,$2,now(),now(),'sl',-1)",
             t["mode"], f"x{i}",
         )  # fmt: skip
     script.by_bar[bar0 + 900] = ((1, "pullback", 2970.0, 0.0, 3000.0), 1, 10.0)
@@ -310,7 +310,7 @@ async def test_no_entry_while_another_strategy_trades_the_symbol(world):
     never enters while another one has an order or a position there."""
     r, pool, script, _ = world
     await pool.execute(
-        "INSERT INTO strategy_state (name, state) VALUES ('ob_bands', $1::jsonb)",
+        "INSERT INTO strategy_state (name, state) VALUES ('ob_zones_7m', $1::jsonb)",
         jsonx.dumps({"symbol": "ETHUSD", "phase": "entry", "paper": False}).decode(),
     )
     script.by_bar[int(DAY.timestamp())] = ((1, "pullback", 2970.0, 0.0, 3000.0), 1, 10.0)
@@ -318,7 +318,7 @@ async def test_no_entry_while_another_strategy_trades_the_symbol(world):
     await r.cycle()
     assert await intents(pool) == [] and await events(pool) == ["skip"]
     why = await pool.fetchval("SELECT detail->>'why' FROM strategy_events WHERE kind = 'skip'")
-    assert why == "ob_bands already has an order or position on ETHUSD"
+    assert why == "ob_zones_7m already has an order or position on ETHUSD"
 
 
 async def test_no_entries_without_enough_history(world, monkeypatch):
@@ -354,7 +354,7 @@ async def test_paper_on_a_live_server_runs_the_live_steps_simulated(world):
     t = await paper_trade(pool)
     assert t["runner_managed"] and t["entry_kind"] == "limit" and t["filled_at"] is None
     # sized by risk like live (PAPER_CONTRACTS=1000 only caps it)
-    assert (t["mode"], t["strategy"], t["side"], t["size"]) == ("paper", "mtf_trend", "buy", 50)
+    assert (t["mode"], t["strategy"], t["side"], t["size"]) == ("paper", "ob_bands", "buy", 50)
     assert float(t["risk_usd"]) == 15  # 30 x 50 x 0.01
     assert (await state(pool)).phase == "entry"
     await r.cycle()  # the 00:15 candle reaches 3000: filled
@@ -422,12 +422,12 @@ async def test_paper_trades_use_the_paper_settings(world, monkeypatch):
     monkeypatch.setattr(r, "step", capture)
     await pool.execute(
         "UPDATE strategies SET state = 'paper', paused = false, params = $1::jsonb,"
-        " paper_params = $2::jsonb WHERE name = 'mtf_trend'",
+        " paper_params = $2::jsonb WHERE name = 'ob_bands'",
         json.dumps({"trail_atr": 6.0}),
         json.dumps({"trail_atr": 9.0}),
     )
     await r.cycle()
-    assert seen["mtf_trend"] == 9.0
-    await pool.execute("UPDATE strategies SET state = 'live' WHERE name = 'mtf_trend'")
+    assert seen["ob_bands"] == 9.0
+    await pool.execute("UPDATE strategies SET state = 'live' WHERE name = 'ob_bands'")
     await r.cycle()
-    assert seen["mtf_trend"] == 6.0
+    assert seen["ob_bands"] == 6.0

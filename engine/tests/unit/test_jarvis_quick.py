@@ -26,7 +26,7 @@ from engine.jarvis.quick import Quick, match
         ("how much did I make today", Quick("pnl")),
         ("how did the bots do today", Quick("trades")),
         ("win rate", Quick("trades")),
-        ("is the autopilot running", Quick("autopilot")),
+        ("is the autopilot running", Quick("bots")),
         ("btc key levels", Quick("levels", "BTCUSD")),
         ("where is support for gold", Quick("levels", "XAUTUSD")),
         ("any news?", Quick("news")),

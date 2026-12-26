@@ -54,7 +54,7 @@ async def test_news_blackout_and_breaker(pg_pool):
     await pg_pool.execute("UPDATE bot_trades SET mode = 'live'")
     why = await entry_block(pg_pool, LIM, "ob_zones_7m", "live", later)
     assert why and why.startswith("circuit breaker: 4 losses in a row")
-    assert await entry_block(pg_pool, LIM, "mtf_trend", "live", later) is None  # per strategy
+    assert await entry_block(pg_pool, LIM, "ob_bands", "live", later) is None  # per strategy
 
 
 async def loss(pool, sym, side, at, strategy="ob_zones_7m", pnl=-5, tag=""):
@@ -76,7 +76,7 @@ async def test_side_cooldown_after_three_losses_on_a_side(pg_pool):
     why = await side_guard(pg_pool, "BTCUSD", "buy", now)
     assert why and why.startswith("side cooldown: 3 losing BTCUSD longs")
     assert "until 15:00 UTC" in why
-    why = await entry_block(pg_pool, LIM, "mtf_trend", "paper", now, "BTCUSD", "buy")
+    why = await entry_block(pg_pool, LIM, "ob_zones_7m", "paper", now, "BTCUSD", "buy")
     assert why and why.startswith("side cooldown")  # paper too, any strategy
     assert await side_guard(pg_pool, "BTCUSD", "sell", now) is None  # the other side trades
     assert await side_guard(pg_pool, "XAUTUSD", "buy", now) is None  # per symbol
@@ -206,7 +206,6 @@ async def test_lab_verdict_pauses_what_the_backtest_proved_losing(pg_pool):
         lab_row("frvp_poc", "FRVP POC retest (2R)", "losing", -0.40, -0.36, -0.43, 467),
         lab_row("confluence", "Confluence (30m, 2R)", "losing", -0.16, -0.04, -0.28, 175),
         lab_row("ob_bands", "OB bands", "promising", 0.58, 0.73, 0.44, 93),
-        lab_row("pullback", "Autopilot: pullback in the 4h trend", "losing", -0.19, -0.14, -0.25),
         lab_row("missed_retest", "Missed: retest (2R)", "losing", -0.1, 0.05, -0.3),  # one half up
     ]
     await pg_pool.execute(
@@ -227,10 +226,7 @@ async def test_lab_verdict_pauses_what_the_backtest_proved_losing(pg_pool):
     assert await entry_block(pg_pool, LIM, "ob_bands", "paper", now, "BTCUSD", "buy") is None
     assert await lab_guard(pg_pool, "missed_retest", "BTCUSD", now) is None
     assert await lab_guard(pg_pool, "frvp_poc", "XAUTUSD", now) is None
-    assert await lab_guard(pg_pool, "mtf_trend", "BTCUSD", now) is None
-    # the autopilot's own pullback row stops only the autopilot (the bot has a 'pullback')
-    assert await entry_block(pg_pool, LIM, "pullback", "paper", now, "BTCUSD", "buy") is None
-    assert await lab_guard(pg_pool, "pullback", "BTCUSD", now, autopilot=True)
+    assert await lab_guard(pg_pool, "ob_zones_7m", "BTCUSD", now) is None
     # a newer run that no longer says losing lifts it; a run over 30 days old is ignored
     rows[0] = lab_row("frvp_poc", "FRVP POC retest (2R)", "not proven", 0.05, 0.1, 0.02)
     await pg_pool.execute(

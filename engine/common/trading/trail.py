@@ -18,7 +18,7 @@
 - `TrailManager.check` runs every reconciliation cycle and moves the position's stop-loss
   order on Delta through Risk -> Execution (origin "trail", a MODIFY like dragging the stop
   line on the chart). Positions a strategy holds are left to the strategy runner, which trails
-  them with the strategy's own settings; a live autopilot trade, to the autopilot.
+  them with the strategy's own settings.
 - Bot paper trades use the very same `trail_stop` on the same closed 1m candles (setups/bot.py).
 - Strategies trail only while the switch is on (paper and live).
 
@@ -210,28 +210,22 @@ class TrailManager:
         return out
 
     async def _bot_live(self, symbol: str) -> bool:
-        """A live bot trade (not the autopilot, which trails itself) holds this symbol."""
+        """A live bot trade holds this symbol."""
         return bool(
             await self.pool.fetchval(
-                "SELECT 1 FROM bot_trades WHERE mode = 'live' AND strategy <> 'autopilot'"
+                "SELECT 1 FROM bot_trades WHERE mode = 'live'"
                 " AND symbol = $1 AND closed_at IS NULL",
                 symbol,
             )
         )
 
     async def _strategy_holds(self, symbol: str) -> bool:
-        """A strategy or the live autopilot manages this position's stop itself."""
+        """A strategy manages this position's stop itself."""
         return bool(
             await self.pool.fetchval(
                 "SELECT 1 FROM strategy_state WHERE state->>'symbol' = $1"
                 " AND state->>'phase' IN ('entry', 'open', 'closing')"
                 " AND NOT coalesce((state->>'paper')::boolean, false)",
-                symbol,
-            )
-        ) or bool(
-            await self.pool.fetchval(
-                "SELECT 1 FROM bot_trades WHERE strategy = 'autopilot' AND mode = 'live'"
-                " AND symbol = $1 AND closed_at IS NULL",
                 symbol,
             )
         )

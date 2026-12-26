@@ -43,7 +43,7 @@ async def _products(pool: Any) -> dict[str, dict[str, Any]]:
 
 
 async def _trend_series(pool: Any, symbol: str, since: datetime) -> list[tuple[int, int]]:
-    """(4h bar close time, trend -1/0/1) with the autopilot's 4h rule (EMA 50/200)."""
+    """(4h bar close time, trend -1/0/1) with the 4h trend rule (EMA 50/200)."""
     p = OB_ZONES_7M_DEFAULTS
     rows = await pool.fetch(
         "SELECT date_bin(make_interval(mins => $3), ts, TIMESTAMPTZ '2000-01-01 00:00Z') AS b,"

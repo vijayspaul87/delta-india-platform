@@ -99,7 +99,6 @@ const AGENT_ABOUT: Record<string, string> = {
   alerts: "Sends alerts to Mattermost, push and ntfy",
   setups: "Finds trade setups on the charts (order-book signals, ideas)",
   news: "News, the economic calendar and the big-move alert",
-  autopilot: "Trades bitcoin and gold by its playbook (paper until you turn it live)",
   reviewer: "Writes an AI review of each closed trade",
 };
 
@@ -698,7 +697,7 @@ function Lab() {
   return (
     <Panel n="12" title="Backtest lab" testid="jv-lab">
       <p className="small muted">
-        Every strategy (the bot strategies with their saved settings, the autopilot's setups, FRVP retests, Confluence and the missed-idea strategies, as the bot paper-trades them) on bitcoin and gold, R per trade after
+        Every strategy (the bots with their saved settings, FRVP retests, Confluence and the missed-idea strategies, as the bot paper-trades them) on bitcoin and gold, R per trade after
         fees, judged by fixed rules. Or just ask Jarvis: "backtest all strategies". Places no orders.
       </p>
       <p className="small muted" data-testid="jv-lab-pause">
@@ -1378,8 +1377,7 @@ export function JarvisPage() {
                 </span>
                 <span className="mono">{m.price !== null ? fmt(m.price, 2) : "-"}</span>
                 <span className="small">
-                  {m.book ? m.book.toUpperCase() : "-"}
-                  {m.paused ? " · paused" : ""} · today {rText(m.today_r)}
+                  bots today {rText(m.today_r)}
                   {m.open ? ` · ${m.open} open` : ""}
                 </span>
                 {(() => {

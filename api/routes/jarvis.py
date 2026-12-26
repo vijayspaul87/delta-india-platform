@@ -26,7 +26,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
 from api.deps import Ctx, ctx
-from engine.autopilot.review import readiness
+from engine.analysis.record import readiness
 from engine.common import claudecli, claudeusage
 from engine.common.models import cost
 from engine.common.trading.killswitch import get_kill_state
@@ -65,7 +65,7 @@ CHART_RULE = (
     "\nThe owner asks from the {sym} chart ({res} candles) in the app: 'this chart', 'here',"
     " 'now', 'the price', 'buy or sell' are about {sym} unless they name another symbol. Read"
     " the chart with your tools before answering (chart_story first, then market, key_levels,"
-    " smc, big_players, club, odds, regime; pre_trade_check for a trade they describe). When"
+    " smc, big_players, odds, regime; pre_trade_check for a trade they describe). When"
     " they ask whether to buy or sell, give a clear call: BUY, SELL or WAIT, with an entry, a"
     " stop-loss and a target (and the R:R), the reasons, and what would prove it wrong. It is a"
     " suggestion for the owner to decide on: you place nothing. Keep it short enough to read in"
@@ -242,29 +242,24 @@ async def jarvis(c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
         " FROM jarvis_memory WHERE NOT retired"
         " ORDER BY (kind = 'rule') DESC, (check_spec IS NOT NULL) DESC, id DESC LIMIT 6"
     )
-    books = {
+    bots = {
         r["symbol"]: r
         for r in await pool.fetch(
-            "SELECT b.symbol, b.mode, b.paused_until, b.pause_reason,"
-            " (SELECT coalesce(sum(r_mult), 0) FROM bot_trades t WHERE t.strategy = 'autopilot'"
-            "  AND t.symbol = b.symbol AND t.closed_at >= $1) AS today_r,"
-            " (SELECT count(*) FROM bot_trades t WHERE t.strategy = 'autopilot'"
-            "  AND t.symbol = b.symbol AND t.closed_at IS NULL) AS open"
-            " FROM autopilot_books b",
+            "SELECT symbol, coalesce(sum(r_mult) FILTER (WHERE closed_at >= $1), 0) AS today_r,"
+            " count(*) FILTER (WHERE closed_at IS NULL) AS open FROM bot_trades"
+            " WHERE closed_at IS NULL OR closed_at >= $1 GROUP BY symbol",
             day,
         )
     }
     market = []
     for sym in T.SYMBOLS:
         m = await latest_mark(pool, sym, now)
-        b = books.get(sym)
+        b = bots.get(sym)
         market.append(
             {
                 "symbol": sym,
                 "price": _f(m.price) if m else None,
-                "book": b["mode"] if b else None,
-                "paused": bool(b and b["paused_until"] and b["paused_until"] > now),
-                "today_r": _f(b["today_r"]) if b else None,
+                "today_r": _f(b["today_r"]) if b else 0.0,
                 "open": int(b["open"]) if b else 0,
             }
         )
@@ -453,11 +448,11 @@ async def start_backtest(body: LabBody, c: Ctx = Depends(ctx)) -> dict[str, Any]
 
 
 async def _desk(pool: Any) -> dict[str, Any]:
-    """The desk at a glance: each symbol's regime and its autopilot book's circuit breaker."""
+    """The desk at a glance: each symbol's regime and the bots' circuit breaker."""
     out = []
     for sym in T.SYMBOLS:
         rg = await desk.regime(pool, sym)
-        cb = await desk.circuit(pool, strategy="autopilot", symbol=sym)
+        cb = await desk.circuit(pool, symbol=sym)
         out.append({"symbol": sym, "regime": rg.to_dict(), "circuit": cb.to_dict()})
     return {"symbols": out}
 
@@ -864,10 +859,8 @@ async def _decide(c: Ctx, pid: int, status: str, result: str) -> None:
 
 @router.post("/jarvis/proposals/{pid}/approve")
 async def approve(pid: int, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
-    """Do what Jarvis proposed, through the autopilot's own route: the same readiness checks,
-    step-up and audit as doing it by hand on Bot -> Autopilot."""
-    from api.routes.autopilot import BookBody, set_book
-
+    """Do what Jarvis proposed, through the same route as doing it by hand: the same checks,
+    step-up and audit."""
     r = await _pending(c, pid)
     args = json.loads(r["args"]) if isinstance(r["args"], str) else dict(r["args"] or {})
     if r["kind"] == "jarvis_live":  # "I'm ready": the same checks as the switch on the screen
@@ -886,31 +879,9 @@ async def approve(pid: int, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B
         return await _approve_mine(c, pid, r, args)
     if r["kind"] in ("strategy_params", "alert_trust"):  # the weekly tune-up's cards
         return await _approve_tuneup(c, pid, r, args)
-    if r["kind"] == "go_live":
-        body = BookBody(mode="live")
-    elif r["kind"] == "live_risk":
-        body = BookBody(**args)
-        mode = await c.st.pool.fetchval(
-            "SELECT mode FROM autopilot_books WHERE symbol = $1", r["symbol"]
-        )
-        if mode != "live":  # the book left live since: raising it now would be another thing
-            await _decide(c, pid, "failed", f"{r['symbol']} is no longer live")
-            raise HTTPException(409, {"error": "stale", "detail": f"{r['symbol']} is not live."})
-    else:
-        body = BookBody(resume=True)
-    try:
-        out = await set_book(r["symbol"], body, c)
-    except HTTPException as e:
-        if e.status_code == 403:  # step-up: the app asks for the code and sends this again
-            raise
-        detail = e.detail.get("detail") if isinstance(e.detail, dict) else str(e.detail)
-        await _decide(c, pid, "failed", str(detail))
-        raise
-    await _decide(c, pid, "approved", json.dumps(out["changed"]))
-    await E.step(c.st.pool, r["task_id"], "act", f"You approved: {r['title']}",
-                 {"proposal": pid, "by": c.actor, "changed": out["changed"]})  # fmt: skip
-    await c.audit("jarvis.approve", str(pid), title=r["title"])
-    return {"id": pid, "status": "approved", "changed": out["changed"]}
+    await _decide(c, pid, "failed", "the autopilot was removed")
+    raise HTTPException(409, {"error": "stale", "detail": "This card is about the autopilot,"
+                              " which was removed."})  # fmt: skip
 
 
 async def _approve_mine(c: Ctx, pid: int, r: Any, args: dict[str, Any]) -> dict[str, Any]:

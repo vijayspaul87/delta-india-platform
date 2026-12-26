@@ -134,28 +134,22 @@ async def test_known_strategies_are_registered_without_a_runner(ready):
     rows = (await ready.c.get("/strategies")).json()
     by = {r["name"]: r for r in rows}
     assert by["vj_bayes_ob"]["state"] == "research"
-    # migration 0031: the four runner strategies start in paper (simulated on a live server)
-    four = {"mtf_trend", "ob_bands", "ob_zones_7m", "ob_zones_tp"}
-    assert all(by[n]["state"] == "paper" and not by[n]["paused"] for n in four)
-    assert "4h EMA 50/200" in by["mtf_trend"]["description"]
-    assert {r["name"] for r in rows if r["has_runner"]} == four
-    tp = by["ob_zones_tp"]["schema"]["defaults"]
-    assert (tp["rr"], tp["trail_atr"], tp["ltf_minutes"]) == (4.0, 0.0, 3)
+    # migration 0031: the runner strategies start in paper (simulated on a live server)
+    two = {"ob_bands", "ob_zones_7m"}
+    assert all(by[n]["state"] == "paper" and not by[n]["paused"] for n in two)
+    assert {r["name"] for r in rows if r["has_runner"]} == two
     bands = by["ob_bands"]
     d = bands["schema"]["defaults"]
     assert (d["ltf_minutes"], d["trend_source"], d["setups"]) == (15, "htf", ["ob_retest"])
     # migration 0028: the saved settings carry the tuning too
     assert bands["params"]["strong_close"] is True and bands["params"]["trail_atr"] == 10
-    assert by["mtf_trend"]["params"]["ltf_minutes"] == 30
-    assert all(
-        by[n]["params"]["breakeven_r"] == 2 for n in ("ob_zones_7m", "mtf_trend", "ob_bands")
-    )
+    assert all(by[n]["params"]["breakeven_r"] == 2 for n in ("ob_zones_7m", "ob_bands"))
 
 
 async def test_mtf_settings_form_and_validation(ready):
     api = ready
     rows = (await api.c.get("/strategies")).json()
-    mtf = next(r for r in rows if r["name"] == "mtf_trend")
+    mtf = next(r for r in rows if r["name"] == "ob_bands")
     keys = [f["key"] for f in mtf["schema"]["fields"]]
     assert keys[:5] == ["symbol", "risk_pct", "max_contracts", "htf_minutes", "ltf_minutes"]
     sym = next(f for f in mtf["schema"]["fields"] if f["key"] == "symbol")
@@ -165,12 +159,12 @@ async def test_mtf_settings_form_and_validation(ready):
         "BTCUSD",
         0.5,
         240,
-        30,
+        15,
     )
     assert next(r for r in rows if r["name"] == "vj_bayes_ob")["schema"] is None
 
     async def put(params):
-        return await api.req("PUT", "/strategies/mtf_trend/params", json={"params": params})
+        return await api.req("PUT", "/strategies/ob_bands/params", json={"params": params})
 
     ok = await put({"symbol": "BTCUSD", "risk_pct": 0.25, "htf_minutes": 60,
                     "setups": ["bos_retest", "pullback"]})  # fmt: skip
@@ -197,25 +191,27 @@ async def test_runner_start_pause_and_one_strategy_per_symbol(ready):
     await api.expire_stepup()
     # starting (a trading state, unpaused) needs step-up; pausing never does
     start = {"state": "paper", "paused": False}
-    r = await api.req("PUT", "/strategies/mtf_trend/state", json=start)
+    r = await api.req("PUT", "/strategies/ob_bands/state", json=start)
     assert r.status_code == 403
     await api.step_up()
-    r = await api.req("PUT", "/strategies/mtf_trend/state", json=start)
+    r = await api.req("PUT", "/strategies/ob_bands/state", json=start)
     assert r.status_code == 200 and r.json()["state"] == "paper" and not r.json()["paused"]
     # both default to BTCUSD (TRADE_SYMBOLS): not two strategies on the same symbol
-    r = await api.req("PUT", "/strategies/ob_bands/state", json={"state": "paper", "paused": False})
+    r = await api.req(
+        "PUT", "/strategies/ob_zones_7m/state", json={"state": "paper", "paused": False}
+    )
     assert r.status_code == 409
-    assert "mtf_trend already trades BTCUSD" in r.json()["detail"]["detail"]
+    assert "ob_bands already trades BTCUSD" in r.json()["detail"]["detail"]
     await api.expire_stepup()
-    r = await api.req("PUT", "/strategies/mtf_trend/state", json={"paused": True})
+    r = await api.req("PUT", "/strategies/ob_bands/state", json={"paused": True})
     assert r.status_code == 200 and r.json()["paused"]
     rows = {x["name"]: x for x in (await api.c.get("/strategies")).json()}
-    assert rows["mtf_trend"]["has_runner"] and rows["mtf_trend"]["run"] is None
+    assert rows["ob_bands"]["has_runner"] and rows["ob_bands"]["run"] is None
     await api.pool.execute(
-        "INSERT INTO strategy_events (name, kind, detail) VALUES ('mtf_trend', 'entry', $1::jsonb)",
+        "INSERT INTO strategy_events (name, kind, detail) VALUES ('ob_bands', 'entry', $1::jsonb)",
         '{"side": "buy"}',
     )
-    ev = (await api.c.get("/strategies/mtf_trend/events")).json()
+    ev = (await api.c.get("/strategies/ob_bands/events")).json()
     assert ev[0]["kind"] == "entry" and ev[0]["detail"] == {"side": "buy"}
 
 

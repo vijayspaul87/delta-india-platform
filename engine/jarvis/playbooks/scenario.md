@@ -15,9 +15,9 @@ perpetuals: the next 1-14 days.
    For each: the price levels that confirm it (from key_levels), the level that kills it, and
    how the first and second-order effects travel (e.g. rate cut -> weaker dollar -> gold up;
    risk-on -> BTC up; a hawkish surprise -> both down, BTC more).
-4. What it means for the books: which autopilot setups fit each path; whether the regime or
-   the circuit breaker already says "less risk". Act only inside your tools (pause / hold a
-   setup) if a scenario is dangerous for an open book.
+4. What it means for the books: which bots fit each path; whether the regime or
+   the circuit breaker already says "less risk". Act only inside your tools (pause a bot)
+   if a scenario is dangerous for an open trade.
 5. Then run the second_opinion playbook on your own answer before you finish.
 
 Answer: **Event:** ... **Scenarios (BTC / gold):** base x% ..., bull y% ..., bear z% ...

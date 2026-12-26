@@ -6,19 +6,19 @@ from engine.common import jsonx
 
 
 async def both(pool):
-    r = await pool.fetchrow("SELECT params, paper_params FROM strategies WHERE name = 'mtf_trend'")
+    r = await pool.fetchrow("SELECT params, paper_params FROM strategies WHERE name = 'ob_bands'")
     return jsonx.loads(r["params"]), jsonx.loads(r["paper_params"])
 
 
 async def test_paper_params(api, monkeypatch):
     from api.routes import trading
 
-    pool, url = api.pool, "/strategies/mtf_trend/paper-params"
+    pool, url = api.pool, "/strategies/ob_bands/paper-params"
     live = {"trail_atr": 10.0}
     await pool.execute(
         "UPDATE strategies SET state = 'paper', paused = true, params = $1::jsonb,"
         " paper_params = '{}'::jsonb, paper_updated_at = now() - interval '9 days'"
-        " WHERE name = 'mtf_trend'",
+        " WHERE name = 'ob_bands'",
         json.dumps(live),
     )
     body = {"params": {"trail_atr": 8.0}}
@@ -26,7 +26,7 @@ async def test_paper_params(api, monkeypatch):
     await api.create_user()
     await api.login()
     await api.expire_stepup()
-    (s,) = [x for x in (await api.c.get("/strategies")).json() if x["name"] == "mtf_trend"]
+    (s,) = [x for x in (await api.c.get("/strategies")).json() if x["name"] == "ob_bands"]
     assert s["params"] == s["paper_params"] == live  # none of its own yet: the live ones
 
     # paper sends testnet orders here: confirmed like before
@@ -39,7 +39,7 @@ async def test_paper_params(api, monkeypatch):
     assert (r.json()["params"], r.json()["paper_params"]) == (live, {"trail_atr": 8.0})
     assert await both(pool) == (live, {"trail_atr": 8.0})
     fresh = "SELECT paper_updated_at > now() - interval '1 minute' FROM strategies WHERE name = $1"
-    assert await pool.fetchval(fresh, "mtf_trend")  # the proof for a copy to live starts again
+    assert await pool.fetchval(fresh, "ob_bands")  # the proof for a copy to live starts again
 
     for bad in ({"trail_atr": 999}, {"nope": 1}):
         assert (await api.req("PUT", url, json={"params": bad})).status_code == 422

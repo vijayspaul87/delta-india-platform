@@ -1,6 +1,6 @@
 """A close that failed is sent again.
 
-A strategy or the autopilot asks for a close once (one idempotency key). When Risk or Delta
+A strategy or Jarvis's book asks for a close once (one idempotency key). When Risk or Delta
 refuses it (a stale mark, a Delta error), the position would stay open with nobody asking
 again. `retry_failed_close` is called on every pass while the position is still there: it
 re-sends the close under a new key, up to MAX_RETRIES times RETRY_S apart, then raises a

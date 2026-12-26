@@ -165,10 +165,9 @@ async def test_claude_signal_doubted_is_graded_but_quiet(pg_pool, bus):
 
 async def test_strategy_of_the_week_from_the_tuneup(pg_pool):
     for name, h1, h2, n in (
-        ("mtf_trend", 0.30, 0.05, 80),
-        ("ob_zones_tp", 0.12, 0.15, 60),
+        ("mtf_trend", 0.30, 0.25, 80),  # removed: never the week's strategy
         ("ob_bands", 0.5, -0.2, 90),
-        ("ob_zones_7m", 0.4, 0.4, 10),
+        ("ob_zones_7m", 0.12, 0.15, 60),
     ):
         await pg_pool.execute(
             "INSERT INTO strategy_tuneups (strategy, days, base, verdict)"
@@ -177,8 +176,14 @@ async def test_strategy_of_the_week_from_the_tuneup(pg_pool):
                                "second": h2}).decode(),
         )  # fmt: skip
     name, label, why = await mj.strategy_of_week(pg_pool)
-    assert name == "ob_zones_tp"  # best in its worse half; ob_bands lost in one, ob_zones_7m few
+    assert name == "ob_zones_7m"  # best in its worse half; ob_bands lost in one
     assert "+0.12R / +0.15R" in why and label.startswith("OB zones")
+    # too few trades to judge it: the other one
+    await pg_pool.execute(
+        "UPDATE strategy_tuneups SET base = jsonb_set(base, '{all,trades}', '10')"
+        " WHERE strategy = 'ob_zones_7m'"
+    )
+    assert (await mj.strategy_of_week(pg_pool))[0] == "ob_bands"
 
 
 async def test_checkins_slow_down_on_a_busy_plan(pg_pool, bus, monkeypatch):

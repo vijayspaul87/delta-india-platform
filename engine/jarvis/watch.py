@@ -8,7 +8,7 @@ verdict, not every touch):
 - chart.regime: a symbol's regime zone changed (checked hourly; UNKNOWN never counts).
 
 The owner's own positions (opened by hand: in the app, on Delta, from TradingView; not a bot,
-a strategy, the autopilot or Jarvis's own book), each checked every minute:
+a strategy or Jarvis's own book), each checked every minute:
 - position.nostop: no stop-loss order working POS_NOSTOP_GRACE_S after it opened;
 - position.near_stop: the price has used NEAR_STOP of the way from the entry to the stop;
 - position.near_target: the price has covered NEAR_TARGET of the way to the take-profit.
@@ -24,7 +24,7 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
-from engine.autopilot import levels as L
+from engine.analysis import keylevels as L
 from engine.jarvis import desk
 
 SYMBOLS = ("BTCUSD", "XAUTUSD")
@@ -77,7 +77,7 @@ def name(sym: str) -> str:
 
 
 async def held_by_bot(pool: Any, symbol: str) -> bool:
-    """A bot, a strategy, the autopilot or Jarvis's own live book holds this symbol's position."""
+    """A bot, a strategy or Jarvis's own live book holds this symbol's position."""
     return bool(
         await pool.fetchval(
             "SELECT 1 FROM bot_trades WHERE symbol = $1 AND mode = 'live' AND closed_at IS NULL",

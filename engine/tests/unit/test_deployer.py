@@ -255,3 +255,27 @@ def test_left_over_sign_ins_are_removed() -> None:
     d.sh = shell
     assert d.tick() == "idle"
     assert ["docker", "rm", "-f", "a1", "a2"] in d.calls
+
+
+def test_the_container_of_a_removed_service_is_removed() -> None:
+    services = "api\nsetups\n"
+
+    def run_tick() -> Fake:
+        d = Fake()
+        base = d.shell
+
+        def shell(args: list[str], *, input: str | None = None, timeout: float = 0) -> Any:
+            if args[-2:] == ["config", "--services"]:
+                return 0, services
+            if args[:3] == ["docker", "ps", "-aq"]:
+                assert "label=com.docker.compose.project=delta-india" in args
+                return 0, "c1\n"
+            return base(args, input=input, timeout=timeout)
+
+        d.sh = shell
+        assert d.tick() == "idle"
+        return d
+
+    assert ["docker", "rm", "-f", "c1"] in run_tick().calls
+    services += "autopilot\n"  # rolled back to a version that has it: left alone
+    assert ["docker", "rm", "-f", "c1"] not in run_tick().calls

@@ -23,7 +23,7 @@ def bars(days: int) -> list[Bar]:
 
 def test_tune_tries_each_knob_and_only_a_clear_winner_wins() -> None:
     one = bars(120)
-    p = MtfParams.from_params(SCHEMAS["mtf_trend"][1])
+    p = MtfParams.from_params(SCHEMAS["ob_bands"][1])
     res = tuneup.tune(one, p, one[0].time + 40 * 86400)
     knobs = {r["knob"] for r in res["tried"]}
     assert knobs == {"trail_atr", "breakeven_r", "rr", "value_area_days", "strong_close"}
@@ -44,8 +44,8 @@ def test_the_card_words() -> None:
         "best": {"knob": "trail_atr", "from": 10.0, "to": 8.0, "gain": 0.15, "trades": 42,
                  "avg_r": 0.35, "first": 0.2, "second": 0.5, "max_dd_pct": 4.5},
     }  # fmt: skip
-    title, why = tuneup.explain("mtf_trend", res, 180)
-    assert title == "Tune MTF trend: trailing stop (ATR) 10 -> 8"
+    title, why = tuneup.explain("ob_bands", res, 180)
+    assert title == "Tune OB bands (vj_bayes_ob): trailing stop (ATR) 10 -> 8"
     assert why.startswith("Last 180 days: +0.35R per trade vs +0.20R now (42 vs 40 trades)")
     assert "better in both halves (+0.20 / +0.50 vs +0.10 / +0.30)" in why
 

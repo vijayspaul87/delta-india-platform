@@ -50,13 +50,13 @@ async def pool(pg_pool, monkeypatch):
     await pg_pool.execute("UPDATE strategies SET state = 'research'")
     await pg_pool.execute(
         "UPDATE strategies SET params = $1::jsonb, paper_params = $2::jsonb, state = CASE name"
-        " WHEN 'mtf_trend' THEN 'paper' ELSE 'live' END WHERE name IN ('mtf_trend', 'ob_zones_7m')",
+        " WHEN 'ob_bands' THEN 'paper' ELSE 'live' END WHERE name IN ('ob_bands', 'ob_zones_7m')",
         json.dumps(LIVE), json.dumps(PAPER),
     )  # fmt: skip
     return pg_pool
 
 
-async def settings(pool, name="mtf_trend"):
+async def settings(pool, name="ob_bands"):
     r = await pool.fetchrow("SELECT params, paper_params FROM strategies WHERE name = $1", name)
     return json.loads(r["params"]), json.loads(r["paper_params"])
 
@@ -64,18 +64,21 @@ async def settings(pool, name="mtf_trend"):
 async def test_a_change_touches_paper_params_only_and_undo_restores_it(pool):
     now = datetime.now(UTC)
     (r,) = await P.daily(pool, now)  # the live strategy is not even looked at
-    assert (r["strategy"], r["verdict"]) == ("mtf_trend", "changed")
+    assert (r["strategy"], r["verdict"]) == ("ob_bands", "changed")
     assert await settings(pool) == (LIVE, PAPER | {"trail_atr": 10.0})
     assert await settings(pool, "ob_zones_7m") == (LIVE, PAPER)
 
     assert await P.daily(pool, now) is None  # the day's pass is done
-    again = await P.tune_one(pool, "mtf_trend", now)
+    again = await P.tune_one(pool, "ob_bands", now)
     assert again["note"] == "already changed today"
     assert await pool.fetchval("SELECT count(*) FROM paper_tuning_log") == 1
 
     (c,) = await P.changes(pool)
     assert (c["before"], c["after"]) == (PAPER, PAPER | {"trail_atr": 10.0})
-    assert c["evidence"]["title"] == "MTF trend: trailing stop (ATR) 12 -> 10" and c["can_undo"]
+    assert (
+        c["evidence"]["title"] == "OB bands (vj_bayes_ob): trailing stop (ATR) 12 -> 10"
+        and c["can_undo"]
+    )
     ok, text = await P.undo(pool, c["id"], "user:x")
     assert ok and "paper settings only" in text
     assert await settings(pool) == (LIVE, PAPER)
@@ -129,11 +132,14 @@ async def test_jarvis_reads_and_undoes_a_paper_change(pool, bus):
     c = T.Ctx(pool, bus, None)
     _, said, ok = await T.run_tool(c, "paper_changes", {})
     assert ok and f"#{ch['id']}" in said and "+0.35R per trade vs +0.20R now" in said
-    assert "Last pass" in said and "MTF trend: changed" in said
+    assert "Last pass" in said and "OB bands (vj_bayes_ob): changed" in said
     tier, said, ok = await T.run_tool(c, "paper_undo", {"id": ch["id"]})
     assert tier == "paper" and said.startswith("Refused")  # no reason given
     _, said, _ = await T.run_tool(c, "paper_undo", {"id": ch["id"], "reason": "worse since"})
-    assert said.startswith("Undone: MTF trend") and await settings(pool) == (LIVE, PAPER)
+    assert said.startswith("Undone: OB bands (vj_bayes_ob)") and await settings(pool) == (
+        LIVE,
+        PAPER,
+    )
     # the owner takes Jarvis's undo back: no step-up (paper), the tuned settings again
     row = await pool.fetchrow("SELECT * FROM jarvis_changes WHERE tool = 'paper_undo'")
     assert await CH.adds_risk(pool, row) is None

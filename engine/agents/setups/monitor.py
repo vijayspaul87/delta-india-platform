@@ -265,7 +265,7 @@ class TradeMonitor:
         if row is None:
             return "you (manual order)"
         name = str(row["strategy"])
-        return "Autopilot" if name == "autopilot" else f"bot strategy '{name}'"
+        return f"bot strategy '{name}'"
 
     def tag(self) -> str:
         return "LIVE REAL" if self.env == "production" else "LIVE TESTNET"

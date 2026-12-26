@@ -1,9 +1,7 @@
-"""Auto-trading bot for the app: mode, caps, entries, strategy settings, results and trades.
-
-Off / Paper and lowering a cap take effect at once; going Live, raising a cap, turning on
-limit entries (or letting them wait longer) for a live bot, or changing the strategy while
-Live needs a fresh step-up (passkey / authenticator code). The same rules
-as Mattermost `/bot`. Every change is audited and posted to the alerts.
+"""The bots for the app: results and trades, the risk per paper trade, and the settings of the
+manual setup cards. Lowering the risk takes effect at once; raising it needs a fresh step-up
+(passkey / authenticator code), as Mattermost `/bot risk`. Every change is audited and posted
+to the alerts. A bot's own switch is PUT /strategies/{name}/state.
 """
 
 from __future__ import annotations
@@ -21,9 +19,7 @@ from engine.analysis import entrytags, ideadesk, oldyears, paper, qualitybook
 from engine.analysis.entry import StrategyParams
 from engine.common.trading.streams import ALERTS
 from engine.strategies.registry import (
-    CLUB_STRATEGY,
     CONVICTION_STRATEGY,
-    SMC_STRATEGIES,
     WIDE_STRATEGY,
 )
 
@@ -31,12 +27,8 @@ router = APIRouter(tags=["bot"])
 
 
 class BotConfigBody(BaseModel):
-    mode: Literal["off", "paper", "live"] | None = None
     risk_usd: Decimal | None = Field(default=None, gt=0, le=Decimal(100_000))
-    max_trades_day: int | None = Field(default=None, ge=0, le=100)
     params: StrategyParams | None = None
-    limit_entries: bool | None = None
-    limit_wait_min: int | None = Field(default=None, ge=1, le=120)
 
 
 @router.get("/bot")
@@ -56,7 +48,9 @@ async def bot_status(
         params = StrategyParams.model_validate(jload(cfg.get("params")) or {})
     except ValueError:
         params = StrategyParams()
-    cfg["params"] = params.model_dump()
+    status["config"] = {k: cfg.get(k) for k in ("risk_usd", "updated_by", "updated_at")} | {
+        "params": params.model_dump()
+    }
     return {
         **status,
         "trades": [dict(r) for r in trades],
@@ -100,41 +94,18 @@ async def set_bot_config(body: BotConfigBody, c: Ctx = Depends(ctx)) -> dict[str
     cur = await c.st.pool.fetchrow("SELECT * FROM bot_config WHERE id = 1")
     if cur is None:
         raise HTTPException(409, {"error": "not_ready", "detail": "bot_config is missing"})
-    live_now = cur["mode"] == "live"
     old_params = jload(cur["params"]) or {}
     changes: dict[str, Any] = {}
-    riskier = []
-    if body.mode is not None and body.mode != cur["mode"]:
-        changes["mode"] = body.mode
-        if body.mode == "live":
-            riskier.append("going live")
     if body.risk_usd is not None and body.risk_usd != cur["risk_usd"]:
         changes["risk_usd"] = body.risk_usd
-        if body.risk_usd > cur["risk_usd"]:
-            riskier.append("raising the risk per trade")
-    if body.max_trades_day is not None and body.max_trades_day != cur["max_trades_day"]:
-        changes["max_trades_day"] = body.max_trades_day
-        if body.max_trades_day > cur["max_trades_day"]:
-            riskier.append("raising the trades per day")
-    live_after = changes.get("mode", cur["mode"]) == "live"
-    if body.limit_entries is not None and body.limit_entries != cur["limit_entries"]:
-        changes["limit_entries"] = body.limit_entries
-        if body.limit_entries and live_after:
-            riskier.append("adding limit entries to a live bot")
-    if body.limit_wait_min is not None and body.limit_wait_min != cur["limit_wait_min"]:
-        changes["limit_wait_min"] = body.limit_wait_min
-        if body.limit_wait_min > cur["limit_wait_min"] and live_after:
-            riskier.append("letting live limit orders wait longer")
     if body.params is not None:
         new_params = body.params.model_dump()
-        if new_params != StrategyParams.model_validate(old_params or {}).model_dump():
+        if new_params != StrategyParams.model_validate(old_params).model_dump():
             changes["params"] = new_params
-            if live_now or changes.get("mode") == "live":
-                riskier.append("changing the strategy of a live bot")
     if not changes:
         return {"changed": {}}
-    if riskier:
-        c.require_stepup(" and ".join(riskier))
+    if changes.get("risk_usd", 0) > cur["risk_usd"]:
+        c.require_stepup("raising the risk per trade")
     sets, vals = [], []
     for k, v in changes.items():
         vals.append(json.dumps(v) if k == "params" else v)
@@ -151,10 +122,9 @@ async def set_bot_config(body: BotConfigBody, c: Ctx = Depends(ctx)) -> dict[str
         ALERTS,
         "bot.config",
         {
-            "severity": "critical" if changes.get("mode") == "live" else "important",
+            "severity": "important",
             "agent": "bot.config",
-            "title": f"Bot changed in the app: {summary}"
-            + (f" (mode {changes['mode']})" if "mode" in changes else ""),
+            "title": f"Bot settings changed in the app: {summary}",
             "by": c.actor,
         },
     )
@@ -170,15 +140,7 @@ IDEA_KINDS = {
     "signal.failed": "missed_failed",
     "signal.frvp": "frvp_poc",
 }
-# smart money signals are paper-traded without an alert: listed with their on / off switch only
-IDEA_STRATEGY_NAMES = [
-    *IDEA_KINDS.values(),
-    "confluence_strong",
-    CLUB_STRATEGY,
-    WIDE_STRATEGY,
-    CONVICTION_STRATEGY,
-    *SMC_STRATEGIES.values(),
-]
+IDEA_STRATEGY_NAMES = [WIDE_STRATEGY, CONVICTION_STRATEGY]  # the paper bots with a switch there
 
 
 @router.get("/bot/desk")

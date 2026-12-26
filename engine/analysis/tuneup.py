@@ -17,7 +17,7 @@ Alert kinds (engine/analysis/verdict.py): a kind whose BUY / SELL calls rarely r
 doubted at once (its calls become WAIT: less risk, undo on the Jarvis screen); a doubted kind
 whose ideas have worked since is proposed for trust again (a card).
 
-Rules only, no AI; runs in the setups agent on Sundays (after the autopilot's nightly review)
+Rules only, no AI; runs in the setups agent on Sundays
 and by hand: `bash scripts/server.sh strategy-tuneup`.
 """
 
@@ -49,7 +49,7 @@ MIN_DAYS = 60  # less history than this (after the warm-up): not tested
 MIN_TRADES = 30
 MIN_GAIN = 0.05  # R per trade, after fees
 DD_SLACK = 1.25  # a winner's drawdown may be at most this x the settings now (+1 point)
-WEEKDAY, AT_UTC = 5, (19, 0)  # Saturday 19:00 UTC = Sunday 00:30 IST, after the autopilot review
+WEEKDAY, AT_UTC = 5, (19, 0)  # Saturday 19:00 UTC = Sunday 00:30 IST
 
 # knob -> values tried; exit knobs re-run the simulator only, entry knobs the signals too
 EXIT_KNOBS: dict[str, list[Any]] = {

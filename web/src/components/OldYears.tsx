@@ -63,13 +63,10 @@ export function OldYears() {
           </span>
         ))}
       </p>
-      {r.verdict === "loser" && r.on && r.strategy !== "autopilot" && (
+      {r.verdict === "loser" && r.on && (
         <button className="small" aria-label={`Pause ${r.name}`} disabled={act.busy} onClick={() => void pause(r)}>
           Pause
         </button>
-      )}
-      {r.verdict === "loser" && r.on && r.strategy === "autopilot" && (
-        <p className="small muted">Switch it off on the Autopilot tab.</p>
       )}
     </li>
   );
@@ -96,10 +93,12 @@ export function OldYears() {
             fees, in R (1R = what the stop risks).
           </p>
           <ul className="plain">{first.map(line)}</ul>
-          <button className="small" onClick={() => setAll((v) => !v)}>
-            {all ? "Hide" : "Show"} the other bots ({rest.length})
-          </button>
-          {all && <ul className="plain">{rest.map(line)}</ul>}
+          {first.length > 0 && rest.length > 0 && (
+            <button className="small" onClick={() => setAll((v) => !v)}>
+              {all ? "Hide" : "Show"} the other bots ({rest.length})
+            </button>
+          )}
+          {(all || !first.length) && <ul className="plain">{rest.map(line)}</ul>}
         </div>
       )}
     </Card>

@@ -14,7 +14,7 @@ def variant(**kw):
 
 
 def pick(*rows, banned=frozenset()):
-    got = P.winners("mtf_trend", "BTCUSD", {"base": BASE, "tried": list(rows)}, set(banned))
+    got = P.winners("ob_bands", "BTCUSD", {"base": BASE, "tried": list(rows)}, set(banned))
     return got[0] if got else None
 
 

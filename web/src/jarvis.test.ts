@@ -67,11 +67,11 @@ describe("jarvis", () => {
     expect(mood({ ...base, running: false })).toBe("off");
     expect(mood(base)).toBe("watching");
     expect(mood({ ...base, now: { state: "reading", tool: "market" } })).toBe("thinking");
-    expect(mood({ ...base, now: { state: "acting", tool: "pause_autopilot" } })).toBe("acting");
+    expect(mood({ ...base, now: { state: "acting", tool: "pause_strategy" } })).toBe("acting");
     expect(mood({ ...base, kill: true })).toBe("alert");
     expect(moodText({ ...base, on: false })).toContain("ANTHROPIC_API_KEY");
-    expect(moodText({ ...base, now: { state: "acting", tool: "pause_autopilot" } })).toBe(
-      "Acting: pause_autopilot",
+    expect(moodText({ ...base, now: { state: "acting", tool: "pause_strategy" } })).toBe(
+      "Acting: pause_strategy",
     );
     expect(moodText({ ...base, now: { state: "thinking", title: "Losing streak" } })).toBe(
       "Thinking: Losing streak",

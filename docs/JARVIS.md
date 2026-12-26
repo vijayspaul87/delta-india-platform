@@ -27,7 +27,7 @@ only ideas, re-built for our stack (Python agents, Redis, Postgres, React PWA, C
 ## 2. The job
 
 The platform's loop is run -> analyse -> get better -> build -> run. Today each step is a
-separate agent (autopilot, reviewer, market journal, nightly review) and the owner joins the
+separate agent (the bots, reviewer, market journal, nightly review) and the owner joins the
 dots. **Jarvis joins them**: it watches everything, decides what needs doing, does what it is
 allowed to, asks for what it is not, and remembers what worked.
 
@@ -52,12 +52,9 @@ Risk -> Execution, never withdrawals, testnet until Phase 6).
 |---|---|---|
 | **Read** | prices, positions, journal, reviews, levels, scorecards, logs, health | free |
 | **Safe** (reduces risk or only computes) | backtest, history replay, ask the analyst, write a note, **pause a book or a strategy, put live back to paper, kill switch, make your guards stricter, trail stop / part profit ON for your position** | does it, then tells you (undo button) |
-| **Paper changes** | a paper book's risk / caps, turn a paper setup on or off by the review's evidence rules, undo a change of the paper tuner | does it, logged, undo button |
+| **Paper changes** | undo a change of the paper tuner, test one idea on paper | does it, logged, undo button |
 | **Needs you** | go live, more risk on a live book, any live setting, a looser guard, trail / part profit OFF, deploy | proposal card -> your tap + step-up code |
 | **Never** | place / modify orders itself, withdrawals, loosen a Risk limit, read secrets | no tool exists |
-
-An autopilot trade it wants is not an order: it can only *suggest* a setup to the autopilot,
-which still goes through its own gates and Risk.
 
 Two guards on the safe tier: its kill switch only *sets* the switch (new risk blocked; open
 positions and stops untouched; flatten is the owner's button), and once a task has read
@@ -115,7 +112,7 @@ One living screen, our own look (dark, cyan accent), works on the phone.
 | BTC paper +2.8R      |   lines pulse from each agent     | 14 · retired 3      |
 | GOLD paper +0.4R     |   to the core when it reports     | newest: "..."       |
 +----------------------+-----------------------------------+---------------------+
-| 03 AGENTS  market ● risk ● exec ● autopilot ● reviewer ● news ●                 |
+| 03 AGENTS  market ● risk ● exec ● setups ● reviewer ● news ●                 |
 +--------------------------------------------------------------------------------+
 | 06 BEHIND THE SCENES (live)                                                     |
 | 14:02 trigger  trade closed BTC -1R (stop)                                      |
@@ -164,7 +161,7 @@ One living screen, our own look (dark, cyan accent), works on the phone.
 - **Quick answers** (2026-12-19, engine/jarvis/quick.py): before a question is queued
   (POST /jarvis/ask, Mattermost /jarvis), plain rules check whether it is a fact the app has:
   price (mark, 1 h / 24 h change, 24 h range, nearest strong levels, daily regime), positions,
-  open orders, P&L (equity, unrealized, bots today), trades today, autopilot, key levels, news,
+  open orders, P&L (equity, unrealized, bots today), trades today, bots, key levels, news,
   trend, agents, kill switch, why no trades (the decision log), AI spend, time, "are you
   awake". Those are answered from the same data as the tools and stored as a finished task
   (model `none`, trigger `quick`, $0, never queued); they work over budget and with Jarvis
@@ -251,7 +248,7 @@ key levels, profit). It is earned in stages; each needs the one before and the e
 |---|---|---|
 | 1 | Its own PAPER book: `take_trade` (tier trade; strategy `jarvis`, mode paper) from chart events and the morning plan; closed at stop / target by the paper bot; R recorded; `my_book` shows the record and the autopilot's readiness checks; its second opinions on other bots' trades are graded (jarvis_verdicts) | built |
 | 2 | "I'm ready": `book.propose_ready` (rules, every 10 min) puts one `jarvis_live` proposal up when its paper record passes every readiness check and the book is paper; again at most every 3 days. Approving goes through PUT /jarvis/book (readiness again + step-up) | built |
-| 3 | Live: when the owner turned the book live (`jarvis_book.mode`), `take_trade` sends an order intent (origin `jarvis`, market + bracket) through Risk -> Execution with the autopilot's LiveDesk; no Delta key in the jarvis container. Caps: live_risk_usd (2, max 50), live_max_day (2 a day across symbols, max 10); never on a symbol with a position or a working entry; kill switch, Risk limits and testnet / production as always. `book.sync_live` (every 15 s) records the refused entry / the fill / the bracket's exit and R; 3 live losses in a row or -2R in a day put it back to paper (jarvis.demote) | built |
+| 3 | Live: when the owner turned the book live (`jarvis_book.mode`), `take_trade` sends an order intent (origin `jarvis`, market + bracket) through Risk -> Execution with the LiveDesk; no Delta key in the jarvis container. Caps: live_risk_usd (2, max 50), live_max_day (2 a day across symbols, max 10); never on a symbol with a position or a working entry; kill switch, Risk limits and testnet / production as always. `book.sync_live` (every 15 s) records the refused entry / the fill / the bracket's exit and R; 3 live losses in a row or -2R in a day put it back to paper (jarvis.demote) | built |
 
 Stage 1 guards (engine/jarvis/book.py, all in code): market entry at the last price; stop on
 the right side 0.1-5 % away; target >= 1.2R; sized to JARVIS_PAPER_RISK_USD (5); one open
@@ -260,11 +257,11 @@ breaker is halted / cooling down; refused without the product's contract value. 
 checks its only order path is the LiveDesk entry behind `mode == "live"`, that it never
 modifies, cancels or closes, and that nothing in the engine sets the book live (only the
 owner, through the API with step-up). Jarvis's own trades are one book of its own; it does not
-steer the autopilot's orders.
+steer the other bots.
 
 ## 9. The owner's own positions
 
-Every position the owner opens by hand (not a bot's, a strategy's, the autopilot's or its
+Every position the owner opens by hand (not a bot's, a strategy's or its
 own: `watch.held_by_bot`) gets a check: the alerts agent's `position.opened` becomes a
 `position_<SYM>` thought (deep model; positions, pre_trade_check, regime, key levels; four
 short sentences meant to be read aloud). The chart watch then checks each such position every
@@ -291,7 +288,7 @@ words in the list in the same change.
 
 Trading questions repeat, so most need no AI. `/jarvis/ask` tries, in order, all at $0:
 1. quick answers (`quick.py`): price, positions, P&L, orders, time, news, trend, levels, kill
-   switch, autopilot, budget, why no trades;
+   switch, bots, budget, why no trades;
 2. `brain.py`: the Time Machine ("odds if I short gold at 2650, stop 2660, target 2630" -> `odds`),
    built-in rules for read tools (report card, edge check, circuit breaker, entry-guard stats,
    coach, my day, health, backtest results, Jarvis's book), then **learned answers**;
@@ -325,17 +322,18 @@ tool, and safe / propose actions by tier). For the features of 2026-12-20:
 | "What's happening on the chart?", "read the chart" (also क्या हो रहा है / ಏನಾಗುತ್ತಿದೆ) | `chart_story`: the chart's 💡 Explain popup as words: trend on 15m / 1h / 4h / 1d, 1h RSI, SMC structure and its latest signal, big trades of the last hour (buyers vs sellers), the nearest walls, the day's range, a bottom line (who is in control, what fits, where the view is wrong) and a BUY / SELL / WAIT call with entry, stop and target from the walls; rules only, free, also a quick answer | - | - |
 | "Where are the big buyers / sellers?", "any walls?" | `big_players`: walls in the order book now (big resting limit orders within 1.5 % of the price, $ size, how long they stood) and ones pulled recently, plus the big trades (market orders far above the usual size) of the last hours, buys vs sells; same data as the chart's Big orders layer | - | - |
 | "How are the alerts doing?", "did that call work?" | `call_scorecard`: the Mattermost signal alerts' BUY / SELL / WAIT calls, graded on candles (2R before the stop within 48 h): how often FOLLOW calls reached 2R and WAIT was right, per alert kind, the latest calls with why each passed or failed, and which symbols the alerts watch | - | - |
-| "Buy or sell now?" from the chart chat (💬 Ask on the chart: a floating window, drag it anywhere) | `/jarvis/ask` with `chart: {symbol, res}`: free answers first for that symbol; else the AI reads the chart with its tools (market, key_levels, smc, club, odds, regime, pre_trade_check) and gives BUY / SELL / WAIT with entry, stop, target, R:R and what proves it wrong. A suggestion: it places nothing | - | - |
+| "Buy or sell now?" from the chart chat (💬 Ask on the chart: a floating window, drag it anywhere) | `/jarvis/ask` with `chart: {symbol, res}`: free answers first for that symbol; else the AI reads the chart with its tools (market, key_levels, smc, odds, regime, pre_trade_check) and gives BUY / SELL / WAIT with entry, stop, target, R:R and what proves it wrong. A suggestion: it places nothing | - | - |
 | "What if the app had managed my trade" (own trades, also ones placed on Delta itself) | `what_if_app`: each trade replayed with the Risk page's stop / target, then trailing, then part profit, against what happened; worst / best price and the biggest 1m spike | - | - |
 | Edge check for bots (Bot -> Analysis) | `edge_check` | `pause_strategy`; `tighten_my_guards`: edge guard alert -> pause | `propose(risk_limits)`: guard off, leave a bot out |
 | Weekly tune-up (strategies re-tested, alert kinds judged; Sundays 00:30 IST, `server.sh strategy-tuneup`) | `strategy_tuneup` (each strategy's latest verdict: kept, change proposed with before / after R, too few trades; the doubted alert kinds; how the live settings did on older prices: "which strategies lost on older prices"); `call_scorecard` | `doubt_alert_kind` (an alert kind's calls say WAIT; undo) | the tune-up's own cards: `strategy_params` (a setting change, approved through the Strategies route, step-up when it trades), `alert_trust` (a doubted kind's calls back) |
 | Paper tuner (every night 02:00 IST: strategies in the paper state improve their own paper settings) | `paper_changes` (each change with before / after R, its id, undone or not; the last pass; the live suggestions waiting on the Weekly review page; which paper settings differ from live and how far each is from a copy-to-live card) | `paper_undo` (paper tier, not safe: the settings from before can be looser or tighter; undo) | the app's own `strategy_params` cards only: the weekly tune-up's, and "Copy to live" once a paper setting is proven (papertolive.py) |
 | Claude models (which one each task uses, what answers when one is gone, the weekly check; Weekly review page) | `model_status` (free answer: "which model", "model status") | - | none: only the owner changes a model, in `.env` |
 | The challenge, app against you (History -> Challenge) | `challenge_board` (last 30 days: both sides in R before fees, the leader, the latest duels and why; same numbers as the screen) | - | - |
-| Your bots on 2020 to 2023 (Bot -> Overview: R per year on prices no bot was tuned on, from a fixed file made by engine/scripts/old_years.py) | `old_years` (free answer: "which bots are losing", "older years"; who lost every year and still trades) | `pause_strategy` on a loser, `pause_autopilot` for the autopilot; each with undo | none: turning one on again is the owner's |
+| Your bots on 2020 to 2023 (Bot -> Overview: R per year on prices no bot was tuned on, from a fixed file made by engine/scripts/old_years.py) | `old_years` (free answer: "which bots are losing", "older years"; who lost every year and still trades) | `pause_strategy` on a loser, with undo | none: turning one on again is the owner's |
 | Shadow account (History -> Report card: own trades under fixed rules, in dollars) | `shadow_account` (free answer: "shadow account") | - | the owner's guards as before (`propose` risk_limits) |
 | Worst-drop check (each bot under test: broken or only unlucky) | `quality_book` (free answer: "worst drop") | `pause_strategy` | none |
-| Bots stopped on 2026-12-26 (registry STOPPED) | `old_years`, strategies list: paused | already off | turning one on is the owner's |
+| The bots (Bot page) | `bots` (free answer: "are the bots running"; each one on or off, R today / 7 / 30 days) | `pause_strategy`, with undo | none: turning one on is the owner's |
+| Bots removed on 2026-12-26 (PLAN §4.9) | `trades` (their history) | - (gone; an old card or undo says so) | - |
 | Confluence with room (paper: 4x wider stop, 1R trail; Bot -> Ideas) | `quality_book` (free answer: "wide stops"), the lab's rows | `pause_strategy` `confluence_wide`, with undo | none: paper only; taking it live is not built |
 | Quality book (Bot -> Overview, "Bots under test": Confluence with room, OB zones trailing, OB bands; one position per symbol) | `quality_book` (free answer: "quality book"; R after fees, trades a week, members on / paused, STRONG alerts' paper record) | `pause_strategy` works on its members | none: members are fixed in code (registry KEPT) |
 | Conviction score and Claude's review of STRONG alerts (send / hold before the phone) | `conviction_board` (the graded record, each review, the R of the held ideas) | - | - (Claude can only hold an alert back, never add one) |
@@ -345,12 +343,10 @@ tool, and safe / propose actions by tier). For the features of 2026-12-20:
 | Claude's idea desk (Bot -> Claude's ideas: strategies Claude writes from the charts, tested by code, paper traded; nightly 02:30 IST on spare usage) | `idea_desk` (free answer: "claude's ideas", "idea desk": each idea, its tests (also on 2020 to 2023), paper record after funding, how sure it is not luck, proven or stopped) | `ask_idea_desk` (a session now); `pause_strategy` with `ai_idea_<n>` | none: paper only. `test_strategy_idea` (paper tier) tests one idea of yours or Jarvis's and paper trades it if it holds; refused in a thought that read news |
 | Position-risk cap (Risk page: the most one position may lose at its stop; warn or block) | `positions` (open risk at the stops) | `tighten_my_guards`: position_risk_mode warn -> block, max_position_risk_pct lower | `propose(risk_limits)`: higher cap, softer mode |
 | Entry tags (Bot -> Overview: against the 4h trend, far from a zone, no room, tight stop) | `entry_tags` (R with and without each tag, verdict) | - | none: they only measure |
-| Pullback bot switch (Bot page) | `positions`, `trades` | `pause_strategy` with "pullback" (bot off; undo) | - |
 | Stop and target checks: min stop distance, min reward : risk, daily loss counting the stops (Risk page) | `positions` (open risk at the stops), `pre_trade_check` | `tighten_my_guards`: min_stop_pct / min_rr higher, daily_loss_at_stops ON | `propose(risk_limits)`: lower / off |
 | Time Machine odds for a plan (ticket line) | `odds`; `pre_trade_check` adds it when a stop is given (target default 2R) | - | - |
 | Time Machine, both sides (chart band) | `odds_both_sides` (stop / target points from the price now) | - | - |
-| SMC layer on charts (structure, fair value gaps, sweeps, buy / sell signals), its backtest and paper record | `smc` (symbol, minutes 1-240; adds the newest lab verdict and the `smc_15m` / `smc_60m` paper record); `backtest_results` (SMC rows); `playbook(smc_glossary)` (the ? Guide's words: BOS, CHoCH, FVG, sweeps, premium / discount, OB); screen command "show smart money / fvg / smc" (also Hindi / Kannada) turns the layer on or off | - (ideas only; nothing to undo) | - |
-| Clubbed strategy `club_pullback` (a confluence idea with the 4h trend after the 4h structure broke against it; lab row, paper strategy on the Ideas screen) | `club` (where the 4h trend and structure stand, which side would qualify, its lab verdict and paper record); `backtest_results` (its row) | `pause_strategy` | - (paper only; never an order) |
+| SMC layer on charts (structure, fair value gaps, sweeps, buy / sell signals), its backtest | `smc` (symbol, minutes 1-240; adds the newest lab verdict); `backtest_results` (SMC rows); `playbook(smc_glossary)` (the ? Guide's words: BOS, CHoCH, FVG, sweeps, premium / discount, OB); screen command "show smart money / fvg / smc" (also Hindi / Kannada) turns the layer on or off | - (ideas only; nothing to undo) | - |
 | Bull vs bear debate (setup second opinions, the order card's Debate button) | `playbook(debate)`; the setup trigger asks for it; `POST /jarvis/debate`; `debates` (each chart debate, its verdict and what the price did; AGREE / DISAGREE accuracy) | - | - (advice only; never an order) |
 | Lock-screen P&L per phone (Settings > Alerts) | `lock_screen_pnl` | - | - (only the owner switches it) |
 | Free brain (Jarvis page) | `learned_answers` | - | - |
@@ -363,9 +359,8 @@ Risk -> Execution; Jarvis never sends it.
 ## 10. The backtest lab (2026-12-18)
 
 "Backtest all our strategies" (said or typed to Jarvis, or the Jarvis screen's panel 12 button)
-runs every strategy that has a backtest on BTCUSD and XAUTUSD: the four bot strategies with
-their saved settings (engine/backtest), the autopilot's two setups with its current exits
-(autopilot/pullback.py history), FRVP POC retests (2R, stop to entry at +1R), and the bot's
+runs every strategy that has a backtest on BTCUSD and XAUTUSD: the two bot strategies with
+their saved settings (engine/backtest), FRVP POC retests (2R, stop to entry at +1R), and the bot's
 idea strategies as it paper-trades them: Confluence (30m, 2R), Confluence STRONG and the four
 missed-idea types (near miss, trend reversal, retest, false break). Those are replayed with
 the live alert code on a rolling window every 5 days (no look-ahead past each step), each idea

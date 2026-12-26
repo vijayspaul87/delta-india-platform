@@ -11,7 +11,6 @@
 #   bash scripts/server.sh history [d]      Delta 1m BTCUSD + XAUTUSD for backtests (730 d; gold since 2026-04)
 #   bash scripts/server.sh backfill-flow [d]  BTC 1m/5m candles + funding/OI history (365 d)
 #   bash scripts/server.sh frvp-backtest [d]  FRVP POC retest backtest, BTC + ETH (read-only)
-#   bash scripts/server.sh autopilot-review   autopilot: re-learn playbook + exits, readiness now
 #   bash scripts/server.sh strategy-tuneup    weekly tune-up now: re-test strategies, judge alerts
 #   bash scripts/server.sh tardis-check [day] [SYMBOLS]  Tardis data vs Delta's candles (read-only)
 #   bash scripts/server.sh bybit-load [SYMS] [from]  years of Bybit 1m history, for backtests
@@ -93,7 +92,7 @@ case "${1:-}" in
   status)
     if is_live; then echo "Exchange: LIVE (real money)"; else echo "Exchange: TESTNET"; fi
     "${COMPOSE[@]}" "${ALL[@]}" ps
-    for agent in market_data risk execution reconciliation strategy_runner alerts news setups autopilot reviewer jarvis; do
+    for agent in market_data risk execution reconciliation strategy_runner alerts news setups reviewer jarvis; do
       echo "== ${agent}"
       "${COMPOSE[@]}" exec -T redis sh -c \
         "redis-cli -a \"\$REDIS_PASSWORD\" --no-auth-warning get health:${agent}" \
@@ -158,10 +157,6 @@ case "${1:-}" in
   strategy-tuneup)
     # the weekly tune-up, now: strategies re-tested (changes come as Jarvis cards), alert kinds
     "${COMPOSE[@]}" run --rm market_data python -m engine.analysis.tuneup
-    ;;
-  autopilot-review)
-    # the autopilot's nightly review, now (paper books BTCUSD + XAUTUSD)
-    "${COMPOSE[@]}" run --rm market_data python -m engine.autopilot.review
     ;;
   jarvis-spend)
     # read-only: the whole AI bill today (UTC day): Jarvis's thoughts and every other AI call
@@ -240,7 +235,7 @@ case "${1:-}" in
     ;;
   down)
     "${COMPOSE[@]}" --profile trading --profile control stop risk execution reconciliation \
-      strategy_runner api alerts news setups autopilot reviewer jarvis
+      strategy_runner api alerts news setups reviewer jarvis
     ;;
   add-user)
     [[ -n "${2:-}" ]] || { echo "usage: server.sh add-user NAME"; exit 1; }

@@ -53,7 +53,7 @@ async def test_backtest_runs_on_stored_mark_candles(ready):
     api = ready
     await add_1m(api.pool, "BTCUSD", 3 * 1440)
     r = await api.req(
-        "POST", "/backtests", json={"strategy": "mtf_trend", "days": 5, "params": FAST}
+        "POST", "/backtests", json={"strategy": "ob_bands", "days": 5, "params": FAST}
     )
     assert r.status_code == 202, r.text
     bt = await wait_done(api, r.json()["id"])
@@ -81,13 +81,13 @@ async def test_backtest_explains_missing_history_and_validates(ready):
     bt = await wait_done(api, r.json()["id"])
     assert bt["status"] == "failed" and "backfill" in bt["error"] and "traded" in bt["error"]
     bad = await api.req(
-        "POST", "/backtests", json={"strategy": "mtf_trend", "params": {"risk_pct": 9}}
+        "POST", "/backtests", json={"strategy": "ob_bands", "params": {"risk_pct": 9}}
     )
     assert bad.status_code == 422 and "between" in bad.json()["detail"]["detail"]
     none = await api.req("POST", "/backtests", json={"strategy": "vj_bayes_ob"})
     assert none.status_code == 422
     assert (
-        await api.req("POST", "/backtests", json={"strategy": "mtf_trend", "days": 999})
+        await api.req("POST", "/backtests", json={"strategy": "ob_bands", "days": 999})
     ).status_code == 422
 
 
@@ -98,7 +98,7 @@ async def test_backtest_on_bybit_history(ready):
     r = await api.req(
         "POST",
         "/backtests",
-        json={"strategy": "mtf_trend", "days": 730, "price": "bybit", "params": FAST},
+        json={"strategy": "ob_bands", "days": 730, "price": "bybit", "params": FAST},
     )
     assert r.status_code == 202, r.text
     bt = await wait_done(api, r.json()["id"])
@@ -110,21 +110,21 @@ async def test_backtest_on_bybit_history(ready):
     r = await api.req(
         "POST",
         "/backtests",
-        json={"strategy": "mtf_trend", "symbol": "ETHUSD", "price": "bybit", "params": FAST},
+        json={"strategy": "ob_bands", "symbol": "ETHUSD", "price": "bybit", "params": FAST},
     )
     bt = await wait_done(api, r.json()["id"])
     assert bt["status"] == "failed" and "no Bybit history for ETHUSD" in bt["error"]
     # more than a year only with Bybit history, at most three years
     for price, days in (("mark", 730), ("bybit", 1500)):
         r = await api.req(
-            "POST", "/backtests", json={"strategy": "mtf_trend", "days": days, "price": price}
+            "POST", "/backtests", json={"strategy": "ob_bands", "days": days, "price": price}
         )
         assert r.status_code == 422, (price, days)
 
 
 async def test_bybit_missing_history_says_how_to_load(ready):
     api = ready
-    r = await api.req("POST", "/backtests", json={"strategy": "mtf_trend", "price": "bybit"})
+    r = await api.req("POST", "/backtests", json={"strategy": "ob_bands", "price": "bybit"})
     bt = await wait_done(api, r.json()["id"])
     assert bt["status"] == "failed" and "bybit-load" in bt["error"]
 
@@ -134,10 +134,10 @@ async def test_one_run_at_a_time_and_private(ready):
     uid = await api.pool.fetchval("SELECT id FROM users")
     await api.pool.execute(
         "INSERT INTO backtests (id, user_id, strategy, request, params, status)"
-        " VALUES (gen_random_uuid(), $1, 'mtf_trend', '{}', '{}', 'running')",
+        " VALUES (gen_random_uuid(), $1, 'ob_bands', '{}', '{}', 'running')",
         uid,
     )
-    r = await api.req("POST", "/backtests", json={"strategy": "mtf_trend"})
+    r = await api.req("POST", "/backtests", json={"strategy": "ob_bands"})
     assert r.status_code == 409
     bt_id = await api.pool.fetchval("SELECT id FROM backtests")
     await api.create_user("other")

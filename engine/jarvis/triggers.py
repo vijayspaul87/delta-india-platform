@@ -80,9 +80,9 @@ def match(kind: str, data: dict[str, Any]) -> Trigger | None:
             f"{facts}\n\nA trade closed. Follow the postmortem playbook. Is this loss part of a"
             " pattern? Look at the recent trades and reviews (and recall what you learned)."
             " If the same mistake repeats, remember it as a pattern. If losses are piling up"
-            " in one autopilot book, consider pausing it for a few hours.",
+            " in one bot, consider pausing it (pause_strategy).",
         )
-    if kind in ("autopilot.demote", "strategy.paused"):
+    if kind in ("strategy.paused",):
         return Trigger(
             "loss_streak",
             True,
@@ -97,7 +97,7 @@ def match(kind: str, data: dict[str, Any]) -> Trigger | None:
             True,
             f"Danger: {title}",
             f"{facts}\n\nSomething dangerous happened. Check positions and health. Act only if"
-            " risk is still growing (pause the autopilot; the kill switch only for real danger)."
+            " risk is still growing (pause the bot; the kill switch only for real danger)."
             " Tell the owner exactly what to check.",
         )
     if kind in ("agent.down", "recon.mismatch"):
@@ -122,7 +122,7 @@ def match(kind: str, data: dict[str, Any]) -> Trigger | None:
             " look at the circuit breaker and its context (trades). You cannot close it."
             + (
                 " This is LIVE money: if the check is NO_GO or the circuit is halted, take risk"
-                " away (pause the book or hold this setup) and say so."
+                " away (pause the bot) and say so."
                 if live
                 else " If the same weak setup keeps being taken, remember it as a pattern."
             ),
@@ -139,7 +139,7 @@ def match(kind: str, data: dict[str, Any]) -> Trigger | None:
             False,
             f"Chart: {title}",
             f"{facts}\n\nThe chart watch saw {sym} {what}. Look at the 4h trend, the key levels,"
-            " the regime, open trades and the autopilot book for this symbol. Is this a setup"
+            " the regime, and open trades on this symbol. Is this a setup"
             " (bounce, break, pullback) or noise? Answer in three short lines for a phone:"
             " **Read:** what the chart says; **If:** the trigger that would make it a trade and"
             " where the stop goes; **Books:** whether an open trade or book is exposed. If it is"
@@ -186,7 +186,7 @@ def match(kind: str, data: dict[str, Any]) -> Trigger | None:
             False,
             f"Market: {title}",
             f"{facts}\n\nA big market move or major news. Follow the scenario playbook (short:"
-            " the owner reads it on a phone). Check the open trades and autopilot books against"
+            " the owner reads it on a phone). Check the open trades and the bots against"
             " it and the key levels. Act only if a book is exposed to a danger it"
             " cannot handle with its stops.",
         )

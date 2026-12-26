@@ -3,7 +3,7 @@ with or against the 4h trend, how long you held), and fills against your plan (s
 entry and stop exits, fees). Pure functions; api/routes/stats.py gathers the trades.
 
 A trade is one round trip (engine/common/trading/pnl.py) whose opening order was yours: not a
-bot, the autopilot, Jarvis or a strategy. Net = realized PnL minus estimated fees (Delta's
+bot, Jarvis or a strategy. Net = realized PnL minus estimated fees (Delta's
 maker / taker rates on what was traded); funding is not tracked yet.
 """
 

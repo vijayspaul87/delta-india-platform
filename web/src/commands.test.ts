@@ -118,7 +118,7 @@ describe("wider wording", () => {
     expect(parseCommand("take me to my trades")).toMatchObject({ kind: "page", path: "/history" });
     expect(parseCommand("pull up the P&L page")).toMatchObject({ kind: "page", path: "/history" });
     expect(parseCommand("can I see the gold chart")).toMatchObject({ kind: "chart", symbol: "XAUTUSD" });
-    expect(parseCommand("launch autopilot")).toMatchObject({ kind: "page", path: "/bot" });
+    expect(parseCommand("open the bots")).toMatchObject({ kind: "page", path: "/bot" });
     expect(parseCommand("show sup res zones on btc")).toMatchObject({ overlays: { zones: true } });
   });
   it("still leaves facts and remarks to Jarvis", () => {

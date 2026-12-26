@@ -18,8 +18,10 @@ import json
 from dataclasses import dataclass
 from typing import Any
 
-from engine.autopilot.profiles import SETUPS
-
+# setups of Jarvis's own book (book.py)
+SETUPS = ("key_level_bounce", "key_level_break", "trend_pullback", "range", "momentum",
+          "reversal", "other")  # fmt: skip
+OLD = "autopilot"  # what a check saved without a strategy meant (that bot was removed)
 PROMOTE, MIN_RULE = 0.7, 20
 RETIRE, MIN_RETIRE = 0.3, 10
 CORE_CHARS = 1800
@@ -28,9 +30,9 @@ CHECK_SCHEMA: dict[str, Any] = {
     "type": "object",
     "description": "How the code can check this pattern on later closed trades.",
     "properties": {
-        "strategy": {"type": "string", "description": "bot_trades strategy, default autopilot"},
+        "strategy": {"type": "string", "description": "bot_trades strategy; left out: every bot"},
         "symbol": {"type": "string", "enum": ["BTCUSD", "XAUTUSD"]},
-        "setup": {"type": "string", "enum": list(SETUPS), "description": "autopilot setup"},
+        "setup": {"type": "string", "enum": list(SETUPS), "description": "setup in your own book"},
         "side": {"type": "string", "enum": ["buy", "sell"]},
         "hour_from": {"type": "integer", "minimum": 0, "maximum": 23, "description": "UTC"},
         "hour_to": {"type": "integer", "minimum": 0, "maximum": 23, "description": "UTC, incl."},
@@ -47,6 +49,7 @@ def clean(spec: Any) -> dict[str, Any] | None:
         return None
     out: dict[str, Any] = {"expect": spec["expect"]}
     props = CHECK_SCHEMA["properties"]
+    out["strategy"] = "all"
     for k in ("strategy", "symbol", "setup", "side"):
         v = spec.get(k)
         if isinstance(v, str) and v and ("enum" not in props[k] or v in props[k]["enum"]):
@@ -74,8 +77,8 @@ def verdict(conf: float, samples: int) -> str:
 
 
 def describe(spec: dict[str, Any]) -> str:
-    """Plain words: 'autopilot BTCUSD pullback sells 06-09 UTC lose'."""
-    parts = [spec.get("strategy", "autopilot")]
+    """Plain words: 'jarvis BTCUSD trend_pullback sells 06-09 UTC lose'."""
+    parts = ["every bot" if (st := spec.get("strategy", OLD)) == "all" else st]
     parts += [spec[k] for k in ("symbol", "setup") if spec.get(k)]
     if spec.get("side"):
         parts.append({"buy": "buys", "sell": "sells"}[spec["side"]])
@@ -91,7 +94,7 @@ async def evaluate(pool: Any, spec: dict[str, Any], since: Any) -> tuple[int, in
     """(samples, agree): closed trades matching the check since `since`."""
     rows = await pool.fetch(
         "SELECT r_mult FROM bot_trades WHERE closed_at >= $1 AND r_mult IS NOT NULL"
-        " AND result IS DISTINCT FROM 'refused' AND strategy = $2"
+        " AND result IS DISTINCT FROM 'refused' AND ($2 = 'all' OR strategy = $2)"
         " AND ($3::text IS NULL OR symbol = $3)"
         " AND ($4::text IS NULL OR context->>'setup' = $4)"
         " AND ($5::text IS NULL OR side = $5)"
@@ -100,7 +103,7 @@ async def evaluate(pool: Any, spec: dict[str, Any], since: Any) -> tuple[int, in
         "   ELSE extract(hour FROM opened_at AT TIME ZONE 'UTC') >= $6::int"
         "     OR extract(hour FROM opened_at AT TIME ZONE 'UTC') <= $7::int END)",
         since,
-        spec.get("strategy", "autopilot"),
+        spec.get("strategy", OLD),
         spec.get("symbol"),
         spec.get("setup"),
         spec.get("side"),

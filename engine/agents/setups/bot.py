@@ -1,25 +1,15 @@
-"""Auto-trading bot: takes the setups agent's entries by itself, within the owner's caps.
+"""The trade book's manager: paper sizes, exits, fees, and closing every open trade that no
+strategy runner looks after (idea paper trades, Jarvis's paper book, and trades left open by
+bots that were removed).
 
-Entries: READY setups at market. With "limit entries" on (bot_config.limit_entries), also
-WAIT setups whose price is still away from the entry: a limit order at the entry that waits
-limit_wait_min minutes (paper: filled when a 1m candle touches the entry; a candle that also
-touches the stop counts as stopped out). Unfilled at expiry, or when another position on the
-symbol appears meanwhile (live), it is cancelled: result 'cancelled', not counted as a trade.
+  paper  simulated on live prices: a virtual market fill at the entry, then SL / TP checked on
+         1m candles (stop first when one candle touches both); fees counted (taker entry and
+         stop, maker take-profit). No orders are sent.
+  live   a trade left open by a removed bot: its bracket sits on Delta; the row is closed when
+         the position is gone.
 
-Modes (bot_config, changed from Mattermost `/bot`; going live or raising a cap needs the
-authenticator code):
-  off    nothing
-  paper  simulated on live prices: a virtual market fill at the setup's entry, then SL / TP
-         checked on 1m candles (stop first when one candle touches both); fees counted (taker
-         entry and stop, maker take-profit). No orders are sent.
-  live   a market order with the setup's bracket SL / TP as an intent (origin "bot") that goes
-         Risk -> Execution like every order; Risk's limits (daily loss, size, leverage...) and
-         the kill switch apply as always.
-
-Caps: risk_usd per trade (size = risk / (stop points x $ per point per lot), never above the
-Risk page's max order size), max_trades_day (UTC), one open bot trade per symbol, the Risk
-page's max daily loss also for paper trades, nothing while the kill switch is on.
-Every open and close is posted to the ALERTS stream (Mattermost).
+Nothing here opens a trade by itself. Paper size = risk / (stop points x $ per point per lot)
+(bot_config.risk_usd, at most 1 % of equity). Every open and close goes to the ALERTS stream.
 """
 
 from __future__ import annotations
@@ -30,21 +20,15 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
-from engine.analysis.entry import Setup
 from engine.common import jsonx
 from engine.common.bus import RedisBus
 from engine.common.fx import inr, usd_inr
-from engine.common.trading.entryguard import entry_block
-from engine.common.trading.killswitch import get_kill_state
 from engine.common.trading.limits import LimitStore
-from engine.common.trading.models import Action, OrderIntent, OrderKind
+from engine.common.trading.models import Action, OrderIntent
 from engine.common.trading.streams import ALERTS, submit_intent
 from engine.strategies.registry import (
     AI_IDEA,
-    CLUB_STRATEGY,
     CONVICTION_STRATEGY,
-    IDEA_STRATEGIES,
-    SMC_STRATEGIES,
     WIDE_STRATEGY,
     strategy_name,
 )
@@ -54,10 +38,16 @@ D = Decimal
 # paper trades in bot_trades that are not the bot's: the idea types' and the autopilot's (their
 # own records and caps; never the bot's trades today or its daily cap)
 NOT_BOT = [
-    *IDEA_STRATEGIES.values(),
-    *SMC_STRATEGIES.values(),
+    "confluence",
     "confluence_strong",
-    CLUB_STRATEGY,
+    "club_pullback",
+    "frvp_poc",
+    "missed_near",  # removed bots:
+    "missed_reversal",
+    "missed_retest",
+    "missed_failed",
+    "smc_15m",
+    "smc_60m",  # their history
     WIDE_STRATEGY,
     CONVICTION_STRATEGY,
     "autopilot",
@@ -183,15 +173,6 @@ def paper_fill(side: str, entry: D, bars: list[tuple[D, D]]) -> int | None:
     return None
 
 
-def is_limit_wait(s: Setup) -> bool:
-    """A WAIT setup whose price is still away from the entry, on the right side: a resting
-    limit there fills on the pullback. (Waits already in the zone turn READY by themselves.)"""
-    if s.status != "wait" or not s.entry or not s.price:
-        return False
-    d = 1 if s.side == "buy" else -1
-    return (s.price - s.entry) * d > 0
-
-
 def trade_pnl(
     side: str, entry: D, exit_: D, size: int, cv: D, maker: D, taker: D, result: str
 ) -> tuple[D, D]:
@@ -208,19 +189,15 @@ class Bot:
         self,
         pool: Any,
         bus: RedisBus,
-        symbols: list[str] | None = None,
         paper_contracts: int = 0,
     ) -> None:
         self.pool = pool
         self.bus = bus
-        self.symbols = symbols or []  # empty = any symbol
         self.paper_contracts = paper_contracts  # paper trades: this many contracts (0 = by risk)
-        self.last_skip = ""
-        self.last_mode = "off"
 
     async def config(self) -> dict[str, Any]:
         r = await self.pool.fetchrow("SELECT * FROM bot_config WHERE id = 1")
-        return dict(r) if r else {"mode": "off"}
+        return dict(r) if r else {}
 
     async def _product(self, symbol: str) -> tuple[D, D, D]:
         r = await self.pool.fetchrow(
@@ -247,155 +224,6 @@ class Bot:
             NOT_BOT,
         )
         return int(r["n"]), D(r["pnl"])
-
-    async def consider(self, s: Setup) -> dict[str, Any] | None:
-        """Take this setup if the caps allow; the trade row, or None. When it does not,
-        `self.last_skip` says why (shown on the setup card)."""
-        cfg = await self.config()
-        mode = cfg["mode"]
-        self.last_mode = mode
-        self.last_skip = ""
-        if mode == "off":
-            self.last_skip = "the bot is off (Bot page or /bot paper)"
-            return None
-        if self.symbols and s.symbol not in self.symbols:
-            self.last_skip = f"the bot trades only {', '.join(self.symbols)} (TRADE_SYMBOLS)"
-            return None
-        if not s.entry:
-            self.last_skip = "no entry price"
-            return None
-        limit = bool(cfg.get("limit_entries")) and is_limit_wait(s)
-        if s.status != "ready" and not limit:
-            self.last_skip = (
-                "WAIT setup and limit entries are off (Bot page -> Overview)"
-                if is_limit_wait(s)
-                else "not READY yet (waits for a closed candle back across the EMA)"
-            )
-            return None
-        if (await get_kill_state(self.pool)).active:
-            self.last_skip = "the kill switch is on"
-            return None
-        if await self.pool.fetchval(
-            "SELECT 1 FROM bot_trades WHERE setup_id = $1 AND mode = $2", s.id, mode
-        ):
-            self.last_skip = "already taken"
-            return None  # each setup once (an expired limit is not placed again)
-        if await self.pool.fetchval(
-            "SELECT 1 FROM bot_trades WHERE symbol = $1 AND mode = $2 AND closed_at IS NULL"
-            " AND strategy = 'pullback'",
-            s.symbol,
-            mode,
-        ):
-            self.last_skip = f"it already has an open {s.symbol} trade"
-            return None
-        n, pnl = await self._today(mode)
-        lim = await LimitStore(self.pool).load(s.symbol)
-        # paper takes every trade it can (more data, no money); caps are for live
-        if mode == "live" and n >= int(cfg["max_trades_day"]):
-            self.last_skip = f"today's {cfg['max_trades_day']} trades are used"
-            return None
-        if mode == "live" and pnl <= -lim.max_daily_loss:
-            self.last_skip = "today's loss limit is reached"
-            return None
-        bad = bad_levels(s.side, D(str(s.entry)), D(str(s.stop_loss)), D(str(s.take_profit)))
-        if bad:
-            self.last_skip = bad
-            return None
-        held = await self.pool.fetchrow(
-            "SELECT hold_until, hold_reason FROM autopilot_playbook WHERE symbol = $1"
-            " AND setup = 'pullback' AND hold_until > now()",
-            s.symbol,
-        )
-        if held:  # a hold on the pullback setup counts for this bot too, not only the autopilot
-            self.last_skip = f"pullback setups on {s.symbol} are held off ({held['hold_reason']})"
-            return None
-        plan = (float(s.entry), float(s.stop_loss), float(s.take_profit))
-        blocked = await entry_block(
-            self.pool, lim, "pullback", mode, datetime.now(UTC), s.symbol, s.side, plan
-        )
-        if blocked:
-            self.last_skip = blocked
-            return None
-        if mode == "live" and await self.pool.fetchval(
-            "SELECT 1 FROM positions WHERE symbol = $1 AND size <> 0", s.symbol
-        ):
-            self.last_skip = f"a {s.symbol} position is open (never adds to it)"
-            return None  # never pile onto a position (manual or otherwise)
-        cv, _, _ = await self._product(s.symbol)
-        entry, sl, tp = D(str(s.entry)), D(str(s.stop_loss)), D(str(s.take_profit))
-        # by risk in paper too (a fixed size made the risk swing with the stop: 2-4 % of
-        # equity), never above 1 % of equity; PAPER_CONTRACTS caps a paper trade's size
-        risk = await capped_risk(self.pool, D(cfg["risk_usd"]))
-        cap = lim.max_order_size
-        if mode == "paper" and self.paper_contracts > 0:
-            cap = self.paper_contracts  # paper is not held to the live order size limit
-        size = bot_size(risk, abs(entry - sl), cv, cap)
-        if size < 1:
-            self.last_skip = "the risk per trade is too small for 1 contract at this stop"
-            return None
-        intent_id = None
-        wait_min = int(cfg.get("limit_wait_min") or 15)
-        if mode == "live":
-            intent = OrderIntent.create(
-                "bot",
-                Action.PLACE,
-                s.symbol,
-                idempotency_key=f"bot:{s.id}",
-                side=s.side,
-                size=size,
-                kind=OrderKind.LIMIT if limit else OrderKind.MARKET,
-                **({"limit_price": entry} if limit else {}),
-                bracket_stop_loss_price=sl,
-                bracket_take_profit_price=tp,
-            )
-            rec, _ = await submit_intent(self.pool, self.bus, intent, actor="agent:bot")
-            intent_id = rec.intent.id  # the stored one (a retry reuses the first intent)
-        risk = (abs(entry - sl) * size * cv).quantize(D("0.01"))
-        row = await self.pool.fetchrow(
-            "INSERT INTO bot_trades (mode, symbol, side, size, entry, stop_loss, take_profit,"
-            " risk_usd, setup_id, intent_id, entry_kind, filled_at, expires_at)"
-            " VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,"
-            " CASE WHEN $11 = 'limit' THEN NULL ELSE now() END,"
-            " CASE WHEN $11 = 'limit' THEN now() + make_interval(mins => $12) END)"
-            " ON CONFLICT DO NOTHING RETURNING *",
-            mode,
-            s.symbol,
-            s.side,
-            size,
-            entry,
-            sl,
-            tp,
-            risk,
-            s.id,
-            intent_id,
-            "limit" if limit else "market",
-            wait_min,
-        )
-        if row is None:
-            return None
-        await self.bus.publish_json(
-            ALERTS,
-            "bot.open",
-            {
-                "severity": "important",
-                "agent": f"bot:{row['id']}",
-                "title": f"{'PAPER ' if mode == 'paper' else 'LIVE '}"
-                + ("LIMIT " if limit else "")
-                + f"{'LONG' if s.side == 'buy' else 'SHORT'} {size} {s.symbol} @ {entry}"
-                + (f" (waits {wait_min} min)" if limit else ""),
-                "side": s.side,
-                "mode": mode,
-                "stop_loss": str(sl),
-                "take_profit": str(tp),
-                "risk": f"${risk}",
-                "today": f"{n + 1} of {cfg['max_trades_day']}",
-                "strategy_name": strategy_name("pullback"),
-                "symbol": s.symbol,
-                "size": size,
-                "entry": str(entry),
-            },
-        )
-        return dict(row)
 
     async def manage(self) -> list[dict[str, Any]]:
         """Close open trades that hit SL / TP (paper) or whose position is gone (live)."""

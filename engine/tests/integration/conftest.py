@@ -29,8 +29,6 @@ async def bots_on(pool):
     await pool.execute(
         "UPDATE strategies SET paused = false WHERE updated_by = 'owner: fewer bots'"
     )
-    await pool.execute("UPDATE autopilot_books SET mode = 'paper', updated_by = 'migration'")
-    await pool.execute("UPDATE bot_config SET mode = 'paper'")
 
 
 @pytest.fixture

@@ -5,7 +5,7 @@ taking (a strong key level holding or breaking, a pullback in the trend, a patte
 evidence for). They are bot_trades rows with strategy 'jarvis', mode 'paper', closed at the stop
 or the target from 1m candles by the setups agent's paper bot, with fees; R = PnL / risk.
 
-Stage 2, READY: when the paper record passes the autopilot's readiness checks (review.readiness:
+Stage 2, READY: when the paper record passes the readiness checks (record.readiness:
 50+ trades, +0.10R a trade after fees, profit factor 1.3, both halves positive, drawdown <= 10R,
 the last 20 positive), `propose_ready` puts an "I'm ready" card on the owner's screen (a
 jarvis_live proposal). Rules decide this, not the model.
@@ -13,7 +13,7 @@ jarvis_live proposal). Rules decide this, not the model.
 Stage 3, LIVE: only when the owner turned the book live (the card approved with step-up, or the
 switch on the Jarvis screen; api/routes/jarvis.py checks readiness again). Then the same tool
 sends an order intent (origin 'jarvis', market entry with its bracket stop and target) through
-Risk -> Execution, exactly like the autopilot's live desk (engine/agents/autopilot/live.py):
+Risk -> Execution, through the live desk (engine/jarvis/livedesk.py):
 Risk's limits, the kill switch and the testnet / production setting apply as always, and Jarvis
 holds no keys. Live has its own small caps (jarvis_book: risk a trade, trades a day), never
 opens on a symbol that has a position or a working entry, and goes back to paper by itself
@@ -32,10 +32,9 @@ from datetime import UTC, datetime
 from decimal import Decimal as D
 from typing import Any
 
-from engine.autopilot.data import product_info
-from engine.autopilot.policy import size_for
-from engine.autopilot.review import readiness
+from engine.analysis.record import readiness
 from engine.common import jsonx
+from engine.common.trading.products import product_info, size_for
 from engine.common.trading.streams import ALERTS
 from engine.jarvis import desk, watch
 
@@ -102,7 +101,7 @@ async def paper_rs(pool: Any) -> list[float]:
 
 
 def _desk(pool: Any, bus: Any) -> Any:
-    from engine.agents.autopilot.live import LiveDesk
+    from engine.jarvis.livedesk import LiveDesk
 
     return LiveDesk(pool, bus, origin=STRATEGY, actor=ACTOR)
 

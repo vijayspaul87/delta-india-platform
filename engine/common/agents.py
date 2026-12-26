@@ -8,6 +8,6 @@ them all the same. A new agent goes here first.
 
 AGENTS = (
     "market_data", "risk", "execution", "reconciliation", "strategy_runner", "alerts",
-    "news", "setups", "autopilot", "reviewer", "jarvis",
+    "news", "setups", "reviewer", "jarvis",
 )  # fmt: skip
 TRADING = ("risk", "execution", "reconciliation", "strategy_runner")  # compose profile "trading"

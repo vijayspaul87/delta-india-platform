@@ -7,7 +7,7 @@ the phase 2-5 acceptance runbooks) and docs/archive/CHANGELOG-to-2026-12-16.md.
 
 **Server mode (owner confirmed 2026-12-18):** the VPS runs PRODUCTION on purpose (red
 "LIVE · REAL MONEY" banner). Don't flag it again. The code default stays testnet (PLAN §0);
-the autopilot and Jarvis books stay paper until the owner turns each one live.
+Jarvis's own book stays paper until the owner turns it live.
 
 ## What runs where
 
@@ -22,13 +22,15 @@ the autopilot and Jarvis books stay paper until the owner turns each one live.
 
 ## What is built (pointers, newest first)
 
-- Only 3 bots are under test on paper since 2026-12-26 (registry KEPT / STOPPED, migration 0078); judge
+- The stopped bots' code is removed (PLAN §4.9, migration 0079: autopilot, pullback bot, MTF trend, OB
+  zones 1:4, Confluence 2R / STRONG, Club, missed ideas, FRVP, smart money). Their trades, alerts, chart
+  layers and lab rows stay. The `autopilot_*` tables are left in the database, unused.
+- Only 3 bots are under test on paper since 2026-12-26 (registry KEPT, migration 0078); judge
   each at 30+ closed trades with the worst-drop check on Bot -> Overview. Don't add bots before that.
 - Tuning on 2020-23, tested on 2025-26 (docs/strategies/tuning_2020_2026.md): `confluence_wide` runs on
   paper; judge it at 30+ closed trades.
 - The bots on 2020 to 2023 (2026-12-26, engine/analysis/oldyears.py, docs/strategies/old_years.md):
-  autopilot, Confluence, the missed ideas, FRVP and smart money 15m / 1h lost in every year. The
-  owner decides which to pause (button on Bot -> Overview).
+  autopilot, Confluence, the missed ideas, FRVP and smart money 15m / 1h lost in every year.
 - Idea desk (2026-12-26, engine/analysis/ideadesk.py, engine/strategies/rules.py): Claude writes
   strategies nightly, code tests them, survivors are paper traded and judged by 30+ paper trades and a
   95% not-luck test that counts every idea tried. Conditions include funding and open interest
@@ -40,8 +42,8 @@ the autopilot and Jarvis books stay paper until the owner turns each one live.
 - Searched 48 simple rules for a third quality-book strategy: none held up (docs/strategies/quality_book.md);
   do not retest them on the same prices.
 - Older-prices score (engine/analysis/longcheck.py): on the Strategies cards, from the weekly tune-up.
-- Quality book (engine/analysis/qualitybook.py, docs/strategies/quality_book.md): MTF trend + Club on
-  paper, 2-3 trades a week. The paper tuner, the
+- Quality book (engine/analysis/qualitybook.py, docs/strategies/quality_book.md): the bots under
+  test. The paper tuner, the
   tune-up and copy to live now also need a gain on older prices (tuneup.check_older); the server needs
   about two years of BTCUSD 1m candles for it (`server.sh history 770`).
 - Morning verdict card (engine/analysis/morning.py, 06:00 IST, no AI) and Claude's send / hold
@@ -85,11 +87,8 @@ the autopilot and Jarvis books stay paper until the owner turns each one live.
   Smaller findings still open: partial-close retry keys in the web app, useQuery polling
   (no dedupe / visibility pause), order-line drag edge cases, refresh reviving an idle
   session, CF-Connecting-IP trusted from any peer, GitHub Actions pinned by tag.
-- Clubbed strategy `club_pullback` (PLAN, "Clubbed strategy"): confluence with the 4h trend
-  after the 4h structure broke against it; lab row + paper strategy; the only combination that
-  held on 2 years of BTC (53 trades: still thin). Smart money (SMC) layer, its lab rows and
-  paper strategies; graded chart debates. Research candles (2 years BTC 1m) are not in the
-  repo: reload with `engine/scripts` history loaders if a study is repeated.
+- Smart money (SMC) layer and its lab rows; graded chart debates. Research candles (2 years BTC 1m)
+  are not in the repo: reload with `engine/scripts` history loaders if a study is repeated.
 - P&L on the locked phone, opt-in per device (Settings > Alerts; PLAN §7 exception).
 - Jarvis's free brain: quick answers, built-in rules and answers learned every night from the
   owner's questions, no AI (JARVIS.md §8b). Jarvis in Hindi and Kannada (§8a).
@@ -100,7 +99,7 @@ the autopilot and Jarvis books stay paper until the owner turns each one live.
 - Jarvis (docs/JARVIS.md): thoughts on events, tools by tier (read / safe with undo / paper /
   trade through Risk -> Execution / propose cards), its own book, backtest lab, deploy flow,
   voice and screen commands.
-- Autopilot (PLAN §4.9), AI trade reviews and the market journal (§4.10-4.11), news,
+- AI trade reviews and the market journal (§4.10-4.11), news,
   strategies + backtests (§10), TradingView webhooks, the web app and phone PWA (§7).
 
 ## Remind the owner (carried over; ask whether each is done, then drop it)

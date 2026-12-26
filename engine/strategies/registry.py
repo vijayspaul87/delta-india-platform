@@ -5,7 +5,7 @@ values, so the UI never drifts from the strategy."""
 
 from __future__ import annotations
 
-from dataclasses import asdict, replace
+from dataclasses import asdict
 from typing import Any
 
 from engine.strategies.mtf import MtfParams
@@ -103,12 +103,6 @@ OB_BANDS_DEFAULTS = MtfParams(
     value_area_days=3,  # value-area filter (+1.62R vs +1.14R per trade)
 )
 
-# Pullback in the 4h trend (mtf_trend), tuning 2026-12-15: 30m entries and trail 10
-# (+1.11R vs +0.23R per trade on 7m with trail 6).
-MTF_TREND_DEFAULTS = MtfParams(
-    symbol="BTCUSD", ltf_minutes=30, trail_atr=10.0, breakeven_r=2.0, value_area_days=3
-)
-
 # OB zones, 7m entries (docs/strategies/ob_zones_7m.md): 30m order-block zones, entries on 7m
 # candles in the 4h EMA trend, a strong rejection close, stops and a wide trail by the 30m ATR.
 OB_ZONES_7M_DEFAULTS = MtfParams(
@@ -125,10 +119,6 @@ OB_ZONES_7M_DEFAULTS = MtfParams(
     breakeven_r=2.0,  # stop to entry at +2R: +1.27R vs +1.19R, 46 % vs 27 % wins, DD 6.7 vs 8.6 %
     value_area_days=3,  # value-area filter: +2.14R vs +1.27R per trade, DD 4.2 vs 6.7 %
 )
-
-# OB zones with a fixed target (owner's comparison copy, 2026-12-15): the same entries, a 1:4
-# take-profit instead of the trailing stop. Backtest: +0.60R per trade vs +2.14R trailing.
-OB_ZONES_TP_DEFAULTS = replace(OB_ZONES_7M_DEFAULTS, rr=4.0, trail_atr=0.0, breakeven_r=0.0)
 
 # How each strategy is called on cards and in Mattermost (the bot's own setups: "pullback")
 STRATEGY_NAMES = {
@@ -154,37 +144,12 @@ STRATEGY_NAMES = {
     "conviction": "STRONG alerts (2R)",
 }
 
-# The idea alerts traded in paper, one strategy per type (engine/agents/setups): status ->
-# strategy. OB ideas are the OB zones strategies' own; zone breaks have no entry (their
-# retest is traded).
-IDEA_STRATEGIES = {
-    "confluence": "confluence",
-    "frvp": "frvp_poc",
-    "filtered": "missed_near",
-    "reversal": "missed_reversal",
-    "retest": "missed_retest",
-    "failed": "missed_failed",
-}
-
-
-# Smart money signals paper-traded live (engine/agents/setups): candle minutes -> strategy
-SMC_STRATEGIES = {15: "smc_15m", 60: "smc_60m"}
-
-# The clubbed strategy (engine/analysis/club.py): a confluence idea with the 4h trend after the
-# 4h structure broke against it; paper-traded beside its parent
-CLUB_STRATEGY = "club_pullback"
-
 # The confluence idea with a four times wider stop and a trail (engine/analysis/widestop.py)
 WIDE_STRATEGY = "confluence_wide"
 
-# The bots under test (owner, 2026-12-26: few things, tested well), and the ones stopped then: they lost
-# or did not hold on 2020-23 and 2025-26 (migration 0078). The app folds stopped ones away.
+# The bots under test (owner, 2026-12-26: few things, tested well). The ones that lost on 2020-23 or
+# 2025-26 were removed (migration 0079); their names stay above for their trades in the history.
 KEPT = ("confluence_wide", "ob_zones_7m", "ob_bands")
-STOPPED = (
-    "mtf_trend", "ob_zones_tp", "confluence", "confluence_strong", "club_pullback", "missed_near",
-    "missed_reversal", "missed_retest", "missed_failed", "frvp_poc", "smc_15m", "smc_60m",
-    "autopilot", "pullback",
-)  # fmt: skip
 
 # STRONG conviction alerts paper-traded with their own record (engine/analysis/conviction.py)
 CONVICTION_STRATEGY = "conviction"
@@ -201,10 +166,8 @@ def strategy_name(name: str | None) -> str:
 
 
 SCHEMAS: dict[str, tuple[list[Field], dict[str, Any]]] = {
-    "mtf_trend": (MTF_FIELDS, asdict(MTF_TREND_DEFAULTS)),
     "ob_bands": (MTF_FIELDS, asdict(OB_BANDS_DEFAULTS)),
     "ob_zones_7m": (MTF_FIELDS, asdict(OB_ZONES_7M_DEFAULTS)),
-    "ob_zones_tp": (MTF_FIELDS, asdict(OB_ZONES_TP_DEFAULTS)),
 }
 
 

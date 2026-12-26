@@ -38,20 +38,19 @@ def test_the_lab_and_the_paper_engine_agree():
     assert W.trades(bars[:3], [idea], INFO) == []  # still open at the end
 
 
-async def test_paper_trade_beside_the_parent_and_pausable(pg_pool, bus):
+async def test_paper_trade_and_pausable(pg_pool, bus):
     await pg_pool.execute(
         "INSERT INTO products (id, symbol, contract_type, state, tick_size, contract_value, raw)"
         " VALUES (84, 'BTCUSD', 'perpetual_futures', 'live', 0.5, 0.001, '{}')"
     )
-    a = SetupsAgent(pg_pool, bus, ["BTCUSD"], "http://x", bot=Bot(pg_pool, bus, ["BTCUSD"]))
-    await a._paper_idea("confluence", "BTCUSD", IDEA)
+    a = SetupsAgent(pg_pool, bus, ["BTCUSD"], "http://x", bot=Bot(pg_pool, bus))
     await a._paper_wide("BTCUSD", IDEA)
     await a._paper_wide("BTCUSD", IDEA | {"time": 2})  # one open at a time
     t = {r["strategy"]: r for r in await pg_pool.fetch("SELECT * FROM bot_trades")}
-    assert set(t) == {"confluence", "confluence_wide"}
+    assert set(t) == {"confluence_wide"}
     w = t["confluence_wide"]
     assert w["mode"] == "paper" and float(w["stop_loss"]) == 49_200
-    assert w["size"] <= t["confluence"]["size"]  # never more dollars at risk
+    assert 0 < float(w["risk_usd"]) <= 5  # the risk per trade, whatever the wider stop
     trail = jsonx.loads(w["trail"]) if isinstance(w["trail"], str) else w["trail"]
     assert float(trail["atr"]) == 800
     assert (await Bot(pg_pool, bus).status())["paper"]["today"] == 0  # not the bot's trades
@@ -69,5 +68,5 @@ async def test_paper_trade_beside_the_parent_and_pausable(pg_pool, bus):
     assert r["result"] == "trail" and 1.3 < float(r["r_mult"]) < 1.5
     await pg_pool.execute("UPDATE strategies SET paused = true WHERE name = 'confluence_wide'")
     await a._paper_wide("BTCUSD", IDEA | {"time": 3})
-    assert await pg_pool.fetchval("SELECT count(*) FROM bot_trades") == 2
+    assert await pg_pool.fetchval("SELECT count(*) FROM bot_trades") == 1
     assert await pg_pool.fetchval("SELECT count(*) FROM order_intents") == 0

@@ -18,8 +18,8 @@ test("shot", async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 1000 });
   await login(page);
   await nav(page, "Bot");                       // left-rail name
-  await page.getByRole("tab", { name: "Autopilot", exact: true }).click();
-  const el = page.getByTestId("ap-journal");    // a data-testid; or page for full screen
+  await page.getByRole("tab", { name: "Ideas", exact: true }).click();
+  const el = page.getByTestId("idea-totals");   // a data-testid; or page for full screen
   await el.waitFor();
   await el.screenshot({ path: "<scratchpad>/NN-name.png" });
 });

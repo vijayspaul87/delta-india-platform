@@ -153,7 +153,7 @@ describe("SMC layer on the chart", () => {
 });
 
 describe("smcRecordLine", () => {
-  it("says the backtest verdict and the paper record, losing in red", () => {
+  it("says the backtest verdict losing in red", () => {
     const lab = {
       run: 3,
       verdict: "losing",
@@ -161,15 +161,8 @@ describe("smcRecordLine", () => {
       avg_r: -0.398,
       win_rate: 22,
     };
-    const paper = {
-      strategy: "smc_15m",
-      closed: 0,
-      open: 1,
-      wins: 0,
-      avg_r: null,
-    };
-    expect(smcRecordLine({ minutes: 15, tested: true, lab, paper })).toEqual({
-      text: "Backtest 15m: losing −0.40R · 2482 trades · paper: none closed yet",
+    expect(smcRecordLine({ minutes: 15, tested: true, lab })).toEqual({
+      text: "Backtest 15m: losing −0.40R · 2482 trades",
       tone: "neg",
     });
     expect(
@@ -177,15 +170,14 @@ describe("smcRecordLine", () => {
         minutes: 60,
         tested: true,
         lab: { ...lab, verdict: "promising", avg_r: 0.2 },
-        paper: null,
       })?.text,
     ).toBe("Backtest 1h: promising +0.20R · 2482 trades");
     expect(
-      smcRecordLine({ minutes: 240, tested: true, lab: null, paper: null })
+      smcRecordLine({ minutes: 240, tested: true, lab: null })
         ?.text,
     ).toBe("Backtest 4h: not run yet");
     expect(
-      smcRecordLine({ minutes: 5, tested: false, lab: null, paper: null })
+      smcRecordLine({ minutes: 5, tested: false, lab: null })
         ?.tone,
     ).toBe("muted");
     expect(smcRecordLine(undefined)).toBeNull();
