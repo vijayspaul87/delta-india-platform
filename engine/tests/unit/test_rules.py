@@ -94,6 +94,20 @@ def test_every_condition_reads_only_the_past_and_mirrors():
     assert seen >= set(R.WORDS) - {"trend_4h", "against_4h"}  # those need 200 4h candles
 
 
+def test_funding_is_paid_at_each_settlement():
+    t0 = 1_700_006_400  # 00:00 UTC
+    h = 3600
+    rates = [(t0 + k * h, 0.01) for k in range(49)]
+    # bitcoin settles at 00, 08 and 16 UTC, gold every four hours
+    assert R.funding_paid(rates, "BTCUSD", 1, t0 + h, t0 + 25 * h) == pytest.approx(3e-4)
+    assert R.funding_paid(rates, "BTCUSD", -1, t0 + h, t0 + 25 * h) == pytest.approx(-3e-4)
+    assert R.funding_paid(rates, "XAUTUSD", 1, t0 + h, t0 + 25 * h) == pytest.approx(6e-4)
+    assert R.funding_paid(rates, "BTCUSD", 1, t0 + h, t0 + 7 * h) == 0  # out before the settlement
+    # no rate stored: a buy pays a cautious guess, a sell gets nothing
+    assert R.funding_paid([], "BTCUSD", 1, t0 + h, t0 + 25 * h) == pytest.approx(6e-4)
+    assert R.funding_paid([], "BTCUSD", -1, t0 + h, t0 + 25 * h) == 0
+
+
 def test_flow_missing_or_old_is_never_true():
     bars = walk(days=40)
     t0 = bars[0].time
@@ -118,7 +132,8 @@ def test_a_trade_pays_fees_and_a_stop_is_minus_one_and_more():
     spec = R.check(BASE | {"trail_atr": 0, "target_r": 2})
     t0, t1 = ch.t5[0] + 10 * 86400, ch.t5[-1]
     out = R.trades(ch, spec, t0, t1, 0.0002, 0.0005)
-    free = R.trades(ch, spec, t0, t1, 0, 0, slip=0, gst=0)
+    no_funding = R.Chart(ch.b5, {"FUNDING": [(t, 0.0) for t in range(t0, t1, 3600)]})
+    free = R.trades(no_funding, spec, t0, t1, 0, 0, slip=0, gst=0)
     assert len(out) > 10 and {t["why"] for t in out} == {"sl", "tp"}
     assert all(t["r"] < -1 for t in out if t["why"] == "sl")
     assert all(t["r"] == pytest.approx(2) for t in free if t["why"] == "tp")
@@ -128,7 +143,9 @@ def test_a_trade_pays_fees_and_a_stop_is_minus_one_and_more():
 @pytest.mark.parametrize("exits", [{}, {"be_r": 1, "target_r": 3}, {"trail_after_r": 0}])
 def test_the_paper_book_exits_like_the_test(exits):
     """Each tested trade replayed by the paper bot's own exit code on the same candles."""
-    ch = R.Chart(walk(seed=3))
+    bars = walk(seed=3)  # and without funding, which the desk takes off the paper book's R later
+    hours = range(bars[0].time - 3600, bars[-1].time + 3600, 3600)
+    ch = R.Chart(bars, {"FUNDING": [(t, 0.0) for t in hours]})
     spec = R.check(BASE | exits)
     n = 0
     for t in R.trades(ch, spec, ch.t5[0] + 10 * 86400, ch.t5[-1], 0, 0, slip=0, gst=0):

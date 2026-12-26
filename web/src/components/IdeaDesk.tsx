@@ -24,7 +24,7 @@ export interface DeskIdea {
   open: number;
   paper: Stats;
   luck_paper?: number | null; // 0 to 1: how sure the paper record is not the luckiest of all tried
-  test: { older: Stats; exam?: Stats; older_days: number; exam_days: number };
+  test: { older: Stats; exam?: Stats; before?: Stats; older_days: number; exam_days: number };
 }
 
 export interface Desk {
@@ -89,6 +89,12 @@ function Running({ i, judge, onDone }: { i: DeskIdea; judge: number; onDone: () 
             · last {i.test.exam_days} days: <R s={i.test.exam} />
           </>
         )}
+        {i.test.before && (
+          <>
+            {" "}
+            · 2020 to 2023: <R s={i.test.before} />
+          </>
+        )}
       </p>
       <button className="small" disabled={act.busy} onClick={() => void stop()}>
         Stop this idea
@@ -132,7 +138,7 @@ export function IdeaDesk() {
           <p className="small muted">
             {d.tested} tested · {(d.counts.paper ?? 0) + (d.counts.proven ?? 0)} of {d.max_paper} paper places used ·{" "}
             {d.counts.proven ?? 0} proven. Passing on past prices can be luck, so an idea only counts as proven after{" "}
-            {d.judge_n} or more paper trades that earn after fees, when we are {NEED}% sure it is not luck. The more
+            {d.judge_n} or more paper trades that earn after fees and funding, when we are {NEED}% sure it is not luck. The more
             ideas are tried, the harder that gets.
           </p>
           {d.together && d.together.n > 0 && (

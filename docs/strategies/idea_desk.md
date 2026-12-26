@@ -2,7 +2,8 @@
 
 Data: Delta BTCUSD 1m candles, 2024-12-19 to 2026-12-19. The first 45 days warm the indicators up,
 505 days are the older prices, the last 180 days the exam. R after fees (taker in, maker at a target),
-GST and 0.02% slippage per market fill. Funding is left out. The stop wins a 5m candle that touches
+GST and 0.02% slippage per market fill. Funding was left out in this first table (it is charged since,
+see the end). The stop wins a 5m candle that touches
 both.
 
 ## The first 42 ideas: 2 passed
@@ -53,3 +54,28 @@ funding hardly ever moves from 0.005%, so its rank says nothing; its open intere
 - All four breakouts did better with "open interest up" than without. Check: the same rules with the
   open interest shifted to wrong dates, 100 times. The real dates beat 86 of them; funding "not
   crowded" beat 71 and "positions closed" 73. A hint for new money, nothing more.
+
+## The years nobody had looked at: April 2020 to November 2023 (2026-12-26)
+
+Bybit publishes ready-made 5m candles for those years (8 MB). Their clock runs 3 hours ahead of UTC:
+shifted back, every high and low equals the raw trades on eight checked days, summer and winter. After
+November 2023 months are missing, so the test stops there. A bitcoin idea on price alone must now earn
++0.05R over 50+ trades there too. Claude is told only pass or fail. Funding and open interest are not
+stored for those years, so ideas that use them skip this test.
+
+Funding is now charged at every settlement (bitcoin every 8 hours, gold every 4). Where no rate is
+stored a buy pays 0.02% per 8 hours, twice the usual, and a sell gets nothing.
+
+| On paper | 2025-26, older | last 180 days | 2020 to 2023 |
+|---|---|---|---|
+| 4h EMA 10 retest in trend | +0.40R x 61 | +0.41R x 18 | +0.32R x 148 (t 1.1) |
+| 1h EMA 50 retest in both trends | +0.34R x 80 | +0.06R to +0.13R x 34, by the hour the test starts | +0.30R x 176 (t 1.2) |
+
+- Both lost in 2022 (-0.30R and -0.15R a trade) and earned in 2020, 2021 and 2023. Expect whole years
+  like that.
+- It exposes flukes: "EMA 200 1h touch in day trend" had +0.66R on the older prices and -0.34R here.
+- Over 37 ideas, the result of 2025-26 and of 2020-23 rank alike with 0.32; over 483 random rules 0.42.
+  So a good past says something, but not much: random rules with +0.20R or more in 2025-26 made only
+  +0.07R here.
+- It is support, not proof: 7 of the 8 random rules that passed the whole gate also passed here. In
+  those years following the bitcoin trend paid in general.

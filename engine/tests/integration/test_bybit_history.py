@@ -58,3 +58,32 @@ async def test_load_resume_and_forget(pg_pool):
     await bh.forget(pg_pool, ["BTCUSD"])
     assert await pg_pool.fetchval("SELECT count(*) FROM candles WHERE symbol LIKE 'BYBIT:%'") == 0
     assert await pg_pool.fetchval("SELECT count(*) FROM candles WHERE symbol = 'BTCUSD'") == 1
+
+
+async def test_early_years_are_stored_once_in_utc(pg_pool, monkeypatch):
+    monkeypatch.setattr(bh, "EARLY", (datetime(2020, 4, 1, tzinfo=UTC),
+                                      datetime(2020, 4, 3, tzinfo=UTC)))  # fmt: skip
+    calls: list[str] = []
+    t0 = datetime(2020, 4, 1)
+    rows = [f"{t0 + timedelta(minutes=5 * k):%Y.%m.%d %H:%M},100,103,99,{100 + k % 3},0.5"
+            for k in range(2 * 288 + 60)]  # fmt: skip
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        calls.append(req.url.path)
+        if req.url.path.endswith("/"):
+            names = [f"BTCUSDT_{m}_2020-04-01_2020-04-30.csv.gz" for m in (5, 15)]
+            return httpx.Response(200, text="".join(f'<a href="{n}">{n}</a>' for n in names))
+        return httpx.Response(200, content=gzip.compress("\n".join(rows).encode()))
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as c:
+        assert await bh.load_early(pg_pool, "BTCUSD", c)
+        assert len(calls) == 2 and "_5_" in calls[1]  # only the 5m file
+        got = await pg_pool.fetch(
+            "SELECT ts, close, volume, source FROM candles WHERE symbol = 'BYBIT:BTCUSD'"
+            " AND resolution = '5m' ORDER BY ts"
+        )
+        # 03:00 in the file is 00:00 UTC; nothing outside the wanted time is kept
+        assert got[0]["ts"] == datetime(2020, 4, 1, tzinfo=UTC) and float(got[0]["close"]) == 100
+        assert len(got) == 2 * 288 and float(got[0]["volume"]) == 500
+        assert got[0]["source"] == "bybit"  # bybit-forget deletes it
+        assert await bh.load_early(pg_pool, "BTCUSD", c) and len(calls) == 2  # once

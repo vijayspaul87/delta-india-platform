@@ -9,6 +9,7 @@ const idea = (o: Partial<DeskIdea>): DeskIdea => ({
   id: 41, created_at: "2026-12-26T21:00:00Z", symbol: "BTCUSD", title: "EMA 10 retest", why: "Dips get bought.",
   rules: "BUY on 4h candles.", status: "paper", note: "held", paused: false, open: 1, paper: none,
   test: { older: { n: 61, avg_r: 0.39, total_r: 24, wins: 20 }, exam: { n: 18, avg_r: 0.41, total_r: 7, wins: 6 },
+    before: { n: 148, avg_r: 0.36, total_r: 53, wins: 50 },
     older_days: 505, exam_days: 180 },
   ...o,
 });
@@ -32,6 +33,7 @@ it("shows the running idea with its tests and how far the proof is; failures on 
   expect(t).toContain("#41 EMA 10 retest");
   expect(t).toContain("no trades yet · 1 open · 0 of 30 trades to a verdict");
   expect(t).toContain("last 180 days: +0.41R a trade (18)");
+  expect(t).toContain("2020 to 2023: +0.36R a trade (148)");
   expect(t).not.toContain("Day break");
   fireEvent.click(screen.getByText(/did not make it \(1\)/));
   expect(screen.getByTestId("desk-failed").textContent).toContain("Day break");

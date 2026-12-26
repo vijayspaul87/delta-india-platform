@@ -7,7 +7,9 @@ decide.
    how they did on the OLDER prices, and may improve them once.
 2. Code tests each idea (`judge`): it must earn on the older prices, in both halves, also with its
    stop and exits a quarter tighter or wider, and then on the last EXAM_DAYS days. Claude is told
-   only pass or fail for that last part, so it cannot fit its ideas to it.
+   only pass or fail for that last part, so it cannot fit its ideas to it. A bitcoin idea that got
+   this far must also have earned from April 2020 to November 2023 (`before`, Bybit's prices).
+   All results are after fees, GST, slippage and funding.
 3. What passes is paper traded (strategy `ai_idea_<id>`, at most MAX_PAPER at once), with exactly
    the exits it was tested with. No AI is needed for this part: it runs when Claude is off.
 4. `review`: a clear loser on paper is retired, and an idea is called proven only by its paper
@@ -39,7 +41,7 @@ from engine.common.config import DeltaEnv, Settings, get_settings
 from engine.strategies import rules
 from engine.strategies.registry import AI_IDEA
 from engine.strategies.rules import BadRule, Chart
-from engine.strategies.ta import isna
+from engine.strategies.ta import Bar, isna
 
 log = logging.getLogger(__name__)
 
@@ -57,6 +59,7 @@ EXAM_DAYS = 180
 WARMUP_DAYS = 45  # the 4h EMA 200 needs 33 days first
 MIN_SPAN = 60  # days of older prices, at least
 MIN_OLD, MIN_EXAM = 50, 15  # trades: rarer ideas would take a year on paper to judge
+EARLY_N, EARLY_R = 50, 0.05  # and on 2020 to 2023, bitcoin only
 PASS_R, EXAM_R = 0.10, 0.05  # R per trade after fees
 STURDY = (0.75, 1.25)  # the stop and the exits this much tighter / wider must still earn
 
@@ -125,12 +128,15 @@ none, else 1-10 R), be_r (stop to entry at this R, 0 = never), trail_atr (stop t
 behind the best price, 0 = none) from trail_after_r. It needs a target or a trail. hours_utc \
 limits the entry hours ([] = all day).
 
-What we learned: a round trip costs about 0.15% of the price, so tight stops on small candles lose \
+What we learned: a round trip costs about 0.15% of the price and a held buy usually pays \
+funding (about 0.03% a day), so tight stops on small candles lose \
 to fees; 15m ideas almost never pay; the money came from a few big winners, so an early break-even \
 or a near target usually hurts; fewer, better trades win. To pass, an idea needs {MIN_OLD}+ trades \
 on the older prices, +{PASS_R:g}R a trade after fees, both halves positive, the same with its stop \
 and exits 25% tighter or wider, and then the recent {EXAM_DAYS} days, of which you are told only \
-pass or fail. Too many conditions leave too few trades. The more ideas are \
+pass or fail. A bitcoin idea without funding or open interest must also have earned from 2020 to \
+2023 (you are told pass or fail), so write rules for how markets work, not for this year. Too many \
+conditions leave too few trades. The more ideas are \
 tried, the more a good record must stand out to count, so do not send near copies.
 
 Funding and open interest are new here and little tested: they tell who is crowded and whether \
@@ -231,12 +237,52 @@ def judge(ch: Chart, spec: dict[str, Any], info: dict[str, float], end: int) -> 
     return res | {"status": "waiting", "note": "held on older and recent prices"}
 
 
-async def flow(pool: Any, sym: str, since: datetime, until: datetime
+async def early_chart(pool: Any, sym: str) -> Chart | None:
+    """April 2020 to November 2023, downloaded once (8 MB). None when it is not to be had."""
+    from engine.scripts import bybit_history as bh
+
+    if sym not in bh.EARLY_SYMS:
+        return None
+    try:
+        if not await bh.load_early(pool, sym):
+            log.warning("2020 to 2023 prices are not complete")
+            return None
+    except Exception:
+        log.exception("2020 to 2023 prices could not be loaded")
+        return None
+    rows = await pool.fetch(
+        "SELECT extract(epoch FROM ts)::bigint AS t, open::float8 AS o, high::float8 AS h,"
+        " low::float8 AS l, close::float8 AS c, volume::float8 AS v FROM candles WHERE symbol = $1"
+        " AND resolution = '5m' AND NOT is_mark AND ts >= $2 AND ts < $3 ORDER BY ts",
+        bh.proxy(sym), *bh.EARLY,
+    )  # fmt: skip
+    return Chart([Bar(int(r["t"]), r["o"], r["h"], r["l"], r["c"], r["v"]) for r in rows])
+
+
+def no_flow(spec: dict[str, Any]) -> bool:
+    return not any(c["is"] in rules.FLOW for c in spec["when"])
+
+
+def before(ch: Chart, spec: dict[str, Any], info: dict[str, float]) -> dict[str, Any]:
+    """The idea on 2020 to 2023: {n, avg_r, ..., years: {year: [trades, R each]}, ok}."""
+    start = ch.t5[0] + WARMUP_DAYS * 86400
+    ts = rules.trades(ch, spec, start, ch.t5[-1], info["maker"], info["taker"])
+    years: dict[int, list[float]] = {}
+    for t in ts:
+        years.setdefault(datetime.fromtimestamp(t["time"], UTC).year, []).append(float(t["r"]))
+    s = _stats([float(t["r"]) for t in ts])
+    return s | {"years": {str(y): [len(v), round(statistics.fmean(v), 2)]
+                          for y, v in years.items()},
+                "ok": s["n"] >= EARLY_N and (s["avg_r"] or 0) >= EARLY_R}  # fmt: skip
+
+
+async def flow(pool: Any, sym: str, since: datetime, until: datetime,
+               names: tuple[str, ...] = ("FUNDING", "OI"),
                ) -> dict[str, list[tuple[int, float]]]:  # fmt: skip
     """Delta's funding and open interest at each whole hour: from the 1h history (fill_flow) and
     from the 5m candles the market data agent keeps fetching."""
     out = {}
-    for name in ("FUNDING", "OI"):
+    for name in names:
         rows = await pool.fetch(
             "SELECT DISTINCT ON (t) t, v FROM (SELECT extract(epoch FROM ts)::bigint"
             " + CASE resolution WHEN '1h' THEN 3600 ELSE 300 END AS t, close::float8 AS v"
@@ -368,7 +414,8 @@ def pack(hist: Chart, sym: str, end: int, live: Chart | None = None) -> str:
         day, week = o[-25][1] if len(o) > 24 else 0, o[-169][1] if len(o) > 168 else 0
         rank = ch.funding_rank(60)[-1]
         lines.append(
-            f"funding now {f[-1][1]:+.4f} % per 8h"
+            f"funding now {f[-1][1]:+.4f} % per"
+            f" {rules.FUNDING_EVERY_S[sym] // 3600}h"
             + ("" if isna(rank) else f", its 24h average ranks {rank:.0f} of 100 in 30 days")
             + f"; open interest {o[-1][1]:,.0f}"
             + (f", {(o[-1][1] / day - 1) * 100:+.1f} % in 24h" if day else "")
@@ -410,17 +457,16 @@ def _load(v: Any) -> Any:
 async def ideas(pool: Any, limit: int = 60) -> list[dict[str, Any]]:
     """The ideas with their paper record: those on paper first, then the newest."""
     rows = await pool.fetch(
-        "SELECT i.*, s.paused, p.rs, p.open FROM desk_ideas i"
+        "SELECT i.*, s.paused, p.open FROM desk_ideas i"
         " LEFT JOIN strategies s ON s.name = $2 || i.id::text"
-        " LEFT JOIN LATERAL (SELECT array_agg(r_mult::float8 ORDER BY closed_at) FILTER"
-        " (WHERE closed_at IS NOT NULL AND r_mult IS NOT NULL) AS rs,"
-        " count(*) FILTER (WHERE closed_at IS NULL) AS open FROM bot_trades"
-        " WHERE strategy = $2 || i.id::text AND mode = 'paper') p ON true"
+        " LEFT JOIN LATERAL (SELECT count(*) AS open FROM bot_trades WHERE closed_at IS NULL"
+        " AND strategy = $2 || i.id::text AND mode = 'paper') p ON true"
         " ORDER BY (i.status IN ('paper', 'proven')) DESC, (i.status = 'waiting') DESC,"
         " i.id DESC LIMIT $1",
         limit, PREFIX,
     )  # fmt: skip
     n_old, n_paper = await tried(pool)
+    rs = await paper_rs(pool)
     out = []
     for r in rows:
         d = {k: r[k] for k in ("id", "created_at", "created_by", "symbol", "title", "why",
@@ -428,10 +474,38 @@ async def ideas(pool: Any, limit: int = 60) -> list[dict[str, Any]]:
         spec = _load(r["spec"])
         d |= {"spec": spec, "test": _load(r["test"]), "rules": rules.words(spec),
               "paused": bool(r["paused"]), "open": int(r["open"] or 0),
-              "paper": _stats(list(r["rs"] or []))}  # fmt: skip
+              "paper": _stats(rs.get(int(r["id"]), []))}  # fmt: skip
         d["luck_older"] = not_luck(d["test"]["older"], n_old)
         d["luck_paper"] = not_luck(d["paper"], n_paper)
         out.append(d)
+    return out
+
+
+async def paper_rs(pool: Any) -> dict[int, list[float]]:
+    """Idea -> R of its closed paper trades, oldest first, after the funding of the time held (the
+    paper book itself only charges fees)."""
+    from engine.autopilot.data import product_info
+
+    rows = await pool.fetch(
+        "SELECT strategy, symbol, side, r_mult::float8 AS r, size * entry::float8 AS lots,"
+        " risk_usd::float8 AS risk, opened_at, closed_at FROM bot_trades WHERE mode = 'paper'"
+        " AND closed_at IS NOT NULL AND r_mult IS NOT NULL AND risk_usd > 0"
+        " AND strategy LIKE $1 ORDER BY closed_at", PREFIX + "%",
+    )  # fmt: skip
+    out: dict[int, list[float]] = {}
+    rates: dict[str, tuple[float, list[tuple[int, float]]]] = {}
+    for r in rows:
+        sym = r["symbol"]
+        if sym not in rates:
+            first = min(x["opened_at"] for x in rows if x["symbol"] == sym)
+            fl = await flow(pool, sym, first, datetime.now(UTC), ("FUNDING",))
+            rates[sym] = (await product_info(pool, sym))["cv"], fl.get("FUNDING", [])
+        cv, fund = rates[sym]
+        paid = rules.funding_paid(fund, sym, 1 if r["side"] == "buy" else -1,
+                                  int(r["opened_at"].timestamp()),
+                                  int(r["closed_at"].timestamp()))  # fmt: skip
+        iid = int(r["strategy"][len(PREFIX):])  # fmt: skip
+        out.setdefault(iid, []).append(r["r"] - paid * r["lots"] * cv / r["risk"])
     return out
 
 
@@ -445,7 +519,8 @@ async def tried(pool: Any) -> tuple[int, int]:
 
 
 async def try_idea(pool: Any, ch: Chart, end: int, raw: dict[str, Any], by: str,
-                   run: int | None = None) -> dict[str, Any]:  # fmt: skip
+                   run: int | None = None, early: Chart | None = None
+                   ) -> dict[str, Any]:  # fmt: skip
     """Check, test and store one idea. {error} when it is not a valid rule or a repeat."""
     from engine.autopilot.data import product_info
 
@@ -463,6 +538,16 @@ async def try_idea(pool: Any, ch: Chart, end: int, raw: dict[str, Any], by: str,
         return {"title": title, "error": f"same rules as idea #{old['id']} ({SAYS[old['status']]})"}
     res = await asyncio.to_thread(judge, ch, spec, await product_info(pool, spec["symbol"]), end)
     status, note = res.pop("status"), res.pop("note")
+    if status == "waiting" and spec["symbol"] == "BTCUSD" and no_flow(spec):
+        old_ch = early or await early_chart(pool, spec["symbol"])
+        if old_ch:
+            res["before"] = await asyncio.to_thread(
+                before, old_ch, spec, await product_info(pool, spec["symbol"])
+            )
+            if not res["before"]["ok"]:
+                status, note = "failed", BEFORE_NOTE
+            else:
+                note = "held on older and recent prices and on 2020 to 2023"
     iid = await pool.fetchval(
         "INSERT INTO desk_ideas (created_by, run_id, symbol, title, why, spec, key, status, test,"
         " note) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9::jsonb, $10)"
@@ -472,6 +557,36 @@ async def try_idea(pool: Any, ch: Chart, end: int, raw: dict[str, Any], by: str,
     )  # fmt: skip
     return {"id": iid, "title": title, "why": why, "symbol": spec["symbol"], "spec": spec,
             "status": status, "note": note, "test": res}  # fmt: skip
+
+
+BEFORE_NOTE = "did not hold from 2020 to 2023"
+
+
+async def recheck(pool: Any, early: Chart | None) -> int:
+    """Ideas that passed before the 2020 to 2023 test existed take it now. How many fell."""
+    from engine.autopilot.data import product_info
+
+    if early is None:
+        return 0
+    fell = 0
+    for r in await pool.fetch(
+        "SELECT id, spec, status FROM desk_ideas WHERE symbol = 'BTCUSD' AND status IN"
+        " ('waiting', 'paper') AND NOT test ? 'before'"
+    ):
+        spec = _load(r["spec"])
+        if not no_flow(spec):
+            continue
+        b = await asyncio.to_thread(before, early, spec, await product_info(pool, "BTCUSD"))
+        await pool.execute(
+            "UPDATE desk_ideas SET test = test || $2::jsonb WHERE id = $1", r["id"],
+            jsonx.dumps({"before": b}).decode(),
+        )  # fmt: skip
+        if not b["ok"] and await stop(pool, r["id"], "code"):
+            await pool.execute(
+                "UPDATE desk_ideas SET note = $2 WHERE id = $1", r["id"], BEFORE_NOTE
+            )
+            fell += 1
+    return fell
 
 
 async def fill_slots(pool: Any) -> list[int]:
@@ -515,14 +630,15 @@ async def _live(pool: Any, sym: str, now: datetime) -> Chart | None:
     return Chart(b5, await flow(pool, sym, now - timedelta(days=LIVE_DAYS), now))
 
 
-async def _starters(pool: Any, charts: dict[str, tuple[Chart, int]], run: int) -> int:
+async def _starters(pool: Any, charts: dict[str, tuple[Chart, int]], run: int,
+                    early: Chart | None = None) -> int:  # fmt: skip
     """The ideas that came with the app and are not tested here yet. How many were tested."""
     n = 0
     for raw in jsonx.loads(STARTERS.read_bytes()):
         if raw["symbol"] in charts:
             raw = {**dict.fromkeys(rules.EXITS, 0), **raw}
             n += "error" not in await try_idea(pool, *charts[raw["symbol"]], raw, "agent:claude",
-                                               run)  # fmt: skip
+                                               run, early)  # fmt: skip
     return n
 
 
@@ -567,7 +683,9 @@ async def session(settings: Settings, pool: Any, run: int, client: Any = None,
             for sym, (ch, end) in charts.items()
         ]
     )
-    first = await _starters(pool, charts, run)
+    early = await early_chart(pool, "BTCUSD") if "BTCUSD" in charts else None
+    await recheck(pool, early)
+    first = await _starters(pool, charts, run, early)
     past = await ideas(pool, 60)
     if past:
         base += "\n\nYour earlier ideas:\n" + "\n".join(told(i) for i in past)
@@ -594,7 +712,7 @@ async def session(settings: Settings, pool: Any, run: int, client: Any = None,
                 done.append({"title": str(raw.get("title"))[:100], "error": "no candles to test"})
                 continue
             ch, end = charts[raw["symbol"]]
-            done.append(await try_idea(pool, ch, end, raw, "agent:claude", run))
+            done.append(await try_idea(pool, ch, end, raw, "agent:claude", run, early))
     started = await fill_slots(pool)
     n, ok = await pool.fetchrow(
         "SELECT count(*), count(*) FILTER (WHERE status IN ('waiting', 'paper')) FROM desk_ideas"
@@ -801,9 +919,7 @@ async def board(pool: Any) -> dict[str, Any]:
 async def together(pool: Any) -> dict[str, Any]:
     """Every paper trade of every idea, stopped ones too: is the desk itself worth anything? No
     idea was picked afterwards here, so this record needs no allowance for the number tried."""
-    s = _stats([float(r["r"]) for r in await pool.fetch(
-        "SELECT r_mult::float8 AS r FROM bot_trades WHERE mode = 'paper' AND closed_at IS NOT NULL"
-        " AND r_mult IS NOT NULL AND strategy LIKE $1", PREFIX + "%")])  # fmt: skip
+    s = _stats([x for rs in (await paper_rs(pool)).values() for x in rs])
     return s | {"not_luck": not_luck(s, 1)}
 
 
@@ -824,6 +940,8 @@ def text(b: dict[str, Any]) -> str:
         e = e if i["status"] not in ("failed", "few") else None  # nothing to fit an idea to
         line += f"; older prices {(o['avg_r'] or 0):+.2f}R x {o['n']}"
         line += f", last {EXAM_DAYS} days {(e['avg_r'] or 0):+.2f}R x {e['n']}" if e else ""
+        if e and (w := i["test"].get("before")):
+            line += f", 2020 to 2023 {(w['avg_r'] or 0):+.2f}R x {w['n']}"
         line += f"; paper {(p['avg_r'] or 0):+.2f}R x {p['n']}" if p["n"] else ""
         if i["luck_paper"] is not None:
             line += f" ({i['luck_paper'] * 100:.0f} % sure it is not luck)"

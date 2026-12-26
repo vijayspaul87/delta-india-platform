@@ -41,6 +41,10 @@ def chart():
     return rules.Chart(candles())
 
 
+async def no_early(pool, sym, c=None):
+    return False
+
+
 @pytest.fixture(autouse=True)
 def no_download(monkeypatch):
     calls = []
@@ -53,6 +57,7 @@ def no_download(monkeypatch):
 
     monkeypatch.setattr("engine.jarvis.lab.fill_history", fill)
     monkeypatch.setattr(I, "fill_flow", fill_flow)
+    monkeypatch.setattr("engine.scripts.bybit_history.load_early", no_early)
     return calls
 
 
@@ -179,6 +184,65 @@ async def test_an_idea_on_flow_needs_its_history(pg_pool, chart):
     idea = IDEA | {"when": [{"is": "oi_up", "n": 5, "x": 3}]}
     out = await I.try_idea(pg_pool, chart, chart.t5[-1], idea, "t")
     assert out["error"] == "no history for oi_up on BTCUSD"
+
+
+async def early_prices(pool, bars):
+    await pool.executemany(
+        "INSERT INTO candles (symbol, resolution, is_mark, ts, open, high, low, close, volume,"
+        " source) VALUES ('BYBIT:BTCUSD', '5m', false, to_timestamp($1), $2, $3, $4, $5, $6,"
+        " 'bybit')",
+        [(b.time, b.open, b.high, b.low, b.close, b.volume) for b in bars],
+    )  # fmt: skip
+
+
+async def test_an_idea_must_also_hold_from_2020_to_2023(pg_pool, bus, chart, monkeypatch):
+    async def there(pool, sym, c=None):
+        return True
+
+    monkeypatch.setattr("engine.scripts.bybit_history.load_early", there)
+    first = await I.try_idea(pg_pool, chart, chart.t5[-1], IDEA | {"stop_atr": 2.1}, "t",
+                             early=chart)  # fmt: skip
+    b = first["test"]["before"]
+    assert first["status"] == "waiting" and b["ok"] and "2020 to 2023" in first["note"]
+    assert sum(n for n, _ in b["years"].values()) == b["n"] >= I.EARLY_N
+    # a market that turned at every break: the same idea lost there
+    await early_prices(pg_pool, chop(120))
+    early = await I.early_chart(pg_pool, "BTCUSD")
+    assert early and len(early.b5) == 120 * 288
+    out = await I.try_idea(pg_pool, chart, chart.t5[-1], IDEA, "t")
+    assert out["status"] == "failed" and out["note"] == I.BEFORE_NOTE
+    assert (
+        I.told(out | {"paper": {}, "id": 1}).count("2020") == 1
+    )  # Claude: that it failed, no more
+    # one that got on paper before this test existed takes it at the next session
+    iid = await on_paper(pg_pool, title="Old")
+    assert await I.recheck(pg_pool, early) == 1 and await I.recheck(pg_pool, early) == 0
+    got = {i["id"]: i for i in await I.ideas(pg_pool)}[iid]
+    assert got["status"] == "retired" and got["note"] == I.BEFORE_NOTE and got["paused"]
+    assert await I.early_chart(pg_pool, "XAUTUSD") is None
+
+
+def chop(days):
+    """Small breaks that fail at once, in 2021."""
+    end = datetime(2021, 6, 1, tzinfo=UTC)
+    out, prev = [], 50_000.0
+    for i in range(days * 288):
+        px = 50_000 * (1 + 0.004 * math.sin(i / 60) + 0.0015 * math.sin(i / 47))
+        t = int(end.timestamp()) - (days * 288 - i) * 300
+        out.append(Bar(t, prev, max(px, prev) + 5, min(px, prev) - 5, px, 10.0))
+        prev = px
+    return out
+
+
+async def test_the_paper_record_pays_funding(pg_pool):
+    iid = await on_paper(pg_pool)
+    await paper(pg_pool, iid, [1.0])
+    # one contract (0.001 BTC) of 50,000 USD held over three settlements, 1 USD at risk
+    await pg_pool.execute(
+        "UPDATE bot_trades SET entry = 50000, opened_at = '2026-12-01T01:00Z',"
+        " closed_at = '2026-12-02T01:00Z' WHERE strategy = $1", f"ai_idea_{iid}",
+    )  # fmt: skip
+    assert (await I.paper_rs(pg_pool))[iid] == [pytest.approx(1 - 3 * 0.0002 * 50)]
 
 
 async def on_paper(pool, spec=IDEA, title="Buy the break"):

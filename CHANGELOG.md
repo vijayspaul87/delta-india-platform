@@ -10,6 +10,11 @@
 - **"Proven" is harder to reach.** Besides 30+ paper trades that earn after fees, an idea must now be
   95% sure not to be luck, and that bar rises with every idea tried. The screen and Jarvis show the
   percentage, and the paper result of all ideas together.
+- **A second exam on 2020 to 2023.** A BTC idea on price alone must also have earned in those years,
+  which no idea was written on. The app downloads them once (8 MB). The first two ideas passed it:
+  about +0.3R a trade over 148 and 176 trades, with a losing 2022. Ideas already on paper take the
+  test at the next session and are stopped if they fail.
+- **Funding is charged** in the tests and on the paper record (BTC every 8 hours, gold every 4).
 - Fixed: Claude's pattern table always showed 0.00 for conditions without a side (volume, squeeze); it
   now follows the way the price was going.
 

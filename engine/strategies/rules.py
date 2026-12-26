@@ -68,6 +68,9 @@ FLOW = {"funding_low": "FUNDING", "funding_high": "FUNDING", "oi_up": "OI", "oi_
 FLOW_LAG_S = 600
 FLOW_STALE_S = 3 * 3600  # a sample older than this counts as missing
 FUNDING_DAYS = 30
+# Delta settles funding this often (rate_exchange_interval, /v2/products); rates are % per interval
+FUNDING_EVERY_S = {"BTCUSD": 8 * 3600, "XAUTUSD": 4 * 3600}
+FUNDING_GUESS = 0.02  # % per 8h a BUY pays where no rate is stored (the usual 0.01, doubled)
 EXITS: dict[str, tuple[float, float]] = {
     "stop_atr": (0.8, 6), "target_r": (0, 10), "be_r": (0, 5), "trail_atr": (0, 15),
     "trail_after_r": (0, 5),
@@ -387,10 +390,22 @@ def signal_at(ch: Chart, spec: dict[str, Any], i: int) -> dict[str, Any] | None:
     return None
 
 
+def funding_paid(rates: list[tuple[int, float]], sym: str, d: int, start: int, end: int) -> float:
+    """Funding a position paid from `start` to `end`, as a share of its value (minus: received)."""
+    every, total = FUNDING_EVERY_S[sym], 0.0
+    for t in range((start // every + 1) * every, end + 1, every):
+        j = bisect.bisect_right(rates, (t, math.inf)) - 1
+        if j >= 0 and t - rates[j][0] <= FLOW_STALE_S:
+            total += rates[j][1] * d
+        elif d == 1:
+            total += FUNDING_GUESS * every / (8 * 3600)
+    return total / 100
+
+
 def trades(ch: Chart, spec: dict[str, Any], start: int, end: int, maker: float, taker: float,
            slip: float = 0.0002, gst: float = 0.18) -> list[dict[str, Any]]:  # fmt: skip
     """The idea traded from `start` to `end` (epoch seconds), one trade at a time: R after fees,
-    GST and slippage (funding is left out). A trade still open at the end is not counted."""
+    GST, slippage and funding. A trade still open at the end is not counted."""
     tf = spec["tf"]
     bars = ch.bars(tf)
     out: list[dict[str, Any]] = []
@@ -412,6 +427,9 @@ def trades(ch: Chart, spec: dict[str, Any], start: int, end: int, maker: float, 
         if why != "tp":
             px *= 1 - d * slip
         fees = (entry * taker + px * (maker if why == "tp" else taker)) * (1 + gst)
+        fees += entry * funding_paid(
+            ch.flow.get("FUNDING", []), spec["symbol"], d, s["close_time"], t
+        )
         out.append({"time": s["close_time"], "side": s["side"], "exit": t, "why": why,
                     "r": round(((px - entry) * d - fees) / risk, 4)})  # fmt: skip
         free = t

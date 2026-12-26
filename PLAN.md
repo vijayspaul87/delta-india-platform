@@ -231,7 +231,10 @@ class Strategy:
   fixed rule language (`engine/strategies/rules.py`: data, never code). Code tests each on up to two
   years of candles after fees: 50+ trades, +0.10R, both halves positive, still positive with the stop
   and exits 25% tighter / wider, then the last 180 days (15+ trades, +0.05R), of which Claude is told
-  only pass or fail. Passed ideas are paper traded as `ai_idea_<id>` (8 at most) by the setups agent
+  only pass or fail. A bitcoin idea on price alone must also have earned +0.05R over 50+ trades from
+  April 2020 to November 2023 (Bybit's ready-made 5m candles, 3 hours ahead of UTC, loaded once by
+  the session). Funding is charged at each settlement (BTC 8h, gold 4h) in tests and on the paper
+  record. Passed ideas are paper traded as `ai_idea_<id>` (8 at most) by the setups agent
   with the tested exits, no AI needed. 12+ trades at -0.20R or 30+ without profit retires one; 30+
   at +0.10R with t >= 2 AND a Deflated Sharpe Ratio of 95% (`not_luck`: the bar rises with every idea
   ever put on paper) is called proven. Conditions also read Delta's funding (24h average, rank in 30

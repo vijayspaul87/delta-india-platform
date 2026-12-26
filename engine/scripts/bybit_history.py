@@ -4,6 +4,8 @@
     bash scripts/server.sh bybit-check [SYMBOLS] [DAYS]  # is it close to Delta's own candles?
     bash scripts/server.sh bybit-forget [SYMBOLS]        # delete it all
 
+2020 to 2023 as ready-made 5m candles (`load_early`, 8 MB) is loaded by the idea desk itself.
+
 Delta keeps 1-minute trade candles for about 40 days; Bybit's archive (public.bybit.com/trading,
 one gzip CSV of every trade per UTC day: timestamp in seconds, symbol, side, size, price, ...)
 goes back to 2020 for bitcoin and 2025 for XAUT gold. Each day is downloaded, turned into 1m
@@ -217,6 +219,62 @@ async def load(pool: Any, syms: list[str], since: date | None) -> int:
     with ProcessPoolExecutor(PARALLEL) as procs:
         async with httpx.AsyncClient(timeout=300, follow_redirects=True) as c:
             return sum([await load_symbol(pool, c, sym, since, today, procs) for sym in syms])
+
+
+# ------------------------------------------------------------------- 2020 to 2023, as 5m candles
+
+KLINES = "https://public.bybit.com/kline_for_metatrader4/{pair}/{year}/"
+# its times are 3 hours ahead of UTC, all year: checked on 2026-12-26 against the raw trades of
+# eight days from 2020 to 2023 (every high and low equal) and against Delta in January 2025
+KLINE_AHEAD_S = 3 * 3600
+EARLY = (datetime(2020, 4, 1, tzinfo=UTC), datetime(2023, 12, 1, tzinfo=UTC))  # without a gap
+EARLY_SYMS = ("BTCUSD",)
+
+
+def klines(text: str, contract: float) -> list[tuple[Any, ...]]:
+    """(ts, open, high, low, close, volume in contracts) from one monthly file. Pure."""
+    out = []
+    for r in csv.reader(text.splitlines()):
+        t = datetime.strptime(r[0], "%Y.%m.%d %H:%M").replace(tzinfo=UTC)
+        t -= timedelta(seconds=KLINE_AHEAD_S)
+        o, h, lo, c, v = map(float, r[1:6])
+        if not 0 < lo <= min(o, c) <= max(o, c) <= h:
+            raise ValueError(f"bad candle at {r[0]}")
+        if EARLY[0] <= t < EARLY[1]:
+            out.append((t, o, h, lo, c, round(v / contract, 6)))
+    return out
+
+
+async def early_count(pool: Any, sym: str) -> int:
+    return int(await pool.fetchval(
+        "SELECT count(*) FROM candles WHERE symbol = $1 AND resolution = '5m' AND NOT is_mark"
+        " AND ts >= $2 AND ts < $3", proxy(sym), *EARLY,
+    ))  # fmt: skip
+
+
+async def load_early(pool: Any, sym: str, c: httpx.AsyncClient | None = None) -> bool:
+    """Store the 5m candles of EARLY, once. True when they are all there."""
+    want = int((EARLY[1] - EARLY[0]).total_seconds()) // 300 - 36  # the first 3 hours are missing
+    if await early_count(pool, sym) >= want:
+        return True
+    pair = PAIRS[sym]
+    client = c or httpx.AsyncClient(timeout=120, follow_redirects=True)
+    try:
+        for year in range(EARLY[0].year, EARLY[1].year + 1):
+            base = KLINES.format(pair=pair, year=year)
+            page = await client.get(base)
+            page.raise_for_status()
+            for name in sorted(set(re.findall(rf"{pair}_5_[\d-]+_[\d-]+\.csv\.gz", page.text))):
+                r = await client.get(base + name)
+                r.raise_for_status()
+                bars = klines(gzip.decompress(r.content).decode(), CONTRACT[sym])
+                await pool.executemany(
+                    UPSERT.replace("'1m'", "'5m'"), [(proxy(sym), *b) for b in bars]
+                )
+    finally:
+        if c is None:
+            await client.aclose()
+    return await early_count(pool, sym) >= want
 
 
 # ----------------------------------------------------------------------------- checking
