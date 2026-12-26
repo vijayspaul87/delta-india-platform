@@ -30,10 +30,11 @@ import sys
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from engine.analysis import widestop
 from engine.analysis.club import club_filter
 from engine.common import jsonx
 from engine.jarvis.tools import SYMBOLS
-from engine.strategies.registry import CLUB_STRATEGY
+from engine.strategies.registry import CLUB_STRATEGY, WIDE_STRATEGY
 
 log = logging.getLogger("jarvis.lab")
 
@@ -262,6 +263,7 @@ def _ideas(one: list[Any], start: int, info: dict[str, float],
         strong = name == "confluence_strong"
         out[name] = idea_trades(one, sigs, "confluence" if strong else status, strong, info)
     out[CLUB_STRATEGY] = idea_trades(one, club_filter(one, sigs), "confluence", False, info)
+    out[WIDE_STRATEGY] = widestop.trades(one, sigs, info)
     return out
 
 
@@ -315,7 +317,7 @@ async def test_symbol(pool: Any, source: str, sym: str, days: int) -> list[dict[
     mark = source == "delta" and await has_mark(pool, sym)
     one = await load_1m(pool, series(source, sym), now - timedelta(days=days + WARMUP_DAYS),
                         mark=mark)  # fmt: skip
-    names = [*SCHEMAS, *AUTOPILOT, "frvp_poc", *IDEAS.values(), CLUB_STRATEGY, *SMC]
+    names = [*SCHEMAS, *AUTOPILOT, "frvp_poc", *IDEAS.values(), CLUB_STRATEGY, WIDE_STRATEGY, *SMC]
     if not one or (one[-1].time - one[0].time) < (WARMUP_DAYS + MIN_DAYS) * 86400:
         return [{"strategy": n, "label": AUTOPILOT.get(n) or strategy_name(n), "symbol": sym,
                  "trades": 0, "avg_r": None, "win_rate": None, "pf": None, "total_r": 0.0,

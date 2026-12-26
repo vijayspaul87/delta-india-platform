@@ -7,6 +7,7 @@ export const STRATEGY_NAMES: Record<string, string> = {
   ob_zones_tp: "OB zones (3m, fixed 1:4 target)",
   confluence: "Confluence (30m, 2R)",
   confluence_strong: "Confluence STRONG (2R)",
+  confluence_wide: "Confluence with room (4x stop, trailing)",
   missed_near: "Missed: near miss (2R)",
   missed_reversal: "Missed: trend reversal (2R)",
   missed_retest: "Missed: retest (2R)",

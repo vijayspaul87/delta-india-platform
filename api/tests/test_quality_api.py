@@ -7,5 +7,10 @@ async def test_quality(api):
     await api.login()
     d = (await api.c.get("/bot/quality?days=7")).json()
     assert d["days"] == 7 and d["trades"] == 0 and d["avg_r"] is None
-    assert [m["strategy"] for m in d["members"]] == ["mtf_trend", "club_pullback", "conviction"]
+    assert [m["strategy"] for m in d["members"]] == [
+        "mtf_trend",
+        "club_pullback",
+        "confluence_wide",
+        "conviction",
+    ]
     assert (await api.c.get("/bot/quality?days=0")).status_code == 422

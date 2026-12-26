@@ -612,7 +612,8 @@ async def test_ob_signal_alerts_once_per_fresh_signal(api, monkeypatch):
     # the confluence BUY came with the 4h trend after the 4h structure broke down: the clubbed
     # strategy took it too (and the alert says so)
     assert strategies == {
-        "confluence", "confluence_strong", "club_pullback", "missed_reversal", "missed_retest",
+        "confluence", "confluence_strong", "club_pullback", "confluence_wide",
+        "missed_reversal", "missed_retest",
         "missed_failed",
     }  # fmt: skip
     assert cc["club"] and "Club setup: a deep pullback" in cc["note"]

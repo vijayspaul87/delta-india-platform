@@ -73,7 +73,8 @@ SEEDS: list[tuple[str, re.Pattern[str]]] = [
     ("old_years", re.compile(r"\bold(er)? years\b|\b2020 to 2023\b|\bbots? (to|should i) pause\b|"
                              r"\bwhich bots? (lose|loses|lost|are losing)\b")),
     ("entry_tags", re.compile(r"\bentry tags?\b|\bfar from (a |the )?zones?\b")),
-    ("quality_book", re.compile(r"\bquality (book|trades?|strateg(y|ies))\b")),
+    ("quality_book", re.compile(r"\bquality (book|trades?|strateg(y|ies))\b|"
+                                r"\bwider? stops?\b|\bconfluence with room\b")),
     ("conviction_board", re.compile(r"\bconviction\b|\bstrong (buy|sell)s?\b|"
                                     r"\bscore\b.*\b(trade|signal)s?\b")),
     ("claude_signals", re.compile(r"\bclaude'?s? (signals?|calls?|buy|sell)\b|\bbuy or sell\b|"

@@ -25,7 +25,7 @@ from engine.agents.setups.bot import (
     open_paper_trade,
 )
 from engine.agents.setups.monitor import TradeMonitor
-from engine.analysis import challenge, ideadesk, verdict
+from engine.analysis import challenge, ideadesk, verdict, widestop
 from engine.analysis.club import club_now
 from engine.analysis.entry import VALID_S, Setup, load_params, load_setup
 from engine.analysis.entrytags import tag_new
@@ -43,6 +43,7 @@ from engine.strategies.registry import (
     CONVICTION_STRATEGY,
     IDEA_STRATEGIES,
     SMC_STRATEGIES,
+    WIDE_STRATEGY,
 )
 from engine.strategies.ta import bucket_start
 
@@ -345,6 +346,8 @@ class SetupsAgent:
                     )
                     if status in IDEA_STRATEGIES and status not in NOT_PAPER:
                         await self._paper_idea(IDEA_STRATEGIES[status], sym, s)
+                    if status == "confluence":
+                        await self._paper_wide(sym, s)
                     continue
                 await self.bus.publish_json(
                     ALERTS,
@@ -429,6 +432,8 @@ class SetupsAgent:
                 # (a near miss is a setup a filter rejected: alerted, not paper-traded)
                 if status in IDEA_STRATEGIES and status not in NOT_PAPER:
                     await self._paper_idea(IDEA_STRATEGIES[status], sym, s)
+                if conf:
+                    await self._paper_wide(sym, s)
                 if strong:
                     await self._paper_idea("confluence_strong", sym, s)
                 if club:
@@ -581,6 +586,12 @@ class SetupsAgent:
                 "title": f"Claude's idea #{x['id']} {word[x['status']]}: {x['title']}",
                 "note": x["note"],
             })  # fmt: skip
+
+    async def _paper_wide(self, sym: str, s: dict[str, Any]) -> None:
+        """The same confluence idea with a four times wider stop (engine/analysis/widestop.py)."""
+        w = widestop.widen(s)
+        if w is not None:
+            await self._paper_idea(WIDE_STRATEGY, sym, w[0], w[1])
 
     async def _paper_idea(
         self, strategy: str, sym: str, s: dict[str, Any], exits: dict[str, Any] | None = None

@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Added (Confluence with room)
+- **Every bot was tuned on 2020 to 2023 and tested on 2025 to 2026** (3,840 settings). Most still do not
+  work. A four times wider stop helped nearly everywhere, and Confluence with it earned in both periods
+  (+0.22R, then +0.24R a trade after costs; not proven yet). It now paper-trades as its own strategy,
+  "Confluence with room": same dollars at risk, smaller size, no target, a trailing stop. No live
+  setting changed. docs/strategies/tuning_2020_2026.md
+
 ### Added (your bots on 2020 to 2023)
 - **Bot -> Overview shows how every bot did on four years nobody tuned it on**, with a Pause button for
   the ones that lost in every year and still trade: the autopilot, Confluence, trend reversal, false

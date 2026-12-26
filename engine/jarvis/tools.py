@@ -1853,8 +1853,8 @@ TOOLS: tuple[Tool, ...] = (
          morning_verdict),
     Tool("quality_book", "read", "The quality book: the paper strategies that held up on prices"
          " they were not tuned on (MTF trend, Club), one position per symbol: trades, win count, R"
-         " after fees, trades a week, which members are trading or paused, and the STRONG alerts'"
-         " own paper record beside it.",
+         " after fees, trades a week, which members are trading or paused, and beside it the paper"
+         " records of Confluence with room (4x wider stop) and of the STRONG alerts.",
          _obj({"days": {"type": "integer", "minimum": 1, "maximum": 365}}), quality_book),
     Tool("old_years", "read", "How the app's own bots (MTF trend, OB bands, OB zones, autopilot,"
          " Confluence, missed ideas, FRVP, smart money, Club) did on bitcoin from 2020 to 2023,"

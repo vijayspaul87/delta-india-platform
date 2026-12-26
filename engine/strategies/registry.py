@@ -140,6 +140,7 @@ STRATEGY_NAMES = {
     "ob_zones_tp": "OB zones (3m, fixed 1:4 target)",
     "confluence": "Confluence (30m, 2R)",
     "confluence_strong": "Confluence STRONG (2R)",
+    "confluence_wide": "Confluence with room (4x stop, trailing)",
     "frvp_poc": "FRVP POC retest (2R)",
     "missed_near": "Missed: near miss (2R)",
     "missed_reversal": "Missed: trend reversal (2R)",
@@ -172,6 +173,9 @@ SMC_STRATEGIES = {15: "smc_15m", 60: "smc_60m"}
 # The clubbed strategy (engine/analysis/club.py): a confluence idea with the 4h trend after the
 # 4h structure broke against it; paper-traded beside its parent
 CLUB_STRATEGY = "club_pullback"
+
+# The confluence idea with a four times wider stop and a trail (engine/analysis/widestop.py)
+WIDE_STRATEGY = "confluence_wide"
 
 # STRONG conviction alerts paper-traded with their own record (engine/analysis/conviction.py)
 CONVICTION_STRATEGY = "conviction"

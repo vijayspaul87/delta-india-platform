@@ -72,6 +72,11 @@ export const IDEA_TYPES = [
     "A confluence idea with the 4h trend, after the 4h structure broke against it",
   ],
   [
+    "confluence_wide",
+    "Confluence with room",
+    "The same idea with a stop 4 times as far away and a trailing exit: same dollars at risk, smaller size",
+  ],
+  [
     "conviction",
     "STRONG alerts",
     "The STRONG alerts sent to your phone, traded on paper: 2R target",
@@ -224,7 +229,7 @@ export function IdeasPanel({
           {[
             ["all", "All"] as const,
             ...IDEA_TYPES.filter(
-              ([n]) => !n.startsWith("smc_") && n !== "club_pullback" && n !== "conviction",
+              ([n]) => !n.startsWith("smc_") && n !== "club_pullback" && n !== "confluence_wide" && n !== "conviction",
             ).map(([n, l]) => [n, l] as const),
           ].map(([f, l]) => (
             <button

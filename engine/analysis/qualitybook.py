@@ -22,7 +22,7 @@ from engine.common import jsonx
 from engine.strategies.registry import strategy_name
 
 MEMBERS = ("mtf_trend", "club_pullback")
-WATCHED = ("conviction",)  # its own paper record, shown beside the book
+WATCHED = ("confluence_wide", "conviction")  # own paper records, shown beside the book
 MIN_TRADES = 30  # fewer say nothing yet
 NOT_A_TRADE = ("refused", "cancelled", "expired")
 

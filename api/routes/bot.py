@@ -20,7 +20,12 @@ from engine.agents.setups.bot import Bot
 from engine.analysis import entrytags, ideadesk, oldyears, paper, qualitybook
 from engine.analysis.entry import StrategyParams
 from engine.common.trading.streams import ALERTS
-from engine.strategies.registry import CLUB_STRATEGY, CONVICTION_STRATEGY, SMC_STRATEGIES
+from engine.strategies.registry import (
+    CLUB_STRATEGY,
+    CONVICTION_STRATEGY,
+    SMC_STRATEGIES,
+    WIDE_STRATEGY,
+)
 
 router = APIRouter(tags=["bot"])
 
@@ -170,6 +175,7 @@ IDEA_STRATEGY_NAMES = [
     *IDEA_KINDS.values(),
     "confluence_strong",
     CLUB_STRATEGY,
+    WIDE_STRATEGY,
     CONVICTION_STRATEGY,
     *SMC_STRATEGIES.values(),
 ]

@@ -45,6 +45,7 @@ from engine.strategies.registry import (
     CONVICTION_STRATEGY,
     IDEA_STRATEGIES,
     SMC_STRATEGIES,
+    WIDE_STRATEGY,
     strategy_name,
 )
 
@@ -57,6 +58,7 @@ NOT_BOT = [
     *SMC_STRATEGIES.values(),
     "confluence_strong",
     CLUB_STRATEGY,
+    WIDE_STRATEGY,
     CONVICTION_STRATEGY,
     "autopilot",
     "jarvis",
