@@ -778,6 +778,40 @@ async def test_guard_cards_approve_through_the_owners_own_routes(api):
     assert await pool.fetchval(q) is False
 
 
+async def test_needs_you_handles_the_position_cap_and_the_paused_pullback_bot(api):
+    """A looser cap is a card that needs the code; Undo of the bot's pause needs it only when
+    the bot was live."""
+    from engine.common.trading.limits import LimitStore
+    from engine.jarvis import tools as T
+
+    await api.create_user()
+    await api.login()
+    pool, store = api.pool, LimitStore(api.pool)
+    await T.run_tool(T.Ctx(pool, None, None), "propose", {
+        "kind": "risk_limits", "why": "wider stops this week",
+        "changes": {"max_position_risk_pct": 2}})  # fmt: skip
+    [card] = (await api.c.get("/jarvis")).json()["proposals"]
+    assert "max_position_risk_pct" in card["title"]
+    await api.expire_stepup()
+    r = await api.req("POST", f"/jarvis/proposals/{card['id']}/approve")
+    assert r.status_code == 403 and (await store.load(None)).max_position_risk_pct == 1
+    await api.step_up()
+    r = await api.req("POST", f"/jarvis/proposals/{card['id']}/approve")
+    assert r.status_code == 200 and (await store.load(None)).max_position_risk_pct == 2
+
+    for mode, code in (("paper", 200), ("live", 403)):
+        await pool.execute("UPDATE bot_config SET mode = $1", mode)
+        await T.run_tool(T.Ctx(pool, None, None), "pause_strategy",
+                         {"strategy": "pullback", "reason": "five stops today"})  # fmt: skip
+        cid = await pool.fetchval("SELECT max(id) FROM jarvis_changes")
+        await api.expire_stepup()
+        r = await api.req("POST", f"/jarvis/changes/{cid}/undo")
+        assert r.status_code == code, r.text
+        assert await pool.fetchval("SELECT mode FROM bot_config") == (
+            "paper" if mode == "paper" else "off"
+        )
+
+
 async def test_hindi_and_kannada_quick_answers(api, fake_screen):
     """A question in Kannada / Hindi script gets the same free quick answer; fixed answers come
     in that language for nothing, data answers through one small-model translation."""
