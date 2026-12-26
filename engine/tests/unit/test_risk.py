@@ -316,3 +316,40 @@ def test_daily_loss_counts_what_the_stops_would_lose():
     assert evaluate(buy(50, bracket_stop_loss_price="49000"),
                     ctx(positions=pos, equity_now=Decimal(960))).approved  # fmt: skip
     assert evaluate(sell(20, reduce_only=True, kind="market"), c).approved
+
+
+def test_position_risk_cap_counts_the_whole_position():
+    """1 % of $1,000 = $10 at the stop. 1 contract x $500 of stop = $0.50."""
+    block = RiskLimits(position_risk_mode="block", max_position_notional=Decimal(10**6),
+                       max_order_notional=Decimal(10**6), max_total_exposure=Decimal(10**6),
+                       correlation_groups={})  # fmt: skip
+    stop = {"bracket_stop_loss_price": "49500"}
+    assert evaluate(buy(size=20, **stop), ctx(limits=block)).approved
+    assert failed(evaluate(buy(size=30, **stop), ctx(limits=block))) == {"position_risk"}
+    # adding to a position: what is open counts too
+    held = {"BTCUSD": PositionView("BTCUSD", 15, None, Decimal(50000), Decimal(49500))}
+    assert "position_risk" in failed(
+        evaluate(buy(size=10, **stop), ctx(limits=block, positions=held))
+    )
+    assert evaluate(buy(size=5, **stop), ctx(limits=block, positions=held)).approved
+    # a stop already past the entry risks nothing more
+    safe = {"BTCUSD": PositionView("BTCUSD", 15, None, Decimal(48000), Decimal(49000))}
+    assert evaluate(buy(size=20, **stop), ctx(limits=block, positions=safe)).approved
+    # resting orders on the same side count (default stop distance, 0.5 %)
+    rest = [OpenOrderView(1, "BTCUSD", Side.BUY, 15, Decimal(50000))]
+    assert "position_risk" in failed(
+        evaluate(buy(size=20, **stop), ctx(limits=block, open_orders=rest))
+    )
+    # getting out is never blocked; warn and off never refuse
+    big = {"BTCUSD": PositionView("BTCUSD", 900, None, Decimal(50000), None)}
+    out = sell(size=400, kind="market", reduce_only=True)
+    assert evaluate(out, ctx(limits=block, positions=big)).approved
+    for mode in ("warn", "off"):
+        lim = block.model_copy(update={"position_risk_mode": mode})
+        assert evaluate(buy(size=30, **stop), ctx(limits=lim)).approved
+    # fail closed when the equity is unknown
+    assert "position_risk" in failed(evaluate(buy(**stop), ctx(limits=block, equity_now=None)))
+
+
+def test_position_risk_warns_by_default():
+    assert RiskLimits().position_risk_mode == "warn" and RiskLimits().max_position_risk_pct == 1

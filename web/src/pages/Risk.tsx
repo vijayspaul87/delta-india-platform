@@ -24,6 +24,8 @@ export const LABELS: Record<string, string> = {
   bad_hours: "Your losing hours (IST, e.g. 22-1, 14)",
   bad_hours_mode: "In those hours",
   min_stop_pct: "Closest stop-loss allowed (% of price)",
+  max_position_risk_pct: "Most one position may lose at its stop (% of account)",
+  position_risk_mode: "When a position is past that",
   min_rr: "Minimum reward : risk, from the price now",
   daily_loss_at_stops: "Count open stops in the daily loss limit",
   edge_guard: "When a strategy's edge fades",
@@ -139,6 +141,8 @@ export const HELP: Record<string, string> = {
   order_partial_pct: "How much of the position that closes (10-90%). The stop-loss and take-profit keep covering the rest.",
   bad_hours: "Hours (India time) when your own trades lose, from the Report card. Ranges wrap past midnight (22-1 = 22, 23, 0, 1).",
   min_stop_pct: "A new order whose stop-loss is closer than this % of the price is refused: the spread and ordinary noise would take it out (0.05% = $50 on BTC at 100k). 0 = off.",
+  max_position_risk_pct: "Counts the whole position on a symbol: what is already open, what is resting and what you add. 1 = at most 1% of your account lost when the stop is hit. A position without a stop counts the default stop distance.",
+  position_risk_mode: "Off: nothing. Warn: an alert when an open position is past the cap, also one opened by hand on Delta, with the size that would fit. Block: orders that would take a position past the cap are refused too (closing is always allowed; orders placed on Delta's own site cannot be refused, only warned about).",
   min_rr: "With a stop-loss and a take-profit, the target must pay at least this many times the risk, measured from where the order fills now (a market order: the current price). Stops chasing a move that already happened. 0 = off (the ticket still shows it).",
   daily_loss_at_stops: "On: today's loss plus what every open position would lose at its stop plus this order's loss at its stop must stay under the daily loss limit, so you cannot stack trades that together could break it.",
   bad_hours_mode: "Off: nothing. Warn: the order ticket asks you to confirm each order in those hours. Block: Risk refuses your orders that add risk in those hours (closing is always allowed).",
@@ -166,6 +170,7 @@ export const HELP: Record<string, string> = {
 export const CHOICES: Record<string, string[]> = {
   bad_hours_mode: ["off", "warn", "block"],
   edge_guard: ["off", "alert", "pause"],
+  position_risk_mode: ["off", "warn", "block"],
 };
 const TEXT_KEYS = ["pnl_asset", "bad_hours", "edge_guard_skip"];
 
@@ -176,7 +181,7 @@ export const SECTIONS: {
   keys: string[];
   hideWhenEquity?: boolean;
 }[] = [
-  { id: "size", title: "Order size", note: "How many contracts an order uses and may use.", keys: ["default_order_size", "max_order_size"] },
+  { id: "size", title: "Order size", note: "How many contracts an order uses and may use.", keys: ["default_order_size", "max_order_size", "max_position_risk_pct", "position_risk_mode"] },
   { id: "loss", title: "Daily loss limit", note: "Stops new risk after a bad day.", keys: ["max_daily_loss", "daily_loss_pct"] },
   { id: "protect", title: "Protection on every trade", note: "Stops on every position, whoever opened it.", keys: ["require_stop_loss", "auto_protect_positions", "leave_external_positions"] },
   { id: "trail", title: "Trailing stop", note: "Locks in profit as a trade moves your way.", keys: ["trailing_stop", "trail_atr", "trail_after_r", "trail_minutes", "order_trail_be_r", "order_trail_after_r", "order_trail_atr", "order_trail_minutes", "my_trail_all"] },

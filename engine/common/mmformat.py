@@ -44,6 +44,7 @@ ICON = {
     "auth.new_device": ":key:",
     "setup.order": ":clipboard:",
     "guard.protect": ":shield:",
+    "guard.position_risk": ":rotating_light:",
     "trail.move": ":arrow_heading_up:",
     "partial.take": ":moneybag:",
     "partial.skip": ":moneybag:",

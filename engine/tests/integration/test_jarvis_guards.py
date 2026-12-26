@@ -151,3 +151,33 @@ async def test_looser_is_a_card_and_reads(pg_pool, bus):
     assert "No closed trades" in await run(c, "report_card", {"days": 30})
     out = await run(c, "edge_check", {})
     assert "guard: alert" in out and "no closed bot trades yet" in out
+
+
+async def test_the_pullback_bot_can_be_paused_and_put_back(pg_pool, bus):
+    """It is not a row of `strategies`: pause_strategy('pullback') used to answer "No strategy"."""
+    c = T.Ctx(pg_pool, bus, None)
+    await pg_pool.execute("UPDATE bot_config SET mode = 'paper'")
+    out = await run(c, "pause_strategy", {"strategy": "pullback_3m", "reason": "five stops today"})
+    assert "pullback bot is off (was paper" in out
+    assert await pg_pool.fetchval("SELECT mode FROM bot_config") == "off"
+    ch = await pg_pool.fetchrow("SELECT * FROM jarvis_changes WHERE id = $1", c.change)
+    assert await CH.adds_risk(pg_pool, ch) is None  # back to paper: no money
+    assert (await CH.undo(pg_pool, c.change, "user:vijay"))[0]
+    assert await pg_pool.fetchval("SELECT mode FROM bot_config") == "paper"
+    await pg_pool.execute("UPDATE bot_config SET mode = 'live'")
+    await run(c, "pause_strategy", {"strategy": "pullback", "reason": "five stops today"})
+    ch = await pg_pool.fetchrow("SELECT * FROM jarvis_changes WHERE id = $1", c.change)
+    assert "resuming" in await CH.adds_risk(pg_pool, ch)  # back to live: step-up
+
+
+async def test_position_risk_cap_tightens_only(pg_pool, bus):
+    c = T.Ctx(pg_pool, bus, None)
+    why = "one stop cost 42 percent"
+    out = await run(c, "tighten_my_guards", {"position_risk_mode": "block", "reason": why})
+    assert out.startswith("Done")
+    assert "loosens" in await run(c, "tighten_my_guards",
+                                  {"max_position_risk_pct": 5, "reason": why})  # fmt: skip
+    assert "loosens" in await run(c, "tighten_my_guards",
+                                  {"position_risk_mode": "warn", "reason": why})  # fmt: skip
+    lim = await LimitStore(pg_pool).load(None)
+    assert lim.position_risk_mode == "block" and lim.max_position_risk_pct == 1

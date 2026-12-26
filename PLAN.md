@@ -270,6 +270,13 @@ class Strategy:
   would lose at its stop (no stop: `default_stop_pct`) + this order's risk to its stop must
   stay under the daily loss cap (`daily_loss_at_stops`). Lowering a min or switching the last
   one off loosens (step-up).
+- **Position-risk cap** (`max_position_risk_pct`, default 1; `position_risk_mode` off / warn / block,
+  default warn): what the whole position on a symbol (open + resting + this order) loses at its
+  stop, as % of equity (no stop: `default_stop_pct`; 5% slack). Warn: PositionGuard sends
+  `guard.position_risk` for any open position past it, whoever opened it, again when it grows by
+  a tenth. Block: Risk also refuses the order (`position_risk`; fails closed without equity).
+  Strategy entries carry no stop yet and are exempt: they are sized at 1% at most. Nothing is
+  closed automatically. A higher cap or a softer mode loosens (step-up).
 - **Time Machine** (`engine/common/trading/timemachine.py`, `POST /stats/odds`, the line under
   the ticket preview and phone order sheet, Jarvis `odds` / `pre_trade_check`; idea from
   day-trader-skill, MIT): 5-minute bars of the last 60 days; 10,000 replays of `hours` (1-24,
@@ -828,6 +835,9 @@ docs/JARVIS.md.
   strategy (or autopilot setup, mapped to its lab row) that the latest backtest run of the
   last 30 days judged losing in both halves opens nothing new on that symbol, paper or live,
   until a later run says otherwise (`lab_guard`).
+- **Entry tags** (2026-12-26, `engine/analysis/entrytags.py`, `bot_trades.tags`, migration 0075): the
+  setups agent tags every filled trade (against the 4h trend, far from a 30m zone, no room, tight
+  stop) from candles known at the entry; `GET /bot/entry-tags`. They measure, they never block.
 - **Sizing by risk, capped at 1 % of equity** (2026-12-19): bot, idea paper trades and
   strategies size from the stop with the risk per trade capped at 1 % of the latest wallet
   equity; PAPER_CONTRACTS is only a cap on a paper trade's size now. Every bot close stores

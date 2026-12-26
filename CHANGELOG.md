@@ -2,6 +2,42 @@
 
 ## [Unreleased]
 
+### Added (Jarvis's build list of 19-25 Dec, ideas 8 to 29)
+- **A cap on what one position can lose** (ideas 12 and 25). Risk page -> Order size: "Most one
+  position may lose at its stop", 1% of your account. It counts the whole position: what is open,
+  what is resting and what you add. The default is **warn**: a red alert when an open position is
+  past it, also one you opened by hand on Delta, with the number of contracts that would fit.
+  **Block** also refuses the order in this app. Nothing is ever closed for you, and orders placed
+  on Delta's own site cannot be refused, only warned about.
+- **Where the bots enter** (ideas 13, 16, 19, 24, 26, 28): Bot -> Overview shows whether trades
+  against the 4h trend, far from a 30m zone, without room or with a tight stop do worse than the
+  others. All strategies together, old trades included. It only measures. Jarvis: `entry_tags`.
+- **Backtests load Bybit history by themselves** (ideas 8 and 10) and say how long it takes. A run
+  with nothing to test now fails with the reason instead of saying "done".
+- **The pullback bot can be paused by Jarvis** (idea 21), with undo, and by the edge guard. It also
+  respects a hold on the pullback setup, like the autopilot.
+
+### Fixed
+- **"Target = entry"** (ideas 11, 14, 15, 18, 23). MTF trend, OB bands and OB zones have no fixed
+  target; the app stored their entry price as one. The trades were not broken: their stop follows
+  the price, and a stop at the entry means break-even. So they are not voided. They now say "no
+  fixed target", and an open trade whose stop moved shows its real R instead of 0. A trade with a
+  target or stop on the wrong side is refused.
+- The score of blocked signals for those strategies used the same wrong target; it is redone.
+- **Trade counts in Jarvis** (idea 9): `trades` added up only the newest 25. Totals now cover the
+  whole period. No history was lost.
+- **"Autopilot size does not match the plan"** (ideas 22 and 29) was never a sizing fault. The
+  plan's `risk_pct` is the stop distance as a % of the price, and the AI reviewer read it as % of
+  the account. The reviewer now gets it labelled correctly.
+
+### Tested and left out (docs/strategies/entry_filters.md)
+- Stop to break-even at +1R and locking +2R at +3R on every strategy (ideas 20, 23, 27): over the
+  last 180 days they cut MTF trend from +0.57R to +0.32R and +0.09R a trade.
+- Trend and location filters (ideas 13, 16, 17, 19, 20, 24): on older prices none made a real
+  difference (at most 0.04R a trade better on the chart strategies), and no alert idea became
+  profitable in both periods. Several got worse.
+- Migration 0075.
+
 ### Added (did it also work on older prices?)
 - Every strategy card says how its LIVE settings did on up to two years of older prices, next to
   the last 180 days: held, lost, lost lately, too few trades, or not checked yet.

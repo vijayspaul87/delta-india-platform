@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 
 from api.deps import Ctx, ctx, jload
 from engine.agents.setups.bot import Bot
-from engine.analysis import paper, qualitybook
+from engine.analysis import entrytags, paper, qualitybook
 from engine.analysis.entry import StrategyParams
 from engine.common.trading.streams import ALERTS
 from engine.strategies.registry import CLUB_STRATEGY, CONVICTION_STRATEGY, SMC_STRATEGIES
@@ -40,7 +40,12 @@ async def bot_status(
     c: Ctx = Depends(ctx),  # noqa: B008
 ) -> dict[str, Any]:
     status = await Bot(c.st.pool, c.st.bus).status()
-    trades = await c.st.pool.fetch("SELECT * FROM bot_trades ORDER BY id DESC LIMIT $1", limit)
+    trades = await c.st.pool.fetch(
+        "SELECT t.*, (t.risk_usd / nullif(t.size * coalesce(p.contract_value, 1), 0))::float8"
+        " AS risk_points FROM bot_trades t LEFT JOIN products p ON p.symbol = t.symbol"
+        " ORDER BY t.id DESC LIMIT $1",
+        limit,
+    )
     cfg = status["config"]
     try:
         params = StrategyParams.model_validate(jload(cfg.get("params")) or {})
@@ -74,6 +79,15 @@ async def bot_analysis(
 ) -> dict[str, Any]:
     """Per-strategy results of the bot's closed trades, splits, and the latest backtest."""
     return await paper.load(c.st.pool, mode, days or None, strategy)
+
+
+@router.get("/bot/entry-tags")
+async def bot_entry_tags(
+    days: int = Query(90, ge=1, le=365),
+    c: Ctx = Depends(ctx),  # noqa: B008
+) -> dict[str, Any]:
+    """Closed trades grouped by where they were entered (engine/analysis/entrytags.py)."""
+    return await entrytags.board(c.st.pool, days)
 
 
 @router.put("/bot/config")

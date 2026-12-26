@@ -41,7 +41,7 @@ from typing import Any
 
 import asyncpg
 
-from engine.agents.setups.bot import Bot, open_paper_trade
+from engine.agents.setups.bot import Bot, far_target, open_paper_trade
 from engine.backtest.run import warmup_minutes
 from engine.common import jsonx
 from engine.common.bus import RedisBus
@@ -406,7 +406,9 @@ class StrategyRunner:
         lim = await LimitStore(self.pool).load(p.symbol)
         mode = "paper" if await self.state_of(name) == "paper" else "live"
         side = "buy" if sig.side > 0 else "sell"
-        plan = (float(b.close), float(sig.stop), float(sig.target))
+        # no fixed target (rr 0): the signal's target is the entry, so 2R scores a blocked one
+        goal = sig.target if p.rr > 0 else sig.price + 2 * (sig.price - sig.stop)
+        plan = (float(b.close), float(sig.stop), float(goal))
         blocked = await entry_block(
             self.pool, lim, name, mode, datetime.now(UTC), p.symbol, side, plan
         )
@@ -565,7 +567,7 @@ class StrategyRunner:
             t = await open_paper_trade(
                 self.pool, self.bus, name, st.symbol, "buy" if st.side == 1 else "sell",
                 st.size, entry, Decimal(str(stop0)),
-                Decimal(str(round(st.entry_price + st.side * 100 * st.r_dist, 8))),
+                far_target("buy" if st.side == 1 else "sell", entry),
                 f"{name}:{st.entry_intent}", runner_managed=True, mode=mode,
             )  # fmt: skip
             st.extra["ledger_id"] = int(t["id"]) if t else None
@@ -613,10 +615,10 @@ class StrategyRunner:
         st.size = size
         limit = p.entry_mode == "limit"
         side = "buy" if sig.side == 1 else "sell"
-        r = abs(sig.price - sig.stop)
-        # the strategy's own target, if it has one; else a far one (exits are the trail etc.)
-        far = sig.price + sig.side * (p.rr if p.rr > 0 else 100) * r
-        target = sig.target or far
+        # the strategy's own target, if it has one; else none (exits are the trail etc.). With
+        # rr 0 the signal's target IS the entry: never store that as the trade's target
+        price = Decimal(str(sig.price))
+        target = float(sig.target) if p.rr > 0 else float(far_target(side, price))
         t = await open_paper_trade(
             self.pool, self.bus, name, p.symbol, side, size, Decimal(str(sig.price)),
             Decimal(str(sig.stop)), Decimal(str(round(target, 8))), f"{name}:{bar}",
@@ -625,7 +627,8 @@ class StrategyRunner:
             runner_managed=True,
         )  # fmt: skip
         if t is None:
-            await self.event(name, "skip", {"why": "an open paper trade already exists"})
+            why = "an open paper trade already exists, or the stop is on the wrong side"
+            await self.event(name, "skip", {"why": why})
             self.reset(st)
             return
         st.paper, st.paper_trade_id = True, int(t["id"])

@@ -119,3 +119,10 @@ export function pfText(pf: number | null): string {
   if (pf === Infinity) return "∞";
   return pf.toFixed(2);
 }
+
+/** The stored target only says "none" (a strategy whose stop follows the price instead). */
+export function noTarget(entry: unknown, target: unknown): boolean {
+  const e = Number(entry);
+  const t = Number(target);
+  return e > 0 && (t >= e * 5 || t <= e / 5);
+}

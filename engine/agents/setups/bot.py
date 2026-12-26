@@ -69,6 +69,28 @@ def bot_size(risk_usd: D, stop_points: D, usd_per_point_per_lot: D, max_size: in
     return min(int(risk_usd / (stop_points * usd_per_point_per_lot)), max_size)
 
 
+def far_target(side: str, entry: D) -> D:
+    """The target stored for a trade that has none (its exits are a trailing stop, a trend
+    change): a price it cannot reach. The entry itself must never be stored as the target."""
+    return entry * 10 if side == "buy" else entry / 10
+
+
+def no_target(entry: Any, target: Any) -> bool:
+    """True when the stored target only says "none" (`far_target`)."""
+    e, t = float(entry), float(target)
+    return t >= e * 5 or t <= e / 5
+
+
+def bad_levels(side: str, entry: D, stop: D, target: D) -> str | None:
+    """Why a new trade's stop or target makes no sense (wrong side of the entry, or on it)."""
+    d = 1 if side == "buy" else -1
+    if (entry - stop) * d <= 0:
+        return f"stop {stop} is not on the losing side of the entry {entry}"
+    if (target - entry) * d <= 0:
+        return f"target {target} is not on the winning side of the entry {entry}"
+    return None
+
+
 RISK_CAP_PCT = D("0.01")  # never more than 1 % of the account's equity on one trade
 
 
@@ -270,6 +292,18 @@ class Bot:
             return None
         if mode == "live" and pnl <= -lim.max_daily_loss:
             self.last_skip = "today's loss limit is reached"
+            return None
+        bad = bad_levels(s.side, D(str(s.entry)), D(str(s.stop_loss)), D(str(s.take_profit)))
+        if bad:
+            self.last_skip = bad
+            return None
+        held = await self.pool.fetchrow(
+            "SELECT hold_until, hold_reason FROM autopilot_playbook WHERE symbol = $1"
+            " AND setup = 'pullback' AND hold_until > now()",
+            s.symbol,
+        )
+        if held:  # a hold on the pullback setup counts for this bot too, not only the autopilot
+            self.last_skip = f"pullback setups on {s.symbol} are held off ({held['hold_reason']})"
             return None
         plan = (float(s.entry), float(s.stop_loss), float(s.take_profit))
         blocked = await entry_block(
@@ -754,7 +788,12 @@ async def open_paper_trade(
     mode: str = "paper",
 ) -> dict[str, Any] | None:
     """Record a simulated (paper) trade for a strategy: no order is sent. The setups agent's
-    bot closes it at the stop-loss or take-profit from 1m candles, with fees."""
+    bot closes it at the stop-loss or take-profit from 1m candles, with fees. A stop or target
+    on the wrong side of the entry (or on it) is refused: its result would mean nothing."""
+    bad = bad_levels(side, entry, stop, target)
+    if bad:
+        log.error("trade not recorded: bad levels", extra={"strategy": strategy, "why": bad})
+        return None
     cv = await pool.fetchval("SELECT contract_value FROM products WHERE symbol = $1", symbol)
     risk = (abs(entry - stop) * size * (D(cv) if cv else D(1))).quantize(D("0.01"))
     row = await pool.fetchrow(

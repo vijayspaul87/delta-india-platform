@@ -7,6 +7,7 @@ from decimal import Decimal
 import pytest
 
 import engine.agents.strategy_runner.agent as runner_mod
+from engine.agents.setups.bot import no_target
 from engine.agents.strategy_runner.agent import RunState, StrategyRunner, closed_bar_start
 from engine.common import jsonx
 from engine.common.products import ProductCache
@@ -277,6 +278,7 @@ async def test_live_trade_is_recorded_in_the_ledger_and_breaker_pauses(world):
     assert t["runner_managed"] and t["size"] == 50 and float(t["entry"]) == 3000.5
     assert t["mode"] == "live"
     assert float(t["stop_loss"]) == 2970 and t["filled_at"] is not None
+    assert no_target(t["entry"], t["take_profit"])  # rr 0: "none", never the entry itself
     # the exchange stop fills: position gone -> the ledger trade closes at that fill
     await pool.execute(
         "INSERT INTO fills (fill_id, symbol, side, size, price, ts)"
@@ -381,7 +383,7 @@ async def test_paper_on_a_live_server_runs_the_live_steps_simulated(world):
 async def test_paper_limit_expires_and_trend_flip_exits_at_the_close(world):
     r, pool, script, clock = world
     r.paper_is_simulated = True
-    script.by_bar[int(DAY.timestamp())] = ((1, "pullback", 2970.0, 0.0, 2900.0), 1, 10.0)
+    script.by_bar[int(DAY.timestamp())] = ((1, "pullback", 2870.0, 0.0, 2900.0), 1, 10.0)
     await add_minutes(pool, DAY, 17)  # limit at 2900: never reached
     await r.cycle()
     clock["t"] += 3 * 900  # past limit_bars (2) x 15 min

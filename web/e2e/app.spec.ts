@@ -1354,6 +1354,7 @@ test("bot overview: the quality book says who is in it and that it is early", as
   await expect(book).toContainText("MTF trend");
   await expect(book).toContainText("watched, not in the book");
   await expect(book).toContainText("Too few trades to judge");
+  await expect(page.getByTestId("entry-tags")).toContainText("Measured only");
   errs.check();
 });
 

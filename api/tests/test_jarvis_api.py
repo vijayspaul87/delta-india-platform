@@ -545,8 +545,8 @@ async def test_backtest_lab_start_list_and_heads_up(api):
     pool = api.pool
     empty = (await api.c.get("/jarvis/backtests")).json()
     assert empty["latest"] is None and empty["max_days"] == {"bybit": 1095, "delta": 730}
-    r = await api.req("POST", "/jarvis/backtests", json={})
-    assert r.status_code == 422 and "bybit-load" in r.json()["detail"]["detail"]
+    r = await api.req("POST", "/jarvis/backtests", json={"source": "delta"})
+    assert r.status_code == 422 and "backfill" in r.json()["detail"]["detail"]
     await pool.execute(
         "INSERT INTO candles (symbol, resolution, is_mark, ts, open, high, low, close, source)"
         " VALUES ('BYBIT:BTCUSD', '1m', false, now() - interval '900 days', 1, 1, 1, 1, 'bybit')"
@@ -566,7 +566,7 @@ async def test_backtest_lab_start_list_and_heads_up(api):
     )  # fmt: skip
     d = (await api.c.get("/jarvis/backtests")).json()
     assert d["latest"]["id"] == rid and d["latest"]["rows"][0]["verdict"] == "promising"
-    assert d["latest"]["symbols"] == ["BTCUSD"] and d["latest"]["source"] == "bybit"
+    assert d["latest"]["symbols"] == ["BTCUSD", "XAUTUSD"] and d["latest"]["source"] == "bybit"
     items = (await api.c.get("/jarvis/heads-up", params={"since": since})).json()["items"]
     assert items == [{"key": f"b{rid}", "ts": items[0]["ts"], "title": f"Backtest #{rid} done",
                       "text": "Backtest done: 1 promising.", "backtest": rid}]  # fmt: skip

@@ -95,6 +95,11 @@ async def check_edges(pool: Any, bus: RedisBus, now: datetime) -> list[dict[str,
                 " WHERE name = $1 RETURNING name",
                 name,
             )
+            if name == "pullback":  # the bot: its switch is the Bot page's mode
+                paused = await pool.fetchval(
+                    "UPDATE bot_config SET mode = 'off', updated_by = 'agent:edge',"
+                    " updated_at = now() WHERE id = 1 AND mode <> 'off' RETURNING 'pullback'"
+                )
             action = "pause" if paused else "alert_only"
         await pool.execute(
             "INSERT INTO edge_checks (strategy, flagged_at, recent_r, base_r, action)"

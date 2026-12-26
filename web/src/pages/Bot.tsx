@@ -10,7 +10,9 @@ import {
   toast,
 } from "../components/ui";
 import { BotAnalysis } from "../components/BotAnalysis";
+import { EntryTags } from "../components/EntryTags";
 import { QualityBook } from "../components/QualityBook";
+import { noTarget } from "../paperStats";
 import { BotLeaderboard } from "../components/BotLeaderboard";
 import { AutopilotPanel } from "../components/AutopilotPanel";
 import { IdeasPanel } from "../components/IdeasPanel";
@@ -120,6 +122,7 @@ export interface BotTrade {
   stop_loss: Dec;
   take_profit: Dec;
   risk_usd: Dec;
+  risk_points?: number | null; // entry to the first stop (the stop itself moves)
   opened_at: string;
   closed_at: string | null;
   exit_price: Dec;
@@ -318,12 +321,16 @@ export function RunningNow({
 export function tradeLive(
   t: Pick<
     BotTrade,
-    "side" | "entry" | "stop_loss" | "take_profit" | "risk_usd"
+    "side" | "entry" | "stop_loss" | "take_profit" | "risk_usd" | "risk_points"
   >,
   price: number,
 ): { r: number; usd: number; progress: number } {
   const dir = t.side === "buy" ? 1 : -1;
-  const r = rMultiple(dir, Number(t.entry), Number(t.stop_loss), price) ?? 0;
+  // R against the first stop: a stop moved to the entry would make every winner read 0R
+  const stop0 = t.risk_points
+    ? Number(t.entry) - dir * t.risk_points
+    : Number(t.stop_loss);
+  const r = rMultiple(dir, Number(t.entry), stop0, price) ?? 0;
   return {
     r,
     usd: r * Number(t.risk_usd ?? 0),
@@ -383,14 +390,22 @@ function OpenTrade({ t }: { t: BotTrade }) {
           </b>
         )}
       </div>
-      <RangeBar
-        dir={long ? 1 : -1}
-        entry={Number(t.entry)}
-        sl={Number(t.stop_loss)}
-        tp={Number(t.take_profit)}
-        price={mark ?? null}
-        fmt={(v) => fmt(v)}
-      />
+      {noTarget(t.entry, t.take_profit) ? (
+        <p className="small muted" data-testid="bot-no-target">
+          <span className="neg">SL {fmt(t.stop_loss)}</span>
+          {Number(t.stop_loss) === Number(t.entry) && " (break-even)"} · no fixed
+          target: the stop follows the price
+        </p>
+      ) : (
+        <RangeBar
+          dir={long ? 1 : -1}
+          entry={Number(t.entry)}
+          sl={Number(t.stop_loss)}
+          tp={Number(t.take_profit)}
+          price={mark ?? null}
+          fmt={(v) => fmt(v)}
+        />
+      )}
     </div>
   );
 }
@@ -962,6 +977,7 @@ export function BotPage() {
           <StrategyLibrary b={b} onDone={q.reload} />
         )}
         {tab === "overview" && <QualityBook />}
+        {tab === "overview" && <EntryTags />}
         {tab === "overview" && <BotLeaderboard />}
         {tab === "autopilot" && <AutopilotPanel />}
         {tab === "ideas" && (
@@ -1046,7 +1062,10 @@ export function BotPage() {
                         </td>
                         <td className="num">{fmt(t.entry)}</td>
                         <td className="num small">
-                          {fmt(t.stop_loss)} / {fmt(t.take_profit)}
+                          {fmt(t.stop_loss)} /{" "}
+                          {noTarget(t.entry, t.take_profit)
+                            ? "none"
+                            : fmt(t.take_profit)}
                         </td>
                         <td className="small">
                           {t.result === null

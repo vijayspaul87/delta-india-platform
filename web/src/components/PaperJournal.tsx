@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { put } from "../api";
 import { duration, fmt, pnlClass, price, signed, time, signedUsd } from "../format";
 import { useAction, useQuery } from "../hooks";
-import { groupStats, paperStats, pfText, type PaperStats, type PaperTrade } from "../paperStats";
+import { groupStats, noTarget, paperStats, pfText, type PaperStats, type PaperTrade } from "../paperStats";
 import { Link } from "../router";
 import { TradeAnalysis } from "./TradeAnalysis";
 import { Card, Empty, ErrorText, toast } from "./ui";
@@ -265,7 +265,8 @@ function Row({ t, onSaved }: { t: PaperTrade; onSaved: () => void }) {
                 <dd>{fmt(t.size, 0)} lots ({t.entry_kind})</dd>
                 <dt>Stop-loss / TP</dt>
                 <dd>
-                  {price(t.stop_loss)} / {price(t.take_profit)}
+                  {price(t.stop_loss)} /{" "}
+                  {noTarget(t.entry, t.take_profit) ? "none" : price(t.take_profit)}
                 </dd>
                 <dt>Risk</dt>
                 <dd>${fmt(t.risk_usd)}</dd>

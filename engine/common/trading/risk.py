@@ -153,6 +153,7 @@ def evaluate(intent: OrderIntent, ctx: RiskContext) -> RiskDecision:
             m.stop_price if m.stop_price is not None else current.stop_price,
             current.reduce_only, exclude_order_id=current.id, is_new_order=False,
             stop_exempt=True,  # changing an order already placed
+            grows=m.size is not None and m.size > current.unfilled_size,
         )  # fmt: skip
 
     return _decide([Check("known_action", False, str(intent.action))])
@@ -175,6 +176,7 @@ def _evaluate_order(
     stop_exempt: bool = False,
     own: bool = False,
     take_profit: Decimal | None = None,
+    grows: bool = True,  # False: a change to a resting order that does not make it bigger
 ) -> RiskDecision:
     lim = ctx.limits_for(symbol)
     checks: list[Check] = []
@@ -318,6 +320,26 @@ def _evaluate_order(
         ok = g_total <= cap
         add(Check(f"correlation_group.{name}", ok, "" if ok else f"{g_total:.2f} > {cap}"))
 
+    if lim.position_risk_mode == "block" and grows and not (stop_exempt and is_new_order):
+        # (a strategy's entry carries no stop yet; its size is already held to 1 % of equity)
+        if ctx.equity_now is None or ctx.equity_now <= 0:
+            add(Check("position_risk", False, f"equity unknown for {lim.pnl_asset}"))
+        else:
+            resting = [o for o in others if o.symbol == symbol and o.side is side]
+            held = position_risk(product, pos, lim) if (pos.size > 0) == long else Decimal(0)
+            new = max(0, size - (abs(pos.size) if (pos.size > 0) != long else 0))
+            at_stop = held + order_risk(product, new, ref, stop_loss, long, lim.default_stop_pct)
+            for o in resting:
+                at_stop += order_risk(product, o.unfilled_size, o.limit_price or o.stop_price
+                                      or mark.price, None, long, lim.default_stop_pct)  # fmt: skip
+            most = ctx.equity_now * lim.max_position_risk_pct / 100
+            ok = at_stop <= most * RISK_SLACK
+            why = "" if ok else (
+                f"the {symbol} position would lose {at_stop:.2f} at its stop, more than"
+                f" {lim.max_position_risk_pct}% of your account ({most:.2f})"
+            )  # fmt: skip
+            add(Check("position_risk", ok, why))
+
     if is_new_order:
         n_open = len(ctx.open_orders)
         ok = n_open < lim.max_open_orders
@@ -364,6 +386,17 @@ def order_risk(
     if stop is not None and (stop > ref if long else stop < ref):
         dist = Decimal(0)  # a stop past the entry (in profit) loses nothing more
     return notional_usd(product, size, ref) * dist / ref
+
+
+RISK_SLACK = Decimal("1.05")  # a size made for exactly the cap may fill a little worse
+
+
+def position_risk(product: Product, pos: PositionView, lim: RiskLimits) -> Decimal:
+    """What a position loses from its entry to its stop (USD); no stop: default_stop_pct."""
+    if not pos.size or not pos.entry_price:
+        return Decimal(0)
+    return order_risk(product, abs(pos.size), pos.entry_price, pos.stop, pos.size > 0,
+                      lim.default_stop_pct)  # fmt: skip
 
 
 def open_risk(ctx: RiskContext, lim: RiskLimits) -> Decimal:

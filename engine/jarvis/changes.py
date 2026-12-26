@@ -54,6 +54,8 @@ async def adds_risk(pool: Any, ch: Any) -> str | None:
     if ch["tool"] == "risk_limits":  # Jarvis only ever tightens: undoing it loosens
         return "loosening your guards back (" + ", ".join(_load(ch["before"])) + ")"
     if ch["tool"] == "pause_strategy":
+        if _load(ch["before"]).get("mode") == "paper":
+            return None  # the pullback bot back to paper: no money at risk
         return f"resuming the {ch['symbol']} strategy"
     if ch["tool"] != "book_settings":
         return None
@@ -93,6 +95,8 @@ async def undo(pool: Any, cid: int, actor: str) -> tuple[bool, str]:
 
         ok, text = await papertuner.redo(pool, int(after["log_id"]), actor)
         return await _done(pool, ch, cid, actor) if ok else (ok, text)
+    elif ch["tool"] == "pause_strategy" and "mode" in after:  # the pullback bot (bot_config)
+        table, where, args, keys = "bot_config", "id = $1", [1], ["mode"]
     elif ch["tool"] == "pause_strategy":
         table, where, args, keys = "strategies", "name = $1", [sym], ["paused"]
     elif ch["tool"] == "doubt_alert_kind":  # back to trusted: its calls say BUY / SELL again
@@ -113,7 +117,7 @@ async def undo(pool: Any, cid: int, actor: str) -> tuple[bool, str]:
     if table == "position_plans" and before.get("side") is None:  # there was no plan
         await pool.execute("DELETE FROM position_plans WHERE symbol = $1", sym)
         return await _done(pool, ch, cid, actor)
-    if table in ("autopilot_books", "strategies", "alert_trust"):
+    if table in ("autopilot_books", "strategies", "alert_trust", "bot_config"):
         vals.append(actor)
         extra = f", updated_by = ${len(vals)}, updated_at = now()"
     await pool.execute(

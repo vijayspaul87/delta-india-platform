@@ -28,9 +28,22 @@ async def history(pool, name, days, base):
     )
 
 
+@pytest.fixture(autouse=True)
+def no_download(monkeypatch):
+    """Never the real archive in tests."""
+    calls = []
+
+    async def load(pool, syms, since):
+        calls.append((syms, since))
+        return 0
+
+    monkeypatch.setattr("engine.scripts.bybit_history.load", load)
+    return calls
+
+
 async def test_queue_checks_input_data_and_one_at_a_time(pg_pool):
-    with pytest.raises(ValueError, match="bybit-load"):
-        await lab.queue(pg_pool, "u", "bybit")
+    with pytest.raises(ValueError, match="backfill"):
+        await lab.queue(pg_pool, "u", "delta")
     with pytest.raises(ValueError, match="days"):
         await lab.queue(pg_pool, "u", "delta", 800)
     with pytest.raises(ValueError, match="symbols"):
@@ -38,9 +51,11 @@ async def test_queue_checks_input_data_and_one_at_a_time(pg_pool):
     await history(pg_pool, "BYBIT:BTCUSD", 2, 50_000)
     rid, msg = await lab.queue(pg_pool, "u", "bybit")
     assert msg.startswith(f"Started backtest #{rid}: every strategy on 2 years of Bybit history")
-    assert "for BTCUSD." in msg and "only 2 days stored" in msg  # gold has none: left out
+    assert "First it loads missing Bybit history (BTCUSD: 76" in msg and "XAUTUSD: 770 days" in msg
     row = await pg_pool.fetchrow("SELECT * FROM jarvis_backtests WHERE id = $1", rid)
-    assert row["symbols"] == ["BTCUSD"] and row["days"] == 730 and row["status"] == "queued"
+    assert (
+        row["symbols"] == ["BTCUSD", "XAUTUSD"] and row["days"] == 730 and row["status"] == "queued"
+    )
     with pytest.raises(lab.Busy, match=f"#{rid} is still queued"):
         await lab.queue(pg_pool, "u", "bybit")
 
@@ -70,6 +85,19 @@ async def test_run_tests_every_strategy_and_ranks(pg_pool, monkeypatch):
     assert text.startswith(f"Backtest #{rid}: 18 strategy runs on 8 days of Bybit history")
     assert await pg_pool.fetchval("SELECT count(*) FROM order_intents") == 0
     assert await lab.run(pg_pool, rid) == "not queued"  # never twice
+
+
+async def test_a_run_loads_missing_history_first_and_never_says_done_with_nothing(
+    pg_pool, no_download, monkeypatch
+):
+    monkeypatch.setattr(lab, "WARMUP_DAYS", 2)
+    rid, _ = await lab.queue(pg_pool, "u", "bybit", 8, ["BTCUSD"])
+    assert (await lab.run(pg_pool, rid)).startswith("failed: nothing was tested")
+    assert no_download[0][0] == ["BTCUSD"]  # it tried to load it
+    r = await lab.latest(pg_pool, rid)
+    assert r["status"] == "failed" and "bybit-load" in r["error"]
+    await history(pg_pool, "BYBIT:BTCUSD", 11, 50_000)
+    assert await lab.missing_days(pg_pool, "BTCUSD", 8) == 0  # nothing to load again
 
 
 class Proc:

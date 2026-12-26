@@ -290,7 +290,18 @@ def facts_text(f: dict[str, Any]) -> str:
         lines.append(f"Best price {_f(f['best_price'])}, worst {_f(f.get('worst_price'))}")
     for k in ("context", "plan"):
         if f.get(k):
-            lines.append(f"{k}: {json.dumps(f[k], default=str)[:700]}")
+            d = f[k]
+            if k == "plan" and isinstance(d, dict) and "risk_pct" in d:
+                # it was read as "% of the account to risk" and called a sizing bug many times
+                d = {("stop_distance_pct_of_price" if x == "risk_pct" else x): v
+                     for x, v in d.items()}  # fmt: skip
+            lines.append(f"{k}: {json.dumps(d, default=str)[:700]}")
+    if f.get("plan") and f.get("risk_usd") is not None:
+        lines.append(
+            f"Sizing: this book risks a fixed amount in dollars per trade (its setting), and"
+            f" the size was set so the stop loses about that ({_f(f.get('risk_usd'))} USD)."
+            " Smaller than 1% of the account is on purpose, not a sizing fault."
+        )
     if f.get("events"):
         lines.append(f"stop moves: {json.dumps(f['events'], default=str)[:500]}")
     if f.get("stop_orders"):

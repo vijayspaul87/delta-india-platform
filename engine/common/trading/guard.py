@@ -21,11 +21,14 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
+from engine.common import jsonx
 from engine.common.bus import RedisBus
+from engine.common.products import Product
 from engine.common.trading.brackets import _round, load_preset
 from engine.common.trading.limits import LimitStore
 from engine.common.trading.models import Action, OrderIntent
-from engine.common.trading.state import latest_mark, opened_outside
+from engine.common.trading.risk import RISK_SLACK, position_risk
+from engine.common.trading.state import equity, latest_mark, opened_outside, positions
 from engine.common.trading.streams import ALERTS, submit_intent
 
 log = logging.getLogger("guard")
@@ -65,6 +68,7 @@ class PositionGuard:
     retry_s: float = 300
     _seen: dict[str, float] = field(default_factory=dict)  # "SYM:+1" -> first seen
     _tried: dict[str, float] = field(default_factory=dict)
+    _warned: dict[str, int] = field(default_factory=dict)  # "SYM:+1" -> size warned about
     stats: dict[str, int] = field(default_factory=lambda: {"protected": 0, "skipped": 0})
 
     async def check(self, now: float | None = None) -> list[dict[str, Any]]:
@@ -76,7 +80,12 @@ class PositionGuard:
         live = {f"{r['symbol']}:{1 if r['size'] > 0 else -1}" for r in rows}
         self._seen = {k: v for k, v in self._seen.items() if k in live}
         done = []
+        self._warned = {k: v for k, v in self._warned.items() if k in live}
         for r in rows:
+            try:
+                await self._too_big(r)
+            except Exception:  # a warning never stops the protection below
+                log.exception("position risk check failed", extra={"symbol": r["symbol"]})
             key = f"{r['symbol']}:{1 if r['size'] > 0 else -1}"
             first = self._seen.setdefault(key, now)
             if now - first < self.grace_s or now - self._tried.get(key, 0) < self.retry_s:
@@ -85,6 +94,48 @@ class PositionGuard:
             if res:
                 done.append(res)
         return done
+
+    async def _too_big(self, r: Any) -> None:
+        """An open position (whoever opened it) that would lose more than the Risk page's share
+        of the account at its stop: one alert, and again each time it grows by a tenth."""
+        sym, size = r["symbol"], int(r["size"])
+        lim = await LimitStore(self.pool).load(sym)
+        key = f"{sym}:{1 if size > 0 else -1}"
+        if lim.position_risk_mode == "off" or abs(size) < self._warned.get(key, 0) * 1.1:
+            return
+        pos = (await positions(self.pool)).get(sym)
+        eq, _ = await equity(self.pool, lim.pnl_asset, datetime.now(UTC))
+        raw = await self.pool.fetchval("SELECT raw FROM products WHERE symbol = $1", sym)
+        if pos is None or raw is None or not eq or eq <= 0:
+            return
+        product = Product.model_validate(jsonx.loads(raw) if isinstance(raw, str | bytes) else raw)
+        risk = position_risk(product, pos, lim)
+        most = eq * lim.max_position_risk_pct / 100
+        if risk <= most * RISK_SLACK:
+            return
+        self._warned[key] = abs(size)
+        fits = int(abs(size) * most / risk)
+        share = risk / eq * 100
+        await self.bus.publish_json(
+            ALERTS,
+            "guard.position_risk",
+            {
+                "severity": "critical",
+                "agent": f"position_risk:{key}",
+                "title": f"{sym} position is too big: it loses {share:.0f}% of your account"
+                f" at its stop (your cap is {lim.max_position_risk_pct:g}%)",
+                "text": (
+                    f"{abs(size):,} contracts, about ${risk:,.2f} at the stop"
+                    + ("" if pos.stop is not None else
+                       f" (no stop-loss set: counted at {lim.default_stop_pct:g}%)")
+                    + f". {fits:,} contracts would fit. Nothing was closed: cut it on Positions"
+                    " if you agree."
+                ),
+                "symbol": sym,
+                "size": size,
+                "stop_loss": str(pos.stop) if pos.stop is not None else None,
+            },
+        )  # fmt: skip
 
     async def _protect(self, r: Any, key: str, now: float) -> dict[str, Any] | None:
         sym = r["symbol"]

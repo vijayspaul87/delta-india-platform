@@ -470,7 +470,8 @@ async def get_limits(
     return (await LimitStore(c.st.pool).load(symbol)).model_dump(mode="json")
 
 
-RANKS = {"bad_hours_mode": ["off", "warn", "block"], "edge_guard": ["off", "alert", "pause"]}
+RANKS = {"bad_hours_mode": ["off", "warn", "block"], "edge_guard": ["off", "alert", "pause"],
+         "position_risk_mode": ["off", "warn", "block"]}  # fmt: skip
 
 
 def _names(v: Any) -> set[str]:

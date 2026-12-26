@@ -218,30 +218,63 @@ async def positions(c: Ctx, a: dict[str, Any]) -> str:
     out.append("Open bot / autopilot trades:")
     out += [
         f"- {r['mode'].upper()} {r['strategy']} {r['symbol']} {r['side']} @ {_n(r['entry'], 1)}"
-        f" SL {_n(r['stop_loss'], 1)} TP {_n(r['take_profit'], 1)}"
+        f"{_levels(r)}"
         f" since {r['opened_at']:%d %b %H:%M}"
         for r in bots
     ] or ["- none"]
     return "\n".join(out)
 
 
+TRADES_SHOWN = 25
+
+
+def _levels(r: Any) -> str:
+    """A bot trade's stop and target in words: a stop moved to the entry is a trade that can no
+    longer lose, and a strategy without a target is not a broken one."""
+    from engine.agents.setups.bot import no_target
+
+    even = " (at the entry: break-even)" if r["stop_loss"] == r["entry"] else ""
+    if no_target(r["entry"], r["take_profit"]):
+        tp = " no fixed target (its stop follows the price)"
+    else:
+        tp = f" TP {_n(r['take_profit'], 1)}"
+    return f" SL {_n(r['stop_loss'], 1)}{even}{tp}"
+
+
 async def trades(c: Ctx, a: dict[str, Any]) -> str:
     days = max(1, min(int(a.get("days") or 3), 30))
     sym = a.get("symbol")
+    cond = (
+        " FROM bot_trades WHERE closed_at >= $1 AND ($2::text IS NULL OR symbol = $2)"
+        " AND result IS DISTINCT FROM 'refused' AND result IS DISTINCT FROM 'cancelled'"
+    )
+    args = (datetime.now(UTC) - timedelta(days=days), _sym(a) if sym else None)
     rows = await c.pool.fetch(
         "SELECT mode, strategy, symbol, side, result, r_mult, pnl_usd, exit_reason, lesson,"
-        " closed_at FROM bot_trades WHERE closed_at >= $1 AND ($2::text IS NULL OR symbol = $2)"
-        " AND result IS DISTINCT FROM 'refused' ORDER BY closed_at DESC LIMIT 25",
-        datetime.now(UTC) - timedelta(days=days),
-        _sym(a) if sym else None,
+        f" closed_at{cond} ORDER BY closed_at DESC LIMIT {TRADES_SHOWN}",
+        *args,
     )
     if not rows:
         return f"No closed bot / autopilot trades in the last {days} days."
-    rs = [float(r["r_mult"]) for r in rows if r["r_mult"] is not None]
-    head = (
-        f"{len(rows)} closed trades in {days} days; {sum(1 for x in rs if x > 0)} won;"
-        f" total {sum(rs):+.2f}R."
+    # the totals cover every trade of the period, not only the newest ones listed
+    t = await c.pool.fetchrow(
+        "SELECT count(*) AS n, count(*) FILTER (WHERE r_mult > 0) AS won,"
+        f" coalesce(sum(r_mult), 0) AS r, min(closed_at) AS first{cond}",
+        *args,
     )
+    head = (
+        f"{t['n']} closed trades in {days} days (the oldest {t['first']:%d %b %H:%M});"
+        f" {t['won']} won; total {float(t['r']):+.2f}R."
+    )
+    if t["n"] > len(rows):
+        by = await c.pool.fetch(
+            f"SELECT strategy, count(*) AS n, coalesce(sum(r_mult), 0) AS r{cond}"
+            " GROUP BY strategy ORDER BY 3",
+            *args,
+        )
+        head += "\nBy strategy: " + "; ".join(
+            f"{r['strategy']} {r['n']} trades {float(r['r']):+.2f}R" for r in by
+        ) + f".\nThe newest {len(rows)}:"  # fmt: skip
     lines = [
         f"- {r['closed_at']:%d %b %H:%M} {r['mode']} {r['strategy']} {r['symbol']} {r['side']}"
         f" {r['result'] or ''} {_n(r['r_mult'])}R ${_n(r['pnl_usd'])}"
@@ -458,6 +491,14 @@ async def morning_verdict(c: Ctx, a: dict[str, Any]) -> str:
     from engine.analysis import morning
 
     return await morning.build(c.pool)
+
+
+async def entry_tags(c: Ctx, a: dict[str, Any]) -> str:
+    """Trades grouped by where they were entered (engine/analysis/entrytags.py). Read-only."""
+    from engine.analysis import entrytags
+
+    days = max(1, min(int(a.get("days") or 90), 365))
+    return entrytags.text(await entrytags.board(c.pool, days))
 
 
 async def quality_book(c: Ctx, a: dict[str, Any]) -> str:
@@ -1414,9 +1455,10 @@ GUARD_KEYS = (
     "bad_hours", "bad_hours_mode", "edge_guard", "edge_guard_skip", "my_trail_all",
     "my_partial_all", "order_partial_r", "order_partial_pct", "trailing_stop",
     "min_stop_pct", "min_rr", "daily_loss_at_stops",
-    "leave_external_positions",
+    "leave_external_positions", "max_position_risk_pct", "position_risk_mode",
 )  # fmt: skip
-GUARD_RANKS = {"bad_hours_mode": ("off", "warn", "block"), "edge_guard": ("off", "alert", "pause")}
+GUARD_RANKS = {"bad_hours_mode": ("off", "warn", "block"), "edge_guard": ("off", "alert", "pause"),
+               "position_risk_mode": ("off", "warn", "block")}  # fmt: skip
 
 
 async def what_if_app(c: Ctx, a: dict[str, Any]) -> str:
@@ -1552,6 +1594,8 @@ async def my_position_plan(c: Ctx, a: dict[str, Any]) -> str:
 def _tightens(k: str, old: Any, new: Any) -> bool:
     if k in ("min_stop_pct", "min_rr"):  # a higher minimum is stricter
         return float(new) > float(old)
+    if k == "max_position_risk_pct":  # a smaller cap is stricter
+        return 0 < float(new) < float(old)
     if k in GUARD_RANKS:
         order = GUARD_RANKS[k]
         return str(new) in order and order.index(str(new)) > order.index(str(old))
@@ -1583,7 +1627,8 @@ async def tighten_my_guards(c: Ctx, a: dict[str, Any]) -> str:
             changes["bad_hours"] = ",".join(str(h) for h in sorted(hours))
     for k in ("bad_hours_mode", "edge_guard", "my_trail_all", "my_partial_all", "trailing_stop",
               "min_stop_pct", "min_rr", "daily_loss_at_stops",
-              "leave_external_positions"):  # fmt: skip
+              "leave_external_positions", "max_position_risk_pct",
+              "position_risk_mode"):  # fmt: skip
         if a.get(k) is None or str(a[k]) == str(cur[k]):
             continue
         if not _tightens(k, cur[k], a[k]):
@@ -1607,6 +1652,29 @@ async def tighten_my_guards(c: Ctx, a: dict[str, Any]) -> str:
     return f"Done (change #{c.change}): {text}."
 
 
+# the pullback bot is not a row of `strategies`: its switch is the Bot page's mode
+BOT_NAMES = ("pullback", "pullback_3m", "bot")
+
+
+async def _pause_bot(c: Ctx, reason: str) -> str:
+    """The pullback bot off (no new trades; open ones keep their stops)."""
+    mode = await c.pool.fetchval("SELECT mode FROM bot_config WHERE id = 1")
+    if mode is None:
+        return "The pullback bot is not set up."
+    if mode == "off":
+        return "The pullback bot is already off."
+    await c.pool.execute(
+        "UPDATE bot_config SET mode = 'off', updated_by = $1, updated_at = now() WHERE id = 1",
+        c.actor,
+    )
+    await record(c, "pause_strategy", "pullback", f"pullback bot off (was {mode}): {reason}",
+                 {"mode": mode}, {"mode": "off"})  # fmt: skip
+    await _act_alert(c, "strategy:pullback", "JARVIS switched the pullback bot off",
+                     f"{reason}. No new trades from it; open ones keep their stops. Undo: the"
+                     " Jarvis screen (or the Bot page).", "important")  # fmt: skip
+    return f"The pullback bot is off (was {mode}; change #{c.change})."
+
+
 async def pause_strategy(c: Ctx, a: dict[str, Any]) -> str:
     from engine.common.trading.edge import NO_SWITCH
 
@@ -1614,6 +1682,8 @@ async def pause_strategy(c: Ctx, a: dict[str, Any]) -> str:
     reason = str(a.get("reason") or "").strip()[:200]
     if len(reason) < 5:
         return "Refused: give the reason (the evidence) for the pause."
+    if name in BOT_NAMES:
+        return await _pause_bot(c, reason)
     if name in NO_SWITCH:
         return f"{name} has no strategy switch: use pause_autopilot / your book instead."
     paused = await c.pool.fetchval("SELECT paused FROM strategies WHERE name = $1", name)
@@ -1738,6 +1808,11 @@ TOOLS: tuple[Tool, ...] = (
          " after fees, trades a week, which members are trading or paused, and the STRONG alerts'"
          " own paper record beside it.",
          _obj({"days": {"type": "integer", "minimum": 1, "maximum": 365}}), quality_book),
+    Tool("entry_tags", "read", "Where the bots enter: closed trades grouped by against the 4h"
+         " trend, far from a 30m zone, no room to the next zone, stop inside the 1h noise; average"
+         " R after fees with and without each, over every strategy. Use it before asking for a"
+         " location or trend filter again: it says whether the filter would have helped.",
+         _obj({"days": {"type": "integer", "minimum": 1, "maximum": 365}}), entry_tags),
     Tool("conviction_board", "read", "The conviction score's record: STRONG and MEDIUM paper"
          " trades (7-point score from trends, key level, Claude's signal, funding), graded, with"
          " the total R over time before fees, and Claude's review of each STRONG alert (sent, or"
@@ -1995,6 +2070,8 @@ TOOLS: tuple[Tool, ...] = (
                "min_stop_pct": {"type": "number", "minimum": 0, "maximum": 10},
                "min_rr": {"type": "number", "minimum": 0, "maximum": 20},
                "daily_loss_at_stops": {"type": "boolean"},
+               "max_position_risk_pct": {"type": "number", "exclusiveMinimum": 0, "maximum": 100},
+               "position_risk_mode": {"type": "string", "enum": ["warn", "block"]},
                "leave_external_positions": {"type": "boolean", "enum": [False]},
                "reason": {"type": "string"}},
               ["reason"]), tighten_my_guards),

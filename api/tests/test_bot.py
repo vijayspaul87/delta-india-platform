@@ -532,8 +532,9 @@ async def test_ob_signal_alerts_once_per_fresh_signal(api, monkeypatch):
             "why": "entry outside the 3-day value area",
             "zone": {"top": 45100.0, "btm": 44900.0, "since": int(now) - 86400}}  # fmt: skip
 
-    rev = {**sig, "time": int(now) - 2400, "close_time": int(now) - 600, "status": "reversal",
-           "side": "sell", "why": "30m uptrend broken"}  # fmt: skip
+    down = {"stop": 45400.0, "target_2r": 44200.0, "target_4r": 43400.0}  # a SELL's levels
+    rev = {**sig, **down, "time": int(now) - 2400, "close_time": int(now) - 600,
+           "status": "reversal", "side": "sell", "why": "30m uptrend broken"}  # fmt: skip
 
     rt = {**sig, "time": int(now) - 1200, "close_time": int(now) - 780, "status": "retest",
           "after": "near miss", "why": "retest held"}  # fmt: skip
@@ -542,7 +543,7 @@ async def test_ob_signal_alerts_once_per_fresh_signal(api, monkeypatch):
            "side": "buy", "zone_kind": "supply", "why": "closed above",
            "guide": {"table": "zones", "trend": "down", "zone": "supply", "move": "break",
                      "means": "m", "do": "d"}}  # fmt: skip
-    fl = {**sig, "time": int(now) - 1000, "close_time": int(now) - 580, "status": "failed",
+    fl = {**sig, **down, "time": int(now) - 1000, "close_time": int(now) - 580, "status": "failed",
           "side": "sell", "why": "false break"}  # fmt: skip
 
     cf = {**sig, "time": int(now) - 800, "close_time": int(now) - 500, "status": "confluence",

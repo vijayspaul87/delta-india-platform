@@ -21,6 +21,7 @@ from engine.agents.setups.monitor import TradeMonitor
 from engine.analysis import challenge, verdict
 from engine.analysis.club import club_now
 from engine.analysis.entry import VALID_S, Setup, load_params, load_setup
+from engine.analysis.entrytags import tag_new
 from engine.analysis.obsignals import ob_signals
 from engine.analysis.smc import smc as smc_read
 from engine.analysis.trend import load_report
@@ -621,6 +622,11 @@ class SetupsAgent:
                 except Exception:
                     self.stats["errors"] += 1
                     log.exception("entry block scoring failed")
+                try:  # where each new trade was entered (trend, zone, room, stop)
+                    await tag_new(self.pool)
+                except Exception:
+                    self.stats["errors"] += 1
+                    log.exception("entry tags failed")
             await self._maybe_tuneup(datetime.now(UTC))
             await self._maybe_papertune(datetime.now(UTC))
             if time.time() - self._edged >= EDGE_EVERY_S:

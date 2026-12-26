@@ -22,6 +22,9 @@ the autopilot and Jarvis books stay paper until the owner turns each one live.
 
 ## What is built (pointers, newest first)
 
+- Build list 8-29 (2026-12-26): position-risk cap (`max_position_risk_pct`, `position_risk_mode`, warn by
+  default), entry tags (engine/analysis/entrytags.py), Bybit auto-load. The filters and early
+  break-even the reviews ask for were tested and left out: docs/strategies/entry_filters.md.
 - Searched 48 simple rules for a third quality-book strategy: none held up (docs/strategies/quality_book.md);
   do not retest them on the same prices.
 - Older-prices score (engine/analysis/longcheck.py): on the Strategies cards, from the weekly tune-up.

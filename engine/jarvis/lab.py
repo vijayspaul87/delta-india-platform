@@ -372,7 +372,11 @@ async def queue(pool: Any, by: str, source: str = "bybit", days: int | None = No
     if busy:
         raise Busy(f"Backtest #{busy['id']} is still {busy['status']}; wait for its result.")
     have = []
+    load = {s: await missing_days(pool, s, days) for s in syms} if source == "bybit" else {}
     for s in syms:
+        if load.get(s):
+            have.append((s, days + WARMUP_DAYS))  # the run loads it first
+            continue
         first = await pool.fetchval(
             "SELECT min(ts) FROM candles WHERE symbol = $1 AND resolution = '1m' AND NOT is_mark"
             if source == "bybit" else
@@ -382,9 +386,8 @@ async def queue(pool: Any, by: str, source: str = "bybit", days: int | None = No
         if first is not None:
             have.append((s, (datetime.now(UTC) - first).days))
     if not have:
-        how = ("the owner runs `bash scripts/server.sh bybit-load` on the server" if source ==
-               "bybit" else "backfill candles first (server.sh backfill)")  # fmt: skip
-        raise ValueError(f"No {source} history stored for {', '.join(syms)}: {how}.")
+        raise ValueError(f"No {source} history stored for {', '.join(syms)}: backfill candles"
+                         " first (server.sh backfill).")  # fmt: skip
     rid = int(await pool.fetchval(
         "INSERT INTO jarvis_backtests (created_by, source, days, symbols) VALUES ($1, $2, $3, $4)"
         " RETURNING id", by, source, days, [s for s, _ in have]))  # fmt: skip
@@ -393,9 +396,51 @@ async def queue(pool: Any, by: str, source: str = "bybit", days: int | None = No
     msg = (f"Started backtest #{rid}: every strategy on {_years(days)} of {where} for"
            f" {', '.join(s for s, _ in have)}. It takes a few minutes; the result will be said"
            " aloud in the app and posted to Mattermost.")  # fmt: skip
+    todo = {s: n for s, n in load.items() if n}
+    if todo:
+        mins = max(1, round(sum(n * LOAD_S.get(s, 3.0) for s, n in todo.items()) / 60))
+        msg += (" First it loads missing Bybit history ("
+                + ", ".join(f"{s}: {n} days" for s, n in todo.items())
+                + f"), about {mins} min.")  # fmt: skip
     if short:
         msg += " Shorter history for " + ", ".join(short) + "."
     return rid, msg
+
+
+LOAD_S = {"BTCUSD": 3.0, "XAUTUSD": 0.3}  # seconds per day of Bybit history (3 days at once)
+GAP_DAYS = 3  # this many days missing is not worth a download (the newest file, a hole)
+
+
+async def missing_days(pool: Any, sym: str, days: int) -> int:
+    """Days of Bybit history a run of `days` still lacks (warm-up included); 0 when close
+    enough. Bybit has gold only since 2025: a run then loads what there is."""
+    from engine.scripts.bybit_history import proxy
+
+    since = datetime.now(UTC) - timedelta(days=days + WARMUP_DAYS)
+    have = await pool.fetchval(
+        "SELECT count(DISTINCT (ts AT TIME ZONE 'UTC')::date) FROM candles WHERE symbol = $1"
+        " AND resolution = '1m' AND NOT is_mark AND ts >= $2",
+        proxy(sym), since,
+    )  # fmt: skip
+    gap = days + WARMUP_DAYS - int(have or 0)
+    return gap if gap > GAP_DAYS else 0
+
+
+async def fill_history(pool: Any, syms: list[str], days: int) -> None:
+    """Download the missing Bybit days of a run (engine/scripts/bybit_history.py). What is
+    stored already is still tested when the download fails."""
+    from engine.scripts import bybit_history
+
+    since = (datetime.now(UTC) - timedelta(days=days + WARMUP_DAYS)).date()
+    need = [s for s in syms if await missing_days(pool, s, days)]
+    if not need:
+        return
+    try:
+        bad = await bybit_history.load(pool, need, since)
+        if bad:
+            log.warning("bybit history: %s days failed", bad)
+    except Exception:
+        log.exception("bybit history could not be loaded")
 
 
 async def run(pool: Any, rid: int) -> str:
@@ -409,8 +454,16 @@ async def run(pool: Any, rid: int) -> str:
         return "not queued"
     try:
         rows: list[dict[str, Any]] = []
+        if r["source"] == "bybit":
+            await fill_history(pool, list(r["symbols"]), int(r["days"]))
         for sym in r["symbols"]:
             rows += await test_symbol(pool, r["source"], sym, int(r["days"]))
+        if all(x["verdict"] == "no data" for x in rows):  # never "done" with nothing tested
+            raise RuntimeError(
+                f"nothing was tested: no {r['source']} history for {', '.join(r['symbols'])}"
+                + (" and downloading it failed (try `bash scripts/server.sh bybit-load`)"
+                   if r["source"] == "bybit" else " (server.sh backfill)")
+            )  # fmt: skip
         rows = rank(rows)
         text = summary(rid, r["source"], int(r["days"]), rows)
         await pool.execute(

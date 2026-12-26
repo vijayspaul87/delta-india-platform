@@ -107,6 +107,12 @@ class RiskLimits(BaseModel):
     min_stop_pct: Decimal = Field(default=Decimal("0.05"), ge=0, le=10)
     min_rr: Decimal = Field(default=Decimal(0), ge=0, le=20)
     daily_loss_at_stops: bool = False
+    # The most one position may lose at its stop, as a % of the equity: the position as it
+    # would be after the order, what was already open and resting included (adding to a trade
+    # counts). warn: an alert when an open position is past it, also one opened by hand on
+    # Delta; block: Risk also refuses the order that would take it past the cap.
+    max_position_risk_pct: Decimal = Field(default=Decimal(1), gt=0, le=100)
+    position_risk_mode: Literal["off", "warn", "block"] = "warn"
     # Automated entries (bot and strategies, paper and live; engine/common/trading/
     # entryguard.py): none from news_blackout_min before to after a high-impact release, and a
     # strategy pauses until tomorrow (UTC) after breaker_losses losses in a row or
