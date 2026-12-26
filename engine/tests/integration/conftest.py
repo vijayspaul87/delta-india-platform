@@ -24,8 +24,18 @@ def _dsn_with_db(dsn: str, db: str) -> str:
     return f"{base}/{db}"
 
 
+async def bots_on(pool):
+    """Switch the bots stopped by migration 0078 back on: the tests of what they do need them."""
+    await pool.execute(
+        "UPDATE strategies SET paused = false WHERE updated_by = 'owner: fewer bots'"
+    )
+    await pool.execute("UPDATE autopilot_books SET mode = 'paper', updated_by = 'migration'")
+    await pool.execute("UPDATE bot_config SET mode = 'paper'")
+
+
 @pytest.fixture
-async def pg_pool():
+async def pg_pool(request):
+    """A migrated database with every bot on; `@pytest.mark.as_shipped` keeps the real defaults."""
     if not PG_DSN:
         pytest.skip("DELTA_TEST_PG_DSN not set")
     name = f"delta_it_{uuid.uuid4().hex[:10]}"
@@ -34,6 +44,8 @@ async def pg_pool():
     pool = await connect_pool(_dsn_with_db(PG_DSN, name))
     try:
         await migrate(pool)
+        if not request.node.get_closest_marker("as_shipped"):
+            await bots_on(pool)
         yield pool
     finally:
         await pool.close()

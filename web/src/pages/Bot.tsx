@@ -18,7 +18,7 @@ import { AutopilotPanel } from "../components/AutopilotPanel";
 import { IdeasPanel } from "../components/IdeasPanel";
 import { OldYears } from "../components/OldYears";
 import { IdeaDesk } from "../components/IdeaDesk";
-import { STRATEGY_NAMES, isIdeaStrategy, strategyLabel } from "../strategyNames";
+import { STOPPED, STRATEGY_NAMES, isIdeaStrategy, strategyLabel } from "../strategyNames";
 import { Inr } from "../components/Inr";
 import { RangeBar, rMultiple, rangeProgress } from "../components/RangeBar";
 import { ago, fmt, time, signedUsd } from "../format";
@@ -912,9 +912,14 @@ function StrategyLibrary({ b, onDone }: { b: BotStatus; onDone: () => void }) {
   const [open, setOpen] = useState(false);
   const live = cfg.data ? cfg.data.env !== "testnet" : true;
   const pb = b.by_strategy?.pullback;
+  const [showAll, setShowAll] = useState(false);
+  const runners = list.data?.filter((s) => s.has_runner) ?? [];
+  const isStopped = (s: Strategy) => STOPPED.includes(s.name) && s.paused;
+  const pullbackOff = b.config.mode === "off";
+  const stopped = runners.filter(isStopped).length + (pullbackOff ? 1 : 0);
   return (
     <>
-      <Card
+      {(showAll || !pullbackOff) && <Card
         title={STRATEGY_NAMES.pullback}
         actions={
           <button className="small" onClick={() => setOpen((o) => !o)}>
@@ -931,8 +936,8 @@ function StrategyLibrary({ b, onDone }: { b: BotStatus; onDone: () => void }) {
             : ""}
         </p>
         <ModeControls b={b} onDone={onDone} />
-      </Card>
-      {open && (
+      </Card>}
+      {open && (showAll || !pullbackOff) && (
         <StrategySettings
           key={JSON.stringify(b.config.params)}
           b={b}
@@ -940,8 +945,8 @@ function StrategyLibrary({ b, onDone }: { b: BotStatus; onDone: () => void }) {
         />
       )}
       <ErrorText error={list.error} />
-      {list.data
-        ?.filter((s) => s.has_runner)
+      {runners
+        .filter((s) => showAll || !isStopped(s))
         .map((s) => (
           <RunnerStrategy
             key={s.name}
@@ -954,6 +959,17 @@ function StrategyLibrary({ b, onDone }: { b: BotStatus; onDone: () => void }) {
             }}
           />
         ))}
+      {stopped > 0 && (
+        <Card title="Stopped bots">
+          <p className="small muted">
+            {stopped} bots are off and folded away: they lost, did not hold in the long tests, or were not worth
+            testing. Their history stays on Analysis.
+          </p>
+          <button className="small" onClick={() => setShowAll((v) => !v)}>
+            {showAll ? "Hide" : "Show"} stopped bots
+          </button>
+        </Card>
+      )}
     </>
   );
 }

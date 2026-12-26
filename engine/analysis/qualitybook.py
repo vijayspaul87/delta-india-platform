@@ -5,10 +5,11 @@ It is a selection of the paper trades already in bot_trades, not a second ledger
 filled, a member's trade counts when no counted trade is open on that symbol. So nothing is traded
 or added up twice, and the past is measured by the same rule. Results are R after fees.
 
-Why these two (docs/strategies/quality_book.md): on two years of BTC candles MTF trend and Club made
-money both before and inside the period the settings were tuned on. OB bands and both OB zones
-strategies lost before it, and all four together lost 0.17R a trade there. STRONG alerts
-(`conviction`) lost a little in the replay, so they are paper-traded apart (WATCHED).
+The members are the bots under test (registry KEPT; owner, 2026-12-26: few things, tested well).
+They earned on bitcoin 2020 to 2023; none is proven (docs/strategies/old_years.md and
+tuning_2020_2026.md). MTF trend and Club, the first members, did not hold there and were stopped.
+Each member carries the worst-drop check (worstdrop.py). The STRONG alerts keep their own record
+beside it (WATCHED).
 
 No daily quota: no setup means no trade. Read-only, rules only, no AI.
 """
@@ -18,11 +19,12 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from engine.analysis import worstdrop
 from engine.common import jsonx
-from engine.strategies.registry import strategy_name
+from engine.strategies.registry import KEPT, strategy_name
 
-MEMBERS = ("mtf_trend", "club_pullback")
-WATCHED = ("confluence_wide", "conviction")  # own paper records, shown beside the book
+MEMBERS = KEPT
+WATCHED = ("conviction",)  # its own paper record, shown beside the book
 MIN_TRADES = 30  # fewer say nothing yet
 NOT_A_TRADE = ("refused", "cancelled", "expired")
 
@@ -91,6 +93,17 @@ async def members(pool: Any) -> list[dict[str, Any]]:
     return out
 
 
+async def drop_check(pool: Any, name: str) -> dict[str, Any] | None:
+    """The worst-drop check on all its closed paper trades, whatever the period shown."""
+    rows = await pool.fetch(
+        "SELECT r_mult FROM bot_trades WHERE mode = 'paper' AND strategy = $1"
+        " AND r_mult IS NOT NULL AND filled_at IS NOT NULL AND closed_at IS NOT NULL"
+        " AND NOT (coalesce(result, '') = ANY($2::text[])) ORDER BY closed_at",
+        name, list(NOT_A_TRADE),
+    )  # fmt: skip
+    return worstdrop.check(name, [float(r["r_mult"]) for r in rows])
+
+
 async def board(pool: Any, days: int = 30, now: datetime | None = None) -> dict[str, Any]:
     """The book over `days`: totals, trades (newest first), its members and the watched ones."""
     since = (now or datetime.now(UTC)) - timedelta(days=days)
@@ -102,6 +115,7 @@ async def board(pool: Any, days: int = 30, now: datetime | None = None) -> dict[
     for m in mem:
         src = taken if m["in_book"] else await _trades(pool, (m["strategy"],), since)
         m.update(stats([t for t in src if t["strategy"] == m["strategy"]]))
+        m["check"] = await drop_check(pool, m["strategy"])
     s = stats(taken)
     return {
         "days": days,
@@ -162,7 +176,7 @@ def text(b: dict[str, Any]) -> str:
         lines.append(
             f"- {m['name']}{'' if m['in_book'] else ' (watched, not in the book)'}:"
             f" {'trading on paper' if m['on'] else m['why_off']}, {m['trades']} trades,"
-            f" {m['total_r']:+.2f}R"
+            f" {m['total_r']:+.2f}R" + (f"; {worstdrop.line(m['check'])}" if m["check"] else "")
         )
     for t in b["list"][:8]:
         r = f"{float(t['r_mult']):+.2f}R" if t["closed_at"] and t["r_mult"] is not None else "open"

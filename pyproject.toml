@@ -45,7 +45,10 @@ packages = ["engine", "api"]
 [tool.pytest.ini_options]
 testpaths = ["engine/tests", "api/tests"]
 asyncio_mode = "auto"
-markers = ["testnet: hits the real Delta India testnet (needs DELTA_RUN_TESTNET=1 and keys)"]
+markers = [
+    "testnet: hits the real Delta India testnet (needs DELTA_RUN_TESTNET=1 and keys)",
+    "as_shipped: the bots on and off as the migrations leave them",
+]
 addopts = "-m 'not testnet'"
 asyncio_default_fixture_loop_scope = "function"
 

@@ -177,6 +177,15 @@ CLUB_STRATEGY = "club_pullback"
 # The confluence idea with a four times wider stop and a trail (engine/analysis/widestop.py)
 WIDE_STRATEGY = "confluence_wide"
 
+# The bots under test (owner, 2026-12-26: few things, tested well), and the ones stopped then: they lost
+# or did not hold on 2020-23 and 2025-26 (migration 0078). The app folds stopped ones away.
+KEPT = ("confluence_wide", "ob_zones_7m", "ob_bands")
+STOPPED = (
+    "mtf_trend", "ob_zones_tp", "confluence", "confluence_strong", "club_pullback", "missed_near",
+    "missed_reversal", "missed_retest", "missed_failed", "frvp_poc", "smc_15m", "smc_60m",
+    "autopilot", "pullback",
+)  # fmt: skip
+
 # STRONG conviction alerts paper-traded with their own record (engine/analysis/conviction.py)
 CONVICTION_STRATEGY = "conviction"
 

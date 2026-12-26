@@ -139,7 +139,9 @@ async def daily(
         day, now,
     ):  # fmt: skip
         return None
-    rows = await pool.fetch("SELECT name FROM strategies WHERE state = 'paper' ORDER BY name")
+    rows = await pool.fetch(
+        "SELECT name FROM strategies WHERE state = 'paper' AND NOT paused ORDER BY name"
+    )
     out: list[dict[str, Any]] = []
     for r in rows:
         if r["name"] not in SCHEMAS:

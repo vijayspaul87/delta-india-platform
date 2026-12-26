@@ -22,6 +22,8 @@ the autopilot and Jarvis books stay paper until the owner turns each one live.
 
 ## What is built (pointers, newest first)
 
+- Only 3 bots are under test on paper since 2026-12-26 (registry KEPT / STOPPED, migration 0078); judge
+  each at 30+ closed trades with the worst-drop check on Bot -> Overview. Don't add bots before that.
 - Tuning on 2020-23, tested on 2025-26 (docs/strategies/tuning_2020_2026.md): `confluence_wide` runs on
   paper; judge it at 30+ closed trades.
 - The bots on 2020 to 2023 (2026-12-26, engine/analysis/oldyears.py, docs/strategies/old_years.md):

@@ -70,11 +70,13 @@ SEEDS: list[tuple[str, re.Pattern[str]]] = [
     # the signal records: free, whatever the subscription says
     ("idea_desk", re.compile(r"\bidea desk\b|\bclaude'?s? (own )?(ideas?|strateg(y|ies))\b|"
                              r"\bnew strategies\b")),
+    ("shadow_account", re.compile(r"\bshadow (account|trades?)\b|\bmy habits\b.*\bcost\b|"
+                                  r"\bleft (my|the) trades? alone\b")),
     ("old_years", re.compile(r"\bold(er)? years\b|\b2020 to 2023\b|\bbots? (to|should i) pause\b|"
                              r"\bwhich bots? (lose|loses|lost|are losing)\b")),
     ("entry_tags", re.compile(r"\bentry tags?\b|\bfar from (a |the )?zones?\b")),
     ("quality_book", re.compile(r"\bquality (book|trades?|strateg(y|ies))\b|"
-                                r"\bwider? stops?\b|\bconfluence with room\b")),
+                                r"\bwider? stops?\b|\bconfluence with room\b|\bworst drops?\b")),
     ("conviction_board", re.compile(r"\bconviction\b|\bstrong (buy|sell)s?\b|"
                                     r"\bscore\b.*\b(trade|signal)s?\b")),
     ("claude_signals", re.compile(r"\bclaude'?s? (signals?|calls?|buy|sell)\b|\bbuy or sell\b|"

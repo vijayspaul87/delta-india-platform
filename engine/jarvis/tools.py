@@ -1518,6 +1518,13 @@ async def what_if_app(c: Ctx, a: dict[str, Any]) -> str:
     return what_if_text(await what_if(c.pool, n, sym, days))
 
 
+async def shadow_account(c: Ctx, a: dict[str, Any]) -> str:
+    """The owner's own trades under fixed rules (engine/common/trading/shadow.py). Read-only."""
+    from engine.common.trading.shadow import shadow, shadow_text
+
+    return shadow_text(await shadow(c.pool, max(1, min(int(a.get("days") or 90), 365))))
+
+
 async def report_card(c: Ctx, a: dict[str, Any]) -> str:
     from engine.common.trading.mycard import my_card
 
@@ -1851,10 +1858,10 @@ TOOLS: tuple[Tool, ...] = (
          " duels between you and the app, the last 30 days' totals in R before fees, who is ahead"
          " and why, and the one thing waiting for the owner's decision, if any.", _obj(),
          morning_verdict),
-    Tool("quality_book", "read", "The quality book: the paper strategies that held up on prices"
-         " they were not tuned on (MTF trend, Club), one position per symbol: trades, win count, R"
+    Tool("quality_book", "read", "The quality book: the paper strategies under test (Confluence"
+         " with room, OB zones trailing, OB bands), one position per symbol: trades, win count, R"
          " after fees, trades a week, which members are trading or paused, and beside it the paper"
-         " records of Confluence with room (4x wider stop) and of the STRONG alerts.",
+         " record of the STRONG alerts; each bot with its worst-drop check (broken or unlucky).",
          _obj({"days": {"type": "integer", "minimum": 1, "maximum": 365}}), quality_book),
     Tool("old_years", "read", "How the app's own bots (MTF trend, OB bands, OB zones, autopilot,"
          " Confluence, missed ideas, FRVP, smart money, Club) did on bitcoin from 2020 to 2023,"
@@ -2115,6 +2122,12 @@ TOOLS: tuple[Tool, ...] = (
          _obj({"trades": {"type": "integer", "minimum": 1, "maximum": 10},
                "symbol": {"type": "string"},
                "days": {"type": "integer", "minimum": 1, "maximum": 365}}), what_if_app),
+    Tool("shadow_account", "read", "The shadow account: ALL the owner's own trades of a period run"
+         " again under fixed rules (hands off after setting stop and target; trailing; a 4x wider"
+         " stop with a quarter of the size; no trade within 30 minutes of a loss; never against"
+         " the 4h trend), in dollars beside what they really made. Use it for: what do my habits"
+         " cost me, would I earn more if I left trades alone. One trade: what_if_app.",
+         _obj({"days": {"type": "integer", "minimum": 1, "maximum": 365}}), shadow_account),
     Tool("report_card", "read", "The OWNER's own trading report card (bots left out): win rate,"
          " net after fees, profit factor, slippage vs plan, results by hour (IST), weekday,"
          " side, hold time and with / against the 4h trend; the losing hours; insights. Use it"

@@ -3,6 +3,7 @@ import { put, type Dec } from "../api";
 import { fmt, price, time, signedUsd } from "../format";
 import { useAction, useQuery } from "../hooks";
 import { Link } from "../router";
+import { STOPPED } from "../strategyNames";
 import { Badge, Card, Empty, ErrorText, toast } from "./ui";
 
 /** GET /bot/ideas (api/routes/bot.py). */
@@ -146,6 +147,9 @@ export function IdeasPanel({
       toast("ok", `${LABEL[name] ?? name}: ${on ? "PAPER" : "OFF"}`);
       q.reload();
     });
+  const [showAll, setShowAll] = useState(false);
+  const isStopped = (name: string) => STOPPED.includes(name) && !!q.data?.strategies[name]?.paused;
+  const stopped = IDEA_TYPES.filter(([name]) => isStopped(name)).length;
   const all = q.data?.ideas ?? [];
   const ideas = filterIdeas(all, filter);
   const tot = ideaTotals(ideas);
@@ -163,7 +167,7 @@ export function IdeasPanel({
         </p>
         <ErrorText error={q.error} />
         <div className="idea-types">
-          {IDEA_TYPES.map(([name, label, hint]) => {
+          {IDEA_TYPES.filter(([name]) => showAll || !isStopped(name)).map(([name, label, hint]) => {
             const st = q.data?.strategies[name];
             const on = !!st && !st.paused && st.state === "paper";
             const s = stats?.[name];
@@ -223,6 +227,14 @@ export function IdeasPanel({
             );
           })}
         </div>
+        {stopped > 0 && (
+          <p className="small muted">
+            {stopped} types lost in the long tests and no longer trade on paper; their alerts still come.{" "}
+            <button className="small" onClick={() => setShowAll((v) => !v)}>
+              {showAll ? "Hide" : "Show"} stopped types
+            </button>
+          </p>
+        )}
       </Card>
       <Card title={`Recent ideas (${days} days)`}>
         <div className="idea-filter" role="group" aria-label="Idea type">

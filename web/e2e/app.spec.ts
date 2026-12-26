@@ -282,6 +282,7 @@ test("report card: your round trip with fills against the plan; losing-hours set
   await login(page);
   await page.goto("/app/history/report");
   await expect(page.getByTestId("report-card")).toBeVisible();
+  await expect(page.getByTestId("shadow-account")).toContainText(/fixed rules|No trade/);
   await expect(page.getByTestId("rc-insights")).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId("rc-hours")).toBeVisible();
   await expect(page.getByTestId("rc-trades").locator("tbody tr").first()).toContainText("BTCUSD");
@@ -1351,7 +1352,8 @@ test("bot overview: the quality book says who is in it and that it is early", as
   await login(page);
   await nav(page, "Bot");
   const book = page.getByTestId("quality-book");
-  await expect(book).toContainText("MTF trend");
+  await expect(book).toContainText("Confluence with room");
+  await expect(book).toContainText("of such runs still end in a loss");
   await expect(book).toContainText("watched, not in the book");
   await expect(book).toContainText("Too few trades to judge");
   await expect(page.getByTestId("entry-tags")).toContainText("Measured only");
@@ -1502,6 +1504,10 @@ test("bot: ideas tab: scoreboard by type, each type on / off, recent ideas with 
   await nav(page, "Bot");
   await page.getByRole("tab", { name: "Ideas", exact: true }).click();
   await expect(page.getByTestId("idea-confluence")).toContainText("PAPER");
+  // the bots stopped after the long tests are folded away
+  await expect(page.getByTestId("idea-smc_15m")).toHaveCount(0);
+  await page.getByRole("button", { name: "Show stopped types" }).click();
+  await expect(page.getByTestId("idea-smc_15m")).toContainText("OFF");
   await expect(page.getByTestId("idea-totals")).toContainText("3 ideas");
   await expect(page.getByTestId("idea-frvp_poc")).toContainText("PAPER");
   await expect(page.getByText("target hit")).toHaveCount(2);

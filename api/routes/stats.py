@@ -13,6 +13,7 @@ from api.deps import Ctx, ctx
 from engine.analysis import challenge
 from engine.common.trading import timemachine
 from engine.common.trading.mycard import edges_card, my_card
+from engine.common.trading.shadow import shadow
 
 router = APIRouter(tags=["stats"])
 
@@ -25,6 +26,16 @@ async def my_report_card(
     """Your own closed trades in the last `days`: where you make and lose money, and fills
     against your plan. Your bot / strategy trades are left out (the Bot page has those)."""
     return await my_card(c.st.pool, days)
+
+
+@router.get("/stats/shadow")
+async def shadow_account(
+    days: int = Query(90, ge=1, le=365),
+    c: Ctx = Depends(ctx),  # noqa: B008
+) -> dict[str, Any]:
+    """Your own closed trades run again under fixed rules (engine/common/trading/shadow.py), beside
+    what you got. Read-only."""
+    return await shadow(c.st.pool, days)
 
 
 @router.get("/stats/edges")

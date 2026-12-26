@@ -320,6 +320,8 @@ def test_signal_records_are_free_brain_rules():
         ("how is the challenge going", "challenge_board"),
         ("how is the quality book", "quality_book"),
         ("which bots are losing", "old_years"),
+        ("show my shadow account", "shadow_account"),
+        ("what is the worst drop of the bots", "quality_book"),
         ("do wider stops help", "quality_book"),
         ("show me claude's ideas", "idea_desk"),
         ("morning", "morning_verdict"),

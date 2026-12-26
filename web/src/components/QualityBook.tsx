@@ -3,6 +3,16 @@ import { pnlClass, signed, time } from "../format";
 import { useQuery } from "../hooks";
 import { Badge, Card, Empty, ErrorText } from "./ui";
 
+/** engine/analysis/worstdrop.py: is it broken, or only unlucky? */
+export interface DropCheck {
+  ahead: number;
+  usual_drop: number;
+  bad_drop: number;
+  red_pct: number;
+  drop: number;
+  verdict: "early" | "normal" | "broken";
+}
+
 export interface BookMember {
   strategy: string;
   name: string;
@@ -11,6 +21,7 @@ export interface BookMember {
   in_book: boolean;
   trades: number;
   total_r: number;
+  check?: DropCheck | null;
 }
 
 export interface Book {
@@ -43,7 +54,7 @@ export function QualityBook() {
   const b = q.data;
   return (
     <Card
-      title="Quality book (paper)"
+      title="Bots under test (paper)"
       actions={
         <select aria-label="Quality book period" value={days} onChange={(e) => setDays(Number(e.target.value))}>
           <option value={7}>7 days</option>
@@ -63,7 +74,7 @@ export function QualityBook() {
             {b.trades < b.min_trades
               ? `Too few trades to judge: ${b.trades} of ${b.min_trades}. `
               : ""}
-            Only strategies that made money on older prices too. Expect 2 to 3 trades a week; no setup means no trade.
+            Few bots, tested well: these earned on bitcoin 2020 to 2023, none is proven. Expect 2 to 4 trades a week.
           </p>
           <ul className="small">
             {b.members.map((m) => (
@@ -71,6 +82,17 @@ export function QualityBook() {
                 {m.name} {m.on ? <Badge kind="ok">on</Badge> : <Badge>{m.why_off}</Badge>} {m.trades} trades,{" "}
                 {r(m.total_r)}
                 {m.in_book ? "" : " · watched, not in the book"}
+                {m.check && (
+                  <div className="muted">
+                    {m.check.verdict === "broken" ? (
+                      <Badge kind="critical">worse than bad luck: pause it</Badge>
+                    ) : (
+                      <>Worst drop {m.check.drop}R{m.check.verdict === "normal" ? ", normal for it" : ", too early to check"}.</>
+                    )}{" "}
+                    If it works, {m.check.ahead} trades often bring a drop of {m.check.usual_drop}R, rarely over{" "}
+                    {m.check.bad_drop}R, and {m.check.red_pct}% of such runs still end in a loss.
+                  </div>
+                )}
               </li>
             ))}
           </ul>

@@ -5,8 +5,9 @@
 Bybit's ready-made 1m candles (engine/scripts/bybit_history.py, 27 MB) go through the same
 backtests as Jarvis's lab, with the DEFAULT settings of each strategy, one calendar year at a time
 (40 days of warm-up each). R after fees, GST and slippage; funding is left out. The result is
-engine/analysis/old_years.json, which the app shows (engine/analysis/oldyears.py). Run it again
-after changing a strategy's default settings or its signals. Research: no database, no orders.
+engine/analysis/old_years.json, which the app shows (engine/analysis/oldyears.py), and
+expected.json: every trade of the bots under test, for the worst-drop check (worstdrop.py). Run it
+again after changing a strategy's default settings or its signals. Research: no database, no orders.
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ import httpx
 
 from engine.common import jsonx
 from engine.scripts import bybit_history as bh
+from engine.strategies.registry import KEPT, WIDE_STRATEGY
 
 OUT = Path(__file__).parents[1] / "analysis" / "old_years.json"
 SYM = "BTCUSD"
@@ -106,7 +108,10 @@ def main(argv: list[str]) -> int:
             for year, part in ex.map(job, jobs):
                 for name, rs in part.items():
                     found.setdefault(name, {})[year] = rs
-    rows = {k: row(v) for k, v in sorted(found.items())}
+    kept = {k: [round(r, 3) for y in sorted(found[k]) for r in found[k][y]] for k in KEPT}
+    OUT.with_name("expected.json").write_bytes(jsonx.dumps(kept) + b"\n")
+    # Confluence with room was tuned on these very years: not shown as if it were a fair test
+    rows = {k: row(v) for k, v in sorted(found.items()) if k != WIDE_STRATEGY}
     OUT.write_bytes(jsonx.dumps({"made": f"{datetime.now(UTC):%Y-%m-%d}", "rows": rows}) + b"\n")
     for k, r in rows.items():
         print(f"{k:20} {r['trades']:5} x {r['avg_r']:+.3f}R t {r['t']:+.1f} {r['years']}")

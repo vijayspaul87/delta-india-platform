@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Changed (few bots, tested well)
+- **Only three bots keep trading on paper: Confluence with room, OB zones (trailing) and OB bands**, plus
+  Claude's ideas, Jarvis's own book and the STRONG alerts' record. The other paper bots (autopilot, the
+  pullback bot, MTF trend, OB zones 1:4, Confluence 2R and STRONG, Club, missed ideas, FRVP, smart money)
+  stop opening trades and are folded away. Open trades keep their stops, history and alerts stay, each can
+  be switched on again. A bot running LIVE is not touched: switch it off yourself.
+- The quality book is now "Bots under test".
+
+### Added (worst-drop check and shadow account)
+- **Worst-drop check** on each bot under test: how deep a drop is normal, and "worse than bad luck: pause
+  it" when its paper record is outside 95 % of 2,000 random runs of its old trades.
+- **Shadow account** (History -> Report card): all your own trades run again under five fixed rules, in
+  dollars after fees, beside what you got. Jarvis: "show my shadow account".
+
 ### Added (Confluence with room)
 - **Every bot was tuned on 2020 to 2023 and tested on 2025 to 2026** (3,840 settings). Most still do not
   work. A four times wider stop helped nearly everywhere, and Confluence with it earned in both periods

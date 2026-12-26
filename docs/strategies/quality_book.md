@@ -1,5 +1,8 @@
 # The quality book (2026-12-24)
 
+(Since 2026-12-26 the members are Confluence with room, OB zones trailing and OB bands: see
+tuning_2020_2026.md. What follows is how the first members were chosen.)
+
 Asked: the app should take 1 or 2 good trades a day. Tested on Delta's 1m candles, BTCUSD
 2024-12-19 to 2026-12-19 (the first 40 days warm the indicators up), R after fees and GST. The
 settings were tuned on about the last 190 days, so the time before that is the honest test.

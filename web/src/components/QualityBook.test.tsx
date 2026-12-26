@@ -6,8 +6,10 @@ import { type Book, QualityBook } from "./QualityBook";
 const book: Book = {
   days: 30, trades: 2, wins: 1, total_r: 1.2, avg_r: 0.6, min_trades: 30, per_week: 0.7, open: 1,
   members: [
-    { strategy: "mtf_trend", name: "MTF trend", on: true, why_off: "", in_book: true, trades: 2, total_r: 1.2 },
-    { strategy: "club_pullback", name: "Club", on: false, why_off: "paused", in_book: true, trades: 0, total_r: 0 },
+    { strategy: "mtf_trend", name: "MTF trend", on: true, why_off: "", in_book: true, trades: 2, total_r: 1.2,
+      check: { ahead: 50, usual_drop: 6.3, bad_drop: 12.6, red_pct: 11, drop: 1, verdict: "early" } },
+    { strategy: "club_pullback", name: "Club", on: false, why_off: "paused", in_book: true, trades: 12, total_r: -14,
+      check: { ahead: 50, usual_drop: 6.3, bad_drop: 12.6, red_pct: 11, drop: 14, verdict: "broken" } },
     { strategy: "conviction", name: "STRONG alerts", on: true, why_off: "", in_book: false, trades: 4, total_r: -2 },
   ],
   list: [
@@ -30,6 +32,8 @@ it("shows the result, who is on, what is only watched, and that it is early", as
   expect(t).toContain("2 closed, 1 won · 1 open");
   expect(t).toContain("Too few trades to judge: 2 of 30");
   expect(t).toContain("Club paused");
+  expect(t).toContain("Worst drop 1R, too early to check");
+  expect(t).toContain("worse than bad luck: pause it");
   expect(t).toContain("watched, not in the book");
   expect(screen.getByTestId("quality-trades").textContent).toContain("short · MTF trend: open");
 });

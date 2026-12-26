@@ -48,6 +48,7 @@ from engine.common.products import ProductCache
 from engine.common.secrets import DeltaCredentials, KeyKind
 from engine.common.trading.state import add_wallet_snapshot
 from engine.tests.fakes.fake_delta import PRODUCTS, FakeDelta
+from engine.tests.integration.conftest import bots_on
 
 REPO = Path(__file__).resolve().parent.parent.parent
 USER = "e2e"
@@ -861,6 +862,7 @@ async def main() -> None:
     tasks: list[asyncio.Task[Any]] = []
     try:
         await migrate(pool)
+        await bots_on(pool)
         secret = await seed(pool)
         fake = FeedFake()
         for sym in ("BTCUSD", "ETHUSD"):  # live prices continue from the seeded history

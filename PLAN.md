@@ -226,6 +226,12 @@ class Strategy:
   on two years of candles (docs/strategies/quality_book.md). The morning card has its line. STRONG
   alerts are paper-traded as `conviction` by the setups agent (within 3 min, once, not when Claude
   held them), watched beside the book. Migration 0074. Jarvis: `quality_book` (read).
+- **Bots under test** (owner, 2026-12-26: few things, tested well): registry `KEPT` = `confluence_wide`,
+  `ob_zones_7m`, `ob_bands` are the quality book's members; `STOPPED` were switched off on paper by
+  migration 0078 (never a live one) and are folded away in the app. The worst-drop check
+  (`engine/analysis/worstdrop.py`, `expected.json`) says whether a bot's paper record is still normal.
+- **Shadow account** (`engine/common/trading/shadow.py`, `GET /stats/shadow`, History -> Report card,
+  Jarvis `shadow_account`): own closed trades replayed under fixed rules, read-only.
 - **Confluence with room** (`engine/analysis/widestop.py`, strategy `confluence_wide`, migration 0077): the
   30m confluence idea with a 4x stop, no target and a 1R trail, paper only, beside its parent; a row in
   the lab, on Bot -> Ideas (on / off) and watched on the quality book card.

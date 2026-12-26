@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { put } from "../api";
 import { useAction, useQuery } from "../hooks";
+import { ShadowAccount } from "./ShadowAccount";
 import { Empty, ErrorText, toast } from "./ui";
 import { fmt, pnlClass, signed } from "../format";
 
@@ -210,6 +211,7 @@ export function ReportCard() {
               <li key={x}>{x}</li>
             ))}
           </ul>
+          <ShadowAccount days={days} />
           <h4>By hour (IST)</h4>
           <HourBars rows={c.by_hour} guarded={guarded} />
           <div className="row rc-guard">
