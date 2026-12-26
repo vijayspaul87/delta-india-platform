@@ -14,6 +14,7 @@ import type {
   UTCTimestamp,
 } from "lightweight-charts";
 import type { Dec } from "../api";
+import { textScale } from "../textSize";
 
 export interface ChartTrade {
   key: string;
@@ -132,7 +133,7 @@ export class TradeLinesPrimitive implements ISeriesPrimitive<Time> {
       const ctx = scope.context;
       const hr = scope.horizontalPixelRatio;
       const vr = scope.verticalPixelRatio;
-      ctx.font = `bold ${Math.round(12 * vr)}px system-ui, sans-serif`;
+      ctx.font = `bold ${Math.round(12 * vr * textScale())}px system-ui, sans-serif`;
       ctx.textBaseline = "middle";
       for (const s of this.segments) {
         const x1 = ts.timeToCoordinate(s.from as Time);
@@ -160,7 +161,7 @@ export class TradeLinesPrimitive implements ISeriesPrimitive<Time> {
         }
         // the result in a pill right of the exit dot
         const w = ctx.measureText(s.label).width + 10 * hr;
-        const h = 18 * vr;
+        const h = 18 * vr * textScale();
         const lx = bx + 7 * hr;
         ctx.globalAlpha = 0.92;
         ctx.fillRect(lx, by - h / 2, w, h);

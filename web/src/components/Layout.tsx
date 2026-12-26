@@ -4,6 +4,7 @@ import { useNow } from "../hooks";
 import { Link, usePath } from "../router";
 import { watchTables } from "../stackTables";
 import { useLive } from "../stream";
+import { TextSizePick } from "./TextSize";
 import { THEMES, setTheme, useTheme, type Theme } from "../theme";
 import { AiSpend } from "./AiSpend";
 import { Clock } from "./Clock";
@@ -124,6 +125,7 @@ export function Layout({
           </span>
         </Link>
         <span className="muted user">{user}</span>
+        <TextSizePick className="theme-pick text-pick" />
         <select
           className="theme-pick"
           aria-label="Theme"
@@ -186,6 +188,7 @@ export function Layout({
               ))}
             </select>
           )}
+          {more && <TextSizePick className="nav-theme" label="Text size (menu)" />}
           <button
             type="button"
             className="nav-toggle"

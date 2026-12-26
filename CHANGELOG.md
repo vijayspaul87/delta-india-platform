@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Added (text size)
+- **Make all text bigger**: Normal, Large, Larger or Largest. Pick it in the top bar beside the theme, on the
+  phone under More, in Settings -> Account, or with **Aa** on the full-screen chart's left rail. It covers
+  every screen, the chart's prices and times, and the names on zones and lines.
+- Kept on each device, so the phone and the desktop can differ. Open charts in other tabs follow at once.
+- Jarvis does it by voice or typing, without AI: "bigger text", "smaller text", "normal text" (Hindi and
+  Kannada too).
+- On a phone the top bar and the chart's floating buttons keep their size, so KILL SWITCH is never cut off.
+
 ### Removed (the stopped bots)
 - **The 14 stopped bots are gone from the app**: the autopilot, the pullback bot, MTF trend, OB zones 1:4,
   Confluence 2R and STRONG, Club, the four missed-idea bots, FRVP POC and smart money 15m / 1h. They lost or

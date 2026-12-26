@@ -185,6 +185,9 @@ One living screen, our own look (dark, cyan accent), works on the phone.
   or, for full screen, the chart's own page /app/chart/<symbol>?res=. Leaving the Jarvis page
   "show trendlines" / "auto trend" turns on the chart's automatic lines; "plot / draw
   trendlines" has Jarvis draw its own (below).
+- **Text size** (2026-12-26, web/src/textSize.ts): "bigger text", "smaller text", "normal text" change the
+  text size on this device in the browser (`kind: "text"`), like the theme: nothing on the server, so there
+  is no server tool for it.
 - **Screen commands, wider** (2026-12-19, owner: "any data that is available on the app should
   not use AI"): three layers, cheapest first.
   1. The free reader (commands.ts `parseCommand`) also takes Hinglish (dikhao, kholo, lagao,

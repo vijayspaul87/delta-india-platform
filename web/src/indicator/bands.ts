@@ -11,6 +11,7 @@ import type {
   SeriesType,
   Time,
 } from "lightweight-charts";
+import { textScale } from "../textSize";
 import type { LabelSlots } from "./labels";
 
 export interface Band {
@@ -85,24 +86,25 @@ export class BandsPrimitive implements ISeriesPrimitive<Time> {
         ctx.fillRect(left, top, right - left, Math.max(1, Math.round(vr)));
         ctx.fillRect(left, top + height - Math.max(1, Math.round(vr)), right - left, Math.max(1, Math.round(vr)));
         if (b.label) {
-          ctx.font = `bold ${Math.round(10 * vr)}px system-ui, sans-serif`;
+          const tr = vr * textScale();
+          ctx.font = `bold ${Math.round(10 * tr)}px system-ui, sans-serif`;
           const w = ctx.measureText(b.label).width;
           const lx = Math.max(left + 4 * hr, right - w - 100 * hr); // clear of the EMA tags
-          const h = 12 * vr;
-          const base = Math.min(height - 2 * vr, 11 * vr);
+          const h = 12 * tr;
+          const base = Math.min(height - 2 * vr, 11 * tr);
           // two zones of a kind over each other: the name once
           if (named.some((n) => n[0] === b.label && Math.abs(n[1] - lx) < w && Math.abs(n[2] - top) < 2 * h)) continue;
           named.push([b.label, lx, top]);
           const xs = [lx, lx - w - 12 * hr, lx - 2 * (w + 12 * hr)].filter((v) => v >= left);
           const at = this.slots.place(
-            xs.map((v) => [v, top + base - 10 * vr]),
+            xs.map((v) => [v, top + base - 10 * tr]),
             w,
             h,
             right,
             scope.bitmapSize.height,
           );
           ctx.fillStyle = b.line;
-          if (at) ctx.fillText(b.label, at[0], at[1] + 10 * vr);
+          if (at) ctx.fillText(b.label, at[0], at[1] + 10 * tr);
         }
       }
     });

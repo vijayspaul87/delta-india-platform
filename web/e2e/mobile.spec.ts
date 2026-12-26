@@ -857,3 +857,18 @@ test("phone: Claude plan usage on the Mindset row, KILL SWITCH alone on the top 
   await row.click();
   await expect(page).toHaveURL(/\/app\/jarvis$/);
 });
+
+test("largest text: the kill switch stays whole and nothing scrolls sideways", async ({ page }) => {
+  await login(page);
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByLabel("Text size (menu)").selectOption({ label: "Text: Largest" });
+  const width = page.viewportSize()!.width;
+  for (const path of ["/app/", "/app/bot", "/app/settings", "/app/chart/BTCUSD?res=7m"]) {
+    await page.goto(path);
+    const kill = page.getByRole("button", { name: /kill switch/i }).first();
+    await expect(kill).toBeVisible();
+    const b = (await kill.boundingBox())!;
+    expect(b.x + b.width, path).toBeLessThanOrEqual(width);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), path).toBeLessThanOrEqual(width);
+  }
+});

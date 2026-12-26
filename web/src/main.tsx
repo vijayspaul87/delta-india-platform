@@ -4,9 +4,11 @@ import { App } from "./App";
 import { registerWorker } from "./push";
 import "./styles.css";
 import "./looks.css";
+import { applyTextSize } from "./textSize";
 import { applyTheme } from "./theme";
 
 applyTheme();
+applyTextSize();
 
 createRoot(document.getElementById("root") as HTMLElement).render(
   <StrictMode>

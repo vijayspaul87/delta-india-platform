@@ -42,6 +42,7 @@ import {
   setTheme,
   type Theme,
 } from "../theme";
+import { TEXT_SIZES, setTextSize, textScale, useTextSize } from "../textSize";
 import {
   DRAW_COLORS,
   DrawingsPrimitive,
@@ -227,6 +228,8 @@ export function recentBars(width: number): number {
 }
 /** "EMA 150", or "150" on a phone (the label sits over the candles by the price scale). */
 /** Short axis names where a chart is narrow: a phone, or a multi-chart panel. */
+/** The price and time axis: smaller on a phone, so the scale leaves the candles room. */
+const axisFont = (scale: number) => Math.round((window.matchMedia("(max-width: 700px)").matches ? 10 : 12) * scale);
 const shortNames = (rail: boolean) =>
   rail || (typeof window !== "undefined" && window.matchMedia("(max-width: 700px)").matches);
 const emaTitle = (len: number, short: boolean) => (short ? String(len) : `EMA ${len}`);
@@ -888,16 +891,21 @@ export function Charts({
     });
   }, [colors]);
 
+  // bigger text: the axis, and the names drawn on the chart
+  const textSize = useTextSize();
+  useEffect(() => {
+    chart.current?.applyOptions({ layout: { fontSize: axisFont(textSize) } });
+  }, [textSize]);
+
   // create the chart once
   useEffect(() => {
     if (!box.current) return;
     // a phone: smaller axis text and short labels, so the price scale leaves the candles room
-    const small = window.matchMedia("(max-width: 700px)").matches;
     const short = shortNames(rail);
     const c = createChart(box.current, {
       autoSize: true,
       layout: {
-        fontSize: small ? 10 : 12,
+        fontSize: axisFont(textScale()),
         background: {
           type: ColorType.Solid,
           color: chartColors(getTheme()).bg,
@@ -2083,6 +2091,13 @@ export function Charts({
                   className={theme === t ? "on" : ""}
                   onClick={() => setTheme(t)}
                 >
+                  {label}
+                </button>
+              ))}
+            </RailFly>
+            <RailFly label="Text size menu" tip={"Text size"} menuLabel="Text size" content={<>Aa</>}>
+              {TEXT_SIZES.map(([s, label]) => (
+                <button type="button" role="menuitem" key={s} className={textSize === s ? "on" : ""} onClick={() => setTextSize(s)}>
                   {label}
                 </button>
               ))}

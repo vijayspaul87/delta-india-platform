@@ -158,7 +158,7 @@
   letter-spacing: 0.12em;
   font-size: 0.86em;
 }
-:root[data-look="hud"] h2 { font-size: 15px; }
+:root[data-look="hud"] h2 { font-size: calc(15px * var(--fs, 1)); }
 :root[data-look="hud"] .card,
 :root[data-look="hud"] .jv-panel {
   /* HUD corner brackets drawn in the background (no clipping: menus inside stay visible) */
@@ -352,7 +352,7 @@
   --brand: linear-gradient(90deg, #26c281, #4f8cff);
   --radius: 3px;
   --header-h: 46px;
-  --nav-w: 176px;
+  --nav-w: calc(176px + 80px * (var(--fs, 1) - 1));
   --header-bg: #15181b;
   --panel-end: #181b1f;
   --hover: rgba(255, 255, 255, 0.04);
@@ -364,7 +364,7 @@
   color-scheme: dark;
 }
 :root[data-theme="compact"] body {
-  font-size: 13px;
+  font-size: calc(13px * var(--fs, 1));
   line-height: 1.35;
   background: var(--bg);
 }
@@ -374,8 +374,8 @@
   background: var(--panel);
 }
 :root[data-theme="compact"] :is(main, .whole) > .card + .card { margin-top: 8px; }
-:root[data-theme="compact"] h2 { font-size: 15px; }
-:root[data-theme="compact"] h3 { font-size: 13px; }
+:root[data-theme="compact"] h2 { font-size: calc(15px * var(--fs, 1)); }
+:root[data-theme="compact"] h3 { font-size: calc(13px * var(--fs, 1)); }
 :root[data-theme="compact"] input,
 :root[data-theme="compact"] select,
 :root[data-theme="compact"] textarea,
@@ -390,7 +390,7 @@
   padding: 3px 6px;
   font-variant-numeric: tabular-nums;
 }
-:root[data-theme="compact"] td { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+:root[data-theme="compact"] td { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: calc(12px * var(--fs, 1)); }
 :root[data-theme="compact"] nav.nav { padding: 8px 6px; gap: 1px; }
 :root[data-theme="compact"] * { transition-duration: 0s !important; }
 
@@ -420,7 +420,7 @@
 }
 :root[data-theme="paper"] body {
   font-family: "Charter", "Iowan Old Style", Georgia, serif;
-  font-size: 15px;
+  font-size: calc(15px * var(--fs, 1));
   background: var(--bg);
 }
 :root[data-theme="paper"] h1,
@@ -430,7 +430,7 @@
   font-weight: 700;
   letter-spacing: -0.005em;
 }
-:root[data-theme="paper"] h2 { font-size: 21px; }
+:root[data-theme="paper"] h2 { font-size: calc(21px * var(--fs, 1)); }
 :root[data-theme="paper"] .card,
 :root[data-theme="paper"] .jv-panel {
   background: var(--panel);
@@ -442,7 +442,7 @@
 :root[data-theme="paper"] th {
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  font-size: 11px;
+  font-size: calc(11px * var(--fs, 1));
   font-family: system-ui, sans-serif;
 }
 :root[data-theme="paper"] td { font-variant-numeric: oldstyle-nums tabular-nums; }
@@ -453,7 +453,7 @@
 :root[data-theme="paper"] .button {
   border-radius: 2px;
   font-family: system-ui, sans-serif;
-  font-size: 14px;
+  font-size: calc(14px * var(--fs, 1));
 }
 :root[data-theme="paper"] nav.nav,
 :root[data-theme="paper"] header.top { background: var(--bg); }

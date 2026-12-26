@@ -12,6 +12,7 @@ import {
 } from "../api";
 import { ClaudePlan } from "../components/ClaudePlan";
 import { RupeeSettings } from "../components/RupeeSettings";
+import { TextSizeCard } from "../components/TextSize";
 import { SoundSettings } from "../components/SoundSettings";
 import {
   Badge,
@@ -190,6 +191,7 @@ function Account({ onSignedOut }: { onSignedOut: () => void }) {
           <ErrorText error={a.error} />
         </Modal>
       )}
+      <TextSizeCard />
       <RupeeSettings />
     </div>
   );

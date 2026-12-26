@@ -5,6 +5,7 @@ import {
   type UTCTimestamp,
 } from "lightweight-charts";
 import { chartColors, getTheme } from "../theme";
+import { textScale } from "../textSize";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, get, post, type Strategy } from "../api";
 import { fmt, time } from "../format";
@@ -97,6 +98,7 @@ function EquityChart({
           color: chartColors(getTheme()).bg,
         },
         textColor: chartColors(getTheme()).text,
+        fontSize: Math.round(12 * textScale()),
         attributionLogo: false,
       },
       grid: {

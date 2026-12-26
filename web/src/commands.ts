@@ -2,6 +2,7 @@ import { BASE, navigate } from "./router";
 import { post } from "./api";
 import { canSpeak, listen, speak } from "./voice";
 import { isIndic, toEnglish } from "./indic";
+import { stepTextSize } from "./textSize";
 
 // Jarvis screen commands: "open BTC 7 minute chart full screen with trendlines",
 // "go to positions". Read in the browser (no AI, instant), before a question goes to Jarvis.
@@ -23,7 +24,8 @@ export type Command =
       draw: boolean;
       say: string;
     }
-  | { kind: "page"; path: string; say: string };
+  | { kind: "page"; path: string; say: string }
+  | { kind: "text"; by: -1 | 0 | 1; say: string };
 
 /** The chart page's own switches (Charts.tsx), set before the chart opens. */
 export const OVERLAY_KEYS: Record<keyof Overlays, string> = {
@@ -129,6 +131,16 @@ function screenPhrase(t: string): boolean {
   );
 }
 
+/** "bigger text", "increase the font size", "make the letters smaller", "normal text". */
+const TEXT_WORD = /\b(font|fonts|text|letters?)\b/;
+function textCommand(t: string): Command | null {
+  if (!TEXT_WORD.test(t) || t.split(" ").length > 10 || /^(why|what|how|when|who|did|does|is|are)\b/.test(t)) return null;
+  const by = /\b(normal|reset|default|usual)\b/.test(t) ? 0
+    : /\b(bigger|big|larger|large|increase|enlarge|up)\b/.test(t) ? 1
+    : /\b(smaller|small|decrease|reduce|down)\b/.test(t) ? -1 : null;
+  return by === null ? null : { kind: "text", by, say: by === 0 ? "Text size back to normal" : by > 0 ? "Text is bigger" : "Text is smaller" };
+}
+
 const TREND_WORD = /(trend ?lines?|\btls?\b|auto ?trend|trend)/;
 const TREND_LINES = /(trend ?lines?|\btls?\b)/; // "trend" alone is a question about the trend
 
@@ -137,6 +149,10 @@ const TREND_LINES = /(trend ?lines?|\btls?\b)/; // "trend" alone is a question a
 function readCommand(raw: string, strict: boolean): Command | null {
   const t = normalize(raw);
   if (!t || t.split(" ").length > (strict ? 16 : 10)) return null;
+  if (strict) {
+    const text = textCommand(t);
+    if (text) return text;
+  }
   const polite = POLITE.test(t);
   const verb = VERB.test(t);
   // Hindi / Kannada put the question word anywhere ("ಬಿಟ್‌ಕಾಯಿನ್ ಟ್ರೆಂಡ್ ಏನು" = "btc trend what")
@@ -241,8 +257,13 @@ export function langOf(bcp: string | undefined): "en" | "hi" | "kn" {
   return b === "hi" || b === "kn" ? b : "en";
 }
 
+const TEXT_SAY = {
+  hi: ["अक्षर छोटे कर दिए", "अक्षर सामान्य कर दिए", "अक्षर बड़े कर दिए"],
+  kn: ["ಅಕ್ಷರ ಚಿಕ್ಕದಾಗಿದೆ", "ಅಕ್ಷರ ಸಾಮಾನ್ಯ ಗಾತ್ರಕ್ಕೆ ಬಂದಿದೆ", "ಅಕ್ಷರ ದೊಡ್ಡದಾಗಿದೆ"],
+};
+
 /** What the command opens, in Hindi / Kannada ("गोल्ड का 15m चार्ट फुल स्क्रीन में"). */
-function whatIn(c: Command, l: "hi" | "kn"): string {
+function whatIn(c: Exclude<Command, { kind: "text" }>, l: "hi" | "kn"): string {
   if (c.kind === "page") return `${PAGE_SAY[c.path]?.[l] ?? c.path} ${l === "hi" ? "पेज" : "ಪೇಜ್"}`;
   const name = c.symbol === "XAUTUSD" ? (l === "hi" ? "गोल्ड" : "ಚಿನ್ನದ") : l === "hi" ? "BTC" : "BTC";
   const bits = [l === "hi" ? `${name} का${c.res ? ` ${c.res}` : ""} चार्ट` : `${name}${c.res ? ` ${c.res}` : ""} ಚಾರ್ಟ್`];
@@ -259,12 +280,14 @@ function whatIn(c: Command, l: "hi" | "kn"): string {
 export function sayIn(c: Command, bcp?: string): string {
   const l = langOf(bcp);
   if (l === "en") return c.say;
+  if (c.kind === "text") return TEXT_SAY[l][c.by + 1]!;
   return l === "hi" ? `${whatIn(c, l)} खोल रहा हूँ` : `${whatIn(c, l)} ತೆರೆಯುತ್ತಿದ್ದೇನೆ`;
 }
 
 /** "Did you mean …?" in the owner's language (written; `spoken` adds "say yes or no"). */
 export function askIn(c: Command, bcp?: string, spoken = false): string {
   const l = langOf(bcp);
+  if (c.kind === "text") return c.say; // always a clear command: never asked
   if (l === "hi") return `क्या ${whatIn(c, l)} खोलूँ?${spoken ? " हाँ या ना बोलिए।" : ""}`;
   if (l === "kn") return `${whatIn(c, l)} ತೆರೆಯಲೇ?${spoken ? " ಹೌದು ಅಥವಾ ಇಲ್ಲ ಎಂದು ಹೇಳಿ." : ""}`;
   return `Did you mean: ${c.say.replace(/^Opening/, "open")}?${spoken ? " Say yes or no." : ""}`;
@@ -379,6 +402,11 @@ export function runCommand(
   c: Command,
   opts: { speakIt: boolean; lang: string; onBlocked?: () => void },
 ): void {
+  if (c.kind === "text") {
+    stepTextSize(c.by);
+    if (opts.speakIt && canSpeak()) speak(sayIn(c, opts.lang), { lang: opts.lang, onBlocked: opts.onBlocked });
+    return;
+  }
   if (c.kind === "chart") sendChartCommand(c);
   const to = c.kind === "chart" ? chartPath(c) : c.path;
   const full = c.kind === "chart" && c.full;

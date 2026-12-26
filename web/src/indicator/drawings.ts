@@ -11,6 +11,7 @@ import type {
   SeriesType,
   Time,
 } from "lightweight-charts";
+import { textScale } from "../textSize";
 import type { LabelSlots } from "./labels";
 import {
   computeProfile,
@@ -397,6 +398,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
       const ctx = scope.context;
       const hr = scope.horizontalPixelRatio;
       const vr = scope.verticalPixelRatio;
+      const tr = vr * textScale(); // the names grow with the text size
       const W = scope.bitmapSize.width;
       for (const d of all) {
         const a = this.toPoint(d.a);
@@ -421,12 +423,12 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
           ctx.lineTo(W, a.y * vr);
           ctx.stroke();
           const label = d.a.p.toFixed(d.a.p >= 100 ? 1 : 4);
-          ctx.font = `${Math.round(11 * vr)}px system-ui, sans-serif`;
+          ctx.font = `${Math.round(11 * tr)}px system-ui, sans-serif`;
           const w = ctx.measureText(label).width + 8 * hr;
           ctx.fillStyle = d.color;
-          ctx.fillRect(W - w - 4 * hr, a.y * vr - 8 * vr, w, 16 * vr);
+          ctx.fillRect(W - w - 4 * hr, a.y * vr - 8 * tr, w, 16 * tr);
           ctx.fillStyle = "#0b1016";
-          ctx.fillText(label, W - w, a.y * vr + 4 * vr);
+          ctx.fillText(label, W - w, a.y * vr + 4 * tr);
         } else if (b) {
           if (d.kind === "trend") {
             let [ex, ey] = [b.x * hr, b.y * vr];
@@ -442,7 +444,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
             ctx.stroke();
             ctx.setLineDash([]);
             if (d.label && this.labels) {
-              ctx.font = `bold ${Math.round(11 * vr)}px system-ui, sans-serif`;
+              ctx.font = `bold ${Math.round(11 * tr)}px system-ui, sans-serif`;
               const tw = ctx.measureText(d.label).width;
               const right = Math.min(ex, W) - tw - 96 * hr; // clear of the EMA tags
               // along the line, from the right: above it, below it, then a step to the left
@@ -454,11 +456,11 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
                   a.x === b.x
                     ? ey
                     : (a.y + ((b.y - a.y) * (lx / hr - a.x)) / (b.x - a.x)) * vr;
-                spots.push([lx, ly - 17 * vr], [lx, ly + 6 * vr]);
+                spots.push([lx, ly - 17 * tr], [lx, ly + 6 * vr]);
               }
-              const at = this.slots.place(spots, tw, 13 * vr, W, scope.bitmapSize.height);
+              const at = this.slots.place(spots, tw, 13 * tr, W, scope.bitmapSize.height);
               ctx.fillStyle = d.color;
-              if (at) ctx.fillText(d.label, at[0], at[1] + 11 * vr);
+              if (at) ctx.fillText(d.label, at[0], at[1] + 11 * tr);
             }
           } else {
             const x = Math.min(a.x, b.x) * hr;
@@ -495,6 +497,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     W: number,
     sel: boolean,
   ): void {
+    const tr = vr * textScale();
     const pr = this.profileOf(d);
     const s = this.series;
     if (!pr || !s) return;
@@ -521,10 +524,10 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
       ctx.strokeRect(x1, gy1, W - x1, gy2 - gy1);
       if (d.name && this.labels) {
         // which FRVP the gap belongs to, near the price axis (clear of the EMA tags)
-        ctx.font = `bold ${Math.round(10 * vr)}px system-ui, sans-serif`;
+        ctx.font = `bold ${Math.round(10 * tr)}px system-ui, sans-serif`;
         const tw = ctx.measureText(d.name).width;
         ctx.fillStyle = "rgba(161, 98, 7, 1)";
-        solid(ctx, d.name, Math.max(x1 + 4 * hr, W - tw - 96 * hr), (gy1 + gy2) / 2 + 4 * vr);
+        solid(ctx, d.name, Math.max(x1 + 4 * hr, W - tw - 96 * hr), (gy1 + gy2) / 2 + 4 * tr);
       }
     }
     // the histogram: up volume (teal) then down volume (red), up to 35 % of the range
@@ -555,16 +558,16 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
       ctx.stroke();
       ctx.setLineDash([]);
       if (!this.labels) return;
-      ctx.font = `${Math.round(10 * vr)}px system-ui, sans-serif`;
+      ctx.font = `${Math.round(10 * tr)}px system-ui, sans-serif`;
       ctx.fillStyle = ctx.strokeStyle;
-      solid(ctx, label, x2 + 4 * hr, y + 3 * vr);
+      solid(ctx, label, x2 + 4 * hr, y + 3 * tr);
     };
     line(pr.poc, 2, [], `${d.name ? d.name + " " : ""}POC ${pr.poc.toFixed(1)}`);
     if ((d.name || d.note) && this.labels) {
-      ctx.font = `${Math.round(10 * vr)}px system-ui, sans-serif`;
+      ctx.font = `${Math.round(10 * tr)}px system-ui, sans-serif`;
       ctx.fillStyle = d.color;
       const head = [d.name, d.note].filter(Boolean).join(" · ");
-      solid(ctx, head, x1 + 4 * hr, yTop - 16 * vr);
+      solid(ctx, head, x1 + 4 * hr, yTop - 16 * tr);
     }
     if (!pr.byVolume) {
       ctx.fillStyle = d.color;

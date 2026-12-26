@@ -105,3 +105,17 @@ for (const [name, w, h, theme] of RUNS)
     }
     expect(out, out.join("\n")).toEqual([]);
   });
+
+test("text size: the top bar's picker makes the text bigger, and it is kept", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 860 });
+  await login(page);
+  const size = () => page.evaluate(() => parseFloat(getComputedStyle(document.body).fontSize));
+  const before = await size();
+  await page.getByLabel("Text size", { exact: true }).selectOption({ label: "Text: Largest" });
+  expect(await size()).toBeCloseTo(before * 1.45, 1);
+  await page.reload();
+  const kill = (await page.getByRole("button", { name: /kill switch/i }).first().boundingBox())!;
+  expect(kill.x + kill.width).toBeLessThanOrEqual(1400); // still whole, on one line
+  expect(kill.height).toBeLessThan(40);
+  expect(await size()).toBeCloseTo(before * 1.45, 1);
+});
