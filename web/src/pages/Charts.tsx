@@ -1,3 +1,4 @@
+import { LabelSlots, thinLabels } from "../indicator/labels";
 import {
   CandlestickSeries,
   ColorType,
@@ -225,11 +226,10 @@ export function recentBars(width: number): number {
     : VIEW_BARS;
 }
 /** "EMA 150", or "150" on a phone (the label sits over the candles by the price scale). */
-const emaTitle = (len: number) =>
-  typeof window !== "undefined" &&
-  window.matchMedia("(max-width: 700px)").matches
-    ? String(len)
-    : `EMA ${len}`;
+/** Short axis names where a chart is narrow: a phone, or a multi-chart panel. */
+const shortNames = (rail: boolean) =>
+  rail || (typeof window !== "undefined" && window.matchMedia("(max-width: 700px)").matches);
+const emaTitle = (len: number, short: boolean) => (short ? String(len) : `EMA ${len}`);
 function showRecent(c: IChartApi | null, n: number): void {
   if (!c || n === 0) return;
   const k = recentBars(c.timeScale().width());
@@ -821,10 +821,11 @@ export function Charts({
   const specLines = useRef<{ spec: LineSpec; line: IPriceLine }[]>([]);
   const [move, setMove] = useState<Move | null>(null);
   const [moving, setMoving] = useState(false);
-  const bands = useRef(new BandsPrimitive());
+  const [slots] = useState(() => new LabelSlots()); // the zones' and lines' names share the room
+  const bands = useRef(new BandsPrimitive(slots));
   const tradeLines = useRef(new TradeLinesPrimitive());
   const rsiZones = useRef(new RsiZonesPrimitive());
-  const drawPrim = useRef(new DrawingsPrimitive());
+  const drawPrim = useRef(new DrawingsPrimitive(slots));
 
   // drawings: per symbol, saved in this browser
   const [tool, setTool] = useState<Tool>("cursor");
@@ -892,6 +893,7 @@ export function Charts({
     if (!box.current) return;
     // a phone: smaller axis text and short labels, so the price scale leaves the candles room
     const small = window.matchMedia("(max-width: 700px)").matches;
+    const short = shortNames(rail);
     const c = createChart(box.current, {
       autoSize: true,
       layout: {
@@ -942,7 +944,7 @@ export function Charts({
           priceLineVisible: false,
           lastValueVisible: false,
           crosshairMarkerVisible: false,
-          title: emaTitle(e.len),
+          title: emaTitle(e.len, short),
         }),
       );
     }
@@ -953,7 +955,7 @@ export function Charts({
         color: RSI_COLORS.mid,
         lineWidth: 2,
         priceLineVisible: false,
-        title: small ? "" : `RSI ${RSI_LEN}`,
+        title: short ? "" : `RSI ${RSI_LEN}`,
         autoscaleInfoProvider: () => ({
           priceRange: { minValue: 0, maxValue: 100 },
         }),
@@ -966,7 +968,7 @@ export function Charts({
       lineWidth: 1,
       lineStyle: LineStyle.Dashed,
       axisLabelVisible: true,
-      title: small ? "" : "overbought",
+      title: short ? "" : "overbought",
     });
     r.createPriceLine({
       price: 50,
@@ -982,7 +984,7 @@ export function Charts({
       lineWidth: 1,
       lineStyle: LineStyle.Dashed,
       axisLabelVisible: true,
-      title: small ? "" : "oversold",
+      title: short ? "" : "oversold",
     });
     r.attachPrimitive(rsiZones.current);
     r.priceScale().applyOptions({ scaleMargins: { top: 0.06, bottom: 0.06 } });
@@ -1001,7 +1003,7 @@ export function Charts({
       lines.current = [];
       obPx.current = [];
     };
-  }, []);
+  }, [rail]);
 
   useEffect(() => {
     const d = decimalsOf(product?.tick_size);
@@ -1103,13 +1105,14 @@ export function Charts({
       showSig && result && view ? indicatorMarkers(view, result, settings) : [];
     const obMarks =
       showOB && obq.data ? obMarkers(obq.data.signals, minutes) : [];
-    const all = [
-      ...mine,
+    // your own trades keep every word; the others are thinned where they would overlap
+    const signs = [
       ...indMarks,
       ...obMarks,
       ...smcMarkers(smcData, minutes),
       ...bigMarkers(bigData, minutes),
-    ]
+    ];
+    const all = [...mine, ...thinLabels(signs, minutes * 60 * 10)]
       .sort((a, b) => (a.time as number) - (b.time as number))
       .map((m) => (wide ? { ...m, text: "" } : m));
     markers.current?.setMarkers(all);
@@ -1186,9 +1189,9 @@ export function Charts({
   // the "Labels" chip: EMA names and the drawings' text (lines stay)
   useEffect(() => {
     for (const [len, sr] of emaSeries.current)
-      sr.applyOptions({ title: showLabels ? emaTitle(len) : "" });
+      sr.applyOptions({ title: showLabels ? emaTitle(len, shortNames(rail)) : "" });
     drawPrim.current.setLabels(showLabels);
-  }, [showLabels]);
+  }, [showLabels, rail]);
 
   // EMAs on the price, RSI in the pane below
   useEffect(() => {

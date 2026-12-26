@@ -166,8 +166,7 @@
     linear-gradient(var(--accent), var(--accent)) left top / 2px 16px no-repeat,
     linear-gradient(var(--accent), var(--accent)) right bottom / 16px 2px no-repeat,
     linear-gradient(var(--accent), var(--accent)) right bottom / 2px 16px no-repeat,
-    var(--panel);
-  backdrop-filter: blur(8px);
+    var(--panel); /* no blur behind cards: it made scrolling slow, and trapped pop-ups */
   border: 1px solid var(--line);
   transition: border-color 0.2s, box-shadow 0.2s;
 }
@@ -190,8 +189,13 @@
 :root[data-look="hud"] input,
 :root[data-look="hud"] select,
 :root[data-look="hud"] textarea,
-:root[data-look="hud"] button:not(.kill):not(.primary):not(.danger):not(.released-btn):not(.link):not(.co-buy):not(.co-sell):not(.buy):not(.sell) {
+:root[data-look="hud"] button:not(.kill):not(.primary):not(.danger):not(.released-btn):not(.link):not(.co-buy):not(.co-sell):not(.buy):not(.sell):not(.on) {
   background: rgba(var(--hud-rgb), 0.04);
+}
+:root[data-look="hud"] .tabs button.on {
+  background: rgba(var(--hud-rgb), 0.18);
+  border-color: var(--accent);
+  color: var(--accent);
 }
 :root[data-look="hud"] button.kill { border-color: #ff5353; }
 :root[data-look="hud"] button:hover:not(:disabled) {
@@ -208,7 +212,7 @@
 }
 :root[data-look="hud"] nav.nav,
 :root[data-look="hud"] header.top {
-  background: var(--header-bg);
+  background: linear-gradient(var(--header-bg), var(--header-bg)), var(--bg);
   border-color: rgba(var(--hud-rgb), 0.18);
 }
 :root[data-look="hud"] .num,
@@ -230,7 +234,6 @@
 }
 :root[data-theme="astral-day"] .card,
 :root[data-theme="astral-day"] .jv-panel {
-  backdrop-filter: none;
   border: 2px solid var(--line);
   background:
     linear-gradient(var(--accent), var(--accent)) left top / 18px 4px no-repeat,
@@ -247,7 +250,7 @@
 :root[data-theme="astral-day"] input,
 :root[data-theme="astral-day"] select,
 :root[data-theme="astral-day"] textarea,
-:root[data-theme="astral-day"] button:not(.kill):not(.primary):not(.danger):not(.released-btn):not(.link):not(.co-buy):not(.co-sell):not(.buy):not(.sell) {
+:root[data-theme="astral-day"] button:not(.kill):not(.primary):not(.danger):not(.released-btn):not(.link):not(.co-buy):not(.co-sell):not(.buy):not(.sell):not(.on) {
   background: #ffffff;
   border: 2px solid #3a4352;
   color: var(--text);
@@ -265,7 +268,6 @@
 :root[data-theme="astral-day"] header.top {
   border-color: var(--line);
   border-width: 2px;
-  backdrop-filter: none;
 }
 :root[data-theme="astral-day"] .muted { color: var(--muted); }
 
@@ -303,7 +305,7 @@
   border: 0;
   background: var(--panel);
 }
-:root[data-theme="soft"] main > .card + .card { margin-top: 20px; }
+:root[data-theme="soft"] :is(main, .whole) > .card + .card { margin-top: 20px; }
 :root[data-theme="soft"] input,
 :root[data-theme="soft"] select,
 :root[data-theme="soft"] textarea {
@@ -321,7 +323,7 @@
   transition: box-shadow 0.18s, transform 0.18s;
 }
 /* plain buttons get the soft panel; coloured ones (kill, primary, danger, buy/sell) keep theirs */
-:root[data-theme="soft"] button:not(.kill):not(.primary):not(.danger):not(.released-btn):not(.link):not(.co-buy):not(.co-sell):not(.buy):not(.sell) {
+:root[data-theme="soft"] button:not(.kill):not(.primary):not(.danger):not(.released-btn):not(.link):not(.co-buy):not(.co-sell):not(.buy):not(.sell):not(.on) {
   background: var(--panel);
 }
 :root[data-theme="soft"] button:active:not(:disabled) {
@@ -370,7 +372,7 @@
   padding: 10px;
   background: var(--panel);
 }
-:root[data-theme="compact"] main > .card + .card { margin-top: 8px; }
+:root[data-theme="compact"] :is(main, .whole) > .card + .card { margin-top: 8px; }
 :root[data-theme="compact"] h2 { font-size: 15px; }
 :root[data-theme="compact"] h3 { font-size: 13px; }
 :root[data-theme="compact"] input,
@@ -512,14 +514,6 @@
     var(--astral-sky) center / cover no-repeat,
     var(--bg);
 }
-:root[data-theme="astral-nebula"] { --panel: rgba(18, 8, 34, 0.7); --panel-end: rgba(14, 6, 28, 0.74); }
-:root[data-theme="astral-solar"] { --panel: rgba(24, 12, 6, 0.7); --panel-end: rgba(20, 10, 5, 0.74); }
-:root[data-theme="astral-pulsar"] { --panel: rgba(5, 20, 15, 0.7); --panel-end: rgba(4, 16, 12, 0.74); }
-:root[data-theme="astral-nebula"] .card,
-:root[data-theme="astral-solar"] .card,
-:root[data-theme="astral-pulsar"] .card,
-:root[data-theme="astral-nebula"] .jv-panel,
-:root[data-theme="astral-solar"] .jv-panel,
-:root[data-theme="astral-pulsar"] .jv-panel {
-  backdrop-filter: blur(10px) saturate(1.2);
-}
+:root[data-theme="astral-nebula"] { --panel: rgba(18, 8, 34, 0.86); --panel-end: rgba(14, 6, 28, 0.88); }
+:root[data-theme="astral-solar"] { --panel: rgba(24, 12, 6, 0.86); --panel-end: rgba(20, 10, 5, 0.88); }
+:root[data-theme="astral-pulsar"] { --panel: rgba(5, 20, 15, 0.86); --panel-end: rgba(4, 16, 12, 0.88); }

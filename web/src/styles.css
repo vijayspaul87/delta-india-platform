@@ -123,8 +123,7 @@ header.top {
   gap: 10px;
   min-height: var(--header-h);
   padding: calc(8px + env(safe-area-inset-top)) 14px 8px;
-  background: var(--header-bg);
-  backdrop-filter: blur(8px);
+  background: linear-gradient(var(--header-bg), var(--header-bg)), var(--bg); /* solid: a blur slows scrolling */
   border-bottom: 1px solid var(--line);
 }
 .brand {
@@ -348,7 +347,7 @@ main:has(> .trade-screen) {
 .card + .card {
   margin-top: 0;
 }
-main > .card + .card {
+:is(main, .whole) > .card + .card {
   margin-top: 14px;
 }
 .card > header {
@@ -1733,7 +1732,6 @@ fieldset.sltp input[name="default_stop_pct"] {
   background-attachment: fixed;
 }
 :root[data-theme="aurora"] .card {
-  backdrop-filter: blur(6px);
   border-color: rgba(139, 123, 255, 0.22);
 }
 :root[data-theme="aurora"] nav.nav {
@@ -2125,7 +2123,7 @@ nav.nav .nav-more {
     padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
     border-top: 1px solid var(--line);
     border-bottom: none;
-    background: var(--panel);
+    background: linear-gradient(var(--panel), var(--panel)), var(--bg); /* nothing shows through */
   }
   nav.nav a,
   .nav-collapsed nav.nav a,
@@ -5905,5 +5903,24 @@ header.top .clock,
   /* a PnL line under the price takes the symbol's room (the price axis and ☰ name it) */
   .full-strip:has(.full-pos) .full-sym {
     display: none;
+  }
+}
+
+/* a screen appears whole, once its cards are filled (App.tsx Whole) */
+.whole {
+  display: contents;
+}
+.whole.wait {
+  visibility: hidden;
+}
+
+@media (min-width: 1200px) {
+  /* room kept for the order book while it loads, so the trades under it do not jump */
+  .ts-book > .card:first-child {
+    min-height: 584px;
+  }
+  /* the bot leaderboard: its table needs two columns */
+  .grid > .card:has([data-testid="bot-leaderboard"]) {
+    grid-column: span 2;
   }
 }

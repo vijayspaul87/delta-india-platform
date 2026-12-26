@@ -11,6 +11,7 @@ import type {
   SeriesType,
   Time,
 } from "lightweight-charts";
+import type { LabelSlots } from "./labels";
 
 export interface Band {
   from: number; // epoch seconds of the zone's candle
@@ -25,6 +26,8 @@ export interface Band {
 type Target = Parameters<IPrimitivePaneRenderer["draw"]>[0];
 
 export class BandsPrimitive implements ISeriesPrimitive<Time> {
+  constructor(private readonly slots: LabelSlots) {}
+
   private bands: Band[] = [];
   private chart: IChartApi | null = null;
   private series: ISeriesApi<SeriesType> | null = null;
@@ -58,13 +61,15 @@ export class BandsPrimitive implements ISeriesPrimitive<Time> {
   private paint(target: Target): void {
     const chart = this.chart;
     const series = this.series;
-    if (!chart || !series || this.bands.length === 0) return;
+    if (!chart || !series) return;
     const ts = chart.timeScale();
     target.useBitmapCoordinateSpace((scope) => {
       const ctx = scope.context;
       const hr = scope.horizontalPixelRatio;
       const vr = scope.verticalPixelRatio;
       const right = scope.bitmapSize.width;
+      this.slots.begin([0, 0, 250 * hr, 66 * vr]); // the trend box in the corner
+      const named: [string, number, number][] = [];
       for (const b of this.bands) {
         const x = ts.timeToCoordinate(b.from as Time);
         const y1 = series.priceToCoordinate(b.top);
@@ -83,8 +88,21 @@ export class BandsPrimitive implements ISeriesPrimitive<Time> {
           ctx.font = `bold ${Math.round(10 * vr)}px system-ui, sans-serif`;
           const w = ctx.measureText(b.label).width;
           const lx = Math.max(left + 4 * hr, right - w - 100 * hr); // clear of the EMA tags
+          const h = 12 * vr;
+          const base = Math.min(height - 2 * vr, 11 * vr);
+          // two zones of a kind over each other: the name once
+          if (named.some((n) => n[0] === b.label && Math.abs(n[1] - lx) < w && Math.abs(n[2] - top) < 2 * h)) continue;
+          named.push([b.label, lx, top]);
+          const xs = [lx, lx - w - 12 * hr, lx - 2 * (w + 12 * hr)].filter((v) => v >= left);
+          const at = this.slots.place(
+            xs.map((v) => [v, top + base - 10 * vr]),
+            w,
+            h,
+            right,
+            scope.bitmapSize.height,
+          );
           ctx.fillStyle = b.line;
-          ctx.fillText(b.label, lx, top + Math.min(height - 2 * vr, 11 * vr));
+          if (at) ctx.fillText(b.label, at[0], at[1] + 10 * vr);
         }
       }
     });

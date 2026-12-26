@@ -11,6 +11,7 @@ import type {
   SeriesType,
   Time,
 } from "lightweight-charts";
+import type { LabelSlots } from "./labels";
 import {
   computeProfile,
   brokenSwings,
@@ -189,6 +190,8 @@ const alpha = (hex: string, a: number) => {
 };
 
 export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
+  constructor(private readonly slots: LabelSlots) {}
+
   private items: Drawing[] = [];
   private draft: Drawing | null = null;
   private selected: string | null = null;
@@ -441,13 +444,21 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
             if (d.label && this.labels) {
               ctx.font = `bold ${Math.round(11 * vr)}px system-ui, sans-serif`;
               const tw = ctx.measureText(d.label).width;
-              const lx = Math.min(ex, W) - tw - 96 * hr; // clear of the EMA tags
-              const ly =
-                a.x === b.x
-                  ? ey
-                  : (a.y + ((b.y - a.y) * (lx / hr - a.x)) / (b.x - a.x)) * vr;
+              const right = Math.min(ex, W) - tw - 96 * hr; // clear of the EMA tags
+              // along the line, from the right: above it, below it, then a step to the left
+              const spots: [number, number][] = [];
+              for (let i = 0; i < 8; i++) {
+                const lx = right - i * (tw / 2 + 12 * hr);
+                if (i && lx < Math.min(a.x, b.x) * hr) break;
+                const ly =
+                  a.x === b.x
+                    ? ey
+                    : (a.y + ((b.y - a.y) * (lx / hr - a.x)) / (b.x - a.x)) * vr;
+                spots.push([lx, ly - 17 * vr], [lx, ly + 6 * vr]);
+              }
+              const at = this.slots.place(spots, tw, 13 * vr, W, scope.bitmapSize.height);
               ctx.fillStyle = d.color;
-              ctx.fillText(d.label, lx, ly - 6 * vr);
+              if (at) ctx.fillText(d.label, at[0], at[1] + 11 * vr);
             }
           } else {
             const x = Math.min(a.x, b.x) * hr;

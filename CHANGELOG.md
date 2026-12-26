@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Changed (smooth screens on desktop and phone)
+- **Scrolling is smooth in the HUD and Aurora themes**: the blur behind every card is gone (cards are a
+  little more solid instead). Bot, Risk, Strategies and Dashboard took 30 to 48 ms a frame, now 17.
+- **Screens appear whole** instead of jumping while their cards fill (at most 0.4 s; the trading screens
+  never wait). Reports, news and charts seen in the last 3 minutes show at once and refresh; positions,
+  orders, prices and limits are always read fresh.
+- **Chart names no longer print over each other** (zones, trend lines, BOS / CHoCH / BUY / SELL); a name
+  without room is left out, its line or mark stays. Short axis names in multi-chart panels.
+- The selected tab is highlighted in HUD themes; the phone's bottom menu is solid; the dashboard's bot
+  leaderboard has room for its table. The app's libraries are a file of their own, kept after a deploy.
+
 ### Fixed (pop-ups in HUD and Aurora themes)
 - **Multi-chart: symbol and timeframe can be picked on every chart.** In themes with blurred cards the
   lists opened far from their button, often off the screen. Lists, tooltips, pop-up windows and the order

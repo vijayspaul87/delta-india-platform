@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useState, type ComponentType } from "react";
+import { Suspense, lazy, useCallback, useEffect, useState, type ComponentType, type ReactNode } from "react";
 import {
   ApiError,
   get,
@@ -8,6 +8,7 @@ import {
   type Me,
 } from "./api";
 import { Layout } from "./components/Layout";
+import { forgetAll, useSettled } from "./hooks";
 import { StepUpDialog } from "./components/StepUp";
 import { Toasts, toast } from "./components/ui";
 import { useIdleLock } from "./lock";
@@ -111,6 +112,7 @@ export function App() {
   useEffect(() => {
     const lost = () => {
       live.stop();
+      forgetAll();
       setBoot({ state: "out" });
     };
     setAuthLostHandler(lost);
@@ -148,7 +150,10 @@ export function App() {
             unlock();
             live.start();
           }}
-          onSignedOut={() => setBoot({ state: "out" })}
+          onSignedOut={() => {
+            forgetAll();
+            setBoot({ state: "out" });
+          }}
         />
         <StepUpDialog />
         <Toasts />
@@ -185,7 +190,13 @@ export function App() {
     <>
       <Layout env={boot.cfg.env} user={boot.me.user}>
         <Suspense fallback={<p className="muted">Loading…</p>}>
-          <Routes cfg={boot.cfg} onSignedOut={() => setBoot({ state: "out" })} />
+          <Routes
+            cfg={boot.cfg}
+            onSignedOut={() => {
+              forgetAll();
+              setBoot({ state: "out" });
+            }}
+          />
         </Suspense>
       </Layout>
       <StepUpDialog />
@@ -194,6 +205,12 @@ export function App() {
       <Toasts />
     </>
   );
+}
+
+/** A screen made of cards that load on their own: shown once they are filled (400 ms at most). The
+ * trading screens never wait. */
+function Whole({ children }: { children: ReactNode }) {
+  return <div className={useSettled() ? "whole" : "whole wait"}>{children}</div>;
 }
 
 function Routes({
@@ -205,7 +222,7 @@ function Routes({
 }) {
   const path = usePath();
   let m: Record<string, string> | null;
-  if (path === "/") return <Dashboard />;
+  if (path === "/") return <Whole key="home"><Dashboard /></Whole>;
   if ((m = match("/trade/:symbol?", path)))
     // keyed: a new symbol starts a clean ticket (no limit price, stop or size carried over)
     return <Trade key={m.symbol ?? ""} cfg={cfg} symbol={m.symbol} />;
@@ -220,8 +237,8 @@ function Routes({
         <MarketNews />
       </>
     );
-  if (path === "/bot") return <BotPage />;
-  if (path === "/jarvis") return <JarvisPage />;
+  if (path === "/bot") return <Whole key="bot"><BotPage /></Whole>;
+  if (path === "/jarvis") return <Whole key="jarvis"><JarvisPage /></Whole>;
   if (path === "/server") return <Server />;
   if (path === "/commands") return <Commands />;
   if (path === "/multichart") return <MultiChart cfg={cfg} />;
@@ -229,12 +246,12 @@ function Routes({
   if ((m = match("/charts/:symbol?", path)))
     return <Trade cfg={cfg} symbol={m.symbol} />;
   if ((m = match("/strategies/:name?", path)))
-    return <Strategies name={m.name} />;
-  if (path === "/review") return <Review />;
-  if (path === "/risk") return <Risk />;
+    return <Whole key="strategies"><Strategies name={m.name} /></Whole>;
+  if (path === "/review") return <Whole key="review"><Review /></Whole>;
+  if (path === "/risk") return <Whole key="risk"><Risk /></Whole>;
   if (path === "/audit") return <Audit />;
   if ((m = match("/settings/:tab?", path)))
-    return <Settings tab={m.tab} cfg={cfg} onSignedOut={onSignedOut} />;
+    return <Whole key="settings"><Settings tab={m.tab} cfg={cfg} onSignedOut={onSignedOut} /></Whole>;
   return <p className="muted">Not found: {path}</p>;
 }
 

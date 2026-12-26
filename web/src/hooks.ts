@@ -11,12 +11,66 @@ export interface Query<T> {
   set: (data: T) => void;
 }
 
+/** Read-only screens keep their last answer for a few minutes, so opening one again shows it at once
+ * while the new one loads. Never positions, orders, prices, limits or anything a form starts from:
+ * those must be read fresh. */
+const KEEP =
+  /^\/(stats\/|news|bot\/(quality|old-years|ideas|entry-tags|desk)|market\/candles|review\/weekly|reviews|checkins|positions\/closed|jarvis\/(learned|backtests))/;
+const KEEP_MS = 3 * 60_000;
+const KEEP_MAX = 40;
+const kept = new Map<string, { at: number; data: unknown }>();
+export const keepable = (path: string) => KEEP.test(path);
+function remember(path: string, data: unknown): void {
+  if (!keepable(path)) return;
+  kept.delete(path); // the newest go last, the oldest are dropped first
+  kept.set(path, { at: Date.now(), data });
+  if (kept.size > KEEP_MAX) kept.delete(kept.keys().next().value!);
+}
+function recall<T>(path: string): T | undefined {
+  const k = kept.get(path);
+  return k && Date.now() - k.at < KEEP_MS ? (k.data as T) : undefined;
+}
+/** Signed out: nothing of the account stays in memory. */
+export const forgetAll = () => kept.clear();
+
+// first answers still on their way, for useSettled
+let waiting = 0;
+
+/** False until the screen's first answers are in (at most `maxMs`): it then appears whole instead
+ * of jumping as each card fills. */
+export function useSettled(maxMs = 400): boolean {
+  const [ok, setOk] = useState(false);
+  useEffect(() => {
+    const start = performance.now();
+    let quiet = 0;
+    const id = setInterval(() => {
+      quiet = waiting > 0 ? 0 : quiet + 1;
+      if (quiet >= 2 || performance.now() - start > maxMs) {
+        clearInterval(id);
+        setOk(true);
+      }
+    }, 16);
+    return () => clearInterval(id);
+  }, [maxMs]);
+  return ok;
+}
+
 /** GET `path` (null = skip); re-fetch when `topics` change on the live stream (debounced),
  * every `pollMs` if given, and when `path` changes. */
 export function useQuery<T>(path: string | null, opts: { topics?: Topic[]; pollMs?: number } = {}): Query<T> {
   // Results are kept with the path they belong to, so data for another path (e.g. another
   // symbol) is never shown, and `loading` is derived instead of set inside the effect.
-  const [res, setRes] = useState<{ path: string; data?: T; error: string | null } | null>(null);
+  const [res, setRes] = useState<{ path: string; data?: T; error: string | null } | null>(() => {
+    const data = path ? recall<T>(path) : undefined;
+    return path && data !== undefined ? { path, data, error: null } : null;
+  });
+  const [shown, setShown] = useState(path);
+  if (shown !== path) {
+    // another path (a timeframe, a tab): its last answer at once, if there is one
+    setShown(path);
+    const data = path ? recall<T>(path) : undefined;
+    if (path && data !== undefined) setRes({ path, data, error: null });
+  }
   const [tick, setTick] = useState(0);
   const topics = opts.topics ?? [];
   const version = useLive((s) => topics.reduce((a, t) => a + s.versions[t] * 1, 0));
@@ -27,16 +81,31 @@ export function useQuery<T>(path: string | null, opts: { topics?: Topic[]; pollM
 
   useEffect(() => {
     if (!path) return;
+    waiting += 1;
+    let open = true;
+    const done = () => {
+      if (open) waiting -= 1;
+      open = false;
+    };
     const ctl = new AbortController();
     get<T>(path, { signal: ctl.signal })
-      .then((d) => setRes({ path, data: d, error: null }))
+      .then((d) => {
+        remember(path, d);
+        setRes({ path, data: d, error: null });
+      })
       .catch((e: unknown) => {
         if (ctl.signal.aborted) return;
         const msg = e instanceof ApiError || e instanceof Error ? e.message : String(e);
         setRes((r) => ({ path, data: r?.path === path ? r.data : undefined, error: msg }));
       })
-      .finally(() => !ctl.signal.aborted && setDoneFor(reqKey));
-    return () => ctl.abort();
+      .finally(() => {
+        done();
+        if (!ctl.signal.aborted) setDoneFor(reqKey);
+      });
+    return () => {
+      done();
+      ctl.abort();
+    };
   }, [path, reqKey]);
   const data = res?.path === path ? res.data : undefined;
   const error = res?.path === path ? res.error : null;
