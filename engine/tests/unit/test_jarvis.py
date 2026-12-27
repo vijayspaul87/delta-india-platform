@@ -310,6 +310,8 @@ def test_signal_records_are_free_brain_rules():
         ("show me the conviction board", "conviction_board"),
         ("what did the alerts learn", "alert_learning"),
         ("is self improvement on", "self_improvement"),
+        ("show the scoreboard", "exit_scoreboard"),
+        ("which exit is ahead", "exit_scoreboard"),
         ("how are the bots improving themselves", "self_improvement"),
         ("how many ideas were right", "alert_learning"),
         ("any strong buy signals today?", "conviction_board"),

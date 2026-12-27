@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from api.deps import Ctx, ctx
-from engine.analysis import evolve, modelcheck, papertolive, papertuner
+from engine.analysis import evolve, modelcheck, papertolive, papertuner, scoreboard
 
 router = APIRouter(tags=["review"])
 
@@ -66,6 +66,12 @@ class SwitchBody(BaseModel):
 async def evolve_board(c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
     """The self-improvement engine: on or off, what it tests, what it kept or took back."""
     return await evolve.board(c.st.pool)
+
+
+@router.get("/review/scoreboard")
+async def exit_scoreboard(c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
+    """Every idea of the self-improvement bots with each exit version (measured only)."""
+    return await scoreboard.board(c.st.pool)
 
 
 @router.put("/review/evolve")

@@ -256,7 +256,8 @@ async def run(
     its record or Claude holds it (`reviewer`; None = Claude is off). One STRONG at a time per
     symbol: nothing new while the last one sent still runs."""
     from engine.agents.setups.bot import far_target
-    from engine.analysis import alertlearn, verdict
+    from engine.analysis import alertlearn, scoreboard, verdict
+    from engine.strategies.registry import CONVICTION_STRATEGY
 
     sent: list[Conviction] = []
     learned = await alertlearn.guard(pool)
@@ -266,6 +267,13 @@ async def run(
             c = score(rep, side, claude=claude)
             if c is None or not c.grade:
                 continue
+            if c.grade == "STRONG":  # the exit scoreboard counts every one, sent or not
+                try:
+                    await scoreboard.add(pool, CONVICTION_STRATEGY, sym,
+                                         scoreboard.strong_key(datetime.now(UTC)), side,
+                                         float(c.entry), c.exits)  # fmt: skip
+                except Exception:
+                    log.exception("scoreboard idea failed")
             recent = await pool.fetchval(
                 "SELECT 1 FROM market_calls WHERE source = $1 AND symbol = $2 AND exits IS NOT NULL"
                 " AND ((outcome IS NULL AND confidence = 'high'"  # one sent is still running

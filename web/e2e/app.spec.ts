@@ -307,6 +307,15 @@ test("weekly review: the tuner's paper changes with evidence and an undo", async
   await expect(row.getByRole("button", { name: "Undo" })).toBeVisible();
   await expect(page.getByTestId("live-suggestions")).toContainText("Nothing to decide");
   await expect(page.getByTestId("models")).toContainText("Analyst and trade reviews: Opus 5.5");
+  // the exit scoreboard: every idea with each exit version, best first
+  const sb = page.getByTestId("scoreboard-confluence_wide");
+  await expect(sb).toContainText("24 ideas");
+  await expect(sb.locator("tbody tr").first()).toContainText("trailing stop further behind (2x)");
+  await expect(sb).toContainText("could be luck");
+  await expect(sb.locator("tbody tr")).toHaveCount(4);
+  await sb.getByRole("button", { name: /Show all 13/ }).click();
+  await expect(sb.locator("tbody tr")).toHaveCount(13);
+  await expect(page.getByTestId("scoreboard-conviction_4h")).toContainText("No ideas counted yet");
   // self-improvement: off until the owner turns it on; off again takes a watched change back
   const imp = page.getByTestId("self-improvement");
   await expect(imp).toContainText("uses its own exits");

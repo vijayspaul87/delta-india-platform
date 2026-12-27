@@ -605,6 +605,13 @@ async def self_improvement(c: Ctx, a: dict[str, Any]) -> str:
     return evolve.text(await evolve.board(c.pool))
 
 
+async def exit_scoreboard(c: Ctx, a: dict[str, Any]) -> str:
+    """Every idea of the paper bots with each exit version (engine/analysis/scoreboard.py)."""
+    from engine.analysis import scoreboard
+
+    return scoreboard.text(await scoreboard.board(c.pool))
+
+
 async def pause_self_improvement(c: Ctx, a: dict[str, Any]) -> str:
     """Switch it off: the paper bots use their own exits again (undo on the Jarvis screen)."""
     from engine.analysis import evolve
@@ -1684,6 +1691,11 @@ TOOLS: tuple[Tool, ...] = (
          " switch): on or off, the exit change each paper bot is testing on new trades, what was"
          " kept, dropped or taken back, and the rules it cannot change.",
          _obj(), self_improvement),
+    Tool("exit_scoreboard", "read", "The exit scoreboard: every idea of the paper bots Confluence"
+         " with room and STRONG alerts replayed with each exit version side by side (trail closer /"
+         " further, wider stop, leave when the 4h trend turns...): R and dollars after fees, which"
+         " is ahead of the bot's own exits and whether it could be luck. Measured only.",
+         _obj(), exit_scoreboard),
     Tool("alert_learning", "read", "What the alerts learned from their own results, checked every"
          " day: per alert kind and symbol how many calls were right, failed, missed a winner or"
          " avoided a loss, R per trade after fees, which kinds are doubted (their calls say WAIT),"

@@ -99,6 +99,8 @@ async def test_self_improvement_switch(api):
     await api.login()
     r = (await api.c.get("/review/evolve")).json()
     assert r["on"] is False and len(r["bots"]) == 2 and r["history"] == []
+    board = (await api.c.get("/review/scoreboard")).json()
+    assert [b["ideas"] for b in board["bots"]] == [0, 0]
     before = await api.pool.fetch("SELECT name, state, params, paper_params FROM strategies")
     assert (await api.req("PUT", "/review/evolve", json={"enabled": True})).json()["on"] is True
     assert (await api.req("PUT", "/review/evolve", json={"enabled": True})).json()["on"] is True

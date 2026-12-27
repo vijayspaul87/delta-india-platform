@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Scoreboard, Version } from "../components/ExitScoreboard";
 import type { Evolve } from "../components/SelfImprovement";
 import { approveEffect, type ModelStatus, Review, type WeeklyReview } from "./Review";
 
@@ -45,6 +46,25 @@ const evolve: Evolve = {
   ],
 };
 
+const v = (what: string, avg: number, gain: number, x: Partial<Version> = {}): Version => ({
+  key: what, what, own: false, in_use: false, avg_r: avg, won: 4, ideas: 30, usd: avg * 200, gain_r: gain, gain_usd: gain * 200,
+  verdict: "luck", ...x,
+});
+const board: Scoreboard = {
+  days: 180,
+  waiting: 3,
+  bots: [
+    {
+      strategy: "confluence_wide", name: "Confluence with room", ideas: 30, running: 4, weeks: 3, symbols: { BTCUSD: 12, XAUTUSD: 18 },
+      versions: [
+        v("trailing stop further behind (2x)", 0.31, 0.1),
+        ...[1, 2, 3, 4, 5].map((i) => v(`version ${i}`, 0.3 - i / 100, 0.05)),
+        v("its own exits", 0.21, 0, { own: true, in_use: true, verdict: "own" }),
+      ],
+    },
+  ],
+};
+
 let calls: string[] = [];
 const show = async (d: WeeklyReview) => {
   calls = [];
@@ -52,7 +72,7 @@ const show = async (d: WeeklyReview) => {
     "fetch",
     vi.fn(async (url: string, init: RequestInit) => {
       calls.push(`${init.method} ${url}`);
-      const body = init.method !== "GET" ? { detail: "Undone" } : url.includes("/review/evolve") ? evolve : d;
+      const body = init.method !== "GET" ? { detail: "Undone" } : url.includes("/review/evolve") ? evolve : url.includes("/review/scoreboard") ? board : d;
       return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
     }),
   );
@@ -117,6 +137,19 @@ describe("weekly review", () => {
       fireEvent.click(screen.getByText("Turn off"));
     });
     expect(calls).toContain("PUT /review/evolve");
+  });
+
+  it("scoreboard: the best few and always the bot's own exits, the rest behind a button", async () => {
+    await show(data);
+    const c = await screen.findByTestId("scoreboard-confluence_wide");
+    expect(c.textContent).toContain("30 ideas over 3 weeks");
+    expect(c.textContent).toContain("Ahead now: trailing stop further behind (2x), +0.10R");
+    expect(c.querySelectorAll("tbody tr")).toHaveLength(5);
+    expect(c.querySelector("tbody tr:last-child")?.textContent).toContain("its own exits");
+    await act(async () => {
+      fireEvent.click(within(c).getByText("Show all 7"));
+    });
+    expect(c.querySelectorAll("tbody tr")).toHaveLength(7);
   });
 
   it("says so when there is nothing", async () => {

@@ -194,6 +194,12 @@ class Strategy:
   exists and only moves toward profit; no target, size or side is ever tried; open trades keep the
   exits they were opened with. Off = the bots' own exits. Jarvis: `self_improvement` (read),
   `pause_self_improvement` (safe), `propose` kind `self_improve`.
+- **Exit scoreboard** (`engine/analysis/scoreboard.py`, table `exit_ideas`, migration 0085, setups agent
+  after each closed 4h candle, no AI; `GET /review/scoreboard`): every idea of those two bots, traded or
+  not, replayed with its own exits and each one-setting change. Measured only: `evolve.py` never reads
+  it, because switching on this evidence did worse on old prices (docs/strategies/self_improvement.md).
+  Running ideas count at the price now; "clearly ahead" needs 8 weeks and t >= 3.5 with each week as one
+  piece of evidence. Jarvis: `exit_scoreboard` (read).
 - **Older-prices score** (`engine/analysis/longcheck.py`): the weekly tune-up also backtests each
   strategy's live settings on the prices before its window (`strategy_tuneups.base.older`, with the
   settings tested in `.tested`, size left out). `/strategies` returns it as `older`; the Strategies

@@ -77,6 +77,8 @@ SEEDS: list[tuple[str, re.Pattern[str]]] = [
     ("missed_ideas", re.compile(r"\b(missed|skipped|alert[- ]only|not taken)\b.*\b(ideas?|trades?|"
                                 r"alerts?|signals?)\b|\bwhat did i miss\b|"
                                 r"\bideas?\b.*\bwould have\b")),
+    ("exit_scoreboard", re.compile(r"\bscore ?board\b|\b(which|what|best)\b.*\bexits?\b.*"
+                                   r"\b(ahead|best|winning|better|work\w*)\b|\bbest exits?\b")),
     ("self_improvement", re.compile(r"\bself[- ]?(improv\w*|learning)\b|"
                                     r"\bimprov\w* (yourself|itself|themselves)\b")),
     ("bot_journey", re.compile(r"\bphases?\b.*\bbots?\b|\bbots?\b.*\bphases?\b|"

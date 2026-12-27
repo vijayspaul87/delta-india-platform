@@ -52,3 +52,6 @@ Each of these found a planted +0.3R improvement sooner, and none was hurt by pur
 real market is the problem: the best exit of the last weeks was often the wrong one for the next, and most
 fast changes made the trail closer (winners cut). Single results are within noise; the direction is
 not encouraging. Don't loosen `evolve_rules.py` on this evidence.
+
+Instead the owner got the **exit scoreboard** (Weekly review page, `engine/analysis/scoreboard.py`): every
+idea with each version side by side from the first week, measured only.

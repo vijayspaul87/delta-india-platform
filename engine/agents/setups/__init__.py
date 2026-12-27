@@ -33,6 +33,7 @@ from engine.analysis import (
     ideadesk,
     ideareplay,
     keylevels,
+    scoreboard,
     verdict,
     widestop,
 )
@@ -537,6 +538,12 @@ class SetupsAgent:
         """The same confluence idea with a four times wider stop (engine/analysis/widestop.py)."""
         w = widestop.widen(s)
         if w is not None:
+            try:  # the exit scoreboard counts every idea, traded or not
+                await scoreboard.add(self.pool, WIDE_STRATEGY, sym, f"{s['time']}:{s['side']}",
+                                     s["side"], float(s["entry"]), w[1])  # fmt: skip
+            except Exception:
+                self.stats["errors"] += 1
+                log.exception("scoreboard idea failed")
             await self._paper_idea(WIDE_STRATEGY, sym, w[0], w[1])
 
     async def _paper_idea(
@@ -651,6 +658,11 @@ class SetupsAgent:
                 except Exception:
                     self.stats["errors"] += 1
                     log.exception("self-improvement failed")
+                try:  # every idea with each exit version, for the Weekly review page
+                    await scoreboard.refresh(self.pool)
+                except Exception:
+                    self.stats["errors"] += 1
+                    log.exception("exit scoreboard failed")
                 try:  # Claude's own strategies: losers off paper, the next one on
                     await self.desk_review()
                 except Exception:

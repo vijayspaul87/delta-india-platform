@@ -3,6 +3,10 @@
 ## [Unreleased]
 
 ### Added
+- **Exit scoreboard** (Weekly review page): every idea of Confluence with room and the STRONG alerts, traded or not, is
+  replayed with 13 ways of leaving side by side, so progress shows from the first week. Best first, in dollars and R after
+  fees, against the bot's own exits, and whether it could be luck. It only measures; it changes no exit. Filled from the
+  ideas already sent. Jarvis: `exit_scoreboard` (read). Migration 0085.
 - **Self-improvement, behind a switch** (Weekly review page; off by default, paper only): Confluence with room and the
   STRONG alerts try one exit change at a time on new paper trades, keep it only when it clearly wins after fees, and take
   it back when it stops helping. It cannot touch live settings, sizes, risk limits, open trades or its own rules. On old

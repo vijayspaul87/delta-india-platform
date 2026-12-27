@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { post } from "../api";
+import { ExitScoreboard } from "../components/ExitScoreboard";
 import { SelfImprovement } from "../components/SelfImprovement";
 import { Badge, Card, Empty, ErrorText, toast } from "../components/ui";
 import { time } from "../format";
@@ -212,6 +213,7 @@ export function Review() {
         )}
       </Card>
       <SelfImprovement />
+      <ExitScoreboard />
       {d && <ModelsCard m={d.models} />}
     </>
   );

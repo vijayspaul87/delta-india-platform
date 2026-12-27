@@ -94,6 +94,7 @@ CASES: tuple[Case, ...] = (
         "paper_changes",
     ),
     C("Is the engine that improves our paper bots on, and what is it testing?", "self_improvement"),
+    C("Which way of leaving our paper trades is ahead over all the ideas?", "exit_scoreboard"),
     C("Who is ahead in the challenge, the app or me?", "challenge_board"),
     C("How is the quality book doing this month?", "quality_book"),
     C(

@@ -800,7 +800,7 @@ async def seed_jarvis(pool: asyncpg.Pool) -> None:
 
 async def seed_learning(pool: asyncpg.Pool) -> None:
     """Graded alerts for Bot -> Ideas, "What the alerts learned", and one lesson on, one tested."""
-    from engine.analysis import alertlearn
+    from engine.analysis import alertlearn, scoreboard
 
     n = 0
     for kind, sym, results in (
@@ -821,6 +821,19 @@ async def seed_learning(pool: asyncpg.Pool) -> None:
             )  # fmt: skip
             n += 1
     await alertlearn.run(pool)
+    await pool.execute("DELETE FROM exit_ideas")  # the exit scoreboard: 24 replayed ideas
+    for i in range(24):
+        runs = {
+            k: [0, 0, 0, 1, round((-1.0, 0.6, -0.4, 1.9)[i % 4] * (0.8 + 0.2 * x["trail"]), 3)]
+            for k, x in scoreboard.versions().items()
+        }
+        await pool.execute(
+            "INSERT INTO exit_ideas (strategy, symbol, key, side, entry, exits, at, runs, upto,"
+            " done) VALUES ('confluence_wide', 'BTCUSD', $1, 'buy', 60000,"
+            " '{\"stop0\": \"59000\", \"atr\": \"1000\", \"mult\": 1}', now() - $2::int *"
+            " interval '1 day', $3::jsonb, now() + interval '1 day', $4)",
+            f"e2e{i}", i + 1, json.dumps(runs), i > 3,
+        )  # fmt: skip
     await pool.execute(  # the self-improvement engine (off): one change it dropped earlier
         "INSERT INTO evolve_trials (strategy, kind, before, after, status, note, decided_at)"
         " VALUES ('confluence_wide', 'stop+', '{}', '{\"trail\": 1, \"start\": 1, \"be\": 0,"
