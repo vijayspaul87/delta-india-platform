@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Changed (the chart's order bar) and fixed (screens that hid a failure)
+- **The order bar over the full-screen chart is one slim row** (about half as tall): size, stop / target, odds and
+  wide LONG / SHORT buttons on one line, with the daily loss limit, nearest levels and ideas as tiles at the right
+  that open on a click anywhere. With a position open the tiles go on a thin line under it. It wraps on a
+  narrower window instead of hiding things behind a sideways scroll. Phones keep their sheet.
+- **A list that fails to load no longer says "none".** "No open positions" (dashboard, Positions, phone Trade, the
+  chart's order bar), open orders, a missing stop-loss, history and alerts now say they couldn't load, with
+  "Try again"; a failed refresh says the rows are the last answer.
+- **One line on every screen when the live feed is in trouble** (`src/trouble.ts`), the full-screen chart and
+  multi-chart included: not connected (after 5 s), no new price for a minute, or Execution, Risk or the account
+  check not running. Nothing shows while all is well. Jarvis already sees the same agents with its health tool.
+
 ### Changed (easier to read and press)
 - **LONG, SHORT and every selected button are readable in all 14 themes.** Most themes had white words on a
   bright colour (1.3:1 on lime); now each theme has its own text colour for green, red, amber and accent

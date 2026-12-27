@@ -9,7 +9,7 @@ import {
   type Intent,
   type Order,
 } from "../api";
-import { Badge, Card, Empty, ErrorText, Tabs } from "../components/ui";
+import { Badge, Card, Empty, ErrorText, NoRows, Tabs } from "../components/ui";
 import { duration, fmt, pnlClass, signed, time } from "../format";
 import { useQuery } from "../hooks";
 import { navigate } from "../router";
@@ -137,8 +137,13 @@ export function OrdersTable({ f }: { f: Filters }) {
     `/orders/history${qs({ symbol: f.symbol, origin: f.origin, state: f.state, since: b.since, until: b.until, limit: 500 })}`,
     { topics: ["orders"] },
   );
-  if (q.error) return <ErrorText error={q.error} />;
-  if (!q.data?.length) return <Empty>No orders.</Empty>;
+  if (q.error && q.data) return <ErrorText error={q.error} />;
+  if (!q.data?.length)
+    return (
+      <NoRows q={q} what="your orders">
+        No orders.
+      </NoRows>
+    );
   return (
     <div className="scroll">
       <table>
@@ -189,8 +194,13 @@ export function FillsTable({ f }: { f: Filters }) {
       topics: ["fills"],
     },
   );
-  if (q.error) return <ErrorText error={q.error} />;
-  if (!q.data?.length) return <Empty>No fills.</Empty>;
+  if (q.error && q.data) return <ErrorText error={q.error} />;
+  if (!q.data?.length)
+    return (
+      <NoRows q={q} what="your fills">
+        No fills.
+      </NoRows>
+    );
   return (
     <div className="scroll">
       <table>
@@ -252,8 +262,13 @@ function ClosedTable({ f }: { f: Filters }) {
       topics: ["fills"],
     },
   );
-  if (q.error) return <ErrorText error={q.error} />;
-  if (!q.data?.length) return <Empty>No closed positions.</Empty>;
+  if (q.error && q.data) return <ErrorText error={q.error} />;
+  if (!q.data?.length)
+    return (
+      <NoRows q={q} what="your closed positions">
+        No closed positions.
+      </NoRows>
+    );
   const total = q.data.reduce((a, x) => a + Number(x.realized_pnl ?? 0), 0);
   return (
     <div className="scroll">

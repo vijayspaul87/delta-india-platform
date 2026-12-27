@@ -6,7 +6,7 @@ import type { Preset } from "../components/BracketPresets";
 import { leverageChoices, RiskFixes } from "../components/RiskFixes";
 import { OddsLine } from "../components/OddsLine";
 import { BadHourNotice, hourCleared, PlanBoxes } from "../components/PlanBoxes";
-import { Badge, ErrorText, toast } from "../components/ui";
+import { Badge, ErrorText, NoRows, toast } from "../components/ui";
 import { canBreakeven, roundToTick, unrealizedPnl, wholeLots } from "../calc";
 import { fmt, num, outcome, price, signed } from "../format";
 import { useAction, useDebounced, useMark, useQuery } from "../hooks";
@@ -507,12 +507,12 @@ export function QuickTrade({ cfg, symbol, onAdvanced }: { cfg: AppConfig; symbol
             <div className="qt-legs">
               <div>
                 <span className="muted small">Stop-loss</span>
-                <b>{slOrder ? price(slOrder.stop_price, tick) : <span className="warn">none</span>}</b>
+                <b>{slOrder ? price(slOrder.stop_price, tick) : <span className="warn">{orders.data ? "none" : "not loaded"}</span>}</b>
                 {slOrder && <span className="small neg">{fmt(pts(slOrder.stop_price), 1)} pts · −${fmt(usd(pts(slOrder.stop_price)))}</span>}
               </div>
               <div>
                 <span className="muted small">Take-profit</span>
-                <b>{tpOrder ? price(tpOrder.stop_price, tick) : <span className="warn">none</span>}</b>
+                <b>{tpOrder ? price(tpOrder.stop_price, tick) : <span className="warn">{orders.data ? "none" : "not loaded"}</span>}</b>
                 {tpOrder && <span className="small pos">{fmt(pts(tpOrder.stop_price), 1)} pts · +${fmt(usd(pts(tpOrder.stop_price)))}</span>}
               </div>
               <div>
@@ -543,7 +543,9 @@ export function QuickTrade({ cfg, symbol, onAdvanced }: { cfg: AppConfig; symbol
             </div>
           </>
         ) : (
-          <p className="muted">No {sym} position.</p>
+          <NoRows q={positions} what="your position">
+            No {sym} position.
+          </NoRows>
         )}
       </section>
 
@@ -563,7 +565,9 @@ export function QuickTrade({ cfg, symbol, onAdvanced }: { cfg: AppConfig; symbol
             ))}
           </ul>
         ) : (
-          <p className="muted">None.</p>
+          <NoRows q={orders} what="your open orders">
+            None.
+          </NoRows>
         )}
       </section>
 

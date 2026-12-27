@@ -8,6 +8,7 @@ import {
   type Me,
 } from "./api";
 import { Layout } from "./components/Layout";
+import { LiveStatus } from "./components/LiveStatus";
 import { forgetAll, useSettled } from "./hooks";
 import { StepUpDialog } from "./components/StepUp";
 import { Toasts } from "./components/ui";
@@ -178,6 +179,7 @@ export function App() {
         <MultiChart cfg={boot.cfg} standalone />
         <Dock />
         <StepUpDialog />
+        <LiveStatus floating />
         <UrgentPopups />
         <Toasts />
       </>
@@ -196,6 +198,7 @@ export function App() {
         <Dock />
         <JarvisAnywhere path="/chart" />
         <StepUpDialog />
+        <LiveStatus floating />
         <UrgentPopups />
         <Toasts />
       </>

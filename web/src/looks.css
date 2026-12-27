@@ -193,7 +193,7 @@
 :root[data-look="hud"] input,
 :root[data-look="hud"] select,
 :root[data-look="hud"] textarea,
-:root[data-look="hud"] button:not(.kill):not(.primary):not(.danger):not(.released-btn):not(.link):not(.co-buy):not(.co-sell):not(.buy):not(.sell):not(.on):not(.nav-more):not(.co-mode *) {
+:root[data-look="hud"] button:not(.kill):not(.primary):not(.danger):not(.released-btn):not(.link):not(.co-buy):not(.co-sell):not(.buy):not(.sell):not(.on):not(.nav-more):not(.co-mode *):not(.co-sec-h) {
   background: rgba(var(--hud-rgb), 0.04);
 }
 :root[data-look="hud"] .tabs button.on {
@@ -254,7 +254,7 @@
 :root[data-theme="astral-day"] input,
 :root[data-theme="astral-day"] select,
 :root[data-theme="astral-day"] textarea,
-:root[data-theme="astral-day"] button:not(.kill):not(.primary):not(.danger):not(.released-btn):not(.link):not(.co-buy):not(.co-sell):not(.buy):not(.sell):not(.on):not(.nav-more):not(.co-mode *) {
+:root[data-theme="astral-day"] button:not(.kill):not(.primary):not(.danger):not(.released-btn):not(.link):not(.co-buy):not(.co-sell):not(.buy):not(.sell):not(.on):not(.nav-more):not(.co-mode *):not(.co-sec-h) {
   background: #ffffff;
   border: 2px solid #3a4352;
   color: var(--text);
@@ -327,7 +327,7 @@
   transition: box-shadow 0.18s, transform 0.18s;
 }
 /* plain buttons get the soft panel; coloured ones (kill, primary, danger, buy/sell) keep theirs */
-:root[data-theme="soft"] button:not(.kill):not(.primary):not(.danger):not(.released-btn):not(.link):not(.co-buy):not(.co-sell):not(.buy):not(.sell):not(.on):not(.nav-more):not(.co-mode *) {
+:root[data-theme="soft"] button:not(.kill):not(.primary):not(.danger):not(.released-btn):not(.link):not(.co-buy):not(.co-sell):not(.buy):not(.sell):not(.on):not(.nav-more):not(.co-mode *):not(.co-sec-h) {
   background: var(--panel);
 }
 :root[data-theme="soft"] button:active:not(:disabled) {

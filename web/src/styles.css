@@ -3797,6 +3797,12 @@ tr.selected td {
   --band: 44px;
 }
 .multi-full:has(.multi-band .chart-order:not(.collapsed)) {
+  --band: 84px;
+}
+.multi-full:has(.multi-band .chart-order:not(.collapsed) > .co-pos.open) {
+  --band: 118px;
+}
+.multi-full:has(.multi-band .chart-order > :is(.co-day, .co-levels, .co-ideas).open) {
   --band: 140px;
 }
 .multi-band {
@@ -6073,4 +6079,243 @@ header.top button.kill {
 }
 :root[data-tone="light"] .jv-tab-badge {
   color: #ffffff;
+}
+/* the trading band as one slim row (owner: "better design for this"): every section is a heading
+   over one line of controls, LONG / SHORT take the spare width, and the folded sections are tiles
+   at the right end that open on a click anywhere. Phones keep their own sheet. */
+@media (min-width: 701px) {
+  .chart-order:not(.collapsed) {
+    position: relative;
+    flex-wrap: wrap; /* no room: the tiles go under, nothing hides or overlaps */
+    gap: 6px 12px;
+    padding: 7px 44px 7px 12px;
+  }
+  /* the odds' full read opens beside its chip: the band scrolls then, it never gets taller */
+  .chart-order:not(.collapsed):has(.co-odds.open) {
+    flex-wrap: nowrap;
+  }
+  .chart-order:not(.collapsed) > * + * {
+    padding-left: 12px;
+  }
+  .chart-order > .co-none {
+    width: auto;
+    white-space: nowrap;
+  }
+  .chart-order > .co-none p {
+    line-height: 32px;
+  }
+  .chart-order > .co-new.open {
+    flex: 1 1 400px;
+    width: auto;
+    max-width: 640px;
+    grid-template-columns: 100px auto auto minmax(min-content, 1fr);
+    align-content: start;
+    gap: 3px 8px;
+  }
+  .chart-order > .co-new.open > .co-h {
+    grid-column: 1;
+  }
+  .chart-order > .co-new.open > .co-brk {
+    grid-area: 1 / 2 / auto / span 2;
+  }
+  .chart-order > .co-new.open > .co-odds {
+    grid-area: 1 / 4;
+    justify-self: end;
+    margin: 0;
+  }
+  .chart-order > .co-new.open > .co-odds .co-odds-chip {
+    height: 18px;
+  }
+  .chart-order > .co-new.open:has(> .co-odds.open) {
+    flex: 0 0 auto;
+    max-width: none;
+  }
+  .chart-order > .co-new.open .co-size > .muted {
+    display: none; /* the Lots / Risk $ switch beside it says what the number is */
+  }
+  .chart-order > .co-new.open > .co-mode,
+  .chart-order > .co-new.open > .co-size {
+    grid-row: 2;
+  }
+  .chart-order > .co-new.open > .co-buttons {
+    grid-area: 2 / 3 / auto / -1;
+  }
+  .chart-order > .co-new.open :is(.co-mode button, .co-size button, .co-size input, .co-buttons button) {
+    min-height: 0;
+    height: 32px;
+    padding-block: 0;
+  }
+  .chart-order > .co-new.open .co-buttons button {
+    font-size: calc(14px * var(--fs, 1));
+    letter-spacing: 0.04em;
+    min-width: 72px;
+  }
+  /* an open position on one line: side and entry, its PnL, the two legs, the buttons */
+  .chart-order > .co-pos.open {
+    display: grid;
+    grid-template-columns: auto auto;
+    align-content: start;
+    align-items: center;
+    gap: 3px 10px;
+    min-width: 0;
+  }
+  .chart-order > .co-pos.open > .co-h {
+    grid-column: 1 / -1;
+    margin-bottom: 0;
+  }
+  .chart-order > .co-pos.open .co-pos-grid {
+    grid-template: auto auto / auto auto auto;
+    align-items: center;
+    gap: 0 10px;
+  }
+  .chart-order > .co-pos.open .co-pos-head,
+  .chart-order > .co-pos.open .co-upnl {
+    grid-row: 1 / span 2;
+  }
+  .chart-order > .co-pos.open .co-upnl {
+    grid-column: 2;
+    font-size: calc(15px * var(--fs, 1));
+    line-height: 1.1;
+  }
+  .chart-order > .co-pos.open .co-upnl small {
+    display: block;
+  }
+  .chart-order > .co-pos.open .co-leg {
+    grid-column: 3;
+    grid-template-columns: 16px auto 1fr;
+    gap: 5px;
+    font-size: calc(11px * var(--fs, 1));
+    line-height: 16px;
+  }
+  .chart-order > .co-pos.open .co-actions button {
+    min-height: 0;
+    height: 32px;
+    padding: 0 7px;
+    white-space: nowrap;
+  }
+  /* the tiles sit at the right end */
+  .chart-order > .co-day {
+    margin-left: auto;
+  }
+  .chart-order > .co-sec.shut:not(.co-new, .co-pos) {
+    margin-block: -3px;
+    padding-block: 3px;
+    padding-right: 6px;
+    border-radius: 0 8px 8px 0;
+    cursor: pointer;
+  }
+  .chart-order > .co-sec.shut:not(.co-new, .co-pos):hover {
+    background: color-mix(in srgb, var(--text) 6%, transparent);
+  }
+  .chart-order > .co-sec.shut:not(.co-new, .co-pos) .co-sec-sum {
+    min-height: 32px;
+    font-size: calc(14px * var(--fs, 1));
+  }
+  .chart-order > .co-ideas.shut .co-sec-sum {
+    align-content: center;
+  }
+  .chart-order > .co-tools {
+    position: absolute;
+    top: 7px;
+    right: 8px;
+    flex-direction: row;
+    border-left: 0;
+    padding-left: 0;
+  }
+}
+.co-sec-sum .co-bar {
+  display: block;
+  width: 100%;
+  min-width: 80px;
+}
+/* the multi-chart's symbol picker sits beside the fold button */
+@media (min-width: 701px) {
+  .chart-order:not(.collapsed) > .co-tools + * {
+    padding-left: 0;
+    border-left: 0;
+  }
+  .chart-order:not(.collapsed):has(> .co-tools select) {
+    padding-right: 166px;
+  }
+}
+/* a position open: its line and the order's take the row, the tiles go on a thin line under it,
+   heading beside value */
+@media (min-width: 701px) and (max-width: 1699px) {
+  .chart-order:has(> .co-pos.open):not(:has(.co-odds.open)) {
+    row-gap: 4px;
+  }
+  .chart-order:has(> .co-pos.open):not(:has(.co-odds.open))::before {
+    content: "";
+    flex: 0 0 100%;
+    order: 1;
+    border-top: 1px solid var(--line);
+  }
+  .chart-order:has(> .co-pos.open) > :is(.co-day, .co-levels, .co-ideas) {
+    order: 2;
+  }
+  .chart-order:has(> .co-pos.open) > .co-day {
+    margin-left: 0;
+    padding-left: 0;
+    border-left: 0;
+  }
+  .chart-order:has(> .co-pos.open) > .co-sec.shut:not(.co-new, .co-pos) {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    max-width: none;
+    margin-block: 0;
+    padding-block: 0;
+  }
+  .chart-order:has(> .co-pos.open) > .co-sec.shut:not(.co-new, .co-pos) .co-h {
+    align-self: center;
+    margin: 0;
+  }
+  .chart-order:has(> .co-pos.open) > .co-sec.shut:not(.co-new, .co-pos) .co-sec-sum {
+    min-height: 22px;
+    font-size: calc(13px * var(--fs, 1));
+  }
+  .chart-order:has(> .co-pos.open) > .co-day.shut .co-bar {
+    display: none;
+  }
+}
+/* something is wrong with the live feed or a money agent: one line, only while it lasts */
+.live-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  font-weight: 600;
+}
+.live-status.bad {
+  background: var(--neg);
+  color: var(--on-neg);
+}
+.live-status.warn {
+  background: var(--warn);
+  color: var(--on-warn);
+}
+.live-status a {
+  color: inherit;
+  text-decoration: underline;
+  white-space: nowrap;
+}
+.live-status.floating {
+  position: fixed;
+  left: 50%;
+  bottom: 34px;
+  z-index: 60;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  padding: 8px 16px;
+  border-radius: 10px;
+  transform: translateX(-50%);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+}
+@media (max-width: 700px) {
+  .live-status.floating {
+    bottom: calc(110px + env(safe-area-inset-bottom));
+  }
+}
+.load-failed {
+  color: var(--warn);
 }

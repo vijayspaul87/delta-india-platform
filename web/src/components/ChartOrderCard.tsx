@@ -74,10 +74,18 @@ function Sec(props: {
     const v = store.get(key);
     return v === null ? props.defaultOpen : v === "1";
   });
+  const toggle = () => {
+    setOpen(!open);
+    store.set(key, open ? "0" : "1");
+  };
   return (
     <div
       className={`${props.className} co-sec ${open ? "open" : "shut"}`}
       data-testid={props.testId}
+      // folded, the whole tile opens it (its own buttons keep their job)
+      onClick={(e) => {
+        if (!open && !(e.target as HTMLElement).closest("button, a")) toggle();
+      }}
     >
       <button
         type="button"
@@ -85,10 +93,7 @@ function Sec(props: {
         aria-expanded={open}
         aria-label={`${open ? "Fold" : "Open"} ${props.title}`}
         title={open ? "Fold to one line" : "Open this section"}
-        onClick={() => {
-          setOpen(!open);
-          store.set(key, open ? "0" : "1");
-        }}
+        onClick={toggle}
       >
         {props.title} <span className="co-sec-caret">{open ? "◂" : "▸"}</span>
       </button>
@@ -671,7 +676,13 @@ export function ChartOrderCard({
               <b className={cls(upnl)}>{usd(upnl)}</b>
             </span>
           ) : (
-            <span className="muted">No position</span>
+            positions.data ? (
+              <span className="muted">No position</span>
+            ) : (
+              <span className="warn">
+                {positions.error ? "Position not loaded" : "Loading…"}
+              </span>
+            )
           )}
           <span>
             <span className="muted">Realized today</span>{" "}
@@ -745,7 +756,7 @@ export function ChartOrderCard({
               </span>{" "}
               <b>{fmt(lots, 0)}</b>{" "}
               <span className={`co-upnl-sum ${cls(upnl)}`}>{usd(upnl)}</span>
-              {!slOrder && <b className="warn"> no SL</b>}
+              {orders.data && !slOrder && <b className="warn"> no SL</b>}
             </>
           }
         >
@@ -767,7 +778,7 @@ export function ChartOrderCard({
                   </span>
                 </>
               ) : (
-                <b className="warn">none</b>
+                <b className="warn">{orders.data ? "none" : "not loaded"}</b>
               )}
             </div>
             <div
@@ -789,7 +800,7 @@ export function ChartOrderCard({
                   </span>
                 </>
               ) : (
-                <b className="warn">none</b>
+                <b className="warn">{orders.data ? "none" : "not loaded"}</b>
               )}
             </div>
           </div>
@@ -833,7 +844,18 @@ export function ChartOrderCard({
       ) : (
         <div className="co-none">
           <div className="co-h">Position</div>
-          <p className="muted small">No {sym} position.</p>
+          {positions.data ? (
+            <p className="muted small">No {sym} position.</p>
+          ) : positions.error ? (
+            <p className="warn small" role="alert">
+              Couldn't load your position.{" "}
+              <button type="button" className="link" onClick={positions.reload}>
+                Try again
+              </button>
+            </p>
+          ) : (
+            <p className="muted small">Loading…</p>
+          )}
         </div>
       )}
 
@@ -981,6 +1003,13 @@ export function ChartOrderCard({
               title={`Lost today ${usd(-loss.used)} of the ${usd(loss.cap).replace("+", "")} limit`}
             >
               <b>${fmt(loss.left)}</b> <span className="muted">left</span>
+              <span className="co-bar" aria-hidden="true">
+                <span
+                  style={{
+                    width: `${Math.min(100, (loss.used / loss.cap) * 100)}%`,
+                  }}
+                />
+              </span>
             </span>
           ) : (
             <span className="muted">none set</span>

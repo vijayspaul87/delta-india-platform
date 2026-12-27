@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Origin } from "../components/Origin";
 import { del, patch, type IntentResult, type Order, type Product } from "../api";
-import { Card, Empty, ErrorText, Modal, toast } from "../components/ui";
+import { Card, ErrorText, Modal, NoRows, OldRows, toast } from "../components/ui";
 import { fmt, price, time } from "../format";
 import { useAction, useQuery } from "../hooks";
 
@@ -32,7 +32,8 @@ export function Orders() {
         ) : undefined
       }
     >
-      <ErrorText error={orders.error ?? a.error} />
+      <OldRows q={orders} what="your open orders" />
+      <ErrorText error={a.error} />
       {orders.data?.length ? (
         <div className="scroll">
           <table>
@@ -83,7 +84,9 @@ export function Orders() {
           <p className="muted small">Take-profit / stop-loss legs of a bracket are stop orders here: modify their trigger price.</p>
         </div>
       ) : (
-        <Empty>No open orders.</Empty>
+        <NoRows q={orders} what="your open orders">
+          No open orders.
+        </NoRows>
       )}
       {edit && <ModifyDialog order={edit} onClose={() => setEdit(null)} />}
       {cancelAll && <CancelAllDialog symbols={[...new Set(orders.data?.map((o) => o.symbol))]} onClose={() => setCancelAll(false)} />}

@@ -90,6 +90,39 @@ export function Empty({ children }: { children: ReactNode }) {
   return <p className="muted empty">{children}</p>;
 }
 
+/** What a list says when it has no rows to draw. "None" only when the server said so: a list that
+ * failed to load, or is still loading, must never read as empty. */
+export function NoRows({
+  q,
+  what,
+  children,
+}: {
+  q: { data: unknown; error: string | null; reload: () => void };
+  /** "your positions": reads after "Couldn't load" */
+  what: string;
+  children: ReactNode;
+}) {
+  if (q.data !== undefined) return <Empty>{children}</Empty>;
+  if (!q.error) return <Empty>Loading…</Empty>;
+  return (
+    <p className="load-failed" role="alert">
+      Couldn't load {what}. This does not mean there are none.{" "}
+      <button type="button" className="small" onClick={q.reload}>
+        Try again
+      </button>
+    </p>
+  );
+}
+
+/** Over a list whose refresh failed: the rows are the last good answer. */
+export function OldRows({ q, what }: { q: { data: unknown; error: string | null }; what: string }) {
+  return q.error && q.data !== undefined ? (
+    <p className="load-failed" role="alert">
+      Couldn't refresh {what}: this is the last answer.
+    </p>
+  ) : null;
+}
+
 export function Tabs<T extends string>({
   tabs,
   value,

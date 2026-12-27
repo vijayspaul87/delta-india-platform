@@ -21,6 +21,9 @@ export interface LiveEvent {
 
 export interface LiveState {
   connected: boolean;
+  /** when `connected` last changed, and when any price last arrived (this device's clock, ms) */
+  since: number;
+  priceAt: number | null;
   kill: KillState | null;
   health: AgentHealth;
   marks: Record<string, { price: number; ts: number }>;
@@ -38,6 +41,8 @@ const TOPICS: Record<string, Topic[]> = {
 export function initialState(): LiveState {
   return {
     connected: false,
+    since: Date.now(),
+    priceAt: null,
     kill: null,
     health: {},
     marks: {},
@@ -75,7 +80,7 @@ export function reduce(s: LiveState, msg: Record<string, unknown>): LiveState {
         const price = Number(e.data.price);
         if (!Number.isFinite(price)) return s;
         const ts = Number(e.data.ts_us ?? 0) / 1e6 || Date.now() / 1000;
-        return { ...s, marks: { ...s.marks, [sym]: { price, ts } } };
+        return { ...s, priceAt: Date.now(), marks: { ...s.marks, [sym]: { price, ts } } };
       }
       const topics = [...(TOPICS[e.stream] ?? [])];
       let kill = s.kill;
@@ -163,7 +168,7 @@ class Live {
     let pinger: ReturnType<typeof setInterval> | null = null;
     ws.onopen = () => {
       this.retry = 0;
-      this.set({ ...this.state, connected: true });
+      this.set({ ...this.state, connected: true, since: Date.now() });
       this.sendCandleSubs();
       pinger = setInterval(
         () => ws.readyState === WebSocket.OPEN && ws.send("ping"),
@@ -203,7 +208,13 @@ class Live {
       this.ws = null;
       // the marks go with the connection: a price from before the drop must not be used for
       // an order's stop and target (the screens fall back to the fresh quote)
-      this.set({ ...this.state, connected: false, marks: {} });
+      this.set({
+        ...this.state,
+        // a failed retry is still the same outage
+        since: this.state.connected ? Date.now() : this.state.since,
+        connected: false,
+        marks: {},
+      });
       if (!this.wanted) return;
       if (ev.code === 4401) {
         // often only this connection's login is old (another tab renewed it): the login page

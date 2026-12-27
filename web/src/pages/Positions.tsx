@@ -13,7 +13,7 @@ import {
   type Product,
 } from "../api";
 import { liqDistancePct, protection, unrealizedPnl } from "../calc";
-import { Card, Empty, ErrorText, Modal, toast } from "../components/ui";
+import { Card, ErrorText, Modal, NoRows, OldRows, toast } from "../components/ui";
 import { duration, fmt, pnlClass, price, signed, time } from "../format";
 import { useAction, useQuery } from "../hooks";
 import { Link } from "../router";
@@ -65,7 +65,8 @@ export function Positions() {
         ) : undefined
       }
     >
-      <ErrorText error={positions.error ?? act.error} />
+      <OldRows q={positions} what="your positions" />
+      <ErrorText error={act.error} />
       {positions.data?.length ? (
         <div className="scroll">
           <table>
@@ -254,7 +255,9 @@ export function Positions() {
           </p>
         </div>
       ) : (
-        <Empty>No open positions.</Empty>
+        <NoRows q={positions} what="your positions">
+          No open positions.
+        </NoRows>
       )}
       {close && <CloseDialog target={close} onClose={() => setClose(null)} />}
       <RecentlyClosed />
@@ -281,7 +284,9 @@ function RecentlyClosed() {
         )}
       </h4>
       {rows.length === 0 ? (
-        <Empty>No closed positions yet.</Empty>
+        <NoRows q={q} what="your closed positions">
+          No closed positions yet.
+        </NoRows>
       ) : (
         <div className="scroll">
           <table>

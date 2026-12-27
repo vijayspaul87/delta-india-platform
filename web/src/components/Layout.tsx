@@ -13,6 +13,7 @@ import { JarvisHeadsUp } from "./JarvisHeadsUp";
 import { JarvisAnywhere } from "./JarvisAnywhere";
 import { ICONS } from "./icons";
 import { KillSwitch } from "./KillSwitch";
+import { LiveStatus } from "./LiveStatus";
 import { LogoMark, Wordmark } from "./Logo";
 import { MindsetTicker } from "./Mindset";
 
@@ -147,6 +148,7 @@ export function Layout({
           LIVE · REAL MONEY on Delta Exchange India · every order is real
         </div>
       )}
+      <LiveStatus />
       {kill && (
         <div className="banner danger" role="alert">
           Kill switch is active: only cancels and reduce-only closes are

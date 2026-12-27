@@ -6,7 +6,7 @@ import { unrealizedPnl } from "../calc";
 import { Inr } from "../components/Inr";
 import { BotLeaderboard } from "../components/BotLeaderboard";
 import { CriticalNews, EconCalendar } from "../components/MarketNews";
-import { Badge, Card, Empty, ErrorText, Tabs } from "../components/ui";
+import { Badge, Card, ErrorText, NoRows, OldRows, Tabs } from "../components/ui";
 import { ago, fmt, pnlClass, price, signed, time } from "../format";
 import { useNow, useQuery } from "../hooks";
 import { Link } from "../router";
@@ -91,6 +91,7 @@ export function Dashboard() {
         title="Open positions"
         actions={<Link to="/positions">All positions →</Link>}
       >
+        <OldRows q={positions} what="your positions" />
         {positions.data?.length ? (
           <table>
             <thead>
@@ -124,7 +125,9 @@ export function Dashboard() {
             </tbody>
           </table>
         ) : (
-          <Empty>No open positions.</Empty>
+          <NoRows q={positions} what="your positions">
+            No open positions.
+          </NoRows>
         )}
       </Card>
 
@@ -150,7 +153,9 @@ export function Dashboard() {
             ))}
           </ul>
         ) : (
-          <Empty>No alerts yet.</Empty>
+          <NoRows q={alerts} what="the alerts">
+            No alerts yet.
+          </NoRows>
         )}
       </Card>
 
@@ -169,7 +174,9 @@ export function Dashboard() {
             ))}
           </ul>
         ) : (
-          <Empty>None.</Empty>
+          <NoRows q={rejects} what="the refused orders">
+            None.
+          </NoRows>
         )}
       </Card>
     </div>
