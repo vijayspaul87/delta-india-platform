@@ -22,8 +22,11 @@ test("positions that fail to load never read as none, and Try again brings them 
   await expect(card).toContainText("Couldn't load your position.");
   await expect(card).not.toContainText("No BTCUSD position");
   expect(blocked).toBeGreaterThan(3);
+  // back only once the button is pressed: the page's own refresh could bring it back first
+  await card.getByRole("button", { name: "Try again" }).hover();
+  await page.mouse.down();
   down = false;
-  await card.getByRole("button", { name: "Try again" }).click();
+  await page.mouse.up();
   await expect(card).toContainText("No BTCUSD position");
 });
 
