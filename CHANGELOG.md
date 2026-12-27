@@ -8,6 +8,8 @@
   the 4h trend: how many would have hit the target or the stop, R and dollars, and a verdict from 20 finished ideas.
   Also with one trade per symbol at a time, since many overlap. Past ideas are filled in for 90 days back.
 - **Recent ideas**: instead of "alert only", what each one would have made; an alert folded into a stronger one says so.
+- **Dashboard, "Missed ideas"**: a small card with the total, one trade at a time, the best and worst type and the last
+  three; "All ideas" opens the table (`/bot?tab=ideas`).
 - Jarvis: `missed_ideas` ("what did I miss"), answered without the AI.
 
 ### Fixed

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { headline, type Missed } from "./missedIdeas";
+import { bestAndWorst, headline, type Missed } from "./missedIdeas";
 import { filterIdeas, ideaTotals, type Idea } from "./components/IdeasPanel";
 
 const idea = (paper: Idea["paper"], type = "confluence", strong = false): Idea => ({
@@ -47,5 +47,12 @@ describe("missed ideas", () => {
     expect(headline(m(3, 5))).toBe("3 of 5 missed ideas have finished: 1 would have hit the target, 2 the stop.");
     expect(headline(m(0, 5))).toContain("none finished yet");
     expect(headline(m(0, 0))).toContain("No missed ideas");
+  });
+  it("names the best and worst type, not the trend rows", () => {
+    const g = (key: string, total_r: number, closed = 1) => ({ key, total_r, closed });
+    const x = { groups: [g("missed_retest", -1), g("frvp_poc", 2), g("with_trend", 9), g("missed_near", 5, 0)] } as unknown as Missed;
+    expect(bestAndWorst(x).best?.key).toBe("frvp_poc");
+    expect(bestAndWorst(x).worst?.key).toBe("missed_retest");
+    expect(bestAndWorst(undefined)).toEqual({ best: undefined, worst: undefined });
   });
 });

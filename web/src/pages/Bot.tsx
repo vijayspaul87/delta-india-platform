@@ -769,7 +769,10 @@ const BOT_TABS = [
 export function BotPage() {
   const q = useQuery<BotStatus>("/bot?limit=200", { pollMs: 30_000 });
   const b = q.data;
-  const [tab, setTab] = useState<(typeof BOT_TABS)[number][0]>("overview");
+  const [tab, setTab] = useState<(typeof BOT_TABS)[number][0]>(
+    // /bot?tab=ideas opens that tab
+    () => BOT_TABS.find(([t]) => t === new URLSearchParams(location.search).get("tab"))?.[0] ?? "overview",
+  );
   return (
     <>
       <Tabs tabs={BOT_TABS} value={tab} onChange={setTab} />

@@ -2233,3 +2233,16 @@ test("leaderboard: which symbol each strategy traded, and the size the P&L is at
   await expect(card.getByTestId("paper-size")).toContainText("BTC 1,000 lots");
   await expect(card.getByTestId("paper-size")).toContainText("gold 10,000 lots");
 });
+
+test("dashboard: the missed ideas card, and its link to the whole table", async ({ page }) => {
+  const errs = watchErrors(page);
+  await login(page);
+  const card = page.getByTestId("missed-card");
+  await expect(card).toContainText("2 of 2 missed ideas have finished");
+  await expect(card).toContainText("If you took them all+0.76R");
+  await expect(card).toContainText("Best type: False break +1.93R · worst: Retest −1.17R");
+  await expect(card.locator("li")).toHaveCount(2);
+  await page.getByRole("link", { name: "All ideas →" }).click();
+  await expect(page.getByTestId("missed-ideas")).toBeVisible();
+  errs.check();
+});

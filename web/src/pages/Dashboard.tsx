@@ -5,6 +5,7 @@ import type { AlertRow, Dec, Intent, Pnl, Position, Product } from "../api";
 import { unrealizedPnl } from "../calc";
 import { Inr } from "../components/Inr";
 import { BotLeaderboard } from "../components/BotLeaderboard";
+import { MissedIdeasCard } from "../components/MissedIdeasCard";
 import { CriticalNews, EconCalendar } from "../components/MarketNews";
 import { Badge, Card, ErrorText, NoRows, OldRows, Tabs } from "../components/ui";
 import { ago, fmt, pnlClass, price, signed, time } from "../format";
@@ -137,6 +138,7 @@ export function Dashboard() {
       </div>
       <BotLeaderboard compact />
       <BotCard />
+      <MissedIdeasCard />
       <AgentHealthCard />
 
       <Card

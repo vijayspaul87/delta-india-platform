@@ -56,3 +56,11 @@ export function headline(m: Missed): string {
   if (!t.closed) return `${t.ideas} missed ideas, none finished yet.`;
   return `${t.closed} of ${t.ideas} missed ideas have finished: ${t.target} would have hit the target, ${t.stop} the stop.`;
 }
+
+/** The idea types (not the trend rows) that did best and worst; worst only when it is another one. */
+export function bestAndWorst(m?: Missed): { best?: MissedGroup; worst?: MissedGroup } {
+  const g = (m?.groups ?? [])
+    .filter((x) => x.closed > 0 && !["with_trend", "against_trend", "confluence_strong"].includes(x.key))
+    .sort((a, b) => b.total_r - a.total_r);
+  return { best: g[0], worst: g.length > 1 ? g[g.length - 1] : undefined };
+}

@@ -40,7 +40,7 @@ test("LONG, SHORT and the Ask window: readable, easy to press, grows from its bu
   expect(grew?.[2]).toContain("240");
   // the dashboard: the leaderboard's filters share one line, no button lost
   await page.goto("/app/");
-  const tabs = page.locator("header.stacked [role=tab]");
+  const tabs = page.locator(".card:has([data-testid=bot-leaderboard]) header.stacked [role=tab]");
   await expect(tabs).toHaveCount(8);
   // polled: the row settles once the page's font is in
   const lines = () => tabs.evaluateAll((els) => new Set(els.map((e) => Math.round(e.getBoundingClientRect().y))).size);
