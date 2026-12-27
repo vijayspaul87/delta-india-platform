@@ -6,7 +6,7 @@
 // and target when asked for a call: a suggestion, it places nothing. The talk stays for the
 // browser tab (sessionStorage); every answer is also on the Jarvis screen. On a page without a
 // chart it is a general question; a screen command ("open gold 1 hour chart") runs at once.
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { ApiError, get, post } from "../api";
 import { commandFrom, parseCommand, runCommand, type Command, type ScreenFields } from "../commands";
 import { langOfText } from "../indic";
@@ -129,12 +129,15 @@ export function ChartChat({
   chart: at,
   launch,
   onLaunch,
+  toggle,
 }: {
   /** the chart on the page, if it has one */
   chart: { symbol: string; res: string } | null;
   /** show the Ask button (the dock is open) */
   launch: boolean;
   onLaunch: () => void;
+  /** set to a function that opens / closes the window from the button at that place (Dock.tsx) */
+  toggle: RefObject<((from: DOMRect) => void) | null>;
 }) {
   const [open, setOpen] = useState(
     () => localStorage.getItem(OPEN_KEY) === "1",
@@ -176,6 +179,13 @@ export function ChartChat({
     setOpen(v);
     localStorage.setItem(OPEN_KEY, v ? "1" : "0");
   };
+  useEffect(() => {
+    toggle.current = (r) => {
+      if (open && small) return setSmall(false);
+      if (!open) from.current = r;
+      show(!open);
+    };
+  });
 
   const update = (fn: (m: Msg[]) => Msg[]) =>
     setMsgs((cur) => {
@@ -352,7 +362,7 @@ export function ChartChat({
           onLaunch();
         }}
       >
-        💬 Ask
+        💬 {at ? "Ask about this chart" : "Ask"}
       </button>
     );
 

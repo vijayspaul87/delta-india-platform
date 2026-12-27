@@ -2182,8 +2182,9 @@ test("ask window: Claude's answer says so, and the app's own reading steps in wh
   // the full-screen chart and the multi-chart window have it in their top line too
   for (const path of ["/app/chart/BTCUSD?res=7m", "/app/multichart/full", "/app/trade/BTCUSD"]) {
     await page.goto(path);
-    await expect(show).toBeVisible();
-    expect((await show.boundingBox())!.y, path).toBeLessThan(60);
+    const btn = page.locator(".dock-btn"); // a menu on a full-screen chart, else straight to Ask
+    await expect(btn).toBeVisible();
+    expect((await btn.boundingBox())!.y, path).toBeLessThan(60);
     // and it never pushes KILL SWITCH off the top line on a laptop
     // (letters wider than ours too: another computer's font)
     for (const [width, spacing] of [1100, 1280, 1366, 1440, 1600].flatMap((w) => [[w, ""], [w, "1.2px"]] as const)) {

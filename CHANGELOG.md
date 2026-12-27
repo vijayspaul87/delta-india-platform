@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed (Ask shown twice)
+- On a page without a chart, the Ask button opened a menu with a second Ask and a second Claude usage pill over the
+  LIVE bar. One tap now opens the Ask window, another closes it. On a chart the menu has Explain and "Ask about this
+  chart"; the usage shows there only when the page doesn't show it already. Narrower computers have it in the Mindset row.
+
 ### Fixed (bot card amounts)
 - Dashboard, Trading bots: a long amount ("−$2,789.97") broke after its minus and ran out of its box. Each box is
   now as wide as its amount.

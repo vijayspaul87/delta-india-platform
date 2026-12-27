@@ -1,5 +1,6 @@
-// One small button on every page (beside the time on a computer, bottom right on a phone): tap it and Explain (on a chart), Ask and
-// the AI usage pop out of it; pick one, tap elsewhere or press Escape and they tuck away
+// One small button on every page (beside the time on a computer, bottom right on a phone). On a
+// page without a chart it opens the Ask window at once (a menu would hold only a second Ask). On
+// a chart, Explain and Ask (and the AI usage, unless the page shows it already) pop out; pick one, tap elsewhere or press Escape and they tuck away
 // again, so nothing covers the chart. The Explain and Ask windows themselves stay open until
 // closed. A chart on the page says which one it is (setDockChart); without one, Ask is a
 // general question to Jarvis.
@@ -48,6 +49,8 @@ export function Dock() {
   const corner = where === "corner";
   const [at, setAt] = useState<CSSProperties>({}); // under the button in the top bar
   const place = dockPlace(path);
+  const chat = useRef<((from: DOMRect) => void) | null>(null);
+  const [usage, setUsage] = useState(false); // the page shows no AI usage of its own
 
   useEffect(() => {
     if (!open) return;
@@ -67,6 +70,8 @@ export function Dock() {
   if (!place) return null;
   const toggle = () => {
     const r = btn.current?.getBoundingClientRect();
+    if (!c && r) return chat.current?.(r);
+    setUsage(![...document.querySelectorAll(".ai-spend:not(.floating)")].some((e) => e.getClientRects().length));
     if (r)
       setAt({
         "--dock-top": `${Math.round(r.bottom + 6)}px`,
@@ -79,12 +84,12 @@ export function Dock() {
       ref={btn}
       type="button"
       className={`dock-btn${corner ? "" : " primary dock-btn-top"}`}
-      aria-label={open ? "Hide the Jarvis buttons" : "Show the Jarvis buttons"}
-      aria-expanded={open}
-      title={c ? "Explain this chart, ask Jarvis, AI usage" : "Ask Jarvis, AI usage"}
+      aria-label={!c ? "Ask Jarvis" : open ? "Hide the Jarvis buttons" : "Show the Jarvis buttons"}
+      aria-expanded={c ? open : undefined}
+      title={c ? "Explain this chart, ask Jarvis, AI usage" : "Ask Jarvis"}
       onClick={toggle}
     >
-      {!corner ? "💬 Ask ▾" : open ? "×" : "💬"}
+      {!corner ? (c ? "💬 Ask ▾" : "💬 Ask") : open ? "×" : "💬"}
     </button>
   );
   return (
@@ -94,9 +99,9 @@ export function Dock() {
       style={corner ? undefined : at}
       data-testid="dock"
     >
-      {open && <AiSpend floating />}
+      {c && open && usage && <AiSpend floating />}
       {c && <ChartStory symbol={c.symbol} res={c.res} launch={open} onLaunch={tuck} />}
-      <ChartChat chart={c} launch={open} onLaunch={tuck} />
+      <ChartChat chart={c} launch={!!c && open} onLaunch={tuck} toggle={chat} />
       {where === "corner" ? button : where && createPortal(button, where)}
     </div>
   );

@@ -42,16 +42,40 @@ test("LONG, SHORT and the Ask window: readable, easy to press, grows from its bu
   await page.goto("/app/");
   const tabs = page.locator("header.stacked [role=tab]");
   await expect(tabs).toHaveCount(8);
-  const ys = await tabs.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().y)));
-  expect(new Set(ys).size).toBe(1);
+  // polled: the row settles once the page's font is in
+  const lines = () => tabs.evaluateAll((els) => new Set(els.map((e) => Math.round(e.getBoundingClientRect().y))).size);
+  await expect.poll(lines).toBe(1);
 });
 
 test("the Ask window opens at once when the computer asks for less motion", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await login(page);
-  await page.getByRole("button", { name: "Show the Jarvis buttons" }).click();
-  await page.getByRole("button", { name: "Ask Jarvis", exact: true }).click();
+  await page.getByRole("button", { name: "Ask Jarvis", exact: true }).click(); // no chart: at once
   const chat = page.getByTestId("chart-chat");
   await expect(chat).toBeVisible();
   expect(await chat.evaluate((e) => e.getAnimations().length)).toBe(0);
+});
+
+test("one Ask button and one Claude usage pill, whatever the width", async ({ page }) => {
+  await login(page);
+  const ask = page.getByRole("button", { name: "Ask Jarvis", exact: true });
+  const seen = () =>
+    page.evaluate(() => [...document.querySelectorAll(".ai-spend")].filter((e) => e.getClientRects().length).length);
+  for (const width of [1440, 1200, 900]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/app/");
+    await expect.poll(seen, `${width}`).toBe(1);
+    await ask.click(); // no menu in between: the window opens, and nothing doubles
+    await expect(page.getByTestId("chart-chat")).toBeVisible();
+    await expect(page.locator("button", { hasText: "💬" })).toHaveCount(1);
+    expect(await seen(), `${width}`).toBe(1);
+    await ask.click(); // again: it closes
+    await expect(page.getByTestId("chart-chat")).toHaveCount(0);
+  }
+  // a chart has two choices, so there the button opens a menu; the usage is still shown once
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto("/app/chart/BTCUSD?res=15m");
+  await page.getByRole("button", { name: "Show the Jarvis buttons" }).click();
+  await expect(page.getByRole("button", { name: "Ask Jarvis about this chart" })).toBeVisible();
+  await expect.poll(seen).toBe(1);
 });

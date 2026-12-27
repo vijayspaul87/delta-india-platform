@@ -5494,7 +5494,7 @@ a.tap {
   }
 }
 @media (min-width: 801px) and (max-width: 1399px) {
-  header.top .ai-spend.top, /* it is in the Ask menu too */
+  header.top .ai-spend.top, /* at the start of the Mindset row instead */
   :is(header.top, .full-strip) .clock-date {
     display: none;
   }
@@ -5865,7 +5865,7 @@ header.top .clock,
     display: none;
   }
 }
-/* phones: at the start of the Mindset row instead (the top bar's copy gives way there) */
+/* phones and narrower computers: at the start of the Mindset row instead (the top bar's copy gives way there) */
 .ai-spend.row {
   display: none;
   flex: none;
@@ -5873,7 +5873,7 @@ header.top .clock,
   margin: 0 6px 0 4px;
   font-size: calc(11px * var(--fs, 1));
 }
-@media (max-width: 600px) {
+@media (max-width: 600px), (min-width: 801px) and (max-width: 1399px) {
   .ai-spend.row {
     display: inline-flex;
   }

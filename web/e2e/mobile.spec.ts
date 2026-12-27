@@ -923,8 +923,9 @@ test("Explain / Ask pop out of one small button on every page and tuck away agai
   // the other pages: the same button, clear of the tab bar and the Long / Short buttons
   for (const path of ["/app/", "/app/bot", "/app/trade/BTCUSD", "/app/multichart", "/app/multichart/full"]) {
     await page.goto(path);
-    await expect(show, path).toBeVisible();
-    const b = (await show.boundingBox())!;
+    const btn = page.locator(".dock-btn"); // a menu on a full-screen chart, else straight to Ask
+    await expect(btn, path).toBeVisible();
+    const b = (await btn.boundingBox())!;
     expect(
       await page.evaluate(([x, y]) => !!document.elementFromPoint(x!, y!)?.closest(".dock"), [b.x + 23, b.y + b.height - 3]),
       path,
@@ -936,8 +937,7 @@ test("Explain / Ask pop out of one small button on every page and tuck away agai
   }
   // without a chart: a general question; "open positions page" is done at once
   await page.goto("/app/");
-  await show.click();
-  await ask.click();
+  await ask.click(); // no menu in between
   const chat = page.getByTestId("chart-chat");
   await chat.getByLabel("Your question to Jarvis").fill("open positions page");
   await chat.getByRole("button", { name: "Send" }).click();
@@ -947,5 +947,5 @@ test("Explain / Ask pop out of one small button on every page and tuck away agai
   // the Jarvis page is Jarvis: no button
   await page.goto("/app/jarvis");
   await expect(page.getByRole("button", { name: "Kill switch" }).first()).toBeVisible();
-  await expect(show).toHaveCount(0);
+  await expect(page.locator(".dock-btn")).toHaveCount(0);
 });
