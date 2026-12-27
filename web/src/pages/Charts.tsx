@@ -98,6 +98,7 @@ import { decimalsOf, num, pct, price } from "../format";
 import { KillSwitch } from "../components/KillSwitch";
 import { useMark, useQuery } from "../hooks";
 import { Clock } from "../components/Clock";
+import { DockSlot } from "../components/DockSlot";
 import { ChartOrderCard, PositionPnl, TodayPnl } from "../components/ChartOrderCard";
 import { useIsPhone } from "./QuickTrade";
 import { collectLevels, type Level } from "../levels";
@@ -440,6 +441,7 @@ function FullStrip({
       <span className="full-stat full-extra muted">
         H {price(q?.high_24h, tick)} · L {price(q?.low_24h, tick)}
       </span>
+      <DockSlot />
       <Clock />
       {/* always in reach: this tab has no app header */}
       <KillSwitch />

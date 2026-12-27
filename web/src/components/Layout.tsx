@@ -8,6 +8,7 @@ import { TextSizePick } from "./TextSize";
 import { THEMES, setTheme, useTheme, type Theme } from "../theme";
 import { AiSpend } from "./AiSpend";
 import { Clock } from "./Clock";
+import { DockSlot } from "./DockSlot";
 import { JarvisHeadsUp } from "./JarvisHeadsUp";
 import { JarvisAnywhere } from "./JarvisAnywhere";
 import { ICONS } from "./icons";
@@ -108,6 +109,7 @@ export function Layout({
         />
         <span className="spacer" />
         <AiSpend top />
+        {path !== "/jarvis" && <DockSlot />}
         <Clock className="top-clock" />
         <Link
           to="/"

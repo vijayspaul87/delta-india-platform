@@ -3,7 +3,7 @@
 - Users are created from the server shell (`python -m api.admin add-user`), never by sign-up.
 - Login: TOTP (authenticator app) or passkey (WebAuthn). Passkeys are added from a
   logged-in session after a step-up.
-- Sessions: opaque random tokens; only their SHA-256 is stored. Idle timeout (15 min) and
+- Sessions: opaque random tokens; only their SHA-256 is stored. Idle timeout (1 h) and
   absolute lifetime (12 h). A separate refresh token (httpOnly cookie scoped to
   /auth/refresh) is rotated on every use; reusing an old refresh token revokes the session.
 - Step-up: a fresh TOTP/passkey check, valid a few minutes, required for sensitive actions.

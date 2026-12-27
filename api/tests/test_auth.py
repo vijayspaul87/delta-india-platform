@@ -54,7 +54,10 @@ async def test_new_device_alert_once(api, bus):
 async def test_idle_timeout_and_logout(api):
     await api.create_user()
     await api.login()
-    await api.pool.execute("UPDATE sessions SET last_seen = now() - interval '16 minutes'")
+    # an hour without use, not less
+    await api.pool.execute("UPDATE sessions SET last_seen = now() - interval '58 minutes'")
+    assert (await api.req("GET", "/auth/me")).status_code == 200
+    await api.pool.execute("UPDATE sessions SET last_seen = now() - interval '61 minutes'")
     assert (await api.req("GET", "/auth/me")).status_code == 401
     await api.login()
     assert (await api.req("POST", "/auth/logout")).status_code == 200

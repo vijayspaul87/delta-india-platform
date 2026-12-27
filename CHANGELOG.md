@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Changed (stays logged in for an hour)
+- The app now locks after **1 hour** without a click or key, not 15 minutes, and then asks for your login.
+  Using any open tab keeps the others unlocked too. After 12 hours you log in again, as before. On a server
+  set up earlier, set `API_SESSION_IDLE_MIN=60` in its `.env`.
+
 ### Fixed (Ask answers with Claude)
 - **The Ask window now goes to Claude.** "Buy or sell now?" was caught by a free rule that answered with a
   status text about Claude's signals, and the window put a green BUY badge on it. That was not a call.
@@ -10,7 +15,8 @@
 - Each answer says who wrote it: **Claude** or **app data, no AI**. If Claude is off, the plan is used up or
   it takes too long, you get the app's own chart reading, and it says why.
 - The BUY / SELL / WAIT badge shows only for a real call, not when a text just names the choices.
-- On a computer the 💬 button and its windows are in the bottom **left** corner; phones keep the right.
+- On a computer the button is now **💬 Ask** in the top bar beside the time, and Explain / Ask drop down from
+  it; phones keep the corner button.
   The windows are solid now, so prices behind them don't show through.
 
 ### Fixed (the phone's full-screen chart)

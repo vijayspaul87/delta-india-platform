@@ -119,7 +119,7 @@ class Settings(BaseSettings):
     api_origin: str = "http://localhost:8000"  # browser origin (scheme://host[:port]) for WebAuthn
     api_rp_id: str = "localhost"  # WebAuthn relying party id = the domain, no scheme/port
     api_cookie_secure: bool = True  # browsers and curl treat http://localhost as secure
-    api_session_idle_min: int = Field(default=15, ge=1)
+    api_session_idle_min: int = Field(default=60, ge=1)  # no click or key this long -> lock
     api_session_max_h: int = Field(default=12, ge=1)
     api_refresh_days: int = Field(default=7, ge=1)
     api_stepup_min: int = Field(default=5, ge=1)

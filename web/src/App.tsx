@@ -122,7 +122,7 @@ export function App() {
     return () => setAuthLostHandler(null);
   }, [load]);
 
-  const idleMin = boot.state === "in" ? boot.cfg.session_idle_min : 15;
+  const idleMin = boot.state === "in" ? boot.cfg.session_idle_min : 60;
   const { locked, unlock } = useIdleLock(boot.state === "in", idleMin);
 
   useEffect(() => {

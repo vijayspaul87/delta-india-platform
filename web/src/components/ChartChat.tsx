@@ -112,9 +112,10 @@ function startPos(): Pos {
   } catch {
     /* fall through to the corner */
   }
-  // beside its button: bottom left on a computer, bottom right on a phone
-  const edge = document.querySelector("nav.nav, .chart-rail")?.getBoundingClientRect().right ?? 0;
-  return { x: vw > 800 ? edge + 8 : Math.max(vw - w - 16, 8), y: Math.max(vh - h - 60, 8) };
+  // under its button: in the top bar on a computer, bottom right on a phone
+  const b = document.querySelector(".dock-btn-top")?.getBoundingClientRect();
+  if (b) return { x: Math.max(b.right - w, 8), y: b.bottom + 6 };
+  return { x: Math.max(vw - w - 16, 8), y: Math.max(vh - h - 60, 8) };
 }
 
 function nowHm(): string {

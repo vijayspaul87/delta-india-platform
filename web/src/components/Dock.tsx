@@ -1,13 +1,15 @@
-// One small button in the bottom corner of every page (left on a computer, right on a phone): tap it and Explain (on a chart), Ask and
-// the AI usage pop out above it; pick one, tap elsewhere or press Escape and they tuck away
+// One small button on every page (beside the time on a computer, bottom right on a phone): tap it and Explain (on a chart), Ask and
+// the AI usage pop out of it; pick one, tap elsewhere or press Escape and they tuck away
 // again, so nothing covers the chart. The Explain and Ask windows themselves stay open until
 // closed. A chart on the page says which one it is (setDockChart); without one, Ask is a
 // general question to Jarvis.
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type CSSProperties, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { usePath } from "../router";
 import { AiSpend } from "./AiSpend";
 import { ChartChat } from "./ChartChat";
 import { ChartStory } from "./ChartStory";
+import { useDockSlot } from "./DockSlot";
 
 export type DockChart = { symbol: string; res: string };
 
@@ -41,12 +43,17 @@ export function Dock() {
   const open = openOn === path;
   const tuck = () => setOpenOn(null);
   const box = useRef<HTMLDivElement>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+  const where = useDockSlot();
+  const corner = where === "corner";
+  const [at, setAt] = useState<CSSProperties>({}); // under the button in the top bar
   const place = dockPlace(path);
 
   useEffect(() => {
     if (!open) return;
     const away = (e: PointerEvent) => {
-      if (!box.current?.contains(e.target as Node)) setOpenOn(null);
+      const t = e.target as Node;
+      if (!box.current?.contains(t) && !btn.current?.contains(t)) setOpenOn(null);
     };
     const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpenOn(null);
     document.addEventListener("pointerdown", away);
@@ -58,21 +65,39 @@ export function Dock() {
   }, [open]);
 
   if (!place) return null;
+  const toggle = () => {
+    const r = btn.current?.getBoundingClientRect();
+    if (r)
+      setAt({
+        "--dock-top": `${Math.round(r.bottom + 6)}px`,
+        "--dock-right": `${Math.round(window.innerWidth - r.right)}px`,
+      } as CSSProperties);
+    setOpenOn(open ? null : path);
+  };
+  const button = (
+    <button
+      ref={btn}
+      type="button"
+      className={`dock-btn${corner ? "" : " primary dock-btn-top"}`}
+      aria-label={open ? "Hide the Jarvis buttons" : "Show the Jarvis buttons"}
+      aria-expanded={open}
+      title={c ? "Explain this chart, ask Jarvis, AI usage" : "Ask Jarvis, AI usage"}
+      onClick={toggle}
+    >
+      {!corner ? "💬 Ask ▾" : open ? "×" : "💬"}
+    </button>
+  );
   return (
-    <div ref={box} className={`dock dock-${place}`} data-testid="dock">
+    <div
+      ref={box}
+      className={`dock ${corner ? `dock-${place}` : "dock-top"}`}
+      style={corner ? undefined : at}
+      data-testid="dock"
+    >
       {open && <AiSpend floating />}
       {c && <ChartStory symbol={c.symbol} res={c.res} launch={open} onLaunch={tuck} />}
       <ChartChat chart={c} launch={open} onLaunch={tuck} />
-      <button
-        type="button"
-        className="dock-btn"
-        aria-label={open ? "Hide the Jarvis buttons" : "Show the Jarvis buttons"}
-        aria-expanded={open}
-        title={c ? "Explain this chart, ask Jarvis, AI usage" : "Ask Jarvis, AI usage"}
-        onClick={() => setOpenOn(open ? null : path)}
-      >
-        {open ? "×" : "💬"}
-      </button>
+      {where === "corner" ? button : where && createPortal(button, where)}
     </div>
   );
 }

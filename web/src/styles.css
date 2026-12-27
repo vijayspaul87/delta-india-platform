@@ -5434,33 +5434,49 @@ label:has(> input[type="radio"]:first-child) {
     bottom: calc(134px + env(safe-area-inset-bottom)); /* above Short / Long too */
   }
 }
-/* a computer: the bottom left corner, just right of the menu (or of a full-screen chart's icon
-   rail); "Say Monkey" sits beside it. --edge: where the menu or the rail ends */
-@media (min-width: 801px) {
-  :root {
-    --edge: 0px;
+/* a computer: the button is in the top bar beside the time (DockSlot.tsx), the rest drops down */
+.dock-slot {
+  display: inline-flex;
+}
+/* narrower computers: what matters less gives way, so KILL SWITCH stays on the top line */
+@media (min-width: 801px) and (max-width: 1599px) {
+  .full-strip .full-extra {
+    display: none;
   }
-  :root:has(nav.nav) {
-    --edge: var(--nav-w);
+}
+@media (min-width: 801px) and (max-width: 1399px) {
+  header.top .ai-spend.top, /* it is in the Ask menu too */
+  :is(header.top, .full-strip) .clock-date {
+    display: none;
   }
-  :root:has(.app.nav-collapsed) {
-    --edge: 64px;
+}
+@media (min-width: 801px) and (max-width: 1199px) {
+  :is(header.top, .full-strip) .clock,
+  header.top .user,
+  .full-strip .full-back-text {
+    display: none;
   }
-  :root:has(:is(.chart-full, .multi-full) .chart-rail) {
-    --edge: 60px;
-  }
-  .dock {
-    left: calc(var(--edge) + 6px);
-    right: auto;
-    align-items: flex-start;
-  }
-  :root:has(.dock) .jv-anywhere {
-    left: calc(var(--edge) + 58px);
-  }
-  .dock .chart-story {
-    left: calc(var(--edge) + 8px);
-    right: auto;
-  }
+}
+.dock-slot:empty {
+  display: none;
+}
+.dock-btn-top {
+  width: auto;
+  height: 34px;
+  padding: 0 14px;
+  font-size: calc(13px * var(--fs, 1));
+  font-weight: 700;
+  white-space: nowrap;
+}
+.dock-top {
+  top: var(--dock-top, 60px);
+  right: var(--dock-right, 12px);
+  bottom: auto;
+}
+.dock-top .chart-story {
+  top: var(--dock-top, 60px);
+  right: var(--dock-right, 12px);
+  bottom: auto;
 }
 @media (max-width: 800px) {
   .mindset-pill {

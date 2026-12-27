@@ -625,7 +625,9 @@ test("revoking another device signs it out", async ({ browser }) => {
 test("idle lock: hides the app and unlocks with a code", async ({ page }) => {
   await page.clock.install();
   await login(page);
-  await page.clock.fastForward("16:00");
+  await page.clock.fastForward("58:00"); // an hour without a click, not less
+  await expect(page.getByRole("link", { name: "TradeArena" })).toBeVisible();
+  await page.clock.fastForward("03:00");
   await expect(page.getByRole("heading", { name: "Locked" })).toBeVisible();
   await expect(page.getByRole("link", { name: "TradeArena" })).toBeHidden();
   await page.getByLabel(/authenticator code/i).fill(await totp(page.request));
@@ -2102,13 +2104,14 @@ test("ask window: Claude's answer says so, and the app's own reading steps in wh
     r.fulfill(task({ trigger: "learned", answer: "Buyers are in control. A BUY / SELL is up to you." })),
   );
   await page.goto("/app/trade/BTCUSD");
-  // on a computer the button is in the bottom left corner, clear of the menu
+  // on a computer the button is in the top bar, beside the time
   const show = page.getByRole("button", { name: "Show the Jarvis buttons" });
+  await expect(show).toBeVisible();
   const b = (await show.boundingBox())!;
-  const nav = (await page.getByRole("navigation", { name: "Main" }).first().boundingBox())!;
-  expect(b.x).toBeGreaterThanOrEqual(nav.x + nav.width);
-  expect(b.x).toBeLessThan(nav.x + nav.width + 20);
-  expect(b.y + b.height).toBeGreaterThan(page.viewportSize()!.height - 12);
+  const clock = (await page.locator("header.top .clock").boundingBox())!;
+  expect(b.y + b.height).toBeLessThan(60);
+  expect(clock.x - (b.x + b.width)).toBeGreaterThanOrEqual(0);
+  expect(clock.x - (b.x + b.width)).toBeLessThan(20);
   await show.click();
   await page.getByRole("button", { name: "Ask Jarvis about this chart" }).click();
   const chat = page.getByTestId("chart-chat");
@@ -2117,11 +2120,24 @@ test("ask window: Claude's answer says so, and the app's own reading steps in wh
   await expect(answers.nth(0)).toContainText("Claude");
   await expect(answers.nth(0).locator(".chart-chat-call")).toHaveText("WAIT");
   await expect(answers.nth(0)).not.toContainText("**");
-  expect((await chat.boundingBox())!.x).toBeGreaterThanOrEqual(nav.x + nav.width); // the menu stays free
+  expect((await chat.boundingBox())!.y).toBeGreaterThanOrEqual(b.y + b.height); // under the button
   expect(asked[0]).toMatchObject({ chat: true, chart: { symbol: "BTCUSD" } });
   await chat.getByRole("button", { name: "Buy or sell now?" }).click();
   await expect(answers.nth(1)).toContainText("Claude could not answer (usage limit reached)");
   await expect(answers.nth(1)).toContainText("app data, no AI");
   await expect(answers.nth(1).locator(".chart-chat-call")).toHaveCount(0);
   expect(asked[2]).toMatchObject({ free: true });
+  // the full-screen chart and the multi-chart window have it in their top line too
+  for (const path of ["/app/chart/BTCUSD?res=7m", "/app/multichart/full"]) {
+    await page.goto(path);
+    await expect(show).toBeVisible();
+    expect((await show.boundingBox())!.y, path).toBeLessThan(60);
+    // and it never pushes KILL SWITCH off the top line on a laptop
+    for (const width of [1100, 1280, 1366, 1440, 1600]) {
+      await page.setViewportSize({ width, height: 800 });
+      const k = (await page.locator("button.kill").first().boundingBox())!;
+      expect(k.y, `${path} ${width}`).toBeLessThan(40);
+      expect(k.x + k.width, `${path} ${width}`).toBeLessThanOrEqual(width);
+    }
+  }
 });

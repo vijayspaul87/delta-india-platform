@@ -1,3 +1,4 @@
+import { DockSlot } from "../components/DockSlot";
 import { useState } from "react";
 import type { AppConfig, Product } from "../api";
 import { ChartOrderCard } from "../components/ChartOrderCard";
@@ -101,6 +102,7 @@ export function MultiChart({
           <b>Multi-chart</b>
           {!phone && tabs}
           <span className="spacer" />
+          <DockSlot />
           <KillSwitch />
         </div>
       ) : (
