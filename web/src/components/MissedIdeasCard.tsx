@@ -4,6 +4,7 @@ import { useQuery } from "../hooks";
 import { bestAndWorst, headline, rText, WOULD, type Missed } from "../missedIdeas";
 import { Link } from "../router";
 import type { Idea } from "./IdeasPanel";
+import { RoomLine } from "./RoomLine";
 import { Card, Empty, OldRows, Tabs } from "./ui";
 
 const PERIODS = [
@@ -57,6 +58,7 @@ export function MissedIdeasCard() {
             </div>
           </div>
         )}
+        {m && <RoomLine g={m.total} />}
         {best && (
           <p className="small">
             Best type: <b>{best.label}</b> <span className={cls(best.pnl_usd)}>{signedUsd(best.pnl_usd)}</span>

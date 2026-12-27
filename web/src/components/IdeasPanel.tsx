@@ -6,6 +6,7 @@ import { Link } from "../router";
 import { headline, rText, VERDICT, WOULD, type Missed, type Would } from "../missedIdeas";
 import { Badge, Card, Empty, ErrorText, Tabs, toast } from "./ui";
 import { PAPER_SIZE } from "./BotLeaderboard";
+import { RoomLine } from "./RoomLine";
 
 /** GET /bot/ideas (api/routes/bot.py). */
 export interface Idea {
@@ -135,6 +136,9 @@ function MissedCard({
                     <th>Total</th>
                     <th>Each</th>
                     <th>P&amp;L</th>
+                    <th title="The same ideas with the stop 4 times as far, a quarter of the lots and a trailing exit; running ones at the price now">
+                      With room
+                    </th>
                     <th>Verdict</th>
                   </tr>
                 </thead>
@@ -158,6 +162,9 @@ function MissedCard({
                       <td className={g.closed ? cls(g.pnl_usd) : ""}>
                         {g.closed ? usd(g.pnl_usd) : "—"}
                       </td>
+                      <td className={g.room.ideas ? cls(g.room.pnl_usd) : ""}>
+                        {g.room.ideas ? usd(g.room.pnl_usd) : "—"}
+                      </td>
                       <td>
                         <Badge kind={VERDICT[g.verdict][0]}>{VERDICT[g.verdict][1]}</Badge>
                       </td>
@@ -174,6 +181,7 @@ function MissedCard({
               </b>{" "}
               ({usd(m.one_at_a_time.pnl_usd)}).
             </p>
+            <RoomLine g={m.total} />
           </>
         )}
         <p className="muted small">
@@ -216,6 +224,13 @@ function WouldCell({ i }: { i: Idea }) {
         <span className={cls(w.r)}>
           {" "}
           {rText(w.r)} ({usd(w.pnl_usd)})
+        </span>
+      )}
+      {w.room && (
+        <span className="muted" title="Stop 4 times as far, a quarter of the lots, trailing">
+          {" "}
+          · with room{w.room.outcome === "open" ? ", so far" : ""}{" "}
+          <span className={cls(w.room.r)}>{usd(w.room.pnl_usd)}</span>
         </span>
       )}
     </span>

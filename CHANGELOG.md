@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Added
+- **Missed ideas "with room"**: every idea is also replayed with the stop 4 times as far away, a quarter of the lots and
+  a trailing exit (the rule of Confluence with room, the same dollars at risk), beside its normal result on the
+  Dashboard card and Bot -> Ideas; and how many stopped ideas were 1R or more ahead first. Migration 0082; Jarvis
+  `missed_ideas` tells both. Study of 6,000 ideas: docs/strategies/exits_2026-12.md.
+
 ### Changed
 - Dashboard, Missed ideas: dollars are the main number everywhere on the card (R small beside them), and the best and
   worst type are picked by dollars.

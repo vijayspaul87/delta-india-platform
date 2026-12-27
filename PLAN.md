@@ -237,7 +237,9 @@ class Strategy:
 - **Missed ideas** (`engine/analysis/ideareplay.py`, `idea_results`, migration 0081, Bot -> Ideas): the
   setups agent replays every idea alert on 1m candles (stop, 2R or 48 h, paper fees); `GET /bot/ideas`
   adds up the ones no paper bot took, by type and 4h trend. Display and learning only. Jarvis:
-  `missed_ideas` (read).
+  `missed_ideas` (read). Each is also replayed with room, as `confluence_wide` trades (stop 4x, a quarter of
+  the size, trailing; `room_*`, migration 0082): break-even stops and part profit did not help on two years, room
+  did (docs/strategies/exits_2026-12.md); not proven as an edge.
 - **Bots under test** (owner, 2026-12-26: few things, tested well): registry `KEPT` = `confluence_wide`,
   `ob_zones_7m`, `ob_bands` are the quality book's members; `STOPPED` were switched off on paper by
   migration 0078 (never a live one) and are folded away in the app. The worst-drop check

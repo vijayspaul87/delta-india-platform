@@ -8,6 +8,18 @@ export interface Would {
   pnl_usd: Dec | null;
   exit_price: Dec | null;
   exit_at: string | null;
+  // the same idea with the stop 4x as far away, a quarter of the size, and a trailing exit
+  room?: { outcome: "stop" | "trail" | "time" | "open" | "no_data"; r: number; pnl_usd: Dec } | null;
+}
+/** The same ideas both ways; running ones at the price now. */
+export interface Room {
+  ideas: number;
+  running: number;
+  won: number;
+  total_r: number;
+  pnl_usd: number;
+  tight_r: number;
+  tight_usd: number;
 }
 export interface MissedGroup {
   key: string;
@@ -22,6 +34,8 @@ export interface MissedGroup {
   avg_r: number | null;
   pnl_usd: number;
   verdict: "early" | "paid" | "lost" | "even";
+  gave_back: number; // stopped after being 1R or more ahead
+  room: Room;
 }
 export interface Missed {
   days: number;

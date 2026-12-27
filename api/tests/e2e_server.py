@@ -252,9 +252,10 @@ async def seed(pool: asyncpg.Pool) -> str:
                          "trend": "down" if out == "stop" else "up"}).decode(),
         )  # fmt: skip
         await pool.execute(
-            "INSERT INTO idea_results (alert_id, outcome, exit_price, exit_at, r, best_r, pnl_usd)"
-            " VALUES ($1, $2, $3, now() - interval '3 hours', $4, 0.6, $5)",
-            aid, out, px, r, usd,
+            "INSERT INTO idea_results (alert_id, outcome, exit_price, exit_at, r, best_r, pnl_usd,"
+            " room_outcome, room_r, room_usd)"
+            " VALUES ($1, $2, $3, now() - interval '3 hours', $4, 1.2, $5, $6, $7, $8)",
+            aid, out, px, r, usd, *(("open", 0.4, 120) if out == "stop" else ("trail", 0.9, 270)),
         )  # fmt: skip
     await pool.execute(
         "INSERT INTO alert_log (severity, kind, title, body, channels) VALUES"

@@ -2241,6 +2241,9 @@ test("dashboard: the missed ideas card, and its link to the whole table", async 
   await expect(card).toContainText("2 of 2 missed ideas have finished");
   await expect(card).toContainText("If you took them all+$228.85+0.76R · 2 trades");
   await expect(card).toContainText("Best type: False break +$579.00 · worst: Retest −$350.15");
+  await expect(card.getByTestId("room-line")).toHaveText(
+    "1 of 1 stopped ideas were 1R or more ahead first. With room (stop 4 times as far, a quarter of the lots, trailing), the same 2 ideas: +$390.00 instead of +$228.85 (1 still running).",
+  );
   await expect(card.locator("li")).toHaveCount(2);
   await page.getByRole("link", { name: "All ideas →" }).click();
   await expect(page.getByTestId("missed-ideas")).toBeVisible();

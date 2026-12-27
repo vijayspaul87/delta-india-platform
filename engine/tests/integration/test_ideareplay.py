@@ -2,6 +2,8 @@
 
 from datetime import UTC, datetime, timedelta
 
+import pytest
+
 from engine.analysis import ideareplay as ir
 from engine.common import jsonx
 from engine.jarvis import tools as T
@@ -55,11 +57,43 @@ async def test_ideas_are_replayed_after_fees_and_added_up(pg_pool, bus):
     assert taken["paper"]["strategy"] == "confluence_wide"
     _, said, ok = await T.run_tool(T.Ctx(pg_pool, bus, None), "missed_ideas", {})
     assert ok and "Retest: 2 finished of 3" in said and "too early" in said
-    # two days later the running one is closed at the last price; the finished are left alone
-    assert await ir.resolve(pg_pool, NOW + timedelta(hours=60)) == 1
+    # with room: the stop 800 away, 920 ahead at the best, so it trails at 50,120 and still runs
+    assert w["room_outcome"] == "open" and w["room_r"] > 0.9
+    assert float(w["room_usd"]) == pytest.approx(w["room_r"] * 200, abs=0.2)  # same dollars at risk
+    m = b["total"]["room"]
+    assert (m["ideas"], m["running"]) == (3, 2) and x["room_outcome"] == "stop"
+    assert "with room" in said and "The same 3 ideas" in said
+    # two days later the running one is closed at the last price, with room they go on for 30 days
+    assert await ir.resolve(pg_pool, NOW + timedelta(hours=60)) == 3
     assert await pg_pool.fetchval(
         "SELECT outcome FROM idea_results WHERE alert_id = $1", run) == "time"  # fmt: skip
     assert await ir.resolve(pg_pool, NOW + timedelta(hours=60)) == 0
+    assert await ir.resolve(pg_pool, NOW + timedelta(days=31)) == 3
+    assert await ir.resolve(pg_pool, NOW + timedelta(days=32)) == 0
+
+
+def test_with_room_a_turn_back_that_stops_the_idea_can_still_win():
+    def bar(hi, lo):
+        return {"ts": NOW, "high": hi, "low": lo, "close": (hi + lo) / 2}
+
+    # +1.4R, back through the 5-point stop, then up 40: out 20 behind the best price
+    bars = [bar(107, 100), bar(101, 94), bar(140, 101), bar(139, 119)]
+    tight = ir.walk("buy", 100, 95, 110, bars, False)
+    assert tight["outcome"] == "stop" and tight["best"] == 7
+    assert ir.walk_room("buy", 100, 95, bars, False) == {
+        "outcome": "trail", "price": 120, "stop": 80}  # fmt: skip
+    assert ir.walk_room("buy", 100, 95, [bar(101, 79)], False)["outcome"] == "stop"
+    assert ir.walk_room("sell", 100, 105, [bar(99, 60), bar(81, 70)], False)["price"] == 80
+    assert ir.walk_room("buy", 100, 95, [], True)["outcome"] == "no_data"
+
+
+async def test_old_ideas_are_not_kept_out_by_running_ones(pg_pool):
+    await candles(pg_pool, NOW - timedelta(hours=5), 180, px=50_000, step=0)
+    for i in range(3):
+        await idea(pg_pool, i, NOW - timedelta(hours=4, minutes=i))
+    for _ in range(3):
+        await ir.resolve(pg_pool, NOW, limit=1)
+    assert await pg_pool.fetchval("SELECT count(*) FROM idea_results") == 3
 
 
 def test_a_minute_with_both_levels_is_a_stop_and_bad_levels_are_left_out():
