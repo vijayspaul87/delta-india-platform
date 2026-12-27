@@ -3,6 +3,8 @@
 ## [Unreleased]
 
 ### Added
+- `bash scripts/server.sh update` ends with a health check: it waits until every part is up, or names each part that is
+  not and how to see why (`server.sh check` runs it alone). It only looks; nothing is rolled back.
 - **Missed ideas "with room"**: every idea is also replayed with the stop 4 times as far away, a quarter of the lots and
   a trailing exit (the rule of Confluence with room, the same dollars at risk), beside its normal result on the
   Dashboard card and Bot -> Ideas; and how many stopped ideas were 1R or more ahead first. Migration 0082; Jarvis

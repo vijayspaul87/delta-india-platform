@@ -319,38 +319,44 @@ class Deployer:
             self.sleep(5)
 
     def _health_once(self) -> str:
+        return "; ".join(self.problems())
+
+    def problems(self) -> list[str]:
+        """Every part that is not up, by name ([]: all healthy)."""
         rc, out = self.sh(
             [*self.compose, *self.profiles, "ps", "-a", "--format", "json"], timeout=60
         )
         if rc != 0:
-            return f"docker compose ps failed: {out[-300:]}"
-        rows = [json.loads(x) for x in out.splitlines() if x.strip().startswith("{")]
+            return [f"docker compose ps failed: {out[-300:]}"]
+        rows = [json.loads(x) for x in out.splitlines() if x.strip().startswith(("{", "["))]
         if len(rows) == 1 and isinstance(rows[0], list):  # older compose prints one array
             rows = rows[0]
+        if not rows:
+            return ["nothing is running"]
+        bad: dict[str, str] = {}
         for r in rows:
             if is_one_off(r):  # `compose run` copies (e.g. a Claude sign-in): not the service
                 continue
-            name, state, health = r.get("Service"), r.get("State"), r.get("Health") or ""
+            name, state, health = str(r.get("Service")), r.get("State"), r.get("Health") or ""
             if state != "running":
-                return f"{name} is {state}"
-            if health and health != "healthy":
-                return f"{name} is {health}"
-        keys = " ".join(f"health:{a}" for a in AGENTS)
-        rc, out = self.sh(
-            [
-                *self.compose,
-                "exec",
-                "-T",
-                "redis",
-                "sh",
-                "-c",
-                f'redis-cli -a "$REDIS_PASSWORD" --no-auth-warning exists {keys}',
-            ],
-            timeout=30,
+                bad[name] = f"{name} is {state}"
+            elif health and health != "healthy":
+                bad[name] = f"{name} is {health}"
+        # the agents whose heartbeat is missing, then "asked" (so silence is not good news)
+        ask = (
+            f"for a in {' '.join(AGENTS)}; do"
+            ' [ "$(redis-cli -a "$REDIS_PASSWORD" --no-auth-warning exists "health:$a")" = 1 ]'
+            ' || echo "$a"; done; echo asked'
         )
-        if rc != 0 or out.strip() != str(len(AGENTS)):
-            return f"agents reporting healthy: {out.strip() or '?'} of {len(AGENTS)}"
-        return ""
+        rc, out = self.sh([*self.compose, "exec", "-T", "redis", "sh", "-c", ask], timeout=30)
+        said = out.split()
+        if rc != 0 or not said or said[-1] != "asked":
+            bad.setdefault("redis", "redis did not answer")
+        else:
+            for a in said:
+                if a in AGENTS:
+                    bad.setdefault(a, f"{a} is not reporting")
+        return list(bad.values())
 
     def switch(self, kind: str, target: str) -> bool:
         if kind == "deploy":
@@ -597,9 +603,25 @@ def is_one_off(row: dict[str, Any]) -> bool:
     )
 
 
+def check(d: Deployer) -> int:
+    """After `server.sh update`: wait until every part is up, or say which are not. Only looks."""
+    print("Checking that every part came back (up to 5 minutes)...", flush=True)
+    ok, why = d.healthy()
+    if ok:
+        print("All parts healthy.")
+        return 0
+    print("NOT HEALTHY after the update:")
+    for p in why.split("; "):
+        print(f"  - {p}")
+        if " is " in p:
+            print(f"    see why: bash scripts/server.sh logs {p.split(' is ')[0]}")
+    print("Nothing was rolled back. Settings -> Deployments can roll back to the version before.")
+    return 1
+
+
 def main(argv: list[str]) -> int:
-    if argv[1:] != ["tick"]:
-        print("usage: python3 -m engine.scripts.deployer tick", file=sys.stderr)
+    if argv[1:] not in (["tick"], ["check"]):
+        print("usage: python3 -m engine.scripts.deployer tick|check", file=sys.stderr)
         return 2
     repo = Path.cwd()
     if not (repo / ".git").exists() or not (repo / "infra/docker-compose.yml").exists():
@@ -613,6 +635,8 @@ def main(argv: list[str]) -> int:
         run, compose, profiles, token=token, require_ci=req_ci, slug=repo_slug(remote),
         env_path=repo / ".env",
     )  # fmt: skip
+    if argv[1:] == ["check"]:
+        return check(d)
     try:
         print(d.tick())
     except RuntimeError as e:  # e.g. the database is not up or not migrated yet

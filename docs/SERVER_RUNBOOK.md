@@ -120,7 +120,8 @@ positions must keep their stops and the app must recover by itself.
 ## 9. Everyday
 
 - Update from the app: **Settings → Deployments** (below). Or on the server:
-  `bash scripts/server.sh update` (shows the new commits, asks, then restarts).
+  `bash scripts/server.sh update` (shows the new commits, asks, then restarts,
+  waits up to 5 minutes and says "All parts healthy" or names the parts that are not; `check` does only that).
 - Status: `bash scripts/server.sh status`; logs: `bash scripts/server.sh logs execution`.
 
 ### Deploying from the app (Deploy button)

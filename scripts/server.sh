@@ -23,7 +23,9 @@
 #   bash scripts/server.sh errors [n]    last n refused / failed order actions and why, open SL / TP
 #   bash scripts/server.sh kill          KILL SWITCH: cancel all orders, close all positions
 #   bash scripts/server.sh update        git pull, rebuild, restart (asks first; the app's
-#                                        Settings -> Deployments does the same, see the runbook)
+#                                        Settings -> Deployments does the same, see the runbook),
+#                                        then waits until every part is healthy or names the ones not
+#   bash scripts/server.sh check         only that last check
 #   bash scripts/server.sh deployer      what the Deploy button's deployer last did
 #   bash scripts/server.sh backup        run the nightly backup now
 #   bash scripts/server.sh down          stop the trading agents and the API (data keeps running)
@@ -219,6 +221,10 @@ case "${1:-}" in
     mattermost_db
     # the deployer's next check adds this update to Settings -> Deployments -> History
     "${COMPOSE[@]}" "${ALL[@]}" up -d --build
+    python3 -m engine.scripts.deployer check # says which part did not come back
+    ;;
+  check)
+    python3 -m engine.scripts.deployer check
     ;;
   deployer)
     systemctl list-timers tradearena-deployer.timer --no-pager || true

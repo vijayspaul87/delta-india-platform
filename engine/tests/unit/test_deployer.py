@@ -228,12 +228,55 @@ def test_a_left_over_sign_in_container_is_not_the_api() -> None:
     def shell(args: list[str], *, input: str | None = None, timeout: float = 0) -> Any:
         if "ps" in args:
             return 0, "\n".join(_json.dumps(r) for r in rows)
-        return 0, str(len(dp.AGENTS))  # every agent beating
+        return 0, "asked"  # every agent beating
 
     d = dp.Deployer(shell, ["dc"], [], sleep=lambda s: None)
     assert d._health_once() == ""
     rows[0]["Health"] = "unhealthy"
     assert d._health_once() == "api is unhealthy"
+
+
+def test_the_check_after_an_update_names_every_part_that_is_down(capsys: Any) -> None:
+    import json as _json
+
+    rows = [{"Service": "api", "Name": "a", "State": "running", "Health": "healthy"},
+            {"Service": "alerts", "Name": "b", "State": "restarting", "Health": ""}]  # fmt: skip
+    beats = ["alerts\nexecution\nasked"]
+
+    def shell(args: list[str], *, input: str | None = None, timeout: float = 0) -> Any:
+        return 0, ("\n".join(_json.dumps(r) for r in rows) if "ps" in args else beats[0])
+
+    d = dp.Deployer(shell, ["dc"], [], sleep=lambda s: None, health_timeout_s=0)
+    assert d.problems() == ["alerts is restarting", "execution is not reporting"]
+    assert dp.check(d) == 1
+    said = capsys.readouterr().out
+    assert "NOT HEALTHY" in said and "server.sh logs execution" in said
+    beats[0] = "Could not connect"  # no answer is not "all well"
+    assert "redis did not answer" in d.problems()
+    rows[1]["State"], beats[0] = "running", "asked"
+    assert dp.check(d) == 0 and "All parts healthy" in capsys.readouterr().out
+    rows.clear()
+    assert d.problems() == ["nothing is running"]
+
+
+def test_the_agent_heartbeat_question_works_in_a_real_shell(tmp_path: Any) -> None:
+    """The one-line script, run with a stand-in redis-cli: only the missing agents are named."""
+    import os
+    import subprocess
+
+    cli = tmp_path / "redis-cli"
+    cli.write_text('#!/bin/sh\ncase "$*" in *health:risk) echo 0;; *) echo 1;; esac\n')
+    cli.chmod(0o755)
+
+    def shell(args: list[str], *, input: str | None = None, timeout: float = 0) -> Any:
+        if "ps" in args:
+            return 0, '{"Service": "api", "Name": "a", "State": "running", "Health": ""}'
+        env = {"PATH": f"{tmp_path}:{os.environ['PATH']}", "REDIS_PASSWORD": "x"}
+        p = subprocess.run(args[-3:], env=env, capture_output=True, text=True, check=False)  # noqa: S603
+        return p.returncode, p.stdout
+
+    d = dp.Deployer(shell, ["dc"], [], sleep=lambda s: None)
+    assert d.problems() == ["risk is not reporting"]
 
 
 def test_left_over_sign_ins_are_removed() -> None:
