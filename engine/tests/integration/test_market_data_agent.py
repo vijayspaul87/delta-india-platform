@@ -236,11 +236,16 @@ async def test_agent_stores_publishes_and_recovers_from_drop(pg_pool, bus, rest_
 
             async def healthy():
                 h = await bus.health("market_data")
-                return h is not None and h["public_connected"] and h["public_connects"] >= 2
+                # a report written just after the reconnect can come before the book is back
+                return (
+                    h is not None
+                    and h["public_connected"]
+                    and h["public_connects"] >= 2
+                    and h["books_ready"] == {"BTCUSD": True}
+                    and h["stale_symbols"] == []
+                )
 
             await wait_for(healthy)
-            h = await bus.health("market_data")
-            assert h["books_ready"] == {"BTCUSD": True} and h["stale_symbols"] == []
         finally:
             agent.stop()
             await asyncio.wait_for(task, 5)
