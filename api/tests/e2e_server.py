@@ -540,6 +540,7 @@ async def seed(pool: asyncpg.Pool) -> str:
     await seed_jarvis(pool)
     await seed_review(pool)
     await seed_desk(pool)
+    await seed_learning(pool)
     settings = Settings()
     _, secret = await AuthStore(pool, settings).create_user(USER)
     return secret
@@ -795,6 +796,39 @@ async def seed_jarvis(pool: asyncpg.Pool) -> None:
                 "INSERT INTO jarvis_verdicts (trade_id, symbol, strategy, verdict)"
                 " VALUES ($1, $2, 'ob_bands', $3)", tid, sym, "AGREE" if r > 0 else "DISAGREE",
             )  # fmt: skip
+
+
+async def seed_learning(pool: asyncpg.Pool) -> None:
+    """Graded alerts for Bot -> Ideas, "What the alerts learned", and one lesson on, one tested."""
+    from engine.analysis import alertlearn
+
+    n = 0
+    for kind, sym, results in (
+        ("signal.confluence", "BTCUSD", [1.8, -1.1, -1.1, 1.8, -1.1] * 5),
+        ("signal.frvp", "XAUTUSD", [-1.3, -1.3, -1.3, 1.6, -1.3] * 5),
+        ("signal.strong", "BTCUSD", [-1.1, 3.4, -1.1, -0.4]),
+    ):
+        for i, r in enumerate(results):
+            word = "WAIT" if i % 6 == 5 else "BUY"
+            await pool.execute(
+                "INSERT INTO market_calls (created_at, graded_at, source, alert_id, symbol, call,"
+                " idea_side, entry, stop, target, agree, against, frames, confidence, outcome, r,"
+                " exits) VALUES (now() - make_interval(hours => $1), now() - make_interval(hours =>"
+                " $1 - 5), $2, $3, $4, $5, 'buy', 100, 99, 102, 3, 1, 4, 'high', $6, $7,"
+                " $8::jsonb)",
+                24 * (30 - i), kind, f"learn-{n}", sym, word, "target" if r > 0 else "stop", r,
+                "{}" if kind == "signal.strong" else None,
+            )  # fmt: skip
+            n += 1
+    await alertlearn.run(pool)
+    await pool.execute(
+        "INSERT INTO alert_lessons (title, why, rule, rule_key, status, note) VALUES"
+        ' (\'Skip gold buys in the Asian night\', \'Thin market\', \'{"mode": "skip", "symbol":'
+        ' "XAUTUSD", "side": "buy", "hours_utc": [1, 2]}\', \'a\', \'on\','
+        " 'such calls lost -0.41R a trade over 17 later trades'),"
+        " ('Only with 3 timeframes agreeing', 'Trend', '{\"mode\": \"only\", \"min_agree\": 3}',"
+        " 'b', 'testing', '6 of 15 later trades')"
+    )
 
 
 async def seed_desk(pool: asyncpg.Pool) -> None:

@@ -404,7 +404,8 @@ def alert_message(
             "signal.zone": "30m supply / demand zones",
             "signal.retest": f"the retest of a {payload.get('after') or 'missed idea'}",
             "signal.claude": "Claude, every 10 min, by the strategy of the week only",
-            "signal.strong": "conviction score: trends, level, Claude, funding (manual trades)",
+            "signal.strong": "conviction score: trends, level, Claude, funding;"
+            " 4h stop (manual trades)",
             "signal.frvp": "the chart's FRVP 1 (volume profile of the last big swing)",
             "signal.confluence": "the chart's indicators on 30m (trend, EMAs, structure,"
             " zones / trend lines / value area, candle, RSI)",

@@ -176,10 +176,16 @@ class Strategy:
   (`check_older`; not enough older candles = no change); the best winner is a Jarvis card
   (`strategy_params`, 7 days) with the numbers, approved through PUT /strategies/{name}/params
   (step-up when the strategy trades). Never applied on its own. Results in `strategy_tuneups`.
-  Alert kinds: a kind whose BUY / SELL calls reached 2R in < 30 % of >= 20 graded calls (60 days)
-  is doubted at once (`alert_trust`; its calls say WAIT; undo on the Jarvis screen); a doubted
-  kind whose ideas reached 2R in >= 45 % of >= 10 graded calls since is proposed for trust again
-  (`alert_trust` card). Jarvis: `strategy_tuneup` (read), `doubt_alert_kind` (safe).
+  Jarvis: `strategy_tuneup` (read).
+- **Alert learning** (`engine/analysis/alertlearn.py`, setups agent, daily from 20:00 UTC, no AI;
+  migration 0083): per alert kind and symbol over 90 days, right / failed / missed / loss avoided and
+  R after fees (`market_calls.r`), one trade at a time. Losing (>= 20 trades, average below 0, t <=
+  -1.28): doubted there at once (`alert_trust`, key `kind:symbol`; its calls say WAIT, a STRONG one is
+  not sent; undo on the Jarvis screen, after which only newer calls count). A doubted kind whose ideas
+  made >= +0.10R over >= 10 trades since: `alert_trust` card. Research ideas that held become
+  `alert_lessons`: used only when the calls after them (>= 15 trades) lost too; off on Bot -> Ideas or
+  by undo. It only holds back: past results did not find better ideas (docs/strategies/strong_4h.md).
+  Jarvis: `alert_learning` (read), `doubt_alert_kind` (safe).
 - **Older-prices score** (`engine/analysis/longcheck.py`): the weekly tune-up also backtests each
   strategy's live settings on the prices before its window (`strategy_tuneups.base.older`, with the
   settings tested in `.tested`, size left out). `/strategies` returns it as `older`; the Strategies
@@ -232,7 +238,7 @@ class Strategy:
   selection of existing paper trades (MTF trend, Club), one open per symbol, first filled first;
   no second ledger, no daily quota. Members are those positive before AND inside the tuning period
   on two years of candles (docs/strategies/quality_book.md). The morning card has its line. STRONG
-  alerts are paper-traded as `conviction` by the setups agent (within 3 min, once, not when Claude
+  alerts are paper-traded as `conviction_4h` by the setups agent (within 3 min, once, not when Claude
   held them), watched beside the book. Migration 0074. Jarvis: `quality_book` (read).
 - **Missed ideas** (`engine/analysis/ideareplay.py`, `idea_results`, migration 0081, Bot -> Ideas): the
   setups agent replays every idea alert on 1m candles (stop, 2R or 48 h, paper fees); `GET /bot/ideas`
@@ -273,10 +279,11 @@ class Strategy:
 - **Conviction score** (`engine/analysis/conviction.py`, reviewer agent every 10 min): both
   sides of each symbol scored out of 7 (4h trend required; 1h, 15m, key level, Claude's signal
   within 30 min, funding not crowded against). 5+ STRONG: phone alert (`signal.strong`); 4 MEDIUM:
-  paper only. Every idea is saved in `market_calls` and graded like all alerts; one per side per
-  hour. No daily cap. Before a STRONG alert is sent, one Claude call (`ask_claude`: the market
-  journal's model, fallback included) answers send / hold with a reason: hold = paper only, not
-  sent; off, failed or over 90 s = sent, labelled "not reviewed by Claude". Stored in
+  graded only. Exits from the 4h chart: stop 1.5 ATR, no target, from +1R a stop 5 ATR behind the best
+  price (docs/strategies/strong_4h.md); graded with that trail for up to 60 days. One STRONG at a time
+  per symbol; no daily cap. One whose record loses is held without asking Claude. Before a STRONG alert is sent, one Claude call (`ask_claude`: the market
+  journal's model, fallback included) sees that record and answers send / hold with a reason: hold =
+  graded only, not sent; off, failed or over 90 s = sent, labelled "not reviewed by Claude". Stored in
   `market_calls.review` (migration 0072). Jarvis: `conviction_board` (read; the reviews and the
   R of the held ideas).
 - **Claude's signals** (`engine/analysis/marketjournal.py`, reviewer agent): every check-in
@@ -297,7 +304,8 @@ class Strategy:
   kind / strategy, symbol, side, UTC hours, weekdays, call, timeframes agreeing / against,
   confidence) with skip / only. Code tests each: it HOLDS only with >= 20 records kept, >= 10
   left out and >= +0.10R per trade better than the baseline in both the older and the newer
-  half. Nothing is applied: the result goes to Mattermost (`jarvis.research`), the morning plan
+  half. Nothing is applied at once (an alert idea that holds is tested on later calls, alert
+  learning above): the result goes to Mattermost (`jarvis.research`), the morning plan
   and Jarvis's `research_notes` (read); acting on it uses the existing safe `doubt_alert_kind`
   or a card for the owner.
 - **Jarvis's free brain** (`engine/jarvis/brain.py`, docs/JARVIS.md §8b, migration 0056): after

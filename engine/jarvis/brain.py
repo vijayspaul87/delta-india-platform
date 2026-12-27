@@ -85,6 +85,10 @@ SEEDS: list[tuple[str, re.Pattern[str]]] = [
     ("entry_tags", re.compile(r"\bentry tags?\b|\bfar from (a |the )?zones?\b")),
     ("quality_book", re.compile(r"\bquality (book|trades?|strateg(y|ies))\b|"
                                 r"\bwider? stops?\b|\bconfluence with room\b|\bworst drops?\b")),
+    ("alert_learning", re.compile(r"\balerts?\b.*\b(learn(ed|t|ing)?|right or wrong|correct)\b|"
+                                  r"\blearn(ed|t|ing)?\b.*\balerts?\b|\blearning loop\b|"
+                                  r"\bhow many (alerts?|ideas?|signals?)\b.*\b(right|correct|"
+                                  r"failed|worked)\b")),
     ("conviction_board", re.compile(r"\bconviction\b|\bstrong (buy|sell)s?\b|"
                                     r"\bscore\b.*\b(trade|signal)s?\b")),
     ("claude_signals", re.compile(r"\bclaude'?s? (signals?|calls?|buy|sell)\b|"

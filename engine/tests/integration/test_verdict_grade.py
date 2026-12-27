@@ -11,6 +11,43 @@ from engine.tests.integration.test_market_journal import candles
 NOW = datetime(2026, 12, 16, 10, 0, tzinfo=UTC)
 
 
+async def test_a_trailing_call_is_right_when_it_ends_in_profit(pg_pool):
+    pool = pg_pool
+    # up 5 a minute for 3 h to about 50,900, then down 5 a minute
+    await candles(pool, NOW, 180, px=50_000, step=5)
+    await candles(pool, NOW + timedelta(minutes=180), 180, px=50_900, step=-5)
+
+    def exits(stop: str) -> dict:
+        return {"stop0": stop, "atr": "100", "mult": 5, "after_r": 1, "be_r": 0}
+
+    await verdict.save(pool, "signal.strong", "win", "BTCUSD", v("BUY"), 50_000, 49_850, 500_000,
+                       exits=exits("49850"))  # fmt: skip
+    await verdict.save(pool, "signal.strong", "loss", "BTCUSD", v("SELL", "sell"), 50_000, 50_150,
+                       5_000, exits=exits("50150"))  # fmt: skip
+    await pool.execute("UPDATE market_calls SET created_at = $1", NOW)
+    assert [r["alert_id"] for r in await verdict.grade(pool, NOW + timedelta(hours=2))] == ["loss"]
+    [win] = await verdict.grade(pool, NOW + timedelta(hours=6))
+    # out 500 behind the best price: about +400 points on a 150 point risk, fees off
+    assert win["outcome"] == "target" and 2.0 < win["r"] < 2.7
+    assert 2.4 < verdict.gross_r(win) < 3.1
+    ok, _, why = verdict.result(win)
+    assert ok == "passed" and "the trailing stop closed it at 50,4" in why and "after fees" in why
+    loss = await pool.fetchrow("SELECT * FROM market_calls WHERE alert_id = 'loss'")
+    assert loss["outcome"] == "stop" and -1.5 < loss["r"] < -1.0
+    assert verdict.result(loss)[0] == "failed" and verdict.gross_r(loss) == -1.0
+
+
+async def test_an_open_trailing_call_waits_longer_than_48_h(pg_pool):
+    await candles(pg_pool, NOW, 60, px=50_000, step=0)
+    await verdict.save(pg_pool, "signal.strong", "a", "BTCUSD", v("BUY"), 50_000, 49_000, 500_000,
+                       exits={"stop0": "49000", "atr": "100", "mult": 5, "after_r": 1,
+                              "be_r": 0})  # fmt: skip
+    await pg_pool.execute("UPDATE market_calls SET created_at = $1", NOW)
+    assert await verdict.grade(pg_pool, NOW + timedelta(days=9)) == []
+    [r] = await verdict.grade(pg_pool, NOW + timedelta(days=verdict.TRAIL_DAYS, hours=1))
+    assert r["outcome"] == "time" and -0.2 < r["r"] < 0
+
+
 def v(call: str, side: str = "buy") -> dict:
     return {"call": call, "idea_side": side, "agree": 4 if call != "WAIT" else 1, "against": 0,
             "frames_n": 4, "confidence": "high" if call != "WAIT" else "low",

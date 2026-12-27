@@ -1,5 +1,5 @@
-"""Conviction on a real database: every MEDIUM and STRONG idea is paper-traded (a market_calls
-row, graded later like every alert); only STRONG goes to the phone; one per side per hour."""
+"""Conviction on a real database: every MEDIUM and STRONG idea is saved to be graded; only STRONG
+goes to the phone, one at a time per symbol, and not when its own record says it loses."""
 
 from engine.analysis import conviction as C
 from engine.analysis.trend import Frame, Report
@@ -28,8 +28,9 @@ async def test_strong_alerts_medium_is_paper_only(pg_pool, bus):
     assert sorted(r["symbol"] for r in rows) == ["BTCUSD", "XAUTUSD"]  # both paper-traded
     alerts = [d for _, k, d in await bus.read(ALERTS) if k == C.SOURCE]
     assert len(alerts) == 1 and alerts[0]["symbol"] == "BTCUSD"  # only STRONG to the phone
-    assert "STRONG BUY" in alerts[0]["verdict_card"] and alerts[0]["target_2r"] == 102
-    # the same idea an hour later is not repeated
+    assert "STRONG BUY" in alerts[0]["verdict_card"] and "target_2r" not in alerts[0]
+    assert "**Exit:** no target" in alerts[0]["verdict_card"]
+    # nothing new on the symbol while that one runs
     again = await C.run(pg_pool, bus, {"BTCUSD": strong}, ALERTS)
     assert again == []
 
@@ -105,7 +106,7 @@ async def test_hold_keeps_the_paper_row_and_sends_nothing(pg_pool, bus, monkeypa
     from engine.jarvis import tools as T
 
     _, said, ok = await T.run_tool(T.Ctx(pg_pool, bus, None), "conviction_board", {})
-    assert ok and "Held back by Claude (paper only): 1, 0 graded" in said
+    assert ok and "(graded only): 1, 0 graded" in said
     assert "hold: Too late to enter." in said
 
 
@@ -134,13 +135,50 @@ async def test_medium_is_never_reviewed(pg_pool, bus, monkeypatch):
     assert len(rows) == 1 and rows[0]["review"] is None and rows[0]["confidence"] == "medium"
 
 
-async def test_same_price_later_is_a_new_idea(pg_pool, bus):
+async def test_one_strong_at_a_time(pg_pool, bus):
     strong = {"BTCUSD": rep("BTCUSD", {"daily": 1, "4h": 1, "1h": 1, "15m": 1})}
+    down = {"BTCUSD": rep("BTCUSD", {"daily": -1, "4h": -1, "1h": -1, "15m": -1})}
     await C.run(pg_pool, bus, strong, ALERTS)
     await pg_pool.execute(
-        "UPDATE market_calls SET created_at = created_at - interval '1 day',"
+        "UPDATE market_calls SET created_at = created_at - interval '9 days',"
         " alert_id = 'BTCUSD:buy:100:STRONG'"
     )
-    await C.run(pg_pool, bus, strong, ALERTS)
-    assert await C.run(pg_pool, bus, strong, ALERTS) == []  # recorded, so not repeated
+    # still running nine days later: no new one, not on the other side either
+    assert await C.run(pg_pool, bus, strong, ALERTS) == []
+    assert await C.run(pg_pool, bus, down, ALERTS) == []
+    await pg_pool.execute("UPDATE market_calls SET outcome = 'stop', graded_at = now()")
+    assert len(await C.run(pg_pool, bus, strong, ALERTS)) == 1  # the same price: a new idea
     assert await pg_pool.fetchval("SELECT count(*) FROM market_calls") == 2
+
+
+async def test_a_held_idea_comes_back_after_one_4h_candle(pg_pool, bus):
+    strong = {"BTCUSD": rep("BTCUSD", {"daily": 1, "4h": 1, "1h": 1, "15m": 1})}
+
+    async def no(*_):
+        return "hold", "Too late."
+
+    await C.run(pg_pool, bus, strong, ALERTS, reviewer=no)
+    assert await C.run(pg_pool, bus, strong, ALERTS) == []
+    await pg_pool.execute(
+        "UPDATE market_calls SET created_at = created_at - interval '5 hours', alert_id = 'x'"
+    )
+    assert len(await C.run(pg_pool, bus, strong, ALERTS)) == 1  # a held one blocks nothing
+    assert len([1 for _, k, _ in await bus.read(ALERTS) if k == C.SOURCE]) == 1
+
+
+async def test_a_losing_record_holds_the_alert_without_asking_claude(pg_pool, bus):
+    from engine.analysis import verdict
+
+    await verdict.doubt(pg_pool, "signal.strong:BTCUSD", "it lost -0.40R a trade", "learning")
+    strong = {s: rep(s, {"daily": 1, "4h": 1, "1h": 1, "15m": 1}) for s in ("BTCUSD", "XAUTUSD")}
+    asked = []
+
+    async def ok(c, _):
+        asked.append(c.symbol)
+        return "send", "Fine."
+
+    await C.run(pg_pool, bus, strong, ALERTS, reviewer=ok)
+    assert asked == ["XAUTUSD"]  # gold has no such record
+    assert [d["symbol"] for _, k, d in await bus.read(ALERTS) if k == C.SOURCE] == ["XAUTUSD"]
+    r = await pg_pool.fetchrow("SELECT review, title FROM market_calls WHERE symbol = 'BTCUSD'")
+    assert r["review"] == "hold: it lost -0.40R a trade" and r["title"].endswith("its record")

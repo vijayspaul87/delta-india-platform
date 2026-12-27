@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 from api.deps import Ctx, ctx, jload
 from engine.agents.setups.bot import Bot
 from engine.analysis import (
+    alertlearn,
     botjourney,
     entrytags,
     ideadesk,
@@ -167,6 +168,21 @@ async def bot_desk_stop(iid: int, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # n
         raise HTTPException(409, {"error": "not_on_paper", "detail": "This idea is not running."})
     await c.audit("desk.stop", str(iid))
     return {"id": iid, "status": "retired"}
+
+
+@router.get("/bot/learning")
+async def bot_learning(c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
+    """What the alerts learned from their own results (engine/analysis/alertlearn.py)."""
+    return await alertlearn.board(c.st.pool)
+
+
+@router.post("/bot/learning/lessons/{lid}/off")
+async def bot_lesson_off(lid: int, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
+    """Turn a learned lesson off: such calls say BUY / SELL again (alerts only, no orders)."""
+    if not await alertlearn.lesson_off(c.st.pool, lid):
+        raise HTTPException(409, {"error": "not_on", "detail": "This lesson is off already."})
+    await c.audit("lesson.off", str(lid))
+    return {"id": lid, "status": "off"}
 
 
 @router.get("/bot/quality")

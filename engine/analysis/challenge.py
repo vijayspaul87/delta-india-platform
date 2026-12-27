@@ -2,7 +2,8 @@
 
 Both sides are measured in R (profit or loss divided by the risk planned at entry) BEFORE Delta's
 trading fees, as you asked. The app's trades are graded from its market_calls rows (2R target,
-stop = -1R). Your trades count only when they had a planned stop; the rest are listed, not
+stop = -1R; a STRONG alert, which has no target, at its trailing exit).
+Your trades count only when they had a planned stop; the rest are listed, not
 scored. A side needs MIN_TRADES graded trades before a winner is called. A WAIT call is not an
 app trade (it said not to take the idea), so it is never scored or paired.
 """
@@ -13,8 +14,10 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
 
+from engine.analysis.verdict import gross_r
+
 MIN_TRADES = 10
-R_OF = {"target": 2.0, "stop": -1.0, "time": 0.0}
+GRADED = ("target", "stop", "time")
 
 
 @dataclass(frozen=True)
@@ -39,9 +42,7 @@ def _side(name: str, rs: list[float]) -> Side:
 
 def app_r(calls: list[dict[str, Any]]) -> list[float]:
     """R of each graded app call (outcome target/stop/time); open or WAIT calls are skipped."""
-    return [
-        R_OF[c["outcome"]] for c in calls if c.get("outcome") in R_OF and c.get("call") != "WAIT"
-    ]
+    return [gross_r(c) for c in calls if c.get("outcome") in GRADED and c.get("call") != "WAIT"]
 
 
 def own_r(trades: list[dict[str, Any]]) -> tuple[list[float], list[Any]]:
@@ -77,7 +78,7 @@ async def board(pool: Any, days: int = 30) -> dict[str, Any]:
     from engine.common.trading.mycard import my_card
 
     calls = await pool.fetch(
-        "SELECT call, outcome FROM market_calls WHERE call <> 'WAIT'"
+        "SELECT call, outcome, exits, entry, stop, move_pct FROM market_calls WHERE call <> 'WAIT'"
         " AND outcome IN ('target', 'stop', 'time')"
         " AND created_at > now() - make_interval(days => $1)",
         days,
@@ -142,14 +143,14 @@ def pair(trade: dict[str, Any], calls: list[dict[str, Any]]) -> dict[str, Any] |
     for c in calls:
         if c["symbol"] != trade["symbol"] or c["idea_side"] != side:
             continue
-        if c.get("outcome") not in R_OF:
+        if c.get("outcome") not in GRADED:
             continue
         gap = abs(c["created_at"] - trade["opened_at"])
         if gap <= PAIR_WINDOW and (best is None or gap < best[0]):
             best = (gap, c)
     if best is None:
         return None
-    app = R_OF[best[1]["outcome"]]
+    app = gross_r(best[1])
     you = float(trade["r"])
     winner = "you" if you > app else "app" if app > you else "tie"
     return {
@@ -172,7 +173,8 @@ async def duels(pool: Any, bus: Any, days: int = 7) -> list[dict[str, Any]]:
     calls = [
         dict(r)
         for r in await pool.fetch(
-            "SELECT id, symbol, idea_side, outcome, created_at FROM market_calls"
+            "SELECT id, symbol, idea_side, outcome, created_at, exits, entry, stop, move_pct"
+            " FROM market_calls"
             " WHERE created_at > now() - make_interval(days => $1)"
             " AND outcome IN ('target', 'stop', 'time') AND call <> 'WAIT'",
             days,

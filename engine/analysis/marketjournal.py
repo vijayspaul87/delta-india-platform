@@ -547,7 +547,7 @@ async def send_signal(pool: Any, bus: Any, f: dict[str, Any], c: Checkin, cid: i
                       alerts: str) -> dict[str, Any] | None:  # fmt: skip
     """A BUY / SELL from the check-in: checked, de-duplicated, saved as a call (graded like every
     alert, engine/analysis/verdict.py) and sent. None when it does not go out."""
-    from engine.analysis import verdict
+    from engine.analysis import alertlearn, verdict
     from engine.analysis.trend import load_report
 
     sym, price = f["symbol"], float(f["price"])
@@ -564,15 +564,13 @@ async def send_signal(pool: Any, bus: Any, f: dict[str, Any], c: Checkin, cid: i
         SIGNAL_KIND, sym, side, f["at"], SAME_S, c.entry, SAME_PCT,
     ):  # fmt: skip
         return None
-    doubt = await pool.fetchval(
-        "SELECT why FROM alert_trust WHERE source = $1 AND NOT trusted", SIGNAL_KIND
-    )
     report = await load_report(pool, sym)
-    v = verdict.make(report, side, None) or {
+    v = verdict.make(report, side) or {
         "call": c.signal, "idea_side": side, "agree": 0, "against": 0, "frames_n": 0,
         "confidence": c.confidence, "why": "", "frames": [], "rsi_1h": None,
     }  # fmt: skip
     rules_say = v["why"]  # the timeframe rules' own doubt, shown but not overriding Claude
+    doubt = (await alertlearn.guard(pool)).why(SIGNAL_KIND, sym, side, v)
     v = {**v, "call": "WAIT" if doubt else c.signal, "confidence": c.confidence,
          "why": f"Claude's signals are doubted: {doubt}" if doubt else ""}  # fmt: skip
     risk = abs(c.entry - c.stop)

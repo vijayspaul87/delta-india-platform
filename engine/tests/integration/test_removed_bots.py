@@ -14,7 +14,7 @@ SQL = Path(next(iter(engine.db.__path__))) / "migrations" / "0079_remove_stopped
 @pytest.mark.as_shipped
 async def test_only_the_bots_under_test_are_left(pg_pool):
     rows = await pg_pool.fetch("SELECT name, paused FROM strategies WHERE state <> 'research'")
-    assert {r["name"] for r in rows} == {*KEPT, "conviction"}
+    assert {r["name"] for r in rows} == {*KEPT, "conviction_4h"}
     assert not any(r["paused"] for r in rows)
     assert set(SCHEMAS) <= {r["name"] for r in rows}
     assert await pg_pool.fetchval("SELECT mode FROM bot_config") == "off"

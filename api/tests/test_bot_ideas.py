@@ -46,7 +46,7 @@ async def test_confluence_ideas_with_paper_results(api):
     assert won["strong"] is True and won["score"] == 7
     assert won["paper"]["result"] == "tp" and won["paper"]["r"] == 2.0
     assert Decimal(str(won["paper"]["pnl_usd"])) == 10_000  # 1 lot, shown at 1,000
-    assert set(r["strategies"]) == {"confluence_wide", "conviction"}  # the ones with a switch
+    assert set(r["strategies"]) == {"confluence_wide", "conviction_4h"}  # the ones with a switch
     assert {i["type"] for i in ideas} == {"confluence"}
     # a near miss shows with the rest, and alone with ?type=
     await _idea(pool, 4000, "sell", False, 0.2, kind="signal.near")
@@ -54,3 +54,19 @@ async def test_confluence_ideas_with_paper_results(api):
     assert every[0]["type"] == "missed_near" and len(every) == 3
     near = (await api.c.get("/bot/ideas?type=missed_near")).json()["ideas"]
     assert [i["type"] for i in near] == ["missed_near"]
+
+
+async def test_learning_board_and_turning_a_lesson_off(api):
+    assert (await api.c.get("/bot/learning")).status_code == 401
+    await api.create_user()
+    await api.login()
+    lid = await api.pool.fetchval(
+        "INSERT INTO alert_lessons (title, rule, rule_key, status) VALUES"
+        " ('Skip nights', '{\"mode\": \"skip\", \"hours_utc\": [2]}', 'k', 'on') RETURNING id"
+    )
+    r = (await api.c.get("/bot/learning")).json()
+    assert r["kinds"] == [] and r["last"] is None
+    assert [(x["title"], x["status"]) for x in r["lessons"]] == [("Skip nights", "on")]
+    assert (await api.req("POST", f"/bot/learning/lessons/{lid}/off")).status_code == 200
+    assert (await api.req("POST", f"/bot/learning/lessons/{lid}/off")).status_code == 409
+    assert (await api.c.get("/bot/learning")).json()["lessons"][0]["status"] == "off"

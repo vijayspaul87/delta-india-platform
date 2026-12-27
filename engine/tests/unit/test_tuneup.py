@@ -5,7 +5,7 @@ doubted and which are proposed for trust again (engine/analysis/verdict.py)."""
 import math
 import random
 
-from engine.analysis import tuneup, verdict
+from engine.analysis import tuneup
 from engine.strategies.mtf import MtfParams
 from engine.strategies.registry import SCHEMAS
 from engine.strategies.ta import Bar
@@ -48,24 +48,3 @@ def test_the_card_words() -> None:
     assert title == "Tune OB bands (vj_bayes_ob): trailing stop (ATR) 10 -> 8"
     assert why.startswith("Last 180 days: +0.35R per trade vs +0.20R now (42 vs 40 trades)")
     assert "better in both halves (+0.20 / +0.50 vs +0.10 / +0.30)" in why
-
-
-def test_alert_kinds_doubted_and_trusted_again() -> None:
-    rows = [
-        {"source": "signal.reversal", "kind": "follow", "graded": 25, "target": 5, "stop": 18},
-        {"source": "signal.ob", "kind": "follow", "graded": 25, "target": 12, "stop": 10},
-        {"source": "signal.near", "kind": "follow", "graded": 8, "target": 0, "stop": 8},
-    ]
-    ch = verdict.trust_changes(rows, {})
-    # 5 of 25 (20 %) reached 2R: doubted; signal.ob works; signal.near has too few to judge
-    assert [(c["source"], c["trusted"]) for c in ch] == [("signal.reversal", False)]
-    assert ch[0]["why"] == "signal.reversal calls reached 2R only 5 of 25 times (20%) lately"
-    # already doubted: not again; its ideas worked since: trust proposed
-    ch = verdict.trust_changes(rows, {"signal.reversal": (12, 6)})
-    assert [(c["source"], c["trusted"]) for c in ch] == [("signal.reversal", True)]
-    assert verdict.trust_changes(rows, {"signal.reversal": (12, 3)}) == []
-    # a doubted kind's call is WAIT, with the reason
-    from engine.tests.unit.test_verdict import report
-
-    v = verdict.make(report(1, 1, 1, 1), "buy", "signal.reversal calls rarely reach 2R")
-    assert v and v["call"] == "WAIT" and v["why"] == "signal.reversal calls rarely reach 2R"

@@ -141,7 +141,8 @@ STRATEGY_NAMES = {
     "smc_240m": "Smart money 4h (2R)",
     "smc_60m_trend": "Smart money 1h with the 4h trend (2R)",
     "club_pullback": "Club: confluence after a deep pullback (2R)",
-    "conviction": "STRONG alerts (2R)",
+    "conviction": "STRONG alerts (old, 2R)",
+    "conviction_4h": "STRONG alerts (4h, trailing)",
 }
 
 # The confluence idea with a four times wider stop and a trail (engine/analysis/widestop.py)
@@ -152,7 +153,7 @@ WIDE_STRATEGY = "confluence_wide"
 KEPT = ("confluence_wide", "ob_zones_7m", "ob_bands")
 
 # STRONG conviction alerts paper-traded with their own record (engine/analysis/conviction.py)
-CONVICTION_STRATEGY = "conviction"
+CONVICTION_STRATEGY = "conviction_4h"
 
 
 # Claude's own strategies from the idea desk (engine/analysis/ideadesk.py): ai_idea_<number>

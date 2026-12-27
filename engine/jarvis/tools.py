@@ -560,28 +560,27 @@ async def conviction_board(c: Ctx, a: dict[str, Any]) -> str:
     from engine.analysis import conviction
 
     rows = await c.pool.fetch(
-        "SELECT created_at, symbol, idea_side, entry, stop, target, outcome, confidence,"
-        " review FROM market_calls WHERE source = $1 ORDER BY created_at DESC LIMIT 200",
+        "SELECT created_at, symbol, idea_side, entry, stop, r, outcome, confidence,"
+        " review FROM market_calls WHERE source = $1 AND exits IS NOT NULL"
+        " ORDER BY created_at DESC LIMIT 200",
         conviction.SOURCE,
     )  # fmt: skip
-    graded = [r for r in rows if r["outcome"] in ("target", "stop", "time")]
-    r_of = {"target": 2.0, "stop": -1.0, "time": 0.0}
-    total = sum(r_of[r["outcome"]] for r in graded)
-    wins = sum(r["outcome"] == "target" for r in graded)
-    stops = sum(r["outcome"] == "stop" for r in graded)
+    graded = [r for r in rows if r["r"] is not None]
+    total = sum(r["r"] for r in graded)
+    wins = sum(r["r"] > 0 for r in graded)
     strong = [r for r in graded if r["confidence"] == "high"]
     head = (
         "Conviction (score out of 7: trends, key level, Claude, funding). Graded paper trades:"
-        f" {len(graded)}, reached 2R {wins}, stopped {stops}. Total {total:+.1f}R before fees"
-        f" and slippage (fees are about 0.1-0.3R each: judge the trend over time, not one day)."
-        f" STRONG graded: {len(strong)}."
+        f" {len(graded)}, in profit {wins}. Total {total:+.1f}R after fees, before slippage. Stop"
+        f" 1.5 ATR of the 4h chart, then trailing, no target: most lose small, a few win big."
+        f" STRONG graded: {len(strong)}, one at a time per symbol. Not proven."
     )
     held = [r for r in rows if (r["review"] or "").startswith("hold")]
     if held:  # was the veto right? the held ideas are graded like the others
-        done = [r_of[r["outcome"]] for r in held if r["outcome"] in r_of]
+        done = [r["r"] for r in held if r["r"] is not None]
         head += (
-            f" Held back by Claude (paper only): {len(held)}, {len(done)} graded,"
-            f" {sum(done):+.1f}R (below zero = holding them was right)."
+            f" Held back by Claude or their own record (graded only): {len(held)},"
+            f" {len(done)} graded, {sum(done):+.1f}R (below zero = holding them was right)."
         )
     lines = [
         f"- {r['created_at']:%d %b %H:%M} {r['symbol']} {r['idea_side']} at"
@@ -590,6 +589,13 @@ async def conviction_board(c: Ctx, a: dict[str, Any]) -> str:
         for r in rows[:10]
     ]
     return head + "\n" + "\n".join(lines)
+
+
+async def alert_learning(c: Ctx, a: dict[str, Any]) -> str:
+    """What the alerts learned from their own results (engine/analysis/alertlearn.py)."""
+    from engine.analysis import alertlearn
+
+    return alertlearn.text(await alertlearn.board(c.pool))
 
 
 async def research_notes(c: Ctx, a: dict[str, Any]) -> str:
@@ -610,7 +616,7 @@ async def doubt_alert_kind(c: Ctx, a: dict[str, Any]) -> str:
     src = str(a.get("kind") or "").strip()
     reason = str(a.get("reason") or "").strip()[:200]
     if not src.startswith("signal.") or len(src) > 40:
-        return "Name the alert kind, e.g. signal.reversal (see call_scorecard)."
+        return "Name the alert kind, e.g. signal.reversal or signal.reversal:XAUTUSD."
     if len(reason) < 5:
         return "Refused: give the reason (the evidence)."
     cur = await c.pool.fetchval("SELECT trusted FROM alert_trust WHERE source = $1", src)
@@ -1642,9 +1648,15 @@ TOOLS: tuple[Tool, ...] = (
          " location or trend filter again: it says whether the filter would have helped.",
          _obj({"days": {"type": "integer", "minimum": 1, "maximum": 365}}), entry_tags),
     Tool("conviction_board", "read", "The conviction score's record: STRONG and MEDIUM paper"
-         " trades (7-point score from trends, key level, Claude's signal, funding), graded, with"
-         " the total R over time before fees, and Claude's review of each STRONG alert (sent, or"
+         " trades (7-point score from trends, key level, Claude's signal, funding; 4h stop, then"
+         " trailing), graded, with the total R over time after fees, and Claude's review of each"
+         " STRONG alert (sent, or"
          " held back as paper only, and why).", _obj(), conviction_board),
+    Tool("alert_learning", "read", "What the alerts learned from their own results, checked every"
+         " day: per alert kind and symbol how many calls were right, failed, missed a winner or"
+         " avoided a loss, R per trade after fees, which kinds are doubted (their calls say WAIT),"
+         " and the lessons from the nightly research being tested on new calls or switched on.",
+         _obj(), alert_learning),
     Tool("research_notes", "read", "Last night's research session: AI ideas to improve the alerts"
          " and strategies (skip / keep only a session, side, timeframe agreement...), each tested"
          " by code on the graded calls and closed trades, older and newer half: holds / weak /"
@@ -1884,7 +1896,8 @@ TOOLS: tuple[Tool, ...] = (
          _obj({"strategy": {"type": "string"}, "reason": {"type": "string"}},
               ["strategy", "reason"]), pause_strategy),
     Tool("doubt_alert_kind", "safe", "Make one alert kind's BUY / SELL calls say WAIT (e.g."
-         " signal.reversal when call_scorecard shows it rarely reaches 2R). Less risk; logged"
+         " signal.reversal, or signal.reversal:XAUTUSD for one symbol, when alert_learning shows"
+         " it loses). Less risk; logged"
          " with an undo. Trusting a kind again is the owner's (a tune-up card).",
          _obj({"kind": {"type": "string"}, "reason": {"type": "string"}}, ["kind", "reason"]),
          doubt_alert_kind),

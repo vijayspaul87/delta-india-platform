@@ -13,9 +13,8 @@ strategy_params) with the before / after numbers; approving saves it through the
 route (step-up when the strategy trades). One knob a week: small, checked steps, not a re-fit of
 everything.
 
-Alert kinds (engine/analysis/verdict.py): a kind whose BUY / SELL calls rarely reach 2R is
-doubted at once (its calls become WAIT: less risk, undo on the Jarvis screen); a doubted kind
-whose ideas have worked since is proposed for trust again (a card).
+Alert kinds are judged every day by engine/analysis/alertlearn.py; the weekly summary says what
+changed.
 
 Rules only, no AI; runs in the setups agent on Sundays
 and by hand: `bash scripts/server.sh strategy-tuneup`.
@@ -31,7 +30,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from engine.analysis import longcheck, verdict
+from engine.analysis import longcheck
 from engine.backtest.report import stats
 from engine.backtest.sim import Costs, sim_config, simulate
 from engine.common.trading.streams import ALERTS
@@ -366,37 +365,11 @@ async def tune_strategies(
     return out
 
 
-async def tune_alerts(pool: Any, bus: Any = None) -> list[dict[str, Any]]:
-    """Doubt the alert kinds that have not worked (at once, undoable); propose trusting again
-    the doubted ones whose ideas worked since."""
-    rows = await verdict.scorecard(pool, 60)
-    changes = verdict.trust_changes(rows, await verdict.since_doubt(pool))
-    for ch in changes:
-        if not ch["trusted"]:
-            await pool.execute(
-                "INSERT INTO alert_trust (source, trusted, why, updated_by) VALUES ($1, false,"
-                " $2, 'tune-up') ON CONFLICT (source) DO UPDATE SET trusted = false, why = $2,"
-                " updated_at = now(), updated_by = 'tune-up'",
-                ch["source"], ch["why"],
-            )  # fmt: skip
-            await pool.execute(
-                "INSERT INTO jarvis_changes (tool, symbol, summary, before, after) VALUES"
-                " ('doubt_alert_kind', $1, $2, '{\"trusted\": true}'::jsonb,"
-                " '{\"trusted\": false}'::jsonb)",
-                ch["source"], f"tune-up: {ch['source']} calls now say WAIT ({ch['why']})",
-            )  # fmt: skip
-            if bus is not None:
-                await bus.publish_json(ALERTS, "jarvis.act", {
-                    "severity": "info", "agent": f"tuneup:doubt:{ch['source']}",
-                    "title": f"Tune-up: {ch['source']} alerts now say WAIT",
-                    "note": f"{ch['why']}. Their ideas are still graded; trusting them again is"
-                    " proposed when they work. Undo: the Jarvis screen."})  # fmt: skip
-        else:
-            ch["proposal"] = await _propose(
-                pool, bus, "alert_trust", ch["source"], {"trusted": True},
-                f"Trust {ch['source']} alerts again (BUY / SELL calls back)", ch["why"], ch["why"],
-            )  # fmt: skip
-    return changes
+async def propose_trust(pool: Any, bus: Any, source: str, why: str) -> int | None:
+    """The card that brings a doubted alert kind back (engine/analysis/alertlearn.py)."""
+    return await _propose(pool, bus, "alert_trust", source, {"trusted": True},
+                          f"Trust {source} alerts again (BUY / SELL calls back)", why,
+                          why)  # fmt: skip
 
 
 async def weekly(pool: Any, bus: Any = None) -> str:
@@ -409,11 +382,10 @@ async def weekly(pool: Any, bus: Any = None) -> str:
     if bad:
         lines.insert(0, "🔴 **Trading real money, but lost on older prices** (pause it on the"
                      " Strategies page if you do not trust it):\n" + "\n".join(bad))  # fmt: skip
-    ch = await tune_alerts(pool, bus)
-    lines.append("**Alert kinds:** " + ("; ".join(
-        f"{c['source']} {'doubted (calls say WAIT)' if not c['trusted'] else 'proposed for trust'}"
-        for c in ch) or "no change"))  # fmt: skip
-    from engine.analysis import papertuner
+    from engine.analysis import alertlearn, papertuner
+
+    learned = await alertlearn.run(pool, bus)
+    lines.append(f"**Alerts, from their own results:** {learned['note']}")
 
     n = len([r for r in await papertuner.changes(pool, 7) if not r["undone"]])
     lines.append(f"**Paper settings changed this week:** {n}. Review them, and any suggestion"

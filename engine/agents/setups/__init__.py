@@ -9,6 +9,7 @@ asks for the authenticator code in Mattermost and only then does the API submit 
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import time
 from dataclasses import dataclass, field
@@ -25,7 +26,15 @@ from engine.agents.setups.bot import (
     open_paper_trade,
 )
 from engine.agents.setups.monitor import TradeMonitor
-from engine.analysis import challenge, ideadesk, ideareplay, keylevels, verdict, widestop
+from engine.analysis import (
+    alertlearn,
+    challenge,
+    ideadesk,
+    ideareplay,
+    keylevels,
+    verdict,
+    widestop,
+)
 from engine.analysis.entry import VALID_S, Setup, load_params, load_setup
 from engine.analysis.entrytags import tag_new
 from engine.analysis.obsignals import ob_signals
@@ -184,7 +193,7 @@ class SetupsAgent:
         try:  # last calls whose window is over: graded on candles (engine/analysis/verdict.py)
             graded = await verdict.grade(self.pool)
             record = await verdict.scorecard(self.pool)
-            doubted = await verdict.doubts(self.pool)
+            learned = await alertlearn.guard(self.pool)
             for g in graded:  # each alert rated afterwards: passed / failed and why
                 if g["outcome"] == "no_data":
                     continue
@@ -207,7 +216,7 @@ class SetupsAgent:
             await challenge.duels(self.pool, self.bus)  # your trades vs the app's calls
         except Exception:
             log.exception("grading the alerts' calls")
-            record, doubted = [], {}
+            record, learned = [], alertlearn.Guard()
         for sym in self.ob_symbols:
             # a day back: a missed idea's retest comes up to 24 h after it (only fresh ones
             # are sent, below)
@@ -302,8 +311,10 @@ class SetupsAgent:
                     )
                 # the clear call: BUY / SELL / WAIT from the timeframes (not for a broken
                 # zone: that is news about a level, not an entry)
-                v = None if brk else verdict.make(report, s["side"], doubted.get(kind))
+                v = None if brk else verdict.make(report, s["side"])
                 if v:
+                    if why := learned.why(kind, sym, s["side"], v):
+                        v = verdict.hold(v, why)
                     title = verdict.title_prefix(v) + title
                 merged = None
                 lead = id(best.get(s["side"])) == id(s)  # the one that speaks for the candle
@@ -475,7 +486,7 @@ class SetupsAgent:
         opened = 0
         for r in await self.pool.fetch(
             "SELECT symbol, idea_side, entry::float8 AS entry, stop::float8 AS stop,"
-            " target::float8 AS target, extract(epoch FROM created_at)::bigint AS at"
+            " target::float8 AS target, exits, extract(epoch FROM created_at)::bigint AS at"
             " FROM market_calls m WHERE source = 'signal.strong' AND confidence = 'high'"
             " AND created_at > now() - make_interval(secs => $1)"
             " AND coalesce(review, '') NOT LIKE 'hold:%' AND NOT EXISTS (SELECT 1"
@@ -486,7 +497,8 @@ class SetupsAgent:
         ):  # fmt: skip
             s = {"side": r["idea_side"], "entry": r["entry"], "stop": r["stop"],
                  "target_2r": r["target"], "time": r["at"]}  # fmt: skip
-            if await self._paper_idea(CONVICTION_STRATEGY, r["symbol"], s):
+            ex = json.loads(r["exits"]) if isinstance(r["exits"], str) else r["exits"]
+            if await self._paper_idea(CONVICTION_STRATEGY, r["symbol"], s, ex):
                 opened += 1
         return opened
 
@@ -622,6 +634,11 @@ class SetupsAgent:
                 except Exception:
                     self.stats["errors"] += 1
                     log.exception("idea replay failed")
+                try:  # the alerts learn from their results, once a day
+                    await alertlearn.maybe_run(self.pool, self.bus, datetime.now(UTC))
+                except Exception:
+                    self.stats["errors"] += 1
+                    log.exception("alert learning failed")
                 try:  # Claude's own strategies: losers off paper, the next one on
                     await self.desk_review()
                 except Exception:

@@ -307,6 +307,8 @@ def test_signal_records_are_free_brain_rules():
 
     for q, tool in (
         ("show me the conviction board", "conviction_board"),
+        ("what did the alerts learn", "alert_learning"),
+        ("how many ideas were right", "alert_learning"),
         ("any strong buy signals today?", "conviction_board"),
         ("what are claude's signals", "claude_signals"),
         ("which strategy of the week", "claude_signals"),

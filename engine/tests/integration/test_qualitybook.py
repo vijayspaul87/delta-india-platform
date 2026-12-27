@@ -42,14 +42,14 @@ async def test_one_position_per_symbol_and_only_members(pool):
     await trade(pool, "confluence_wide", 40, 20, -1.0)  # right when it closed: counted
     await trade(pool, "confluence", 15, 14, 5.0)  # not a member
     await trade(pool, "ob_zones_7m", 12, 11, 5.0, mode="live")  # not paper
-    await trade(pool, "conviction", 48, 47, -1.0)  # watched
+    await trade(pool, "conviction_4h", 48, 47, -1.0)  # watched
     await trade(pool, "ob_zones_7m", 5, None)
     b = await Q.board(pool, 30)
     assert (b["trades"], b["wins"], b["total_r"], b["open"]) == (2, 1, 1.0, 1)
     assert [t["strategy"] for t in b["list"]] == ["ob_zones_7m", "confluence_wide", "ob_zones_7m"]
     m = {x["strategy"]: x for x in b["members"]}
-    assert (m["confluence_wide"]["trades"], m["conviction"]["total_r"]) == (1, -1.0)
-    assert m["conviction"]["in_book"] is False
+    assert (m["confluence_wide"]["trades"], m["conviction_4h"]["total_r"]) == (1, -1.0)
+    assert m["conviction_4h"]["in_book"] is False
 
 
 async def test_a_trade_before_the_period_still_blocks(pool):
@@ -90,10 +90,11 @@ async def test_jarvis_reads_it(pool, bus):
 async def call(pool, key, review, *, conf="high", age_s=10, side="buy"):
     await pool.execute(
         "INSERT INTO market_calls (created_at, source, alert_id, symbol, call, idea_side, entry,"
-        " stop, target, agree, against, frames, confidence, review) VALUES (now() -"
-        " make_interval(secs => $1), 'signal.strong', $2, 'BTCUSD', 'BUY', $3, 50000, 49500, 51000,"
-        " 0, 0, 0, $4, $5)",
+        " stop, target, agree, against, frames, confidence, review, exits) VALUES (now() -"
+        " make_interval(secs => $1), 'signal.strong', $2, 'BTCUSD', 'BUY', $3, 50000, 49500,"
+        " 500000, 0, 0, 0, $4, $5, $6::jsonb)",
         float(age_s), key, side, conf, review,
+        '{"stop0": "49500", "atr": "333", "mult": 5, "after_r": 1, "be_r": 0}',
     )  # fmt: skip
 
 
@@ -106,11 +107,12 @@ async def test_a_strong_alert_is_paper_traded_once(pool, bus):
     await call(pool, "sent", "not reviewed by Claude (it is off)")
     assert await a.conviction_paper() == 1
     assert await a.conviction_paper() == 0
-    t = await pool.fetchrow("SELECT * FROM bot_trades WHERE strategy = 'conviction'")
+    t = await pool.fetchrow("SELECT * FROM bot_trades WHERE strategy = 'conviction_4h'")
     assert (t["mode"], t["side"], float(t["stop_loss"]), float(t["take_profit"])) == (
-        "paper", "buy", 49500.0, 51000.0)  # fmt: skip
+        "paper", "buy", 49500.0, 500000.0)  # fmt: skip
+    assert "333" in str(t["trail"])  # managed with the alert's own trailing exit
     await pool.execute("UPDATE bot_trades SET closed_at = now(), result = 'sl'")
     assert await a.conviction_paper() == 0  # closed already: not opened again
-    await pool.execute("UPDATE strategies SET paused = true WHERE name = 'conviction'")
+    await pool.execute("UPDATE strategies SET paused = true WHERE name = 'conviction_4h'")
     await call(pool, "later", "send: ok", age_s=1)
     assert await a.conviction_paper() == 0

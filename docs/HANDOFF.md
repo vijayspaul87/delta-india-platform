@@ -46,6 +46,9 @@ Jarvis's own book stays paper until the owner turns it live.
   test. The paper tuner, the
   tune-up and copy to live now also need a gain on older prices (tuneup.check_older); the server needs
   about two years of BTCUSD 1m candles for it (`server.sh history 770`).
+- Alerts learn daily from their graded results (2026-12-27, engine/analysis/alertlearn.py): holds back only,
+  per kind and symbol; research lessons must hold on later calls. STRONG uses 4h exits since then
+  (docs/strategies/strong_4h.md): judge `conviction_4h` at 30+ closed trades, months away.
 - Morning verdict card (engine/analysis/morning.py, 06:00 IST, no AI) and Claude's send / hold
   review of STRONG alerts (engine/analysis/conviction.py `ask_claude`, `market_calls.review`).
   After a few weeks: ask Jarvis for the conviction board and see whether the held ideas lost.

@@ -1,0 +1,39 @@
+# STRONG alerts on the 4h chart, and what learning from results can do (2026-12-27)
+
+Owner: count how often the ideas were right, failed or were missed, let that decide the strong buy and
+sell signals, and check whether steadier timeframes are better.
+
+Prices: Delta 1m candles (BTC two years, gold eight months) and Bybit's for bitcoin June 2020 to
+November 2023. After fees with GST, 0.02% slippage per market fill and funding; one trade at a time.
+
+## 1. The STRONG rule with other exits
+The score itself (4h, 1h, 15m trend and the 24h level) without Claude's point, funding counted as fine.
+All versions were written down before any result was seen.
+
+| | BTC 2020-23 | BTC last 2 years | Gold | All (t) |
+|---|---|---|---|---|
+| **Before: stop 1.5 ATR(1h), 2R, 48 h** | -0.05R x 1,532 | -0.11R x 852 | -0.43R x 287 | **-0.11R (-3.9)** |
+| Stop 1.5 ATR(4h), 2R | +0.02R x 492 | +0.03R x 281 | +0.02R x 72 | +0.03R (0.5) |
+| **Now: stop 1.5 ATR(4h), trail 5 ATR(4h) from +1R** | +0.25R x 181 | +0.32R x 95 | +0.62R x 22 | **+0.30R (1.7)** |
+| The same, only with the day trend | +0.15R x 119 | +0.22R x 69 | +0.47R x 15 | +0.20R (1.0) |
+| 4h dip to EMA 10 in both trends, trail | +0.14R x 113 | +0.37R x 66 | +0.13R x 15 | +0.22R (1.1) |
+
+- Not proven: t 1.7 with six versions tried. About 1 trade in 4 wins; a few big ones pay for the rest,
+  so expect long losing runs. On bitcoin it was one trade in 7 to 8 days.
+- The entry matters little: any 4h close with both trends made +0.21R with the same exits (overlapping
+  draws), but lost on gold (-0.24R). The gain comes from the trend, the wide stop and letting it run.
+
+## 2. The same pullback rule per timeframe (all prices together, trail 5 ATR)
+15m -0.29R, 30m -0.14R, 1h -0.01R, 4h +0.42R (t 1.9, 260 trades), day +0.35R (70 trades). The slower the
+chart, the smaller the fees are against the stop. Gold is thin on the slow ones (20 and 6 trades).
+
+## 3. Choosing ideas by their past results
+Walked forward over the eight idea groups with room: at every idea only finished results were known, and
+only kinds with a good recent record were followed (90, 180 or 365 days; three thresholds).
+- Nine settings, 2020-23: between -0.09R and +0.13R, no better than random entries on the same side.
+  Skipping by record did beat taking everything there (-0.05R) and in 2025-26 (-0.10R).
+- Sorted by the learned score, the best quarter did no better than the worst in either bitcoin period.
+
+So results are used one way (engine/analysis/alertlearn.py): a kind that loses is held back; a good
+record never makes an alert stronger. A lesson from Claude's research must also hold on calls made after
+it was found.

@@ -12,6 +12,6 @@ async def test_quality(api):
         "confluence_wide",
         "ob_zones_7m",
         "ob_bands",
-        "conviction",
+        "conviction_4h",
     ]
     assert (await api.c.get("/bot/quality?days=0")).status_code == 422

@@ -7,6 +7,7 @@ import { headline, rText, VERDICT, WOULD, type Missed, type Would } from "../mis
 import { Badge, Card, Empty, ErrorText, Tabs, toast } from "./ui";
 import { PAPER_SIZE } from "./BotLeaderboard";
 import { RoomLine } from "./RoomLine";
+import { AlertLearning } from "./AlertLearning";
 
 /** GET /bot/ideas (api/routes/bot.py). */
 export interface Idea {
@@ -58,7 +59,11 @@ export const IDEA_BOTS = [
     "Confluence with room",
     "Takes the Confluence ideas with a stop 4 times as far away and a trailing exit: same dollars at risk, smaller size",
   ],
-  ["conviction", "STRONG alerts", "The STRONG alerts sent to your phone, traded on paper: 2R target"],
+  [
+    "conviction_4h",
+    "STRONG alerts",
+    "The STRONG alerts sent to your phone, traded on paper: stop from the 4h chart, then a trailing exit",
+  ],
 ] as const;
 const LABEL: Record<string, string> = Object.fromEntries(
   [...IDEA_TYPES, ...IDEA_BOTS].map(([n, l]) => [n, l]),
@@ -336,6 +341,7 @@ export function IdeasPanel({
           })}
         </div>
       </Card>
+      <AlertLearning />
       <MissedCard m={q.data?.missed} days={period} setDays={setPeriod} />
       <Card title={`Recent ideas (${days} days)`}>
         <div className="idea-filter" role="group" aria-label="Idea type">

@@ -74,6 +74,12 @@ async def undo(pool: Any, cid: int, actor: str) -> tuple[bool, str]:
         table, where, args, keys = "strategies", "name = $1", [sym], ["paused"]
     elif ch["tool"] == "doubt_alert_kind":  # back to trusted: its calls say BUY / SELL again
         table, where, args, keys = "alert_trust", "source = $1", [sym], ["trusted"]
+    elif ch["tool"] == "alert_lesson":  # its calls say BUY / SELL again
+        from engine.analysis import alertlearn
+
+        if not await alertlearn.lesson_off(pool, int(sym)):
+            return False, "That lesson is off already."
+        return await _done(pool, ch, cid, actor)
     elif ch["tool"] == "position_plan":
         table, where, args = "position_plans", "symbol = $1", [sym]
         keys = ["side", "trail", "partial"]

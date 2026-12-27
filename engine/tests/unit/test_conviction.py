@@ -21,8 +21,28 @@ ALL_UP = {"daily": 1, "4h": 1, "1h": 1, "15m": 1}
 def test_full_agreement_is_strong():
     c = C.score(rep(ALL_UP, funding=0.0), "buy", claude="buy")
     assert c is not None and c.score == 7 and c.grade == "STRONG"
-    assert c.stop == 99.0 and c.target == 102.0  # 1R below, 2R above
+    # ATR(4h) is 0.5: the stop 1.5 of it away, then a trail 5 of it behind
+    assert c.stop == 99.25 and c.atr == 0.5
+    assert c.exits == {"stop0": "99.25", "atr": "0.5", "mult": 5.0, "after_r": 1.0, "be_r": 0}
     assert c.entry == 100.0
+
+
+def test_exit_plan_in_words():
+    c = C.score(rep(ALL_UP, price=50000.0, support=49990.0), "buy")
+    said = C.exit_words(c, (375.0, 1000))
+    # ATR 250: stop 375 away; the trail (1,250 behind) passes the first stop from +875
+    assert "From 50,875.0 on, keep the stop 1,250 points below the highest price" in said
+    assert "At 1,000 lots the stop costs about $375." in said and "no target" in said
+    down = C.score(rep({"4h": -1, "1h": -1, "15m": -1}, price=50000.0), "sell")
+    assert down.stop == 50375.0
+    assert "From 49,125.0 on" in C.exit_words(down) and "above the lowest" in C.exit_words(down)
+
+
+def test_no_4h_range_no_idea():
+    r = rep(ALL_UP)
+    for f in r.frames:
+        f.atr_pct = float("nan")
+    assert C.score(r, "buy") is None
 
 
 def test_against_the_4h_trend_is_not_scored():
@@ -74,7 +94,9 @@ def test_review_prompt_has_the_card_facts():
     c = C.score(rep(ALL_UP), "buy", claude="buy")
     p = C.review_prompt(c, "Trends agree.")
     assert "STRONG BUY BTCUSD, score 7 of 7" in p and "- 4h trend agrees (+2)" in p
-    assert "entry 100.0, stop 99.0, target 102.0" in p and "Market: Trends agree." in p
+    assert "entry 100.0, stop 99.2, then a trailing stop" in p and "Market: Trends agree." in p
+    assert "Record of these alerts on BTCUSD: none yet" in p
+    assert "BTCUSD: 3 right, 9 failed" in C.review_prompt(c, "x", "3 right, 9 failed")
 
 
 def test_parse_review_takes_only_a_clear_answer():

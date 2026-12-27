@@ -10,7 +10,7 @@ const book: Book = {
       check: { ahead: 50, usual_drop: 6.3, bad_drop: 12.6, red_pct: 11, drop: 1, verdict: "early" } },
     { strategy: "club_pullback", name: "Club", on: false, why_off: "paused", in_book: true, trades: 12, total_r: -14,
       check: { ahead: 50, usual_drop: 6.3, bad_drop: 12.6, red_pct: 11, drop: 14, verdict: "broken" } },
-    { strategy: "conviction", name: "STRONG alerts", on: true, why_off: "", in_book: false, trades: 4, total_r: -2 },
+    { strategy: "conviction_4h", name: "STRONG alerts", on: true, why_off: "", in_book: false, trades: 4, total_r: -2 },
   ],
   list: [
     { id: 2, symbol: "BTCUSD", side: "sell", name: "MTF trend", filled_at: "2026-12-22T10:00:00Z", closed_at: null, r_mult: null },

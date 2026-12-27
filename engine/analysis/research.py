@@ -7,9 +7,11 @@ many timeframes agreed...) with "skip" (leave these out) or "only" (keep only th
 then tests every idea on the records, split in time into an older and a newer half: an idea
 HOLDS only if the average R it keeps beats the baseline in BOTH halves by MIN_GAIN, with enough
 trades kept and left out. A second round shows Claude what held and what did not, for sharper
-ideas. No AI decides what is true; nothing trades or changes on its own. What held is reported
-(Mattermost, the morning plan, Jarvis's research_notes tool); an alert kind that keeps failing
-can be doubted by Jarvis's safe doubt_alert_kind, anything looser is the owner's call.
+ideas. No AI decides what is true; nothing trades. An alert idea that
+held is tested again on the calls after it (engine/analysis/alertlearn.py) before it changes any.
+What held is reported (Mattermost, the morning plan, Jarvis's research_notes tool); an alert kind
+that keeps failing can be doubted by Jarvis's safe doubt_alert_kind, anything looser is the
+owner's call.
 
 Spare usage only: it runs when the plan's 5-hour window is under SPARE_5H % and every weekly
 window under SPARE_WEEK % (engine/common/claudeusage.py), so it never eats into Jarvis or the
@@ -39,7 +41,7 @@ MAX_IDEAS = 5
 MIN_KEPT = 20  # records the idea keeps, at least
 MIN_LEFT = 10  # records it leaves out, at least
 MIN_GAIN = 0.10  # R per trade better than the baseline, in each half
-R_CALL = {"target": 2.0, "stop": -1.0, "time": 0.0}  # a graded call in R (2R target)
+R_CALL = {"target": 2.0, "stop": -1.0, "time": 0.0}  # a call graded without its R after fees
 
 FILTER_KEYS = ("group", "symbol", "side", "hours_utc", "weekdays", "call", "min_agree",
                "max_against", "confidence")  # fmt: skip
@@ -126,14 +128,15 @@ async def records(pool: Any, now: datetime, days: int = DAYS) -> list[Rec]:
     since = now - timedelta(days=days)
     out: list[Rec] = []
     for r in await pool.fetch(
-        "SELECT source, symbol, idea_side, call, agree, against, confidence, outcome, created_at"
+        "SELECT source, symbol, idea_side, call, agree, against, confidence, outcome, r, created_at"
         " FROM market_calls WHERE created_at >= $1 AND outcome IN ('target', 'stop', 'time')"
-        " ORDER BY created_at",
+        # STRONG alerts before the 4h exits followed another rule
+        " AND (source <> 'signal.strong' OR exits IS NOT NULL) ORDER BY created_at",
         since,
     ):
         out.append(Rec("calls", r["source"], r["symbol"], r["idea_side"], r["created_at"],
-                       R_CALL[r["outcome"]], r["call"], r["agree"], r["against"],
-                       r["confidence"]))  # fmt: skip
+                       R_CALL[r["outcome"]] if r["r"] is None else r["r"], r["call"], r["agree"],
+                       r["against"], r["confidence"]))  # fmt: skip
     for r in await pool.fetch(
         "SELECT strategy, symbol, side, opened_at, r_mult FROM bot_trades WHERE closed_at >= $1"
         " AND r_mult IS NOT NULL ORDER BY opened_at",
@@ -290,6 +293,9 @@ async def session(settings: Settings, pool: Any, client: Any = None,
             idea["round"], idea["test"] = rnd, test(recs, idea)
             tried.append(idea)
     held = [i for i in tried if i["test"]["verdict"] == "holds"]
+    from engine.analysis import alertlearn
+
+    await alertlearn.remember(pool, held, now)  # now they must hold on the calls to come
     note = (f"{len(held)} of {len(tried)} ideas held on {len(recs)} records"
             if tried else "no ideas came back")  # fmt: skip
     return await _save(pool, now, tried, "done", note)

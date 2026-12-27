@@ -3,6 +3,11 @@
 ## [Unreleased]
 
 ### Added
+- **The alerts learn from their own results every night** (Bot -> Ideas, "What the alerts learned"): per alert kind and
+  symbol how many were right, failed, missed a winner or avoided a loss, and R per trade after fees. A kind that loses
+  on a symbol says WAIT there by itself (undo on the Jarvis screen); bringing it back is a card. Lessons from Claude's
+  nightly research are tested on the alerts that come after them before they are used, and can be turned off.
+  Jarvis: `alert_learning` ("what did the alerts learn"). Migration 0083.
 - `bash scripts/server.sh update` ends with a health check: it waits until every part is up, or names each part that is
   not and how to see why (`server.sh check` runs it alone). It only looks; nothing is rolled back.
 - **Missed ideas "with room"**: every idea is also replayed with the stop 4 times as far away, a quarter of the lots and
@@ -11,6 +16,10 @@
   `missed_ideas` tells both. Study of 6,000 ideas: docs/strategies/exits_2026-12.md.
 
 ### Changed
+- **STRONG alerts moved to the 4h chart**: stop 1.5 ATR of the 4h chart and a trailing exit in place of the tight 1h
+  stop and 2R target, which lost in every period tested (docs/strategies/strong_4h.md; better, not proven). One at a
+  time per symbol, so far fewer alerts. The card has the exit plan and the dollars at risk. A STRONG alert whose own
+  record loses is not sent, and Claude sees that record when it reviews one. New paper record: `conviction_4h`.
 - Dashboard, Missed ideas: dollars are the main number everywhere on the card (R small beside them), and the best and
   worst type are picked by dollars.
 

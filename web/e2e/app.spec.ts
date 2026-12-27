@@ -1560,11 +1560,18 @@ test("bot: ideas tab: scoreboard by type, its paper bots on / off, recent ideas 
   await page.getByRole("tab", { name: "Ideas", exact: true }).click();
   // only the two bots that trade ideas have a switch
   await expect(page.getByTestId("idea-confluence_wide")).toContainText("PAPER");
-  await expect(page.getByTestId("idea-conviction")).toBeVisible();
+  await expect(page.getByTestId("idea-conviction_4h")).toBeVisible();
   await expect(page.locator(".idea-type")).toHaveCount(2);
   await expect(page.getByTestId("idea-totals")).toContainText("5 ideas");
   await expect(page.getByText("target hit")).toHaveCount(2);
   await expect(page.getByText("+2.00R").first()).toBeVisible();
+  // what the alerts learned: a losing kind says WAIT, a lesson can be turned off
+  const learned = page.getByTestId("alert-learning");
+  await expect(learned.locator("tr", { hasText: "FRVP POC" })).toContainText("says WAIT");
+  await expect(learned.locator("tr", { hasText: "STRONG" })).toContainText("too early");
+  await learned.getByRole("button", { name: "Turn off: Skip gold buys in the Asian night" }).click();
+  await expect(learned).not.toContainText("Skip gold buys");
+  await expect(learned).toContainText("Only with 3 timeframes agreeing");
   // the ones nobody took: what they would have made
   const missed = page.getByTestId("missed-ideas");
   await expect(missed).toContainText("2 of 2 missed ideas have finished: 1 would have hit the target, 1 the stop.");

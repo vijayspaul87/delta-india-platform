@@ -79,25 +79,28 @@ async def test_tuneup_cards_and_alert_trust(api, monkeypatch):
     )
     assert saved == {"risk_pct": 0.5, "trail_atr": 8.0}  # the other settings kept
 
-    # an alert kind whose BUY / SELL calls rarely reached 2R: doubted at once
+    # an alert kind that loses on a symbol: doubted there at once
+    from engine.analysis import alertlearn, verdict
+
     async def calls(source, call, outcomes, at):
         for i, o in enumerate(outcomes):
             await pool.execute(
                 "INSERT INTO market_calls (created_at, source, alert_id, symbol, call, idea_side,"
-                " entry, stop, target, agree, against, frames, confidence, outcome) VALUES"
-                " ($1, $2, $3, 'BTCUSD', $4, 'buy', 100, 99, 102, 4, 0, 4, 'high', $5)",
-                at, source, f"{call}{i}{at.timestamp()}", call, o,
+                " entry, stop, target, agree, against, frames, confidence, outcome, r,"
+                " graded_at) VALUES ($1, $2, $3, 'BTCUSD', $4, 'buy', 100, 99, 102, 4, 0, 4,"
+                " 'high', $5, $6, $1)",
+                at + timedelta(minutes=i), source, f"{call}{i}{at.timestamp()}", call, o,
+                1.8 if o == "target" else -1.1,
             )  # fmt: skip
 
     await calls("signal.reversal", "BUY", ["target"] * 5 + ["stop"] * 20, now - timedelta(days=3))
-    ch = await tuneup.tune_alerts(pool, bus)
-    assert [(c["source"], c["trusted"]) for c in ch] == [("signal.reversal", False)]
-    from engine.analysis import verdict
-
-    assert "signal.reversal" in await verdict.doubts(pool)
+    assert "signal.reversal:BTCUSD alerts now say WAIT" in (await alertlearn.run(pool, bus))["note"]
+    assert list(await verdict.doubts(pool)) == ["signal.reversal:BTCUSD"]
     cid = await pool.fetchval("SELECT id FROM jarvis_changes WHERE tool = 'doubt_alert_kind'")
     r = await api.req("POST", f"/jarvis/changes/{cid}/undo")
     assert r.status_code == 200 and await verdict.doubts(pool) == {}
+    # the owner said no: the same old calls do not doubt it again
+    assert (await alertlearn.run(pool, bus))["note"] == "no change"
     # Jarvis can doubt it too (less risk, with an undo)
     c = T.Ctx(pool, None, None)
     args = {"kind": "signal.reversal", "reason": "5 of 25 reached 2R"}
@@ -106,9 +109,8 @@ async def test_tuneup_cards_and_alert_trust(api, monkeypatch):
     await pool.execute("UPDATE alert_trust SET updated_at = now() - interval '2 days'")
     # its ideas worked since the doubt: trusting it again is the owner's card
     await calls("signal.reversal", "WAIT", ["target"] * 6 + ["stop"] * 6, now - timedelta(days=1))
-    ch = await tuneup.tune_alerts(pool, bus)
-    assert [(c["source"], c["trusted"]) for c in ch] == [("signal.reversal", True)]
-    tid = ch[0]["proposal"]
+    await alertlearn.run(pool, bus)
+    tid = await pool.fetchval("SELECT id FROM jarvis_proposals WHERE kind = 'alert_trust'")
     assert await verdict.doubts(pool)  # still doubted until approved
     r = await api.req("POST", f"/jarvis/proposals/{tid}/approve")
     assert r.status_code == 200 and await verdict.doubts(pool) == {}
