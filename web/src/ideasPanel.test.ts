@@ -49,7 +49,7 @@ describe("missed ideas", () => {
     expect(headline(m(0, 0))).toContain("No missed ideas");
   });
   it("names the best and worst type, not the trend rows", () => {
-    const g = (key: string, total_r: number, closed = 1) => ({ key, total_r, closed });
+    const g = (key: string, pnl_usd: number, closed = 1) => ({ key, pnl_usd, closed });
     const x = { groups: [g("missed_retest", -1), g("frvp_poc", 2), g("with_trend", 9), g("missed_near", 5, 0)] } as unknown as Missed;
     expect(bestAndWorst(x).best?.key).toBe("frvp_poc");
     expect(bestAndWorst(x).worst?.key).toBe("missed_retest");

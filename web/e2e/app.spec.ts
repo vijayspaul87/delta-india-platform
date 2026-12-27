@@ -2239,8 +2239,8 @@ test("dashboard: the missed ideas card, and its link to the whole table", async 
   await login(page);
   const card = page.getByTestId("missed-card");
   await expect(card).toContainText("2 of 2 missed ideas have finished");
-  await expect(card).toContainText("If you took them all+0.76R");
-  await expect(card).toContainText("Best type: False break +1.93R · worst: Retest −1.17R");
+  await expect(card).toContainText("If you took them all+$228.85+0.76R · 2 trades");
+  await expect(card).toContainText("Best type: False break +$579.00 · worst: Retest −$350.15");
   await expect(card.locator("li")).toHaveCount(2);
   await page.getByRole("link", { name: "All ideas →" }).click();
   await expect(page.getByTestId("missed-ideas")).toBeVisible();

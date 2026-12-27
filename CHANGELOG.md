@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+- Dashboard, Missed ideas: dollars are the main number everywhere on the card (R small beside them), and the best and
+  worst type are picked by dollars.
+
 ### Added (what the missed ideas would have made)
 - **Bot -> Ideas, "If you had taken the missed ideas"** (7, 14 or 30 days): every idea alert nobody took is replayed
   on 1-minute prices from its alert (out at the stop, at 2R or after 48 hours, fees in). By type, and with or against

@@ -13,7 +13,7 @@ const PERIODS = [
 ] as const;
 const cls = (v: number) => (v >= 0 ? "pos" : "neg");
 
-/** Dashboard: the ideas nobody took at a glance. The whole table is on Bot -> Ideas. */
+/** Dashboard: the ideas nobody took at a glance, in dollars (R small beside them). The whole table is on Bot -> Ideas. */
 export function MissedIdeasCard() {
   const [days, setDays] = useState<(typeof PERIODS)[number][0]>("7");
   const q = useQuery<{ ideas: Idea[]; missed: Missed }>(`/bot/ideas?days=${days}&limit=60`, {
@@ -43,29 +43,34 @@ export function MissedIdeasCard() {
           <div className="bot-tiles">
             <div>
               <span className="small muted">If you took them all</span>
-              <b className={cls(m.total.total_r)}>{rText(m.total.total_r)}</b>
-              <span className="small muted">{signedUsd(m.total.pnl_usd)}</span>
+              <b className={cls(m.total.pnl_usd)}>{signedUsd(m.total.pnl_usd)}</b>
+              <span className="small muted">
+                {rText(m.total.total_r)} · {m.total.closed} trade{m.total.closed === 1 ? "" : "s"}
+              </span>
             </div>
             <div>
               <span className="small muted">One at a time</span>
-              <b className={cls(one.total_r)}>{rText(one.total_r)}</b>
+              <b className={cls(one.pnl_usd)}>{signedUsd(one.pnl_usd)}</b>
               <span className="small muted">
-                {signedUsd(one.pnl_usd)} · {one.trades} trade{one.trades === 1 ? "" : "s"}
+                {rText(one.total_r)} · {one.trades} trade{one.trades === 1 ? "" : "s"}
               </span>
             </div>
           </div>
         )}
         {best && (
           <p className="small">
-            Best type: <b>{best.label}</b> <span className={cls(best.total_r)}>{rText(best.total_r)}</span>
+            Best type: <b>{best.label}</b> <span className={cls(best.pnl_usd)}>{signedUsd(best.pnl_usd)}</span>
             {worst && (
               <>
                 {" "}
                 · worst: <b>{worst.label}</b>{" "}
-                <span className={cls(worst.total_r)}>{rText(worst.total_r)}</span>
+                <span className={cls(worst.pnl_usd)}>{signedUsd(worst.pnl_usd)}</span>
               </>
             )}
           </p>
+        )}
+        {m && m.total.closed > 0 && (
+          <p className="muted small">After fees, at 1,000 lots of BTC and 10,000 of gold.</p>
         )}
         {last.length > 0 && (
           <ul className="bot-recent">
@@ -75,10 +80,10 @@ export function MissedIdeasCard() {
                 <span>
                   {i.side === "buy" ? "BUY" : "SELL"} {i.symbol} @ {price(String(i.entry))}{" "}
                   <span className="small muted">
-                    {WOULD[i.would!.outcome][1]} · {time(i.ts)}
+                    {WOULD[i.would!.outcome][1]} ({rText(i.would!.r!)}) · {time(i.ts)}
                   </span>
                 </span>
-                <b className={cls(i.would!.r!)}>{rText(i.would!.r!)}</b>
+                <b className={cls(Number(i.would!.pnl_usd))}>{signedUsd(i.would!.pnl_usd)}</b>
               </li>
             ))}
           </ul>
