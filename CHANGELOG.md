@@ -2,6 +2,29 @@
 
 ## [Unreleased]
 
+### Fixed (bot card amounts)
+- Dashboard, Trading bots: a long amount ("−$2,789.97") broke after its minus and ran out of its box. Each box is
+  now as wide as its amount.
+
+### Fixed (lots for $1)
+- **Risk page, "What a point is worth"** said "Lots for $1 / point" without saying which move. It now shows both:
+  the price moving $1.00 (gold: 1,000 lots) and its smallest move (gold $0.01: 100,000 lots, over Delta's limit).
+- **"How many lots?"** under it: your $ and your price move give the lots; "Test this size" prices it like a real
+  order (value, margin at your leverage, fee, risk rules) and sends nothing to Delta.
+- With a position open, the figure is checked against the profit Delta itself reports, with a warning if they differ.
+- Jarvis: `lot_value` ("how many lots for $1"), answered without the AI.
+
+### Added (where each bot is)
+- **Bot -> Overview, "Where each bot is"**: a ring per bot with its place in the loop (Trade, Check, Improve,
+  Prove), read from the records. Under it: its paper result, last night's test, how many settings changed, and how
+  far the new setting's proof is.
+- **"Show what was done"** on each bot: a year of settings changes in one list (the nightly tuner, saved by you or
+  through an approved card, on / off, Jarvis's pauses), each paper change with the results before and since and
+  whether it helped (only after 10 trades on both sides), with Undo.
+- A bot that is switched off says so in a warning: it makes no paper trades and is not tested, so nothing improves.
+- Confluence with room has no settings form, so the nightly tuner skips it; the screen now says so.
+- Jarvis: `bot_journey` ("which phase are the bots in", "are my bots improving"), answered without the AI.
+
 ### Changed (the chart's order bar) and fixed (screens that hid a failure)
 - **The order bar over the full-screen chart is one slim row** (about half as tall): size, stop / target, odds and
   wide LONG / SHORT buttons on one line, with the daily loss limit, nearest levels and ideas as tiles at the right

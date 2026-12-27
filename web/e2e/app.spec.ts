@@ -37,6 +37,41 @@ async function jarvisOn(route: Route) {
   }
 }
 
+test("bot overview: a bot that is off says it is not tested or improved", async ({ page }) => {
+  await login(page);
+  await page.route("**/bot/journey", async (r) => {
+    const b = await (await r.fetch()).json();
+    for (const x of b.bots.slice(1)) x.phase = "off";
+    await r.fulfill({ json: b });
+  });
+  await nav(page, "Bot");
+  await expect(page.getByTestId("bj-off")).toContainText("Switched off: OB zones (3m, trailing), OB bands (vj_bayes_ob).");
+  await expect(page.getByTestId("bj-ob_bands")).toContainText("Not tested while it is switched off");
+});
+
+test("bot overview: where each bot is in its loop, and what was done to its settings", async ({ page }) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await nav(page, "Bot");
+  const all = page.getByTestId("bot-journey");
+  await expect(all).toContainText(
+    // another test may save a setting too, so only its count is open
+    /1 nightly test, 1 paper setting changed by the app, \d+ changes? saved or approved by you \(1 live\)/,
+  );
+  // one bot has no settings form: it must not look as if it tunes itself
+  await expect(page.getByTestId("bj-confluence_wide")).toContainText("Not tested nightly: its settings are fixed");
+  // paper and live settings differ: the new one is being proven
+  const zones = page.getByTestId("bj-ob_zones_7m");
+  await expect(zones).toContainText("Proving its paper setting: 4 of 10 trades");
+  await expect(zones.getByRole("img")).toHaveAttribute("aria-label", /Proving its paper setting/);
+  const bands = page.getByTestId("bj-ob_bands");
+  await bands.getByRole("button", { name: /Show what was done/ }).click();
+  const tuned = bands.getByTestId("bj-change").filter({ hasText: "trailing stop (ATR) 12 -> 10" });
+  await expect(tuned).toContainText("by the app");
+  await expect(tuned).toContainText("too early to say");
+  errs.check();
+});
+
 test("login, dashboard, agents, strict CSP, service worker", async ({
   page,
 }) => {
@@ -1363,6 +1398,23 @@ test("bot overview: the quality book says who is in it and that it is early", as
   // only the bots that are left, and none of them lost in every one of those years
   await expect(old).toContainText("No bot that lost in every one of these years is trading");
   await expect(old.getByTestId("old-bot")).toHaveCount(2);
+  errs.check();
+});
+
+test("risk: how many lots make $1, tested without sending an order", async ({ page }) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await page.goto("/app/risk");
+  const calc = page.getByTestId("lots-calc");
+  await calc.getByLabel("Symbol").selectOption("BTCUSD");
+  await expect(calc.getByTestId("lots-answer")).toContainText("1,000 lots = 1 BTC");
+  await calc.getByLabel("when the price moves $").fill("10");
+  await expect(calc.getByTestId("lots-answer")).toContainText("100 lots");
+  const sent: string[] = [];
+  page.on("request", (r) => r.method() === "POST" && sent.push(new URL(r.url()).pathname));
+  await calc.getByRole("button", { name: /Test this size/ }).click();
+  await expect(calc.getByTestId("lots-dry-run")).toContainText(/order value \$[\d,]+\.\d\d, margin \$[\d,.]+ at/);
+  expect(sent.filter((p) => p.includes("/orders"))).toEqual([expect.stringMatching(/\/orders\/preview$/)]);
   errs.check();
 });
 

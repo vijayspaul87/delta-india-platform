@@ -99,6 +99,8 @@ CASES: tuple[Case, ...] = (
         "What did my trading habits cost me against fixed rules, over all my trades?",
         "shadow_account",
     ),
+    C("How many lots of gold make one dollar when the price moves one dollar?", "lot_value"),
+    C("Are our bots improving, and what was changed on each one so far?", "bot_journey"),
     C("Which of our bots lost money every year from 2020 to 2023?", "old_years"),
     C("Which strategies did Claude invent and how do they do on paper?", "idea_desk"),
     C("Let Claude study the charts and come up with new strategies now", "ask_idea_desk"),

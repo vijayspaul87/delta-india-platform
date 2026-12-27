@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { pct, ratioText, usdFor } from "./components/BracketPresets";
+import { pct, ratioText, lotsFor, refusal, usdFor } from "./components/BracketPresets";
 import { countdown, eventNewsLink, eventWords, ffDayLink, matchNews, newsPath, safeLink } from "./components/MarketNews";
 import { toUrgent } from "./components/UrgentPopups";
 import { curvePoints, r as rText } from "./components/BotAnalysis";
@@ -505,5 +505,16 @@ describe("signed dollars", () => {
     expect(signedUsd(-1234.5)).toBe("\u2212$1,234.50");
     expect(signedUsd(null)).toBe("—");
     expect(signedUsd(undefined)).toBe("—");
+  });
+});
+
+describe("lots for a dollar", () => {
+  it("depends on the move, and rounds up", () => {
+    expect(lotsFor(1, 1, 0.001)).toBe(1000);
+    expect(lotsFor(1, 0.01, 0.001)).toBe(100000);
+    expect(lotsFor(5, 7, 0.001)).toBe(715);
+    expect(refusal("max_order_size: 1000 > 500; max_order_notional: 9 > 5")).toBe("max order size: 1000 > 500 (and 1 more).");
+    expect(lotsFor(1, 0, 0.001)).toBeNull();
+    expect(lotsFor(Number.NaN, 1, 0.001)).toBeNull();
   });
 });

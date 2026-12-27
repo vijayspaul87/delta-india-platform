@@ -188,7 +188,7 @@ async def seed(pool: asyncpg.Pool) -> str:
         small + big,
     )
     for p in PRODUCTS:
-        raw = {**p, **EXTRA}
+        raw = {**p, **EXTRA, "contract_unit_currency": p["symbol"].removesuffix("USD")}
         await pool.execute(
             "INSERT INTO products (id, symbol, contract_type, state, tick_size, contract_value,"
             " raw) VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb) ON CONFLICT (id) DO NOTHING",
@@ -254,6 +254,17 @@ async def seed(pool: asyncpg.Pool) -> str:
                 "all": {"trades": 53, "avg_r": now_r}, "first": 0.2, "second": 0.4,
                 "tested": longcheck.key(tuneup._saved_params(name, saved)),
                 "older": {"days": 500, "trades": 92, "avg_r": old, "max_dd_pct": 9.0}}),
+        )  # fmt: skip
+    # OB zones' paper trades around its settings change (Bot -> Overview, "Where each bot is")
+    for i, (days, r) in enumerate([(9, -1.0), (8, 2.4), (6, -1.0), (2.5, 1.8), (2, -1.0),
+                                   (1.6, 0.6), (1.2, -0.4)]):  # fmt: skip
+        await pool.execute(
+            "INSERT INTO bot_trades (setup_id, strategy, symbol, side, mode, size, entry,"
+            " stop_loss, take_profit, opened_at, filled_at, closed_at, result, r_mult, risk_usd,"
+            " pnl_usd) SELECT $1, 'ob_zones_7m', 'BTCUSD', 'buy', 'paper', 1, 50000, 49500, 51000,"
+            " t, t, t + interval '2 hours', 'trail', $3::numeric, 5, $3::numeric * 5"
+            " FROM (SELECT now() - make_interval(secs => $2) AS t) x",
+            f"zones{i}", days * 86400.0, r,
         )  # fmt: skip
     # Bot ledger: one open paper trade near the mark and two closed today (Dashboard bot card).
     await pool.execute(
@@ -537,6 +548,24 @@ async def seed_review(pool: asyncpg.Pool) -> None:
         " SELECT name, now() - interval '1 day', paper_params || '{\"trail_atr\": 12}'::jsonb,"
         " paper_params, $1::jsonb FROM strategies WHERE name = 'ob_bands'",
         jsonx.dumps(evidence).decode(),
+    )
+    # the last nightly test, and a live setting the owner saved (Bot -> Overview)
+    await pool.execute(
+        "INSERT INTO paper_tuning_runs (day, ts, status, results) VALUES (current_date, now() -"
+        " interval '5 hours', 'done', $1::jsonb) ON CONFLICT DO NOTHING",
+        jsonx.dumps([{"strategy": "ob_bands", "verdict": "keep", "change": None,
+                      "note": "no setting beat the paper ones in both halves (+0.31R now)"},
+                     {"strategy": "ob_zones_7m", "verdict": "too_few", "change": None,
+                      "note": "only 9 trades in 180 days"}]).decode(),
+    )  # fmt: skip
+    await pool.execute(
+        "INSERT INTO audit_log (ts, actor, action, target, details) VALUES (now() - interval"
+        " '3 days', 'user:owner', 'api.strategy_params', 'ob_zones_7m', $1::jsonb)",
+        jsonx.dumps({"before": {"trail_atr": 10}, "after": {"trail_atr": 12}}).decode(),
+    )
+    await pool.execute(
+        "UPDATE strategies SET params = params || '{\"trail_atr\": 12}'::jsonb, paper_updated_at ="
+        " now() - interval '3 days' WHERE name = 'ob_zones_7m'"
     )
 
 

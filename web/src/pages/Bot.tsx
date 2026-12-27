@@ -13,6 +13,7 @@ import { BotAnalysis } from "../components/BotAnalysis";
 import { EntryTags } from "../components/EntryTags";
 import { QualityBook } from "../components/QualityBook";
 import { noTarget } from "../paperStats";
+import { BotJourney } from "../components/BotJourney";
 import { BotLeaderboard } from "../components/BotLeaderboard";
 import { IdeasPanel } from "../components/IdeasPanel";
 import { OldYears } from "../components/OldYears";
@@ -775,6 +776,7 @@ export function BotPage() {
         {tab === "strategies" && b && (
           <StrategyLibrary b={b} onDone={q.reload} />
         )}
+        {tab === "overview" && <BotJourney />}
         {tab === "overview" && <QualityBook />}
         {tab === "overview" && <OldYears />}
         {tab === "overview" && <EntryTags />}

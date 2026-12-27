@@ -72,6 +72,11 @@ SEEDS: list[tuple[str, re.Pattern[str]]] = [
                              r"\bnew strategies\b")),
     ("shadow_account", re.compile(r"\bshadow (account|trades?)\b|\bmy habits\b.*\bcost\b|"
                                   r"\bleft (my|the) trades? alone\b")),
+    ("lot_value", re.compile(r"\blots?\b.*\b(worth|value)\b|\b(worth|value) of (a|1|one) lot\b|"
+                             r"\bhow many lots\b.*(\$|\bdollars?\b)")),
+    ("bot_journey", re.compile(r"\bphases?\b.*\bbots?\b|\bbots?\b.*\bphases?\b|"
+                               r"\bbots?\b.*\b(improving|getting better)\b|"
+                               r"\b(settings?|bots?)\b.*\bhistory\b|\bhistory of .*\bsettings?\b")),
     ("old_years", re.compile(r"\bold(er)? years\b|\b2020 to 2023\b|\bbots? (to|should i) pause\b|"
                              r"\bwhich bots? (lose|loses|lost|are losing)\b")),
     ("entry_tags", re.compile(r"\bentry tags?\b|\bfar from (a |the )?zones?\b")),

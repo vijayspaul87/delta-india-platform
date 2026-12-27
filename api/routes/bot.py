@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 
 from api.deps import Ctx, ctx, jload
 from engine.agents.setups.bot import Bot
-from engine.analysis import entrytags, ideadesk, oldyears, paper, qualitybook
+from engine.analysis import botjourney, entrytags, ideadesk, oldyears, paper, qualitybook
 from engine.analysis.entry import StrategyParams
 from engine.common.trading.streams import ALERTS
 from engine.strategies.registry import (
@@ -184,6 +184,14 @@ async def bot_old_years(c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
     """The bots on 2020 to 2023, years they were not tuned on (engine/analysis/oldyears.py), and
     which are trading now. Read-only: pausing is PUT /strategies/{name}/state."""
     return await oldyears.board(c.st.pool)
+
+
+@router.get("/bot/journey")
+async def bot_journey(c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
+    """Each bot's phase (trade, check, improve, prove) and everything done to its settings, with
+    how the paper trades went before and after (engine/analysis/botjourney.py). Read-only: undo is
+    POST /review/paper/{id}/undo."""
+    return await botjourney.board(c.st.pool)
 
 
 @router.get("/bot/ideas")

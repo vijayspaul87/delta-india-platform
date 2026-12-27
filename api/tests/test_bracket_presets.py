@@ -62,6 +62,9 @@ async def test_presets_api(api):
     assert float(inst["usd_per_point_per_lot"]) == 0.001
     assert int(inst["lots_for_usd_per_point"]) == 1000
     assert float(inst["usd_per_point_at_default"]) == 1.0
+    assert inst["checked"] is None  # no open position to check it on
+    # the smallest move needs more lots: $1 / (0.001 x tick)
+    assert int(inst["lots_for_usd_per_tick"]) == round(1000 / float(inst["tick_size"]))
     assert float(p["usd_at_sl"]) == 100 and float(p["usd_at_tp"]) == 300
     assert await load_preset(api.pool, "BTCUSD") == (Decimal(100), Decimal(300))
     s, _ = await load_setup(api.pool, "BTCUSD")  # no 1m candles: no setup, but no error

@@ -2796,13 +2796,15 @@ nav.nav .nav-theme {
 
 /* Dashboard bot card */
 .bot-tiles {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap; /* each box is as wide as its amount; a long one takes a line of its own */
   gap: 8px;
   margin: 10px 0;
 }
 .bot-tiles > div {
   display: flex;
+  flex: 1 1 auto;
+  white-space: nowrap;
   flex-direction: column;
   gap: 2px;
   padding: 8px 10px;
@@ -6317,5 +6319,111 @@ header.top button.kill {
   }
 }
 .load-failed {
+  color: var(--warn);
+}
+/* Risk page: what a lot is worth, and the lots calculator */
+[data-testid="instruments"] th {
+  white-space: normal;
+  vertical-align: bottom;
+}
+.lots-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px 12px;
+  align-items: end;
+  max-width: 860px;
+}
+/* Bot -> Overview: each bot's place in its loop (trade, check, improve, prove) */
+.card:has(> [data-testid="bot-journey"]) {
+  grid-column: 1 / -1;
+}
+.bj-bots {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.bj-bot {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.bj-bot h4 {
+  margin: 0;
+  text-align: center;
+}
+.bj-ring {
+  display: block;
+  width: 100%;
+  max-width: 230px;
+  margin: 0 auto;
+  overflow: visible;
+}
+.bj-ring text {
+  fill: var(--muted);
+  font-size: calc(13px * var(--fs, 1));
+}
+.bj-ring .on text {
+  fill: var(--text);
+  font-weight: 700;
+}
+.bj-line {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 2;
+}
+.bj-done {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+.bj-tick {
+  stroke: var(--muted);
+  stroke-width: 3;
+}
+.bj-ring .on .bj-tick,
+.bj-dot {
+  stroke: var(--accent);
+}
+.bj-dot {
+  fill: var(--accent);
+}
+.bj-ring.off {
+  opacity: 0.5;
+}
+.bj-now {
+  margin: 4px 0 10px;
+  text-align: center;
+}
+.bj-bot dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 0 0 10px;
+}
+.bj-bot dt {
+  color: var(--muted);
+}
+.bj-bot dd {
+  margin: 0;
+}
+.bj-history {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.bj-history li {
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.bj-history p {
+  margin: 2px 0;
+}
+.bj-off {
+  padding: 8px 12px;
+  border: 1px solid var(--warn);
+  border-radius: 10px;
   color: var(--warn);
 }

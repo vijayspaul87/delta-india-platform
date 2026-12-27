@@ -207,6 +207,15 @@ class Strategy:
   settings only: no step-up, audited). A live suggestion is approved through
   `POST /jarvis/proposals/{id}/approve` -> PUT /strategies/{name}/params (step-up when the strategy
   trades); the page has no other way to change a live setting.
+- **What a lot is worth** (`engine/common/trading/lots.py`): from Delta's `contract_value` and `tick_size`, always with
+  the move it is for; checked against `unrealized_pnl` of an open position; the Risk page's calculator uses the
+  dry-run `POST /orders/preview`, never a real test order.
+- **Bot phases** (`engine/analysis/botjourney.py`, `GET /bot/journey`, Bot -> Overview "Where each bot
+  is"): the loop trade -> check -> improve -> prove read from the records (tuner log and runs, copy-to-live
+  proof, pending cards), and one history per bot of every settings change (tuner, by hand, approved card,
+  on / off, Jarvis's pause) with the paper result before and since it. "better" / "worse" only with >= 10
+  closed trades on both sides. Bots without a settings form (Confluence with room) are not tuned, and it
+  says so. Read-only. Jarvis: `bot_journey`.
 - **The challenge** (`engine/analysis/challenge.py`, migration 0068): the app's graded BUY / SELL
   calls (2R target, -1R stop, 0 when neither within 48 h; WAIT is not a trade) against the
   owner's own closed trades that had a planned stop, both in R before fees. A leader is named

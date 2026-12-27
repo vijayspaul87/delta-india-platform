@@ -491,6 +491,22 @@ async def old_years(c: Ctx, a: dict[str, Any]) -> str:
     return oldyears.text(await oldyears.board(c.pool))
 
 
+async def lot_value(c: Ctx, a: dict[str, Any]) -> str:
+    """What a lot is worth (engine/common/trading/lots.py). Read-only."""
+    from engine.common.trading import lots
+
+    symbols = [str(a["symbol"])] if a.get("symbol") else ["BTCUSD", "XAUTUSD"]
+    got = [f for s in symbols if (f := await lots.facts(c.pool, s))]
+    return "\n".join(lots.text(f) for f in got) or "No product data yet."
+
+
+async def bot_journey(c: Ctx, a: dict[str, Any]) -> str:
+    """Each bot's phase and settings history (engine/analysis/botjourney.py). Read-only."""
+    from engine.analysis import botjourney
+
+    return botjourney.text(await botjourney.board(c.pool))
+
+
 async def idea_desk(c: Ctx, a: dict[str, Any]) -> str:
     """Claude's own strategies (engine/analysis/ideadesk.py). Read-only."""
     from engine.analysis import ideadesk
@@ -1571,6 +1587,14 @@ TOOLS: tuple[Tool, ...] = (
          " to 2023, years they were not tuned on: R per trade by year, which lost every year, and"
          " which of those are still trading. Use it for: which bots to pause, why the bots lose.",
          _obj(), old_years),
+    Tool("lot_value", "read", "What one lot is worth and how many lots make $1 when the price moves"
+         " $1.00 or one price step, from Delta's product data, with Delta's lot limit. Use it for:"
+         " how many lots for a dollar.", _obj({"symbol": SYM}), lot_value),
+    Tool("bot_journey", "read", "Which phase each bot is in (trading on paper, being tested,"
+         " setting just changed, proving the new setting, waiting for the owner) and the history of"
+         " its settings: who changed what and when, and whether the paper trades went better or"
+         " worse since. Use it for: are the bots improving, what was changed on a bot.",
+         _obj(), bot_journey),
     Tool("idea_desk", "read", "Claude's idea desk: the strategies it invented from the charts, what"
          " each trades, its test on older and recent prices, its paper record, how sure it is that"
          " this is not luck given all ideas tried, which are on paper, proven or retired,"

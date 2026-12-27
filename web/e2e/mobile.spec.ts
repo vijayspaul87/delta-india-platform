@@ -278,7 +278,7 @@ test("dashboard bot card: today, open trade live, last results", async ({
   await expect(card.getByTestId("bot-waiting")).toContainText(
     /LIMIT\s*waiting for 2,990\.00 · cancels in \d+ min/,
   );
-  await expect(card.locator(".bot-recent li")).toHaveCount(2);
+  await expect(card.locator(".bot-recent li")).toHaveCount(3);
   await expect(card.locator(".bot-recent")).toContainText("SHORT ETHUSD");
   errs.check();
 });
