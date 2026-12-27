@@ -67,7 +67,9 @@ async def test_a_losing_streak_becomes_a_thought_that_pauses_the_bot(pg_pool, bu
     assert t["status"] == "done" and t["origin"] == "event" and t["trigger_kind"] == "loss_streak"
     assert t["model"] == "claude-opus-5-5" and t["rounds"] == 3 and float(t["cost_usd"]) > 0
     assert "paused OB bands" in t["answer"]
-    kinds = [r["kind"] for r in await pg_pool.fetch("SELECT kind FROM jarvis_steps ORDER BY id")]
+    # its own steps: on a Sunday evening the weekly idea desk writes one too
+    kinds = [r["kind"] for r in await pg_pool.fetch(
+        "SELECT kind FROM jarvis_steps WHERE task_id = $1 ORDER BY id", t["id"])]  # fmt: skip
     assert kinds == ["trigger", "think", "tool", "think", "act", "act", "answer"]
     assert await pg_pool.fetchval("SELECT paused FROM strategies WHERE name = 'ob_bands'")
     mem = await pg_pool.fetchrow("SELECT * FROM jarvis_memory")
