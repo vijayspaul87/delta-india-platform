@@ -36,3 +36,19 @@ Walked over the past signals (after fees and slippage), exactly these rules:
 
 So expect little from it soon: each bot trades about once a week per symbol, so one test takes about
 10 weeks at best and up to 6 months. It is there to find an improvement if the market offers one, without being fooled.
+
+## Can it be faster? (2026-12-27, not built)
+Owner: weeks of waiting is a pain, make it more aggressive. Tested on the same past signals, each on both
+bots and both periods. "Worse" = the real result fell against fixed exits.
+
+| Faster version | Decides after | Real results |
+|---|---|---|
+| All changes tested at once, same bar (20 / 40 trades, 95 %) | from ~10 weeks | 3 of 4 worse |
+| All at once, lower bar (5 to 20 trades, 80 to 95 %) | 3 to 10 weeks | 16 of 16 worse; STRONG +0.34R to -0.23R at the loosest |
+| Every idea counted, not only the trades taken (evidence per week) | 3 to 12 weeks | 11 of 12 worse |
+| Up to 2 years of past ideas as the proof | the first day | 10 of 12 worse, 1 better, 1 the same |
+
+Each of these found a planted +0.3R improvement sooner, and none was hurt by pure luck on average. The
+real market is the problem: the best exit of the last weeks was often the wrong one for the next, and most
+fast changes made the trail closer (winners cut). Single results are within noise; the direction is
+not encouraging. Don't loosen `evolve_rules.py` on this evidence.
