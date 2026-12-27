@@ -923,3 +923,43 @@ async def test_ask_from_the_chart_chat_knows_the_chart(api):
     bad = {"symbol": "BTC USD;", "res": "15m"}
     r = await api.req("POST", "/jarvis/ask", json={"text": "trend?", "chart": bad})
     assert r.status_code == 422
+
+
+async def test_the_ask_window_goes_to_claude(api, settings):
+    await api.create_user()
+    await api.login()
+    btc = {"symbol": "BTCUSD", "res": "7m"}
+
+    async def ask(text, **kw):
+        r = await api.req("POST", "/jarvis/ask", json={"text": text, "chat": True, **kw})
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    # every chip and the wordings the free rules used to catch: Claude, with the chart
+    for text in ("Buy or sell now?", "Analyse this chart", "Key support and resistance",
+                 "What does smart money say?", "Is the trend with me?", "what is happening here",
+                 "what is smart money doing", "my win rate"):  # fmt: skip
+        assert (await ask(text, chart=btc))["status"] == "queued", text
+    for text in ("How is my day going?", "How are the bots doing?", "Any news to watch?"):
+        assert (await ask(text))["status"] == "queued", text
+    # a plain number is still the app's own, at once
+    assert (await ask("what time is it"))["quick"] == "time"
+    assert (await ask("price?", chart=btc))["quick"] == "price"
+
+    # Claude could not answer: the app's own chart reading, never the signals' status text
+    r = await ask("Buy or sell now?", chart=btc, free=True)
+    assert r["free"] == "rule" and r["why_free"] == "Claude could not answer"
+    title = await api.pool.fetchval(
+        "SELECT title FROM jarvis_steps WHERE task_id = $1 AND kind = 'answer'", r["id"]
+    )
+    assert "chart_story" in title
+    # the budget is used: the same, not an error
+    await api.pool.execute("UPDATE jarvis_tasks SET cost_usd = 5 WHERE id = $1", r["id"])
+    r = await ask("Buy or sell now?", chart=btc)
+    assert r["free"] == "rule" and "budget" in r["why_free"]
+
+
+def test_chart_timeframe_in_minutes():
+    from api.routes.jarvis import res_minutes
+
+    assert [res_minutes(x) for x in ("7m", "15", "1h", "4h", "1d")] == [7, 15, 60, 240, 240]

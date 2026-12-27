@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Fixed (Ask answers with Claude)
+- **The Ask window now goes to Claude.** "Buy or sell now?" was caught by a free rule that answered with a
+  status text about Claude's signals, and the window put a green BUY badge on it. That was not a call.
+  Every question typed there now goes to Claude, which reads the chart first; only a short plain fact ("price?",
+  "what time is it") still comes from the app at once.
+- Each answer says who wrote it: **Claude** or **app data, no AI**. If Claude is off, the plan is used up or
+  it takes too long, you get the app's own chart reading, and it says why.
+- The BUY / SELL / WAIT badge shows only for a real call, not when a text just names the choices.
+- On a computer the 💬 button and its windows are in the bottom **left** corner; phones keep the right.
+  The windows are solid now, so prices behind them don't show through.
+
 ### Fixed (the phone's full-screen chart)
 - **The top row is no longer cut**: the chart was taller than the screen, so a small swipe pushed the top row
   under the phone's status bar and hid the times at the bottom. It now fits the screen exactly and stays

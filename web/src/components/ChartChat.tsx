@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, get, post } from "../api";
 import { commandFrom, parseCommand, runCommand, type Command, type ScreenFields } from "../commands";
 import { langOfText } from "../indic";
+import { answerParts } from "../jarvis";
 import { bcpOf, canSpeak, speak, speakable } from "../voice";
 import { CHART_ASK_EVENT } from "./ChartStory";
 
@@ -18,6 +19,8 @@ type Msg = {
   text: string;
   at: string;
   chart: string;
+  /** who wrote the answer: Claude, or the app's own data (no AI) */
+  by?: string;
   pending?: boolean;
 };
 type Pos = { x: number; y: number };
@@ -26,7 +29,7 @@ const LOG_KEY = "chart-chat-log";
 const POS_KEY = "chart-chat-pos";
 const OPEN_KEY = "chart-chat-open";
 const MAX_MSGS = 40;
-const ANSWER_WAIT_MS = 180_000;
+const ANSWER_WAIT_MS = 270_000; // Claude may read the chart for up to 4 minutes
 const POLL_MS = 2000;
 const PANEL_W = 380;
 const PANEL_H = 480;
@@ -43,7 +46,12 @@ export const PAGE_CHIPS = ["How is my day going?", "What is open?", "How are the
 
 /** The BUY / SELL / WAIT call an answer makes, if it makes one (the first one it names). */
 export function callOf(text: string): "BUY" | "SELL" | "WAIT" | null {
-  const m = /\b(BUY|SELL|WAIT)\b/.exec(text);
+  // "BUY / SELL", "BUY, SELL or WAIT" name the choices: that is no call
+  const said = text.replace(
+    /\b(?:BUY|SELL|WAIT)\b(?:[\s*]*(?:\/|,|or)[\s*]*\b(?:BUY|SELL|WAIT)\b)+/g,
+    "",
+  );
+  const m = /\b(BUY|SELL|WAIT)\b/.exec(said);
   return m ? (m[1] as "BUY" | "SELL" | "WAIT") : null;
 }
 
@@ -104,7 +112,9 @@ function startPos(): Pos {
   } catch {
     /* fall through to the corner */
   }
-  return { x: Math.max(vw - w - 16, 8), y: Math.max(vh - h - 88, 8) };
+  // beside its button: bottom left on a computer, bottom right on a phone
+  const edge = document.querySelector("nav.nav, .chart-rail")?.getBoundingClientRect().right ?? 0;
+  return { x: vw > 800 ? edge + 8 : Math.max(vw - w - 16, 8), y: Math.max(vh - h - 60, 8) };
 }
 
 function nowHm(): string {
@@ -140,6 +150,7 @@ export function ChartChat({
   const name = at ? "Ask Jarvis about this chart" : "Ask Jarvis";
 
   const show = (v: boolean) => {
+    if (v) setPos(startPos()); // where it was left, or beside the button on this page
     setOpen(v);
     localStorage.setItem(OPEN_KEY, v ? "1" : "0");
   };
@@ -202,12 +213,12 @@ export function ChartChat({
     localStorage.setItem(POS_KEY, JSON.stringify(pos));
   };
 
-  const answer = (a: string) =>
+  const answer = (a: string, by?: string) =>
     update((cur) => {
       const i = cur.findIndex((m) => m.pending);
       if (i < 0) return cur;
       const next = [...cur];
-      next[i] = { ...(cur[i] as Msg), who: "jv", text: a, pending: false, at: nowHm() };
+      next[i] = { ...(cur[i] as Msg), who: "jv", text: a, by, pending: false, at: nowHm() };
       return next;
     });
 
@@ -220,7 +231,7 @@ export function ChartChat({
       { who: "me", text: question, at: nowHm(), chart },
       {
         who: "jv",
-        text: at ? "Reading the chart…" : "Thinking…",
+        text: at ? "Claude is reading the chart… (up to a minute or two)" : "Thinking…",
         at: nowHm(),
         chart,
         pending: true,
@@ -233,23 +244,44 @@ export function ChartChat({
     const cmd = at ? null : parseCommand(question);
     if (cmd) return go(cmd);
     try {
-      const r = await post<{ id: number; status: string; screen?: ScreenFields }>("/jarvis/ask", {
+      type Asked = {
+        id: number;
+        status: string;
+        screen?: ScreenFields;
+        why_free?: string | null;
+      };
+      const body = {
         text: question,
         lang: langOfText(question),
         via: "text",
+        chat: true,
         ...(at ? { chart: { symbol: at.symbol, res: at.res } } : {}),
-      });
+      };
+      let r = await post<Asked>("/jarvis/ask", body);
+      let why = r.why_free ?? "";
       const sc = r.screen ? commandFrom(r.screen) : null;
       if (sc) return go(sc);
       const until = Date.now() + ANSWER_WAIT_MS;
       for (;;) {
         const t = await get<{
           status: string;
+          trigger: string;
           answer: string | null;
           error: string | null;
         }>(`/jarvis/tasks/${r.id}`);
         if (t.status !== "queued" && t.status !== "running") {
-          answer(t.answer ?? t.error ?? "No answer.");
+          if (t.status === "failed" && at && !why) {
+            // Claude could not (the plan is used up, or it took too long): the app's own reading
+            why = `Claude could not answer (${t.error ?? "no reason given"})`;
+            r = await post<Asked>("/jarvis/ask", { ...body, free: true });
+            continue;
+          }
+          const text = t.answer ?? t.error ?? "No answer.";
+          const ai = t.trigger === "ask";
+          answer(
+            why && !ai ? `${why}. The app's own reading, no AI:\n\n${text}` : text,
+            ai ? "Claude" : "app data, no AI",
+          );
           return;
         }
         if (Date.now() > until) {
@@ -357,13 +389,21 @@ export function ChartChat({
                   <div className="chart-chat-meta">
                     {m.who === "me" ? "You" : "Jarvis"} · {m.chart && `${m.chart} · `}
                     {m.at}
+                    {m.by && ` · ${m.by}`}
                     {call && (
                       <span className={`chart-chat-call ${call.toLowerCase()}`}>
                         {call}
                       </span>
                     )}
                   </div>
-                  <div className="chart-chat-text">{m.text}</div>
+                  <div className="chart-chat-text">
+                    {answerParts(m.text).map((line, n) => (
+                      <span key={n}>
+                        {n > 0 && "\n"}
+                        {line.map((p, k) => (p.bold ? <b key={k}>{p.text}</b> : p.text))}
+                      </span>
+                    ))}
+                  </div>
                   {m.who === "jv" && !m.pending && canSpeak() && (
                     <button
                       type="button"

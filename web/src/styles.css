@@ -1607,7 +1607,7 @@ dl.calc dd.full {
 }
 .mindset-pill {
   position: fixed;
-  right: 64px; /* beside the pop-out button */
+  right: 14px;
   bottom: 14px;
   z-index: 20;
   font-size: calc(12px * var(--fs, 1));
@@ -5434,6 +5434,39 @@ label:has(> input[type="radio"]:first-child) {
     bottom: calc(134px + env(safe-area-inset-bottom)); /* above Short / Long too */
   }
 }
+/* a computer: the bottom left corner, just right of the menu (or of a full-screen chart's icon
+   rail); "Say Monkey" sits beside it. --edge: where the menu or the rail ends */
+@media (min-width: 801px) {
+  :root {
+    --edge: 0px;
+  }
+  :root:has(nav.nav) {
+    --edge: var(--nav-w);
+  }
+  :root:has(.app.nav-collapsed) {
+    --edge: 64px;
+  }
+  :root:has(:is(.chart-full, .multi-full) .chart-rail) {
+    --edge: 60px;
+  }
+  .dock {
+    left: calc(var(--edge) + 6px);
+    right: auto;
+    align-items: flex-start;
+  }
+  :root:has(.dock) .jv-anywhere {
+    left: calc(var(--edge) + 58px);
+  }
+  .dock .chart-story {
+    left: calc(var(--edge) + 8px);
+    right: auto;
+  }
+}
+@media (max-width: 800px) {
+  .mindset-pill {
+    right: 64px; /* beside the pop-out button */
+  }
+}
 .chart-chat {
   position: fixed;
   z-index: 60;
@@ -5445,7 +5478,7 @@ label:has(> input[type="radio"]:first-child) {
   max-height: calc(100vh - 8px);
   display: flex;
   flex-direction: column;
-  background: var(--panel);
+  background: linear-gradient(var(--panel), var(--panel)), var(--bg); /* nothing shows through */
   border: 1px solid var(--line);
   border-radius: var(--radius);
   box-shadow: 0 14px 40px rgba(0, 0, 0, 0.45);
@@ -5531,6 +5564,7 @@ label:has(> input[type="radio"]:first-child) {
   background: var(--warn);
 }
 .chart-chat-speak {
+  align-self: flex-start;
   background: none;
   border: none;
   padding: 0;
@@ -5654,7 +5688,7 @@ header.top .clock,
   max-height: min(560px, calc(100vh - 160px));
   display: flex;
   flex-direction: column;
-  background: var(--panel);
+  background: linear-gradient(var(--panel), var(--panel)), var(--bg);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   box-shadow: 0 14px 40px rgba(0, 0, 0, 0.45);

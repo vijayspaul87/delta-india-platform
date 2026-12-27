@@ -2086,3 +2086,42 @@ test("full-screen chart in a HUD theme: the kill switch and the order sheet open
   await expect(page.locator(".qt-sheet")).toBeVisible();
   expect(await top(".qt-sheet")).toBe(true);
 });
+
+test("ask window: Claude's answer says so, and the app's own reading steps in when Claude can't", async ({ page }) => {
+  await login(page);
+  const asked: Record<string, unknown>[] = [];
+  await page.route("**/jarvis/ask", async (r) => {
+    asked.push(r.request().postDataJSON());
+    const n = asked.length;
+    await r.fulfill({ json: { id: 900 + n, status: n === 3 ? "done" : "queued" } });
+  });
+  const task = (o: object) => ({ json: { status: "done", trigger: "ask", answer: null, error: null, ...o } });
+  await page.route("**/jarvis/tasks/901", (r) => r.fulfill(task({ answer: "**WAIT**: below resistance. BUY above 50,200." })));
+  await page.route("**/jarvis/tasks/902", (r) => r.fulfill(task({ status: "failed", error: "usage limit reached" })));
+  await page.route("**/jarvis/tasks/903", (r) =>
+    r.fulfill(task({ trigger: "learned", answer: "Buyers are in control. A BUY / SELL is up to you." })),
+  );
+  await page.goto("/app/trade/BTCUSD");
+  // on a computer the button is in the bottom left corner, clear of the menu
+  const show = page.getByRole("button", { name: "Show the Jarvis buttons" });
+  const b = (await show.boundingBox())!;
+  const nav = (await page.getByRole("navigation", { name: "Main" }).first().boundingBox())!;
+  expect(b.x).toBeGreaterThanOrEqual(nav.x + nav.width);
+  expect(b.x).toBeLessThan(nav.x + nav.width + 20);
+  expect(b.y + b.height).toBeGreaterThan(page.viewportSize()!.height - 12);
+  await show.click();
+  await page.getByRole("button", { name: "Ask Jarvis about this chart" }).click();
+  const chat = page.getByTestId("chart-chat");
+  await chat.getByRole("button", { name: "Buy or sell now?" }).click();
+  const answers = chat.locator(".chart-chat-msg.jv");
+  await expect(answers.nth(0)).toContainText("Claude");
+  await expect(answers.nth(0).locator(".chart-chat-call")).toHaveText("WAIT");
+  await expect(answers.nth(0)).not.toContainText("**");
+  expect((await chat.boundingBox())!.x).toBeGreaterThanOrEqual(nav.x + nav.width); // the menu stays free
+  expect(asked[0]).toMatchObject({ chat: true, chart: { symbol: "BTCUSD" } });
+  await chat.getByRole("button", { name: "Buy or sell now?" }).click();
+  await expect(answers.nth(1)).toContainText("Claude could not answer (usage limit reached)");
+  await expect(answers.nth(1)).toContainText("app data, no AI");
+  await expect(answers.nth(1).locator(".chart-chat-call")).toHaveCount(0);
+  expect(asked[2]).toMatchObject({ free: true });
+});

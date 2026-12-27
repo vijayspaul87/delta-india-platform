@@ -187,6 +187,27 @@ def match(text: str) -> Quick | None:
     return q
 
 
+# In the Ask window Claude answers. Only a short question for one plain number skips it: the
+# app's own figure is exact and there at once.
+_FACTS = {"price", "time", "budget", "kill", "orders", "pnl", "awake"}
+_NOT_FACT = re.compile(
+    r"\b(how|why|about|good|bad|ok|okay|hold|safe|risk|risky|close|will|can|move|next|"
+    r"going|think|happen\w*)\b"
+)
+_PRICE_WORD = re.compile(r"\b(price|prices|quote|rate|trading at|how much is)\b")
+
+
+def plain_fact(q: Quick | None, text: str) -> bool:
+    """The question (as typed, without the chart's symbol added) only wants a number."""
+    if q is None or q.kind not in _FACTS:
+        return False
+    t = indic.to_english(_clean(text))
+    if q.kind == "price" and not _PRICE_WORD.search(t):
+        return False
+    t = t.replace("how much is", "").replace("how much", "")
+    return len(t.split()) <= 6 and (q.kind == "awake" or not _NOT_FACT.search(t))
+
+
 def _match(text: str) -> Quick | None:
     t = _clean(text)
     if not t or len(t.split()) > MAX_WORDS or _FORCE_AI.match(t):

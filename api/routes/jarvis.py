@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from datetime import UTC, datetime
 from typing import Any, Literal
 
@@ -69,8 +70,15 @@ CHART_RULE = (
     " they ask whether to buy or sell, give a clear call: BUY, SELL or WAIT, with an entry, a"
     " stop-loss and a target (and the R:R), the reasons, and what would prove it wrong. It is a"
     " suggestion for the owner to decide on: you place nothing. Keep it short enough to read in"
-    " a small chat window."
+    " a small chat window. When you make a call, start the answer with it: **BUY**, **SELL** or"
+    " **WAIT**."
 )
+
+
+def res_minutes(res: str) -> int:
+    """The chart's candle size in minutes, as the free chart reading takes it (1 min to 4h)."""
+    n = int(re.sub(r"\D", "", res) or 15)
+    return max(1, min(n * {"h": 60, "d": 1440, "w": 10080}.get(res[-1].lower(), 1), 240))
 
 
 def chart_text(text: str, chart: ChartAt | None) -> str:
@@ -90,6 +98,10 @@ class AskBody(BaseModel):
     via: Literal["text", "voice"] = "text"
     # asked from the chart's chat window: the chart the owner is looking at
     chart: ChartAt | None = None
+    # typed in the app's Ask window: Claude answers when it can, not the free rules
+    chat: bool = False
+    # Claude could not answer this one: the free reading instead
+    free: bool = False
 
 
 class DebateBody(BaseModel):
@@ -572,11 +584,28 @@ async def ask(body: AskBody, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: 
     lang = indic.reply_lang(asked)
     seen = chart_text(asked, body.chart)  # what the free answers read (+ the chart's symbol)
     q = quick.match(seen)
+    # why Claude can't take it, if it can't
+    off = ""
+    if body.free:
+        off = "Claude could not answer"
+    elif not (claudecli.ai_on(s) and s.jarvis_enabled):
+        off = "Claude is off"
+    elif await E.spent_today(c.st.pool) >= s.jarvis_daily_usd:
+        off = "today's AI budget is used"
+    # the Ask window: Claude answers (the owner has the plan for it), except a plain number
+    chat = body.chat or body.chart is not None
+    claude = chat and not off and not quick.plain_fact(q, asked)
+    if claude:
+        q = None
     if q is not None and q.kind == "unclear" and body.chart is not None:
         q = None  # a short question typed in the chart's chat is meant: the AI reads it
-    if q is None or q.kind == "unclear":
+    if not claude and (q is None or q.kind == "unclear"):
         # the free brain: Time Machine, built-in rules, answers learned from the AI's
         hit = await brain.match(c.st.pool, seen)
+        if hit is None and q is None and body.chart is not None and off:
+            # no Claude: the chart's own reading (rules only) rather than no answer
+            at = {"symbol": body.chart.symbol.upper(), "minutes": res_minutes(body.chart.res)}
+            hit = brain.Hit("rule", [{"tool": "chart_story", "args": at}])
         if hit is not None:
             try:
                 text = await brain.answer(
@@ -590,7 +619,8 @@ async def ask(body: AskBody, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: 
                                          by=c.actor, via=body.via, model=model,
                                          cost_usd=spent)  # fmt: skip
                 await c.audit("jarvis.ask", str(tid), free=hit.how)
-                return {"id": tid, "status": "done", "free": hit.how}
+                out = {"id": tid, "status": "done", "free": hit.how}
+                return {**out, "why_free": off} if chat and off else out
     if q is not None:
         try:
             text = await quick.answer(

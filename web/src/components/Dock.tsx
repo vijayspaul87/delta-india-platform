@@ -1,4 +1,4 @@
-// One small button at the bottom right of every page: tap it and Explain (on a chart), Ask and
+// One small button in the bottom corner of every page (left on a computer, right on a phone): tap it and Explain (on a chart), Ask and
 // the AI usage pop out above it; pick one, tap elsewhere or press Escape and they tuck away
 // again, so nothing covers the chart. The Explain and Ask windows themselves stay open until
 // closed. A chart on the page says which one it is (setDockChart); without one, Ask is a
