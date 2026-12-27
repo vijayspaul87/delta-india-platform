@@ -3,8 +3,10 @@
 // - Every change carries an Idempotency-Key. If the API answers 403 step_up_required, the
 //   registered step-up handler asks for a code or passkey and the request is retried with the
 //   SAME key, so an order can never be placed twice by the retry.
-// - A 401 triggers one refresh (rotating refresh cookie) and a retry; if that fails the app
-//   is told to show the login screen.
+// - A 401 triggers one renewal (rotating refresh cookie) and a retry. Only the server saying the
+//   login is over shows the login screen: a dropped connection or a restarting server does not.
+// - The app's open tabs share the login, so they renew it one at a time: the server takes a
+//   renewal used twice for a stolen one and ends the login everywhere.
 
 export type Json = Record<string, unknown>;
 
@@ -26,7 +28,9 @@ export type StepUpHandler = (reason: string) => Promise<boolean>;
 
 let stepUpHandler: StepUpHandler | null = null;
 let authLostHandler: (() => void) | null = null;
-let refreshing: Promise<boolean> | null = null;
+/** ok: the login is good; lost: the server says it is over; offline: no answer, try later */
+export type LoginState = "ok" | "lost" | "offline";
+let renewing: Promise<LoginState> | null = null;
 
 export function setStepUpHandler(h: StepUpHandler | null): void {
   stepUpHandler = h;
@@ -76,18 +80,32 @@ export function parseError(status: number, body: unknown): { code?: string; mess
 
 const NO_REFRESH = ["/auth/refresh", "/auth/login/totp", "/auth/passkey/login/"];
 
-async function refresh(): Promise<boolean> {
-  refreshing ??= fetch("/auth/refresh", {
-    method: "POST",
-    credentials: "same-origin",
-    headers: { "Idempotency-Key": newKey() },
-  })
-    .then((r) => r.ok)
-    .catch(() => false)
+const stateOf = (r: Response): LoginState =>
+  r.ok ? "ok" : r.status === 401 ? "lost" : "offline";
+
+async function renewOnce(): Promise<LoginState> {
+  // another tab may have renewed it while this one waited its turn
+  const me = stateOf(await fetch("/auth/me", { credentials: "same-origin" }));
+  if (me !== "lost") return me;
+  return stateOf(
+    await fetch("/auth/refresh", {
+      method: "POST",
+      credentials: "same-origin",
+      keepalive: true, // a tab closed or reloaded meanwhile still keeps the renewed login
+      headers: { "Idempotency-Key": newKey() },
+    }),
+  );
+}
+
+/** Check the login and renew it if needed, one tab at a time. */
+export function renewLogin(): Promise<LoginState> {
+  const locks = typeof navigator === "undefined" ? undefined : navigator.locks;
+  renewing ??= Promise.resolve(locks ? locks.request("ta.login", renewOnce) : renewOnce())
+    .catch((): LoginState => "offline")
     .finally(() => {
-      refreshing = null;
+      renewing = null;
     });
-  return refreshing;
+  return renewing;
 }
 
 export interface RequestOptions {
@@ -126,7 +144,10 @@ export async function request<T>(
     const { code, message } = parseError(r.status, data);
     if (r.status === 401 && !refreshed && !NO_REFRESH.some((p) => path.startsWith(p))) {
       refreshed = true;
-      if (await refresh()) continue;
+      const login = await renewLogin();
+      if (login === "ok") continue;
+      if (login === "offline")
+        throw new ApiError(503, "offline", "The server did not answer. Trying again shortly.", data);
       authLostHandler?.();
     }
     if (r.status === 403 && code === "step_up_required" && !opts.noStepUp && stepUpHandler) {

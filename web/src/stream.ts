@@ -2,7 +2,7 @@
 // "something changed" signals (orders, positions, fills, outcomes, alerts). Pages re-read the
 // REST views when a signal arrives, so the REST endpoints stay the source of truth.
 import { useSyncExternalStore } from "react";
-import type { AgentHealth, KillState } from "./api";
+import { type AgentHealth, type KillState, renewLogin } from "./api";
 
 export type Topic =
   | "orders"
@@ -145,6 +145,7 @@ class Live {
 
   start() {
     this.wanted = true;
+    if (this.timer) clearTimeout(this.timer);
     if (!this.ws) this.connect();
   }
 
@@ -203,16 +204,27 @@ class Live {
       // the marks go with the connection: a price from before the drop must not be used for
       // an order's stop and target (the screens fall back to the fresh quote)
       this.set({ ...this.state, connected: false, marks: {} });
+      if (!this.wanted) return;
       if (ev.code === 4401) {
-        this.onUnauthorized?.();
+        // often only this connection's login is old (another tab renewed it): the login page
+        // is for when the server says it is really over
+        void renewLogin().then((login) => {
+          if (!this.wanted || this.ws) return;
+          if (login === "lost") this.onUnauthorized?.();
+          else this.again();
+        });
         return;
       }
-      if (!this.wanted) return;
-      const delay =
-        Math.min(30_000, 1000 * 2 ** this.retry) * (0.5 + Math.random() / 2);
-      this.retry += 1;
-      this.timer = setTimeout(() => this.connect(), delay);
+      this.again();
     };
+  }
+
+  private again() {
+    if (this.timer) clearTimeout(this.timer);
+    const delay =
+      Math.min(30_000, 1000 * 2 ** this.retry) * (0.5 + Math.random() / 2);
+    this.retry += 1;
+    this.timer = setTimeout(() => this.connect(), delay);
   }
 
   private sendCandleSubs() {

@@ -72,25 +72,36 @@ describe("request", () => {
     expect(handler).not.toHaveBeenCalled();
   });
 
-  it("refreshes once on 401 and retries", async () => {
-    const calls = mockFetch([
-      { status: 401, body: { detail: { error: "not_authenticated" } } },
-      { status: 200, body: { ok: true } },
-      { status: 200, body: { user: "v" } },
-    ]);
-    expect(await request("GET", "/auth/me")).toEqual({ user: "v" });
-    expect(calls.map((c) => c.url)).toEqual(["/auth/me", "/auth/refresh", "/auth/me"]);
+  const no = { status: 401, body: { detail: { error: "not_authenticated" } } };
+
+  it("renews the login once on 401 and retries", async () => {
+    const calls = mockFetch([no, no, { status: 200, body: {} }, { status: 200, body: { a: 1 } }]);
+    expect(await request("GET", "/positions")).toEqual({ a: 1 });
+    expect(calls.map((c) => c.url)).toEqual(["/positions", "/auth/me", "/auth/refresh", "/positions"]);
   });
 
-  it("reports a lost session when refresh fails", async () => {
-    mockFetch([
-      { status: 401, body: { detail: { error: "not_authenticated" } } },
-      { status: 401, body: { detail: { error: "refresh_failed" } } },
-    ]);
+  it("does not renew again what another tab just renewed", async () => {
+    const calls = mockFetch([no, { status: 200, body: {} }, { status: 200, body: { a: 1 } }]);
+    expect(await request("GET", "/positions")).toEqual({ a: 1 });
+    expect(calls.map((c) => c.url)).toEqual(["/positions", "/auth/me", "/positions"]);
+  });
+
+  it("shows the login only when the server says the login is over", async () => {
+    mockFetch([no, no, { status: 401, body: { detail: { error: "refresh_failed" } } }]);
     const lost = vi.fn();
     setAuthLostHandler(lost);
     await expect(request("GET", "/positions")).rejects.toMatchObject({ status: 401 });
-    expect(lost).toHaveBeenCalledOnce();
+    expect(lost).toHaveBeenCalledTimes(1);
+  });
+
+  it("a server that does not answer is not a logout", async () => {
+    const lost = vi.fn();
+    setAuthLostHandler(lost);
+    mockFetch([no, no, { status: 502 }]); // restarting
+    await expect(request("GET", "/positions")).rejects.toMatchObject({ status: 503, code: "offline" });
+    mockFetch([no]); // then no connection at all (the next fetch throws)
+    await expect(request("GET", "/positions")).rejects.toMatchObject({ code: "offline" });
+    expect(lost).not.toHaveBeenCalled();
   });
 
   it("does not try to refresh a failed login", async () => {

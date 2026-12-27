@@ -2128,16 +2128,39 @@ test("ask window: Claude's answer says so, and the app's own reading steps in wh
   await expect(answers.nth(1).locator(".chart-chat-call")).toHaveCount(0);
   expect(asked[2]).toMatchObject({ free: true });
   // the full-screen chart and the multi-chart window have it in their top line too
-  for (const path of ["/app/chart/BTCUSD?res=7m", "/app/multichart/full"]) {
+  for (const path of ["/app/chart/BTCUSD?res=7m", "/app/multichart/full", "/app/trade/BTCUSD"]) {
     await page.goto(path);
     await expect(show).toBeVisible();
     expect((await show.boundingBox())!.y, path).toBeLessThan(60);
     // and it never pushes KILL SWITCH off the top line on a laptop
-    for (const width of [1100, 1280, 1366, 1440, 1600]) {
+    // (letters wider than ours too: another computer's font)
+    for (const [width, spacing] of [1100, 1280, 1366, 1440, 1600].flatMap((w) => [[w, ""], [w, "1.2px"]] as const)) {
       await page.setViewportSize({ width, height: 800 });
+      await page.evaluate((v) => {
+        for (const e of document.querySelectorAll<HTMLElement>("header.top *, .full-strip *, .multi-bar *")) e.style.letterSpacing = v;
+      }, spacing);
       const k = (await page.locator("button.kill").first().boundingBox())!;
       expect(k.y, `${path} ${width}`).toBeLessThan(40);
       expect(k.x + k.width, `${path} ${width}`).toBeLessThanOrEqual(width);
     }
   }
+});
+
+test("stays logged in: several tabs renew the login together, and a dead connection is no logout", async ({ page }) => {
+  await login(page);
+  const tabs = [page, await page.context().newPage(), await page.context().newPage()];
+  const home = (p: typeof page) => p.getByRole("button", { name: "Kill switch" }).first();
+  for (const p of tabs) await p.goto("/app/positions");
+  // the short login ran out (a laptop that slept): every tab wakes up and renews at once
+  for (let i = 0; i < 3; i++) {
+    await page.context().clearCookies({ name: "sid" });
+    await Promise.all(tabs.map((p) => p.reload()));
+    for (const p of tabs) await expect(home(p)).toBeVisible();
+  }
+  // no answer from the server while the app opens: it waits, then carries on by itself
+  await page.route("**/auth/me", (r) => r.abort());
+  await page.reload();
+  await expect(page.getByText("Can't reach the server. Trying again…")).toBeVisible();
+  await page.unroute("**/auth/me");
+  await expect(home(page)).toBeVisible();
 });

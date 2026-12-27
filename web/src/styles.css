@@ -5438,7 +5438,25 @@ label:has(> input[type="radio"]:first-child) {
 .dock-slot {
   display: inline-flex;
 }
-/* narrower computers: what matters less gives way, so KILL SWITCH stays on the top line */
+/* one line whatever the font or text size: the pickers and the day's P&L shrink, never
+   KILL SWITCH */
+@media (min-width: 801px) {
+  .full-strip {
+    flex-wrap: nowrap;
+  }
+  :is(header.top, .full-strip) > * {
+    flex-shrink: 0;
+  }
+  header.top > :is(.theme-pick, .user),
+  .full-strip > :is(.today-pnl, .full-sym) {
+    flex-shrink: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}
+/* narrower computers: what matters less gives way */
 @media (min-width: 801px) and (max-width: 1599px) {
   .full-strip .full-extra {
     display: none;

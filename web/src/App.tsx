@@ -10,7 +10,7 @@ import {
 import { Layout } from "./components/Layout";
 import { forgetAll, useSettled } from "./hooks";
 import { StepUpDialog } from "./components/StepUp";
-import { Toasts, toast } from "./components/ui";
+import { Toasts } from "./components/ui";
 import { useIdleLock } from "./lock";
 import { Dashboard } from "./pages/Dashboard";
 import { MultiChart } from "./pages/MultiChart";
@@ -76,7 +76,7 @@ const Settings = lazyPage(() => import("./pages/Settings").then((m) => m.Setting
 const Strategies = lazyPage(() => import("./pages/Strategies").then((m) => m.Strategies));
 
 type Boot =
-  | { state: "loading" }
+  | { state: "loading"; offline?: boolean }
   | { state: "out" }
   | { state: "in"; me: Me; cfg: AppConfig };
 
@@ -100,12 +100,12 @@ export function App() {
           setBoot({ state: "in", me, cfg });
         })
         .catch((e: unknown) => {
-          if (!(e instanceof ApiError && e.status === 401))
-            toast(
-              "error",
-              `Cannot reach the API: ${e instanceof Error ? e.message : String(e)}`,
-            );
-          setBoot({ state: "out" });
+          if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
+            setBoot({ state: "out" });
+            return;
+          }
+          // no answer (waking up, wifi, a restart) is not a logout: wait and try again
+          setBoot({ state: "loading", offline: true });
         }),
     [],
   );
@@ -122,6 +122,13 @@ export function App() {
     return () => setAuthLostHandler(null);
   }, [load]);
 
+  const offline = boot.state === "loading" && !!boot.offline;
+  useEffect(() => {
+    if (!offline) return;
+    const id = setInterval(() => void load(), 4000);
+    return () => clearInterval(id);
+  }, [offline, load]);
+
   const idleMin = boot.state === "in" ? boot.cfg.session_idle_min : 60;
   const { locked, unlock } = useIdleLock(boot.state === "in", idleMin);
 
@@ -134,7 +141,11 @@ export function App() {
   }, [signedIn]);
 
   if (boot.state === "loading")
-    return <div className="center muted">Loading…</div>;
+    return (
+      <div className="center muted" role="status">
+        {boot.offline ? "Can't reach the server. Trying again…" : "Loading…"}
+      </div>
+    );
   if (boot.state === "out")
     return (
       <>

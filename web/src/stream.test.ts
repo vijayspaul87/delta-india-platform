@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { initialState, reduce } from "./stream";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { initialState, live, reduce } from "./stream";
 
 describe("live reducer", () => {
   it("snapshot sets the kill state and refreshes orders/positions", () => {
@@ -44,5 +44,52 @@ describe("live reducer", () => {
     // another Jarvis action is not a kill
     const t = reduce(initialState(), { type: "event", stream: "alerts", kind: "jarvis.act", data: { agent: "jarvis:pause:1" } });
     expect(t.kill).toBe(initialState().kill);
+  });
+});
+
+describe("live connection told to log in (4401)", () => {
+  class FakeWs {
+    static all: FakeWs[] = [];
+    readyState = 0;
+    onclose: ((e: { code: number }) => void) | null = null;
+    constructor() {
+      FakeWs.all.push(this);
+    }
+    close() {}
+    send() {}
+  }
+  afterEach(() => {
+    live.stop();
+    live.onUnauthorized = null;
+    FakeWs.all = [];
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+  const drop = async (statuses: number[]) => {
+    vi.useFakeTimers();
+    vi.stubGlobal("window", { location: { protocol: "https:", host: "x" } });
+    vi.stubGlobal("WebSocket", FakeWs);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: statuses.shift() ?? 500 })));
+    const lost = vi.fn();
+    live.onUnauthorized = lost;
+    live.start();
+    FakeWs.all[0]!.onclose!({ code: 4401 });
+    await vi.advanceTimersByTimeAsync(3000);
+    return { lost, sockets: FakeWs.all.length };
+  };
+  it("connects again when another tab renewed the login", async () => {
+    const r = await drop([200]);
+    expect(r.lost).not.toHaveBeenCalled();
+    expect(r.sockets).toBe(2);
+  });
+  it("keeps trying while the server does not answer", async () => {
+    const r = await drop([502]);
+    expect(r.lost).not.toHaveBeenCalled();
+    expect(r.sockets).toBe(2);
+  });
+  it("shows the login when it is really over", async () => {
+    const r = await drop([401, 401]);
+    expect(r.lost).toHaveBeenCalledTimes(1);
+    expect(r.sockets).toBe(1);
   });
 });

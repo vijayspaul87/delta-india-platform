@@ -2,10 +2,19 @@
 
 ## [Unreleased]
 
+### Fixed (logged out too early)
+- **Open tabs no longer log each other out.** When one tab renewed the login, the others' live connection was
+  dropped within 30 seconds and they went to the login page; two tabs renewing at the same moment looked like
+  a stolen login and ended it everywhere. Tabs now renew one at a time and pick up each other's renewal.
+- **A dropped connection is not a logout.** After a laptop wakes up, a wifi drop or a deploy, the app
+  says it can't reach the server and carries on by itself. The login page comes only when the server says the login is over.
+- **KILL SWITCH stays on the top line** whatever the computer's font or the text size: the pickers and
+  the day's P&L shrink instead.
+
 ### Changed (stays logged in for an hour)
 - The app now locks after **1 hour** without a click or key, not 15 minutes, and then asks for your login.
   Using any open tab keeps the others unlocked too. After 12 hours you log in again, as before. On a server
-  set up earlier, set `API_SESSION_IDLE_MIN=60` in its `.env`.
+  set up earlier, check that `.env` has `API_SESSION_IDLE_MIN=60`.
 
 ### Fixed (Ask answers with Claude)
 - **The Ask window now goes to Claude.** "Buy or sell now?" was caught by a free rule that answered with a
