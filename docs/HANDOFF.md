@@ -46,6 +46,8 @@ Jarvis's own book stays paper until the owner turns it live.
   test. The paper tuner, the
   tune-up and copy to live now also need a gain on older prices (tuneup.check_older); the server needs
   about two years of BTCUSD 1m candles for it (`server.sh history 770`).
+- Self-improvement (2026-12-27, engine/analysis/evolve.py): off until the owner turns it on; one test takes
+  10 weeks to 6 months. Don't widen what it may try or loosen evolve_rules.py without a new walk over old prices.
 - Alerts learn daily from their graded results (2026-12-27, engine/analysis/alertlearn.py): holds back only,
   per kind and symbol; research lessons must hold on later calls. STRONG uses 4h exits since then
   (docs/strategies/strong_4h.md): judge `conviction_4h` at 30+ closed trades, months away.

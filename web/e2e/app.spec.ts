@@ -59,7 +59,7 @@ test("bot overview: where each bot is in its loop, and what was done to its sett
     /1 nightly test, 1 paper setting changed by the app, \d+ changes? saved or approved by you \(1 live\)/,
   );
   // one bot has no settings form: it must not look as if it tunes itself
-  await expect(page.getByTestId("bj-confluence_wide")).toContainText("Not tested nightly: its settings are fixed");
+  await expect(page.getByTestId("bj-confluence_wide")).toContainText("Not in the nightly test");
   // paper and live settings differ: the new one is being proven
   const zones = page.getByTestId("bj-ob_zones_7m");
   await expect(zones).toContainText("Proving its paper setting: 4 of 10 trades");
@@ -307,6 +307,14 @@ test("weekly review: the tuner's paper changes with evidence and an undo", async
   await expect(row.getByRole("button", { name: "Undo" })).toBeVisible();
   await expect(page.getByTestId("live-suggestions")).toContainText("Nothing to decide");
   await expect(page.getByTestId("models")).toContainText("Analyst and trade reviews: Opus 5.5");
+  // self-improvement: off until the owner turns it on; off again takes a watched change back
+  const imp = page.getByTestId("self-improvement");
+  await expect(imp).toContainText("uses its own exits");
+  await page.getByRole("button", { name: "Turn on" }).click();
+  await expect(imp).toContainText("nothing to test yet");
+  await expect(imp.getByTestId("evolve-change").first()).toContainText("not clearly better");
+  await page.getByRole("button", { name: "Turn off" }).click();
+  await expect(imp).toContainText("uses its own exits");
   errs.check();
 });
 

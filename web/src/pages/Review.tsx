@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { post } from "../api";
+import { SelfImprovement } from "../components/SelfImprovement";
 import { Badge, Card, Empty, ErrorText, toast } from "../components/ui";
 import { time } from "../format";
 import { useAction, useQuery } from "../hooks";
@@ -210,6 +211,7 @@ export function Review() {
           </div>
         )}
       </Card>
+      <SelfImprovement />
       {d && <ModelsCard m={d.models} />}
     </>
   );

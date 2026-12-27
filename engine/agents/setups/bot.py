@@ -357,21 +357,33 @@ class Bot:
     async def _manage_paper(self, t: Any) -> dict[str, Any] | None:
         since = t.get("filled_at") or t["opened_at"]
         start = since.replace(second=0, microsecond=0) + timedelta(minutes=1)
-        bars = [
-            (D(r["high"]), D(r["low"]))
+        rows = [
+            (r["ts"], D(r["high"]), D(r["low"]), D(r["close"]))
             for r in await self.pool.fetch(
-                "SELECT high, low FROM candles WHERE symbol = $1 AND resolution = '1m'"
+                "SELECT ts, high, low, close FROM candles WHERE symbol = $1 AND resolution = '1m'"
                 " AND NOT is_mark AND ts >= $2 ORDER BY ts",
                 t["symbol"],
                 start,
             )
         ]
+        bars = [(high, low) for _, high, low, _ in rows]
         trail = t.get("trail")
         trail = jsonx.loads(trail) if isinstance(trail, str | bytes) else trail
         if trail and "atr" in trail:  # older strategy paper trades: replayed with a fixed ATR
+            left = None  # leave when the 4h trend turns (engine/analysis/evolve.py)
+            if trail.get("flip"):
+                from engine.analysis import evolve
+
+                at = await evolve.turned_now(self.pool, t["symbol"], t["side"], start)
+                if at is not None and rows and rows[-1][0].timestamp() >= at:
+                    rows = [x for x in rows if x[0].timestamp() < at]
+                    bars = [(high, low) for _, high, low, _ in rows]
+                    left = rows[-1][3] if rows else D(t["entry"])
             res, price, stop = paper_exit_trail(
                 t["side"], D(t["entry"]), D(t["take_profit"]), trail, bars
             )
+            if res is None and left is not None:
+                return await self._close(t, "closed", left, note="the 4h trend turned", market=True)
             if res is None:
                 if stop != D(t["stop_loss"]):  # show the trailed stop (app, SL -> TP bar)
                     await self.pool.execute(

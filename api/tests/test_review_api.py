@@ -91,3 +91,26 @@ async def test_weekly_review(api, monkeypatch):
     assert await both(pool) == ({"trail_atr": 8.0}, PAPER)
     left = (await api.c.get("/review/weekly")).json()["suggestions"]
     assert s["id"] not in [x["id"] for x in left]
+
+
+async def test_self_improvement_switch(api):
+    assert (await api.c.get("/review/evolve")).status_code == 401
+    await api.create_user()
+    await api.login()
+    r = (await api.c.get("/review/evolve")).json()
+    assert r["on"] is False and len(r["bots"]) == 2 and r["history"] == []
+    before = await api.pool.fetch("SELECT name, state, params, paper_params FROM strategies")
+    assert (await api.req("PUT", "/review/evolve", json={"enabled": True})).json()["on"] is True
+    assert (await api.req("PUT", "/review/evolve", json={"enabled": True})).json()["on"] is True
+    n = await api.pool.fetchval("SELECT count(*) FROM audit_log WHERE action = 'review.evolve'")
+    assert n == 1
+    assert (await api.req("POST", "/review/evolve/9/undo")).status_code == 409
+    assert (await api.req("PUT", "/review/evolve", json={"enabled": False})).json()["on"] is False
+    # Jarvis's card does the same, only when approved
+    from engine.analysis import evolve
+
+    pid = await evolve.propose_on(api.pool, None, "enough paper trades now")
+    assert (await api.req("POST", f"/jarvis/proposals/{pid}/approve")).status_code == 200
+    assert (await api.c.get("/review/evolve")).json()["on"] is True
+    after = await api.pool.fetch("SELECT name, state, params, paper_params FROM strategies")
+    assert before == after  # no strategy setting, live or paper, is touched

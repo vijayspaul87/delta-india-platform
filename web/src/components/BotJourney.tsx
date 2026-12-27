@@ -124,7 +124,7 @@ function Bot({ b, reload }: { b: BotPhase; reload: () => void }) {
         <dt>Check</dt>
         <dd>
           {!b.tuned
-            ? "Not tested nightly: its settings are fixed"
+            ? "Not in the nightly test: self-improvement tries its exits when you switch it on (Weekly review)"
             : b.phase === "off"
               ? "Not tested while it is switched off"
               : b.last_check

@@ -235,7 +235,10 @@ def text(b: dict[str, Any]) -> str:
             where += f" ({x['done']} of {x['need']} trades)"
         lines.append(f"- {x['name']}: {where}; {_res(x['paper'])} on paper in all.")
         if not x["tuned"]:
-            lines.append("  Its settings are fixed: the nightly tuner does not touch it.")
+            lines.append(
+                "  The nightly tuner does not touch it; self-improvement tries its exits"
+                " when the owner switches that on."
+            )
         elif x["phase"] == "off":
             lines.append(
                 "  Off: no paper trades and no nightly test, so its settings don't improve."

@@ -80,6 +80,12 @@ async def undo(pool: Any, cid: int, actor: str) -> tuple[bool, str]:
         if not await alertlearn.lesson_off(pool, int(sym)):
             return False, "That lesson is off already."
         return await _done(pool, ch, cid, actor)
+    elif ch["tool"] == "pause_self_improvement":  # paper only: on again
+        from engine.analysis import evolve
+
+        if not await evolve.switch(pool, True, actor):
+            return False, "Self-improvement is on already."
+        return await _done(pool, ch, cid, actor)
     elif ch["tool"] == "position_plan":
         table, where, args = "position_plans", "symbol = $1", [sym]
         keys = ["side", "trail", "partial"]

@@ -132,7 +132,7 @@ async def test_by_hand_and_on_off(pool):
     assert (b["tuned_30d"], b["by_hand_30d"], b["live_30d"]) == (0, 1, 1)
     _, said, ok = await T.run_tool(T.Ctx(pool, None, None), "bot_journey", {})
     assert ok and "trailing stop (ATR) 10.0 -> 12.0 (live)" in said
-    assert "the nightly tuner does not touch it" in said
+    assert "The nightly tuner does not touch it" in said
 
 
 def test_better_needs_enough_trades():

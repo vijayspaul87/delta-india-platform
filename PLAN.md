@@ -186,6 +186,14 @@ class Strategy:
   `alert_lessons`: used only when the calls after them (>= 15 trades) lost too; off on Bot -> Ideas or
   by undo. It only holds back: past results did not find better ideas (docs/strategies/strong_4h.md).
   Jarvis: `alert_learning` (read), `doubt_alert_kind` (safe).
+- **Self-improvement** (`engine/analysis/evolve.py`, rules in `evolve_rules.py`, setups agent, daily, no
+  AI; migration 0084; docs/strategies/self_improvement.md): behind the owner's switch (`GET / PUT
+  /review/evolve`, off by default), PAPER ONLY. `confluence_wide` and `conviction_4h` test one exit
+  step at a time: each new paper trade replayed with the old and the new exits, looked at after 20 and
+  40 trades (t >= 1.64, >= +0.05R), then watched for 20 more and taken back when worse. The stop always
+  exists and only moves toward profit; no target, size or side is ever tried; open trades keep the
+  exits they were opened with. Off = the bots' own exits. Jarvis: `self_improvement` (read),
+  `pause_self_improvement` (safe), `propose` kind `self_improve`.
 - **Older-prices score** (`engine/analysis/longcheck.py`): the weekly tune-up also backtests each
   strategy's live settings on the prices before its window (`strategy_tuneups.base.older`, with the
   settings tested in `.tested`, size left out). `/strategies` returns it as `older`; the Strategies

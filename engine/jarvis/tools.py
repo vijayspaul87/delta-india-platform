@@ -598,6 +598,27 @@ async def alert_learning(c: Ctx, a: dict[str, Any]) -> str:
     return alertlearn.text(await alertlearn.board(c.pool))
 
 
+async def self_improvement(c: Ctx, a: dict[str, Any]) -> str:
+    """The self-improvement engine (engine/analysis/evolve.py): paper bots' exits."""
+    from engine.analysis import evolve
+
+    return evolve.text(await evolve.board(c.pool))
+
+
+async def pause_self_improvement(c: Ctx, a: dict[str, Any]) -> str:
+    """Switch it off: the paper bots use their own exits again (undo on the Jarvis screen)."""
+    from engine.analysis import evolve
+
+    reason = str(a.get("reason") or "").strip()[:200]
+    if len(reason) < 5:
+        return "Refused: give the reason (the evidence)."
+    if not await evolve.switch(c.pool, False, c.actor):
+        return "Self-improvement is off already."
+    await record(c, "pause_self_improvement", None, f"Self-improvement switched off: {reason}",
+                 {"enabled": True}, {"enabled": False})  # fmt: skip
+    return f"Self-improvement is off (change #{c.change}); the paper bots use their own exits."
+
+
 async def research_notes(c: Ctx, a: dict[str, Any]) -> str:
     """The nightly research session (engine/analysis/research.py): last night's ideas, tested."""
     from engine.analysis import research
@@ -974,7 +995,14 @@ async def propose(c: Ctx, a: dict[str, Any]) -> str:
         return "Refused: say why (with the numbers) so the owner can decide."
     if kind in ("risk_limits", "plan_off"):
         return await _propose_mine(c, a, kind, why)
-    return "Unknown kind: risk_limits or plan_off."
+    if kind == "self_improve":
+        from engine.analysis import evolve
+
+        if await evolve.enabled(c.pool):
+            return "Self-improvement is on already."
+        pid = await evolve.propose_on(c.pool, c.bus, why)
+        return f"Card #{pid} is waiting for the owner." if pid else "That card is waiting already."
+    return "Unknown kind: risk_limits, plan_off or self_improve."
 
 
 async def suggest_build(c: Ctx, a: dict[str, Any]) -> str:
@@ -1652,6 +1680,10 @@ TOOLS: tuple[Tool, ...] = (
          " trailing), graded, with the total R over time after fees, and Claude's review of each"
          " STRONG alert (sent, or"
          " held back as paper only, and why).", _obj(), conviction_board),
+    Tool("self_improvement", "read", "The self-improvement engine (paper only, behind the owner's"
+         " switch): on or off, the exit change each paper bot is testing on new trades, what was"
+         " kept, dropped or taken back, and the rules it cannot change.",
+         _obj(), self_improvement),
     Tool("alert_learning", "read", "What the alerts learned from their own results, checked every"
          " day: per alert kind and symbol how many calls were right, failed, missed a winner or"
          " avoided a loss, R per trade after fees, which kinds are doubted (their calls say WAIT),"
@@ -1826,10 +1858,11 @@ TOOLS: tuple[Tool, ...] = (
          _obj({"id": {"type": "integer", "minimum": 1}, "reason": {"type": "string"}},
               ["id", "reason"]), paper_undo),
     Tool("propose", "propose", "Ask the OWNER for what only they may do: risk_limits (a looser"
-         " guard value), plan_off (trail or part profit off for a position). Puts a card on"
+         " guard value), plan_off (trail or part profit off for a position), self_improve (switch"
+         " the paper-only self-improvement engine on). Puts a card on"
          " their screen and in Mattermost; they approve with a code or reject. Changes nothing by"
          " itself.",
-         _obj({"kind": {"type": "string", "enum": ["risk_limits", "plan_off"]},
+         _obj({"kind": {"type": "string", "enum": ["risk_limits", "plan_off", "self_improve"]},
                "symbol": SYM, "why": {"type": "string"}, "evidence": {"type": "string"},
                "changes": {"type": "object", "description": "risk_limits: guard -> new value"
                            f" ({', '.join(GUARD_KEYS)})"},
@@ -1895,6 +1928,10 @@ TOOLS: tuple[Tool, ...] = (
          " stops), e.g. when edge_check says its edge is fading. Logged with an undo.",
          _obj({"strategy": {"type": "string"}, "reason": {"type": "string"}},
               ["strategy", "reason"]), pause_strategy),
+    Tool("pause_self_improvement", "safe", "Switch the self-improvement engine off: the paper bots"
+         " go back to their own exits, a running test stops. Logged with an undo. Switching it on"
+         " is the owner's (propose, kind self_improve).",
+         _obj({"reason": {"type": "string"}}, ["reason"]), pause_self_improvement),
     Tool("doubt_alert_kind", "safe", "Make one alert kind's BUY / SELL calls say WAIT (e.g."
          " signal.reversal, or signal.reversal:XAUTUSD for one symbol, when alert_learning shows"
          " it loses). Less risk; logged"

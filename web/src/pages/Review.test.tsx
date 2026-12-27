@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Evolve } from "../components/SelfImprovement";
 import { approveEffect, type ModelStatus, Review, type WeeklyReview } from "./Review";
 
 const base = { strategy: "mtf_trend", name: "MTF trend", ts: "2026-12-20T20:31:00Z", undone_by: null };
@@ -28,6 +29,22 @@ const data: WeeklyReview = {
   ],
 };
 
+const evolve: Evolve = {
+  on: true,
+  note: "",
+  bots: [
+    {
+      strategy: "confluence_wide", name: "Confluence with room", exits: ["leave when the 4h trend turns"],
+      trial: { what: "trailing stop further behind (1.5x)", phase: "testing", done: 7, need: 20, gain: 0.12, why: "x" },
+    },
+    { strategy: "conviction_4h", name: "STRONG alerts", exits: [], trial: null },
+  ],
+  history: [
+    { id: 4, ts: "2026-12-20T20:31:00Z", status: "good", name: "Confluence with room", what: "leave when the 4h trend turns", note: "held up", can_undo: true },
+    { id: 3, ts: "2026-12-10T20:31:00Z", status: "dropped", name: "STRONG alerts", what: "first stop wider (1.5x)", note: "not clearly better", can_undo: false },
+  ],
+};
+
 let calls: string[] = [];
 const show = async (d: WeeklyReview) => {
   calls = [];
@@ -35,7 +52,7 @@ const show = async (d: WeeklyReview) => {
     "fetch",
     vi.fn(async (url: string, init: RequestInit) => {
       calls.push(`${init.method} ${url}`);
-      const body = init.method === "GET" ? d : { detail: "Undone" };
+      const body = init.method !== "GET" ? { detail: "Undone" } : url.includes("/review/evolve") ? evolve : d;
       return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
     }),
   );
@@ -53,18 +70,18 @@ describe("weekly review", () => {
     await show(data);
     const rows = screen.getAllByTestId("paper-change");
     expect(rows).toHaveLength(3);
-    expect(screen.getAllByText("Undo")).toHaveLength(1);
+    expect(rows.flatMap((r) => within(r).queryAllByText("Undo"))).toHaveLength(1);
     expect(rows[1]!.textContent).toContain("undo the newer change first");
     expect(rows[2]!.textContent).toContain("undone by v");
     await act(async () => {
-      fireEvent.click(screen.getByText("Undo"));
+      fireEvent.click(within(rows[0]!).getByText("Undo"));
     });
     expect(calls).toContain("POST /review/paper/3/undo");
   });
 
   it("applies a live suggestion only on a tap, through the proposal route", async () => {
     await show(data);
-    expect(calls).toEqual(["GET /review/weekly?days=7"]);
+    expect(calls.filter((x) => !x.startsWith("GET"))).toEqual([]);
     expect(screen.getByTestId("suggestion").textContent).toContain("changes real trades and asks for your code");
     await act(async () => {
       fireEvent.click(screen.getByText("Approve"));
@@ -88,6 +105,18 @@ describe("weekly review", () => {
     expect(m.textContent).toContain("checkin: Sonnet 5.5 was gone, Haiku 5.5 answered");
     expect(m.textContent).toContain("Newer model available: Opus X.");
     expect(m.querySelectorAll("button, input, select")).toHaveLength(0);
+  });
+
+  it("self-improvement: what is tested, an undo for what is in use, and one switch", async () => {
+    await show(data);
+    const c = await screen.findByTestId("self-improvement");
+    expect(c.textContent).toContain('testing "trailing stop further behind (1.5x)": 7 of 20 new trades, +0.12R a trade');
+    expect(c.textContent).toContain("STRONG alerts: nothing to test yet");
+    expect(c.querySelectorAll("button")).toHaveLength(1);
+    await act(async () => {
+      fireEvent.click(screen.getByText("Turn off"));
+    });
+    expect(calls).toContain("PUT /review/evolve");
   });
 
   it("says so when there is nothing", async () => {

@@ -29,6 +29,7 @@ from engine.agents.setups.monitor import TradeMonitor
 from engine.analysis import (
     alertlearn,
     challenge,
+    evolve,
     ideadesk,
     ideareplay,
     keylevels,
@@ -552,6 +553,10 @@ class SetupsAgent:
         lim = await LimitStore(self.pool).load(sym)
         if not s.get("stop") or not s.get("target_2r"):
             return None
+        # exits the self-improvement engine earned (paper only; none while its switch is off)
+        better = await evolve.for_trade(self.pool, strategy, s["side"], float(s["entry"]), exits)
+        if better:
+            exits, s = better, {**s, "stop": better["stop0"]}
         plan = (float(s["entry"]), float(s["stop"]), float(s["target_2r"]))
         if await entry_block(
             self.pool, lim, strategy, "paper", datetime.now(UTC), sym, s["side"], plan
@@ -639,6 +644,13 @@ class SetupsAgent:
                 except Exception:
                     self.stats["errors"] += 1
                     log.exception("alert learning failed")
+                try:  # the self-improvement engine, once a day while its switch is on
+                    said = await evolve.maybe_run(self.pool, self.bus, datetime.now(UTC))
+                    if said:
+                        log.info("self-improvement", extra={"what": said})
+                except Exception:
+                    self.stats["errors"] += 1
+                    log.exception("self-improvement failed")
                 try:  # Claude's own strategies: losers off paper, the next one on
                     await self.desk_review()
                 except Exception:

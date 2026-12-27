@@ -27,6 +27,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
 from api.deps import Ctx, ctx
+from engine.analysis import evolve
 from engine.analysis.record import readiness
 from engine.common import claudecli, claudeusage
 from engine.common.models import cost
@@ -909,6 +910,11 @@ async def approve(pid: int, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B
         return await _approve_mine(c, pid, r, args)
     if r["kind"] in ("strategy_params", "alert_trust"):  # the weekly tune-up's cards
         return await _approve_tuneup(c, pid, r, args)
+    if r["kind"] == "self_improve":  # paper only: no code needed
+        await evolve.switch(c.st.pool, True, c.actor)
+        await _decide(c, pid, "approved", json.dumps(args))
+        await c.audit("jarvis.approve", str(pid), title=r["title"])
+        return {"id": pid, "status": "approved", "changed": args}
     await _decide(c, pid, "failed", "the autopilot was removed")
     raise HTTPException(409, {"error": "stale", "detail": "This card is about the autopilot,"
                               " which was removed."})  # fmt: skip

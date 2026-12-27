@@ -3,6 +3,11 @@
 ## [Unreleased]
 
 ### Added
+- **Self-improvement, behind a switch** (Weekly review page; off by default, paper only): Confluence with room and the
+  STRONG alerts try one exit change at a time on new paper trades, keep it only when it clearly wins after fees, and take
+  it back when it stops helping. It cannot touch live settings, sizes, risk limits, open trades or its own rules. On old
+  prices it did no harm and found no lasting gain (docs/strategies/self_improvement.md). Jarvis: `self_improvement`
+  (read), `pause_self_improvement` (safe), a `self_improve` card to switch it on. Migration 0084.
 - **The alerts learn from their own results every night** (Bot -> Ideas, "What the alerts learned"): per alert kind and
   symbol how many were right, failed, missed a winner or avoided a loss, and R per trade after fees. A kind that loses
   on a symbol says WAIT there by itself (undo on the Jarvis screen); bringing it back is a card. Lessons from Claude's

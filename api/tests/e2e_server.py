@@ -821,6 +821,12 @@ async def seed_learning(pool: asyncpg.Pool) -> None:
             )  # fmt: skip
             n += 1
     await alertlearn.run(pool)
+    await pool.execute(  # the self-improvement engine (off): one change it dropped earlier
+        "INSERT INTO evolve_trials (strategy, kind, before, after, status, note, decided_at)"
+        " VALUES ('confluence_wide', 'stop+', '{}', '{\"trail\": 1, \"start\": 1, \"be\": 0,"
+        ' "flip": 0, "stop": 1.5}\', \'dropped\','
+        " 'not clearly better: +0.02R a trade over 40 new trades', now() - interval '9 days')"
+    )
     await pool.execute(
         "INSERT INTO alert_lessons (title, why, rule, rule_key, status, note) VALUES"
         ' (\'Skip gold buys in the Asian night\', \'Thin market\', \'{"mode": "skip", "symbol":'

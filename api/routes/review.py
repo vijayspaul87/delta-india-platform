@@ -11,9 +11,10 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel
 
 from api.deps import Ctx, ctx
-from engine.analysis import modelcheck, papertolive, papertuner
+from engine.analysis import evolve, modelcheck, papertolive, papertuner
 
 router = APIRouter(tags=["review"])
 
@@ -55,3 +56,32 @@ async def undo_paper_change(log_id: int, c: Ctx = Depends(ctx)) -> dict[str, Any
         after=papertuner.load(row["before"]),
     )
     return {"id": log_id, "undone": True, "detail": text}
+
+
+class SwitchBody(BaseModel):
+    enabled: bool
+
+
+@router.get("/review/evolve")
+async def evolve_board(c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
+    """The self-improvement engine: on or off, what it tests, what it kept or took back."""
+    return await evolve.board(c.st.pool)
+
+
+@router.put("/review/evolve")
+async def evolve_switch(body: SwitchBody, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
+    """On or off. Paper bots only, so no step-up."""
+    if await evolve.switch(c.st.pool, body.enabled, c.actor):
+        await c.audit("review.evolve", "paper", before={"enabled": not body.enabled},
+                      after={"enabled": body.enabled})  # fmt: skip
+    return await evolve.board(c.st.pool)
+
+
+@router.post("/review/evolve/{tid}/undo")
+async def evolve_undo(tid: int, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
+    """Take one kept change back."""
+    ok, text = await evolve.undo(c.st.pool, tid)
+    if not ok:
+        raise HTTPException(409, {"error": "not_undone", "detail": text})
+    await c.audit("review.evolve_undo", str(tid), detail=text)
+    return {"id": tid, "detail": text}
