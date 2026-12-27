@@ -132,6 +132,9 @@
   --danger-bg: #ffe3e8;
   --danger-text: #8c001e;
   --on-accent: #ffffff;
+  --on-pos: #ffffff;
+  --on-neg: #ffffff;
+  --on-warn: #ffffff;
   --hud-rgb: 0, 54, 184;
   --hud-rgb2: 176, 0, 122;
   color-scheme: light;
@@ -190,7 +193,7 @@
 :root[data-look="hud"] input,
 :root[data-look="hud"] select,
 :root[data-look="hud"] textarea,
-:root[data-look="hud"] button:not(.kill):not(.primary):not(.danger):not(.released-btn):not(.link):not(.co-buy):not(.co-sell):not(.buy):not(.sell):not(.on):not(.nav-more) {
+:root[data-look="hud"] button:not(.kill):not(.primary):not(.danger):not(.released-btn):not(.link):not(.co-buy):not(.co-sell):not(.buy):not(.sell):not(.on):not(.nav-more):not(.co-mode *) {
   background: rgba(var(--hud-rgb), 0.04);
 }
 :root[data-look="hud"] .tabs button.on {
@@ -251,7 +254,7 @@
 :root[data-theme="astral-day"] input,
 :root[data-theme="astral-day"] select,
 :root[data-theme="astral-day"] textarea,
-:root[data-theme="astral-day"] button:not(.kill):not(.primary):not(.danger):not(.released-btn):not(.link):not(.co-buy):not(.co-sell):not(.buy):not(.sell):not(.on):not(.nav-more) {
+:root[data-theme="astral-day"] button:not(.kill):not(.primary):not(.danger):not(.released-btn):not(.link):not(.co-buy):not(.co-sell):not(.buy):not(.sell):not(.on):not(.nav-more):not(.co-mode *) {
   background: #ffffff;
   border: 2px solid #3a4352;
   color: var(--text);
@@ -283,7 +286,7 @@
   --pos: #1f9d74;
   --neg: #e0525a;
   --warn: #c58a1d;
-  --accent: #6176e8;
+  --accent: #5468dc;
   --brand: linear-gradient(90deg, #6176e8, #9b7be8);
   --radius: 22px;
   --header-bg: rgba(236, 239, 243, 0.9);
@@ -324,7 +327,7 @@
   transition: box-shadow 0.18s, transform 0.18s;
 }
 /* plain buttons get the soft panel; coloured ones (kill, primary, danger, buy/sell) keep theirs */
-:root[data-theme="soft"] button:not(.kill):not(.primary):not(.danger):not(.released-btn):not(.link):not(.co-buy):not(.co-sell):not(.buy):not(.sell):not(.on):not(.nav-more) {
+:root[data-theme="soft"] button:not(.kill):not(.primary):not(.danger):not(.released-btn):not(.link):not(.co-buy):not(.co-sell):not(.buy):not(.sell):not(.on):not(.nav-more):not(.co-mode *) {
   background: var(--panel);
 }
 :root[data-theme="soft"] button:active:not(:disabled) {
@@ -360,7 +363,7 @@
   --shadow: none;
   --danger-bg: #3a1214;
   --danger-text: #ffb8bd;
-  --on-accent: #ffffff;
+  --on-accent: #04101f;
   color-scheme: dark;
 }
 :root[data-theme="compact"] body {
@@ -416,6 +419,9 @@
   --danger-bg: #f6e4df;
   --danger-text: #8f2a21;
   --on-accent: #ffffff;
+  --on-pos: #ffffff;
+  --on-neg: #ffffff;
+  --on-warn: #ffffff;
   color-scheme: light;
 }
 :root[data-theme="paper"] body {

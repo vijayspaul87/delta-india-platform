@@ -6,7 +6,7 @@
 // and target when asked for a call: a suggestion, it places nothing. The talk stays for the
 // browser tab (sessionStorage); every answer is also on the Jarvis screen. On a page without a
 // chart it is a general question; a screen command ("open gold 1 hour chart") runs at once.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, get, post } from "../api";
 import { commandFrom, parseCommand, runCommand, type Command, type ScreenFields } from "../commands";
 import { langOfText } from "../indic";
@@ -149,6 +149,27 @@ export function ChartChat({
   const busy = msgs.some((m) => m.pending);
   const chart = at ? `${at.symbol} ${at.res}` : "";
   const name = at ? "Ask Jarvis about this chart" : "Ask Jarvis";
+
+  // the window grows out of the button that opened it, so it is clear where it came from
+  const from = useRef<DOMRect | null>(null);
+  useLayoutEffect(() => {
+    const el = box.current;
+    const b = from.current;
+    from.current = null;
+    if (!open || !el || !b || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const r = el.getBoundingClientRect();
+    el.animate(
+      [
+        {
+          transformOrigin: "0 0",
+          transform: `translate(${b.left - r.left}px, ${b.top - r.top}px) scale(${b.width / r.width}, ${b.height / r.height})`,
+          opacity: 0.4,
+        },
+        { transformOrigin: "0 0", transform: "none", opacity: 1 },
+      ],
+      { duration: 240, easing: "cubic-bezier(0.16, 1, 0.3, 1)" },
+    );
+  }, [open]);
 
   const show = (v: boolean) => {
     if (v) setPos(startPos()); // where it was left, or beside the button on this page
@@ -325,7 +346,8 @@ export function ChartChat({
         type="button"
         className="primary chart-chat-launch"
         aria-label={name}
-        onClick={() => {
+        onClick={(e) => {
+          from.current = e.currentTarget.getBoundingClientRect();
           show(true);
           onLaunch();
         }}

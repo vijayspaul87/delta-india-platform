@@ -186,6 +186,7 @@ export function Strategies({ name }: { name?: string } = {}) {
                       {s.name === "vj_bayes_ob" && (
                         <p className="small">
                           <a
+                            className="tap"
                             href={`${BASE}/trade`}
                             onClick={(e) => (
                               e.preventDefault(),

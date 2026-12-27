@@ -65,15 +65,18 @@ export function Card({
   title,
   children,
   actions,
+  stacked = false,
 }: {
   title?: string;
   children: ReactNode;
   actions?: ReactNode;
+  /** the actions on their own line under the title (several filters) */
+  stacked?: boolean;
 }) {
   return (
     <section className="card">
       {(title || actions) && (
-        <header>
+        <header className={stacked ? "stacked" : undefined}>
           {title && <h3>{title}</h3>}
           {actions && <div className="actions">{actions}</div>}
         </header>

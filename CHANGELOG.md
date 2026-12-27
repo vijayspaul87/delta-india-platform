@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Changed (easier to read and press)
+- **LONG, SHORT and every selected button are readable in all 14 themes.** Most themes had white words on a
+  bright colour (1.3:1 on lime); now each theme has its own text colour for green, red, amber and accent
+  buttons (`--on-pos`, `--on-neg`, `--on-warn`, `--on-accent`), at least 4.5:1. The chart's tool buttons and
+  Jarvis's tabs too. `contrast.test.ts` checks the colours and `e2e/readable.spec.ts` measures real screens.
+- **Bigger tap areas**: the whole row of a tick box works (44 px on a phone), and links like "All →" are taller.
+- **Dashboard**: open positions moved up beside equity, the calendar and critical news share one column, and the
+  leaderboard's filters sit on one line under its title.
+- **A dark backing behind the price** on the phone's Trade page in the space themes; the sky stays around it.
+- **The Ask window grows out of the button you pressed** (a quarter of a second; not when the device asks for
+  less motion).
+- **A narrow phone** keeps KILL SWITCH on the top line in every theme.
+- Ideas from Impeccable's rules for working apps (Apache-2.0); nothing from it is installed.
+
 ### Fixed (logged out too early)
 - **Open tabs no longer log each other out.** When one tab renewed the login, the others' live connection was
   dropped within 30 seconds and they went to the login page; two tabs renewing at the same moment looked like

@@ -79,6 +79,7 @@ export function BotLeaderboard({
   return (
     <Card
       title={compact ? "Bot leaderboard (live)" : "Leaderboard (live)"}
+      stacked
       actions={
         <>
           <Tabs tabs={GROUPS} value={group} onChange={setGroup} />

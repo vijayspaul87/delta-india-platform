@@ -21,6 +21,10 @@
   --danger-bg: #3d0d10;
   --danger-text: #ffb3b3;
   --on-accent: #08111b;
+  /* words on a green / red / amber fill (contrast.test.ts checks every theme) */
+  --on-pos: #04100b;
+  --on-neg: #0d0204;
+  --on-warn: #0f0a00;
   color-scheme: dark;
 }
 
@@ -35,7 +39,7 @@
   --pos: #0f9d7a;
   --neg: #e5484d;
   --warn: #b7791f;
-  --accent: #3b6ef5;
+  --accent: #3568f0;
   --brand: linear-gradient(90deg, #0fb48c, #3b6ef5);
   --header-bg: rgba(255, 255, 255, 0.86);
   --panel-end: #fbfcfe;
@@ -415,8 +419,9 @@ button,
 }
 input[type="checkbox"] {
   min-height: auto;
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
 }
 textarea {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -456,13 +461,13 @@ button.primary.buy,
 .seg button.on.buy {
   background: var(--pos);
   border-color: var(--pos);
-  color: #04140d;
+  color: var(--on-pos);
 }
 button.primary.sell,
 .seg button.on.sell {
   background: var(--neg);
   border-color: var(--neg);
-  color: #1b0505;
+  color: var(--on-neg);
 }
 button.danger {
   border-color: var(--neg);
@@ -1677,12 +1682,6 @@ fieldset.sltp input[name="default_stop_pct"] {
   width: 70px;
   margin: 0 6px;
 }
-:root[data-tone="light"] button.primary.buy,
-:root[data-tone="light"] .seg button.on.buy,
-:root[data-tone="light"] button.primary.sell,
-:root[data-tone="light"] .seg button.on.sell {
-  color: #ffffff;
-}
 :root[data-tone="light"] .badge.testnet {
   background: #fff7e6;
 }
@@ -2025,7 +2024,7 @@ fieldset.sltp input[name="default_stop_pct"] {
 }
 
 .banner.live {
-  background: linear-gradient(90deg, #b3141b, #e5484d);
+  background: linear-gradient(90deg, #b3141b, #c92a30);
   color: #ffffff;
   font-weight: 700;
   letter-spacing: 0.4px;
@@ -2219,13 +2218,14 @@ ul.news a:hover {
     font-weight: 600;
     border: none;
     border-radius: 10px;
-    color: #fff;
   }
   .ts-mbar .buy {
     background: var(--pos);
+    color: var(--on-pos);
   }
   .ts-mbar .sell {
     background: var(--neg);
+    color: var(--on-neg);
   }
   .trade-screen {
     padding-bottom: 64px;
@@ -2282,7 +2282,7 @@ nav.nav .nav-theme {
 .qt-pills button.on {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   font-weight: 600;
 }
 .qt-pills .qt-adv {
@@ -2396,15 +2396,16 @@ nav.nav .nav-theme {
   font-weight: 700;
   border: none;
   border-radius: 12px;
-  color: #fff;
 }
 .qt-bar .buy,
 .qt-hold.buy {
   background: var(--pos);
+  color: var(--on-pos);
 }
 .qt-bar .sell,
 .qt-hold.sell {
   background: var(--neg);
+  color: var(--on-neg);
 }
 .qt-sheet-wrap {
   position: fixed;
@@ -2452,12 +2453,12 @@ nav.nav .nav-theme {
 .qt-seg button.on.buy {
   background: var(--pos);
   border-color: var(--pos);
-  color: #fff;
+  color: var(--on-pos);
 }
 .qt-seg button.on.sell {
   background: var(--neg);
   border-color: var(--neg);
-  color: #fff;
+  color: var(--on-neg);
 }
 .qt-two {
   display: grid;
@@ -2581,7 +2582,7 @@ nav.nav .nav-theme {
 .qt-lev-row button.on {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 /* the Hold button stays in view however tall the sheet is */
@@ -2661,12 +2662,12 @@ nav.nav .nav-theme {
 .bot-modes button.on.paper {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 .bot-modes button.on.live {
   background: var(--neg);
   border-color: var(--neg);
-  color: #fff;
+  color: var(--on-neg);
 }
 .bot-modes button.on.off {
   background: var(--panel2);
@@ -3201,7 +3202,8 @@ span.inr.inline,
 }
 .rail-btn.on {
   background: color-mix(in srgb, var(--accent) 22%, transparent);
-  color: var(--accent);
+  /* the accent, pulled toward the text colour: readable in every theme */
+  color: color-mix(in srgb, var(--accent) 60%, var(--text));
 }
 .rail-dot {
   width: 14px;
@@ -3390,7 +3392,7 @@ span.inr.inline,
 }
 .co-mode button[aria-pressed="true"] {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 .co-day {
   display: flex;
@@ -3523,13 +3525,14 @@ span.inr.inline,
   border-radius: 6px;
   font-size: calc(11px * var(--fs, 1));
   font-weight: 700;
-  color: #fff;
 }
 .co-side.buy {
   background: var(--pos, #16a34a);
+  color: var(--on-pos);
 }
 .co-side.sell {
   background: var(--neg, #dc2626);
+  color: var(--on-neg);
 }
 .co-upnl {
   margin-left: auto;
@@ -3585,13 +3588,14 @@ span.inr.inline,
   border: 0;
   border-radius: 8px;
   font-weight: 700;
-  color: #fff;
 }
 .co-buy {
   background: var(--pos, #16a34a);
+  color: var(--on-pos);
 }
 .co-sell {
   background: var(--neg, #dc2626);
+  color: var(--on-neg);
 }
 /* the order sheet opened from the card: a panel on the right, not a phone bottom sheet */
 .qt-side .qt-sheet-wrap {
@@ -4289,7 +4293,6 @@ tr.selected td {
     border-radius: 10px;
     font-weight: 700;
     font-size: calc(15px * var(--fs, 1));
-    color: #fff;
   }
   /* the open band: a sheet from the bottom, sections stacked */
   .multi-phone .chart-order:not(.collapsed) {
@@ -5089,8 +5092,8 @@ tr.selected td {
 
 /* Jarvis's book switch, the owner's watched positions, and the heads-up card on every screen */
 .jv-book-modes { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0 8px; }
-.jv-book-modes .btn.on.live { background: var(--neg); color: #fff; border-color: var(--neg); }
-.jv-book-modes .btn.on.paper { background: var(--pos); color: #04140c; border-color: var(--pos); }
+.jv-book-modes .btn.on.live { background: var(--neg); color: var(--on-neg); border-color: var(--neg); }
+.jv-book-modes .btn.on.paper { background: var(--pos); color: var(--on-pos); border-color: var(--pos); }
 .jv-book-mode { margin-left: auto; font-size: calc(11px * var(--fs, 1)); letter-spacing: 0.12em; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--border); }
 .jv-book-mode.live { color: var(--neg); border-color: var(--neg); }
 .jv-book-mode.paper { color: var(--pos); border-color: var(--pos); }
@@ -5146,7 +5149,7 @@ tr.selected td {
   min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; font-size: calc(11px * var(--fs, 1)); line-height: calc(18px * var(--fs, 1));
   text-align: center; background: var(--jv); color: #001018;
 }
-.jv-tab-badge.danger { background: var(--neg); color: #fff; }
+.jv-tab-badge.danger { background: var(--neg); color: var(--on-neg); }
 .jv-pane[hidden] { display: none !important; }
 .jv-pane { display: flex; flex-direction: column; gap: 14px; }
 .jv-pane > .jv-row2 { margin-top: 0; }
@@ -5250,16 +5253,36 @@ label:has(> input[type="checkbox"]:first-child),
 label:has(> input[type="radio"]:first-child) {
   flex-direction: row;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  min-height: 32px; /* the whole row is the tap area */
+  cursor: pointer;
+}
+/* links on their own ("All →", "Open on the chart →"): room to press */
+.card > header .actions > a,
+a.tap {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 6px;
+}
+@media (max-width: 800px), (pointer: coarse) {
+  label:has(> input[type="checkbox"]:first-child),
+  label:has(> input[type="radio"]:first-child) {
+    min-height: 44px;
+  }
+  input[type="checkbox"] {
+    width: 22px;
+    height: 22px;
+  }
+  .card > header .actions > a,
+  a.tap {
+    min-height: 44px;
+  }
 }
 @media (max-width: 640px) {
   /* every Jarvis tab visible on a phone (they used to run off the right edge) */
   .jv-tabs { flex-wrap: wrap; overflow-x: visible; }
   .jv-tabs button { padding: 10px 12px; }
-  /* card links ("All →", "Details →") big enough for a thumb */
-  .card > header .actions > a {
-    display: inline-flex; align-items: center; min-height: 36px; padding: 0 6px;
-  }
   .badge.deadman { min-height: 28px; display: inline-flex; align-items: center; }
 }
 @media (max-width: 640px) {
@@ -5586,16 +5609,18 @@ label:has(> input[type="radio"]:first-child) {
   border-radius: 6px;
   font-weight: 700;
   font-size: calc(11px * var(--fs, 1));
-  color: var(--on-accent);
 }
 .chart-chat-call.buy {
   background: var(--pos);
+  color: var(--on-pos);
 }
 .chart-chat-call.sell {
   background: var(--neg);
+  color: var(--on-neg);
 }
 .chart-chat-call.wait {
   background: var(--warn);
+  color: var(--on-warn);
 }
 .chart-chat-speak {
   align-self: flex-start;
@@ -5864,16 +5889,18 @@ header.top .clock,
   border-radius: 6px;
   font-size: calc(13px * var(--fs, 1));
   letter-spacing: 0.04em;
-  color: #fff;
 }
 .chart-story-call .call-buy {
   background: var(--pos);
+  color: var(--on-pos);
 }
 .chart-story-call .call-sell {
   background: var(--neg);
+  color: var(--on-neg);
 }
 .chart-story-call .call-wait {
-  background: var(--muted);
+  background: var(--warn);
+  color: var(--on-warn);
 }
 /* the full screen's timeframe picker (1m, 5m, 1h, ...) in the top line, next to ← */
 :root .full-strip select.full-res {
@@ -5992,4 +6019,58 @@ header.top button.kill {
   :root[data-text="big"] :is(header.top, .full-strip, .indicator-table) {
     --fs: 1;
   }
+}
+
+/* a card whose filters need the width: title on top, every filter on one line under it */
+.card > header.stacked {
+  flex-direction: column;
+  align-items: stretch;
+}
+.card > header.stacked .actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+}
+.card > header.stacked .tabs {
+  margin-bottom: 0;
+}
+.card > header.stacked .actions > a {
+  margin-left: auto;
+}
+/* the dashboard's calendar and news share one column: two short cards, not two tall empty ones */
+.dash-pair {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.dash-pair > .card {
+  flex: 1;
+}
+/* the space sky never sits behind the price */
+:root[data-look="hud"] .qt-price {
+  background: linear-gradient(var(--panel), var(--panel)), var(--bg);
+  border: 1px solid var(--line);
+  padding: 8px 10px;
+}
+/* a narrow phone: the badges tighten so KILL SWITCH stays on the top line */
+@media (max-width: 430px) {
+  header.top {
+    gap: 6px;
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+  :root header.top .badge {
+    letter-spacing: 0;
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+}
+/* Jarvis's bright cyan is for dark screens: on a light theme its words use the theme's accent */
+:root[data-tone="light"] :is(.jv, .jv-anywhere) {
+  --jv: color-mix(in srgb, var(--accent) 80%, var(--text));
+}
+:root[data-tone="light"] .jv-tab-badge {
+  color: #ffffff;
 }

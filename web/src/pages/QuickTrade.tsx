@@ -483,7 +483,7 @@ export function QuickTrade({ cfg, symbol, onAdvanced }: { cfg: AppConfig; symbol
             {price(mark, tick)}
           </div>
           <div className={`small ${chg === null ? "muted" : chg >= 0 ? "pos" : "neg"}`}>
-            {chg === null ? "—" : `${signed(chg)} %`} 24h · bid {price(quote.data?.best_bid, tick)} · ask {price(quote.data?.best_ask, tick)}
+            {chg === null ? "—" : `${signed(chg)} %`} 24h · <span className="nowrap">bid {price(quote.data?.best_bid, tick)}</span> · <span className="nowrap">ask {price(quote.data?.best_ask, tick)}</span>
           </div>
         </div>
         <button type="button" className="qt-chart-btn" onClick={onAdvanced} aria-label="Open the full chart">

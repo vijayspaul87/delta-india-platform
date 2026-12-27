@@ -87,10 +87,6 @@ export function Dashboard() {
         <p className="muted small">{p?.note}</p>
       </Card>
 
-      <EconCalendar limit={4} />
-      <CriticalNews />
-      <BotLeaderboard compact />
-      <BotCard />
       <Card
         title="Open positions"
         actions={<Link to="/positions">All positions →</Link>}
@@ -132,6 +128,12 @@ export function Dashboard() {
         )}
       </Card>
 
+      <div className="dash-pair">
+        <EconCalendar limit={4} />
+        <CriticalNews />
+      </div>
+      <BotLeaderboard compact />
+      <BotCard />
       <AgentHealthCard />
 
       <Card
