@@ -98,7 +98,7 @@ async def build_bot_report(
         dict(r)
         for r in await pool.fetch(
             "SELECT strategy, mode, result, pnl_usd, fees_usd, risk_usd, opened_at, filled_at,"
-            " closed_at FROM bot_trades WHERE closed_at >= $1 AND closed_at < $2"
+            " closed_at FROM bot_trades_shown WHERE closed_at >= $1 AND closed_at < $2"
             " AND result NOT IN ('refused', 'cancelled') AND pnl_usd IS NOT NULL",
             since,
             until,

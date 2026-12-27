@@ -317,7 +317,7 @@ async def pnl(c: T.Ctx) -> str:
     rows = await c.pool.fetch(
         "SELECT mode, count(*) AS n, coalesce(sum(r_mult), 0) AS r,"
         " coalesce(sum(pnl_usd), 0) AS usd,"
-        " count(*) FILTER (WHERE r_mult > 0) AS won FROM bot_trades"
+        " count(*) FILTER (WHERE r_mult > 0) AS won FROM bot_trades_shown"
         " WHERE closed_at >= date_trunc('day', now()) AND result IS DISTINCT FROM 'refused'"
         " GROUP BY mode ORDER BY mode"
     )

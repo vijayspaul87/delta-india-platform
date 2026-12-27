@@ -364,7 +364,8 @@ async def record(pool: Any) -> dict[str, Any]:
     right its second opinions were."""
     rows = await pool.fetch(
         "SELECT id, symbol, side, entry, stop_loss, take_profit, opened_at, closed_at, result,"
-        " r_mult, pnl_usd, context FROM bot_trades WHERE strategy = $1 AND mode = 'paper'"
+        " r_mult, pnl_usd, context FROM bot_trades_shown"
+        " WHERE strategy = $1 AND mode = 'paper'"
         " AND result IS DISTINCT FROM 'refused' ORDER BY opened_at",
         STRATEGY,
     )

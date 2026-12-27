@@ -102,7 +102,7 @@ async def build_weekly(
     bot: dict[str, Any] = {}
     for mode in ("paper", "live"):
         rows = await pool.fetch(
-            "SELECT strategy, entry_kind, result, pnl_usd, risk_usd FROM bot_trades"
+            "SELECT strategy, entry_kind, result, pnl_usd, risk_usd FROM bot_trades_shown"
             " WHERE mode = $1 AND closed_at >= $2 AND closed_at < $3 AND result <> 'refused'",
             mode,
             since,

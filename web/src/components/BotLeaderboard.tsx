@@ -5,6 +5,16 @@ import { Link } from "../router";
 import { Badge, Card, Empty, ErrorText, Tabs } from "./ui";
 import { signedUsd } from "../format";
 
+/** One symbol a strategy traded in the period: its part of the result, and its open trade. */
+export interface LeaderSymbol {
+  symbol: string;
+  trades: number;
+  r: number;
+  usd: number;
+  open: { side: "buy" | "sell"; size: number; entry: number } | null;
+  waiting: boolean;
+}
+
 export interface LeaderRow {
   rank: number;
   strategy: string;
@@ -20,6 +30,7 @@ export interface LeaderRow {
   open_usd: number;
   live_r: number;
   live_usd: number;
+  symbols: LeaderSymbol[];
 }
 
 export interface Leaderboard {
@@ -44,6 +55,10 @@ export const rTxt = (v: number | null | undefined) =>
   v == null ? "—" : `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(2)}R`;
 export const usdTxt = signedUsd;
 const cls = (v: number | null | undefined) => (!v ? "" : v > 0 ? "pos" : "neg");
+
+/** The size every paper result is shown at (engine/db/migrations/0080_paper_shown.sql). */
+export const PAPER_SIZE =
+  "Paper P&L is always at one size: BTC 1,000 lots ($1 for each $1 move), gold 10,000 lots ($10 for each $1 move).";
 
 /** Who is in the lead: the leader by R so far, if anyone is up. */
 export function leader(rows: LeaderRow[]): LeaderRow | null {
@@ -104,6 +119,7 @@ export function BotLeaderboard({
               <tr>
                 <th>#</th>
                 <th>Strategy</th>
+                <th>Symbol</th>
                 <th>R so far</th>
                 <th>P&amp;L</th>
                 <th>Closed</th>
@@ -121,6 +137,25 @@ export function BotLeaderboard({
                   <td>{x.rank === 1 && top ? "🏆" : x.rank}</td>
                   <td>
                     <b>{strategyLabel(x.strategy)}</b>
+                  </td>
+                  <td data-testid="leader-symbols">
+                    <div>
+                      {x.symbols.map((s) => (
+                        <div key={s.symbol} className="lb-sym">
+                          <b>{s.symbol}</b>
+                          {s.open && (
+                            <span
+                              className={s.open.side === "buy" ? "pos" : "neg"}
+                            >
+                              {s.open.side === "buy" ? "LONG" : "SHORT"}
+                            </span>
+                          )}
+                          {x.symbols.length > 1 && (
+                            <span className={cls(s.usd)}>{usdTxt(s.usd)}</span>
+                          )}
+                        </div>
+                      ))}
+                    </div>
                   </td>
                   <td className={cls(x.live_r)}>
                     <b>{rTxt(x.live_r)}</b>
@@ -151,6 +186,11 @@ export function BotLeaderboard({
             ? "Loading…"
             : `No ${mode} bot or strategy trades ${period === "today" ? "today" : "in this period"} yet.`}
         </Empty>
+      )}
+      {mode === "paper" && rows.length > 0 && (
+        <p className="muted small" data-testid="paper-size">
+          {PAPER_SIZE}
+        </p>
       )}
       {!compact && (
         <p className="muted small">

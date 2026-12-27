@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { put } from "../api";
 import { duration, fmt, pnlClass, price, signed, time, signedUsd } from "../format";
 import { useAction, useQuery } from "../hooks";
+import { PAPER_SIZE } from "./BotLeaderboard";
 import { groupStats, noTarget, paperStats, pfText, type PaperStats, type PaperTrade } from "../paperStats";
 import { Link } from "../router";
 import { TradeAnalysis } from "./TradeAnalysis";
@@ -64,6 +65,7 @@ export function PaperJournal({ symbols }: { symbols: string[] }) {
           </div>
         }
       >
+        <p className="muted small">{PAPER_SIZE}</p>
         <div className="pj-grid">
           <div className="journal-stats pj-stats" data-testid="paper-stats">
             <Big label="Net" value={usd(s.closed ? s.net : null)} cls={pnlClass(s.net)} />

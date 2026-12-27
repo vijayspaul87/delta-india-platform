@@ -60,7 +60,7 @@ def stats(rows: list[dict[str, Any]]) -> dict[str, Any]:
 async def _trades(pool: Any, names: tuple[str, ...], since: datetime) -> list[dict[str, Any]]:
     rows = await pool.fetch(
         "SELECT id, strategy, symbol, side, entry, exit_price, stop_loss, take_profit, filled_at,"
-        " closed_at, result, r_mult, pnl_usd FROM bot_trades WHERE mode = 'paper'"
+        " closed_at, result, r_mult, pnl_usd FROM bot_trades_shown WHERE mode = 'paper'"
         " AND strategy = ANY($1::text[]) AND filled_at IS NOT NULL"
         " AND (closed_at IS NULL OR closed_at >= $2)"
         " AND (result IS NULL OR NOT (result = ANY($3::text[])))",

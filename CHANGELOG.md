@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Changed (paper P&L at one fixed size)
+- **Leaderboard: a Symbol column** (what each strategy traded, LONG / SHORT when a trade is open, and each symbol's
+  own P&L when there are several).
+- **Every paper trade is shown at the same size: BTC 1,000 lots, gold 10,000 lots** (other symbols: one whole coin), so
+  dollars compare from trade to trade. Gold was at most 1,000 lots before. Old trades are shown the same way. Bot
+  page, Journal, ideas, reviews, reports, alerts and Jarvis all use it (view `bot_trades_shown`, migration 0080).
+- R, win rate, the guards, the tuner and the live-readiness checks are unchanged: they still read the trade as it was
+  simulated. Live trades keep their real size and real money.
+
 ### Fixed (Ask shown twice)
 - On a page without a chart, the Ask button opened a menu with a second Ask and a second Claude usage pill over the
   LIVE bar. One tap now opens the Ask window, another closes it. On a chart the menu has Explain and "Ask about this

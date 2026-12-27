@@ -662,7 +662,7 @@ async def facts_for_key(pool: Any, key: str) -> dict[str, Any] | None:
         pid = key.removeprefix("paper:")
         if not pid.isdigit():
             return None
-        row = await pool.fetchrow("SELECT * FROM bot_trades WHERE id = $1", int(pid))
+        row = await pool.fetchrow("SELECT * FROM bot_trades_shown WHERE id = $1", int(pid))
         return await bot_facts(pool, row) if row else None
     from engine.common.trading.journal import group_trades
     from engine.common.trading.products import product_info

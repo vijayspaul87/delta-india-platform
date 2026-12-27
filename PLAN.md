@@ -851,7 +851,8 @@ Tools: vectorbt, own simulator, Optuna (with walk-forward only), QuantStats.
 entry and a stop (near misses, trend reversals, retests, false breaks, confluence 6/8+ and its
 STRONG tier) is paper-traded as its own strategy (`missed_*`, `confluence*`, migration 0032;
 entry the alert's close, its stop, 2R target, closed by the bot on 1m candles with fees). The
-leaderboard, reports and `/ask paper` judge each type like any strategy (too early under 20
+leaderboard, reports and `/ask paper` (paper dollars at one fixed size per symbol: the
+`bot_trades_shown` view, migration 0080; decisions read `bot_trades`) judge each type like any strategy (too early under 20
 trades). A type is only considered for orders after a profitable paper record, then
 `live_small` by the owner with step-up, through Risk -> Execution; the paper-trading code itself
 never sends orders.

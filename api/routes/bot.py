@@ -39,7 +39,8 @@ async def bot_status(
     status = await Bot(c.st.pool, c.st.bus).status()
     trades = await c.st.pool.fetch(
         "SELECT t.*, (t.risk_usd / nullif(t.size * coalesce(p.contract_value, 1), 0))::float8"
-        " AS risk_points FROM bot_trades t LEFT JOIN products p ON p.symbol = t.symbol"
+        " AS risk_points FROM bot_trades_shown t LEFT JOIN products p"
+        " ON p.symbol = t.symbol"
         " ORDER BY t.id DESC LIMIT $1",
         limit,
     )
@@ -208,7 +209,7 @@ async def bot_ideas(
     rows = await c.st.pool.fetch(
         "SELECT a.ts, a.kind, a.payload, t.result, t.pnl_usd, t.risk_usd, t.closed_at,"
         " t.exit_price FROM alert_log a"
-        " LEFT JOIN bot_trades t ON t.mode = 'paper'"
+        " LEFT JOIN bot_trades_shown t ON t.mode = 'paper'"
         "  AND t.setup_id = ($3::jsonb->>a.kind) || ':' || (a.payload->>'symbol') || ':'"
         "  || split_part(a.payload->>'id', ':', 3)"
         " WHERE a.kind = ANY($4::text[]) AND a.ts > now() - make_interval(days => $1)"

@@ -744,7 +744,8 @@ function StrategyLibrary({ b, onDone }: { b: BotStatus; onDone: () => void }) {
         <p className="small muted">
           Paper trades of the ideas risk this much each, never more than 1% of your
           equity. Raising it asks for your code. Bots with a runner have their own
-          risk % in their settings.
+          risk % in their settings. Results are always shown at 1,000 lots of BTC
+          and 10,000 of gold, whatever was risked.
         </p>
         <RiskForm key={String(b.config.risk_usd)} b={b} onDone={onDone} />
         <button className="small" aria-expanded={open} onClick={() => setOpen((o) => !o)}>

@@ -2795,6 +2795,12 @@ nav.nav .nav-theme {
 }
 
 /* Dashboard bot card */
+.lb-sym {
+  display: flex;
+  justify-content: inherit;
+  gap: 6px;
+  white-space: nowrap;
+}
 .bot-tiles {
   display: flex;
   flex-wrap: wrap; /* each box is as wide as its amount; a long one takes a line of its own */

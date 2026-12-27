@@ -426,7 +426,12 @@ async def test_leaderboard_ranks_closed_and_open_trades(api):
     assert [(x["rank"], x["strategy"]) for x in rows] == [(1, "ob_bands"), (2, "ob_zones_7m")]
     m = rows[0]
     assert m["total_r"] == 0.8 and m["open"] == 1 and m["open_r"] == 1.0 and m["live_r"] == 1.8
-    assert m["live_usd"] == 304.0 and rows[1]["live_r"] == 1.0
+    # dollars at the fixed size: 10 lots of BTC are shown as 1,000 ($4 -> $400), R unchanged
+    assert m["live_usd"] == 700.0 and rows[1]["live_r"] == 1.0 and rows[1]["live_usd"] == 500.0
+    (x,) = m["symbols"]
+    assert (x["symbol"], x["trades"], x["r"], x["usd"]) == ("BTCUSD", 1, 1.8, 700.0)
+    assert x["open"] == {"side": "buy", "size": 1000, "entry": 50000.0}
+    assert rows[1]["symbols"][0]["open"] is None
     assert (await api.req("GET", "/bot/leaderboard?mode=live&period=all")).json()["rows"] == []
     assert (await api.req("GET", "/bot/leaderboard?period=year")).status_code == 422
 

@@ -235,7 +235,7 @@ async def trades(c: Ctx, a: dict[str, Any]) -> str:
     days = max(1, min(int(a.get("days") or 3), 30))
     sym = a.get("symbol")
     cond = (
-        " FROM bot_trades WHERE closed_at >= $1 AND ($2::text IS NULL OR symbol = $2)"
+        " FROM bot_trades_shown WHERE closed_at >= $1 AND ($2::text IS NULL OR symbol = $2)"
         " AND result IS DISTINCT FROM 'refused' AND result IS DISTINCT FROM 'cancelled'"
     )
     args = (datetime.now(UTC) - timedelta(days=days), _sym(a) if sym else None)
@@ -1537,7 +1537,8 @@ TOOLS: tuple[Tool, ...] = (
          " one symbol: the analyst's market snapshot.", _obj({"symbol": SYM}, ["symbol"]), market),
     Tool("positions", "read", "Live Delta positions and open bot trades (paper and live).",
          _obj(), positions),
-    Tool("trades", "read", "Closed bot trades with R, exit reason and lesson.",
+    Tool("trades", "read", "Closed bot trades with R, exit reason and lesson. Paper dollars are at"
+         " one fixed size: 1,000 lots of BTC, 10,000 of gold; live ones are real money.",
          _obj({"symbol": SYM, "days": {"type": "integer", "minimum": 1, "maximum": 30}}), trades),
     Tool("bots", "read", "Every bot: on (paper / live) or off, and its results today and over 7"
          " and 30 days in R. Use it for how the bots are doing and which are running.",

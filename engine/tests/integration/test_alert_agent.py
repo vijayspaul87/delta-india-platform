@@ -375,9 +375,9 @@ async def test_weekly_report_numbers_and_schedule(pg_pool, bus):
     assert "Best BTCUSD +$100.00 · worst BTCUSD -$50.00" in b
     assert "Per symbol: BTCUSD +$50.00, ETHUSD +$20.00" in b
     assert "Long vs short: long +$120.00, short -$50.00" in b
-    assert "Bot PAPER: 3 trades, 2 won (67%), net +$14.60, average +0.97R" in b
-    assert "per strategy: ob_bands 1 / +$10.00, pullback 2 / +$4.60" in b
-    assert "market entries 2 / +$19.60, limit entries 1 / -$5.00 (1 not filled)" in b
+    assert "Bot PAPER: 3 trades, 2 won (67%), net +$1,460.00, average +0.97R" in b
+    assert "per strategy: ob_bands 1 / +$1,000.00, pullback 2 / +$460.00" in b
+    assert "market entries 2 / +$1,960.00, limit entries 1 / -$500.00 (1 not filled)" in b
     assert "Bot LIVE: 1 trades, 1 won (100%), net +$4.00, average +0.80R" in b
     assert "Orders refused by Risk: 0 · kill switch used: 1" in b
     # with the owner's USD -> INR rate: rupees next to the dollars
@@ -439,7 +439,7 @@ async def test_bot_report_table_winner_and_schedule(pg_pool, bus):
     ]  # fmt: skip
     assert "Winner: **ob_zones_7m** (paper) +2.00R over 2 trades" in day.payload["winner"]
     assert (
-        "| :trophy: | ob_zones_7m | PAPER | 2 | 50.0% | +1.00R | **+2.00R** | +$10.00 |"
+        "| :trophy: | ob_zones_7m | PAPER | 2 | 50.0% | +1.00R | **+2.00R** | +$1,000.00 |"
         in (day.payload["table"])
     )
     assert "LIVE 1 trades +1.00R +$5.00" in day.payload["totals"]

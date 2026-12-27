@@ -197,8 +197,8 @@ async def build_context(pool: Any, symbol: str, now: datetime | None = None) -> 
     ):
         out.append(f"Strategy running: {s['name']} ({s['state']})")
     for t in await pool.fetch(
-        "SELECT mode, strategy, symbol, side, size, entry, stop_loss, take_profit FROM bot_trades"
-        " WHERE closed_at IS NULL ORDER BY opened_at"
+        "SELECT mode, strategy, symbol, side, size, entry, stop_loss, take_profit"
+        " FROM bot_trades_shown WHERE closed_at IS NULL ORDER BY opened_at"
     ):
         out.append(
             f"Bot trade open ({t['mode']}, {t['strategy']}): {t['side']} {t['size']} {t['symbol']}"

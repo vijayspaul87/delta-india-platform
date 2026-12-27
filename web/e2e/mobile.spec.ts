@@ -270,9 +270,9 @@ test("dashboard bot card: today, open trade live, last results", async ({
   await login(page);
   const card = page.locator(".card", { hasText: "Trading bots" });
   await expect(card.getByTestId("bot-tiles")).toContainText("Win rate");
-  await expect(card.getByTestId("bot-tiles")).toContainText(/\+\$4\.40/);
+  await expect(card.getByTestId("bot-tiles")).toContainText(/−\$228\.00/);
   const open = card.getByTestId("bot-open").first();
-  await expect(open).toContainText("LONG 20 BTCUSD");
+  await expect(open).toContainText("LONG 1000 BTCUSD");
   await expect(open).toContainText(/[+−]\$\d+\.\d\d \([+−]\d\.\d\dR\)/); // live $ and R
   await expect(open.locator(".bot-range-bar i")).toBeVisible();
   await expect(card.getByTestId("bot-waiting")).toContainText(

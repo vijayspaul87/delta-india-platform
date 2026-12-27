@@ -2217,3 +2217,13 @@ test("stays logged in: several tabs renew the login together, and a dead connect
   await page.unroute("**/auth/me");
   await expect(home(page)).toBeVisible();
 });
+
+test("leaderboard: which symbol each strategy traded, and the size the P&L is at", async ({ page }) => {
+  await login(page);
+  const card = page.locator(".card", { has: page.getByTestId("bot-leaderboard") });
+  const row = card.locator("tbody tr", { hasText: "OB bands" });
+  await expect(row.getByTestId("leader-symbols")).toContainText("BTCUSD");
+  await expect(row.getByTestId("leader-symbols")).toContainText("ETHUSD");
+  await expect(card.getByTestId("paper-size")).toContainText("BTC 1,000 lots");
+  await expect(card.getByTestId("paper-size")).toContainText("gold 10,000 lots");
+});

@@ -381,7 +381,7 @@ async def paper_journal(
         " t.take_profit, t.risk_usd, t.setup_id, coalesce(t.filled_at, t.opened_at) AS opened_at,"
         " t.closed_at, t.exit_price, t.result, t.pnl_usd, t.entry_kind,"
         " n.note, n.tags, n.rating"
-        " FROM bot_trades t LEFT JOIN journal_notes n ON n.trade_key = 'paper:' || t.id"
+        " FROM bot_trades_shown t LEFT JOIN journal_notes n ON n.trade_key = 'paper:' || t.id"
         " WHERE t.mode = 'paper' AND t.filled_at IS NOT NULL"
         " AND t.result IS DISTINCT FROM 'refused' AND t.result IS DISTINCT FROM 'cancelled'"
         " AND ($1::timestamptz IS NULL OR coalesce(t.filled_at, t.opened_at) > $1)"

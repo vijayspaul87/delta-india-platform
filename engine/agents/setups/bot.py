@@ -216,7 +216,8 @@ class Bot:
     async def _today(self, mode: str) -> tuple[int, D]:
         start = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
         r = await self.pool.fetchrow(
-            "SELECT count(*) AS n, coalesce(sum(pnl_usd), 0) AS pnl FROM bot_trades"
+            "SELECT count(*) AS n, coalesce(sum(pnl_usd), 0) AS pnl"
+            " FROM bot_trades_shown"
             " WHERE mode = $1 AND opened_at >= $2 AND NOT (strategy LIKE ANY($3::text[]))"
             " AND result IS DISTINCT FROM 'refused' AND result IS DISTINCT FROM 'cancelled'",
             mode,
@@ -332,6 +333,7 @@ class Bot:
         await submit_intent(self.pool, self.bus, intent, actor="agent:bot")
 
     async def _filled_alert(self, t: Any) -> None:
+        t = await shown(self.pool, t)
         await self.bus.publish_json(
             ALERTS,
             "bot.open",
@@ -507,6 +509,9 @@ class Bot:
             fees,
             note,
         )
+        out = {"id": t["id"], "result": result, "pnl": pnl}
+        t = await shown(self.pool, t)  # the message: a paper trade at the size the app shows
+        pnl, fees = t["pnl_usd"], t["fees_usd"]
         label = {
             "tp": "take-profit",
             "sl": "stop-loss",
@@ -550,7 +555,7 @@ class Bot:
                 "usd_inr": str(rate) if (rate := await usd_inr(self.pool)) else None,
             },
         )
-        return {"id": t["id"], "result": result, "pnl": pnl}
+        return out
 
     async def status(self) -> dict[str, Any]:
         cfg = await self.config()
@@ -559,7 +564,7 @@ class Bot:
             n, pnl = await self._today(mode)
             tot = await self.pool.fetchrow(
                 "SELECT count(*) AS n, coalesce(sum(pnl_usd), 0) AS pnl,"
-                " count(*) FILTER (WHERE pnl_usd > 0) AS wins FROM bot_trades"
+                " count(*) FILTER (WHERE pnl_usd > 0) AS wins FROM bot_trades_shown"
                 " WHERE mode = $1 AND closed_at IS NOT NULL AND NOT (strategy LIKE ANY($2::text[]))"
                 " AND result NOT IN ('refused', 'cancelled')",
                 mode,
@@ -586,18 +591,24 @@ class Bot:
                 " count(*) FILTER (WHERE pnl_usd > 0) AS wins,"
                 " coalesce(sum(pnl_usd), 0) AS pnl,"
                 " count(*) FILTER (WHERE closed_at IS NULL) AS open"
-                " FROM bot_trades WHERE mode = 'paper' GROUP BY strategy"
+                " FROM bot_trades_shown WHERE mode = 'paper' GROUP BY strategy"
             )
         }
         out["open"] = [
             dict(r)
             for r in await self.pool.fetch(
-                "SELECT * FROM bot_trades WHERE closed_at IS NULL"
+                "SELECT * FROM bot_trades_shown WHERE closed_at IS NULL"
                 " AND NOT (strategy LIKE ANY($1::text[])) ORDER BY opened_at",
                 NOT_BOT,
             )
         ]
         return out
+
+
+async def shown(pool: Any, t: Any) -> Any:
+    """The trade as every screen shows it: paper at its symbol's fixed size, live as it is
+    (migration 0080). Only for display: what decides reads bot_trades."""
+    return await pool.fetchrow("SELECT * FROM bot_trades_shown WHERE id = $1", t["id"]) or t
 
 
 async def open_paper_trade(
@@ -653,24 +664,25 @@ async def open_paper_trade(
     )
     if row is None:
         return None  # this strategy already has an open paper trade on that symbol
+    seen = await shown(pool, row)
     await bus.publish_json(
         ALERTS,
         "bot.open",
         {
             "severity": "important",
             "agent": f"bot:{row['id']}",
-            "title": f"{mode.upper()} {'LONG' if side == 'buy' else 'SHORT'} {size} {symbol}"
-            f" {'limit ' if not filled else ''}@ {entry} · {strategy_name(strategy)}",
+            "title": f"{mode.upper()} {'LONG' if side == 'buy' else 'SHORT'} {seen['size']}"
+            f" {symbol} {'limit ' if not filled else ''}@ {entry} · {strategy_name(strategy)}",
             "side": side,
             "mode": mode,
             "stop_loss": str(stop),
             "take_profit": str(target),
-            "risk": f"${risk}",
+            "risk": f"${seen['risk_usd']:.2f}",
             "strategy_name": strategy_name(strategy),
             "strategy": strategy,
             "trade_id": row["id"],
             "symbol": symbol,
-            "size": size,
+            "size": seen["size"],
             "entry": str(entry),
         },
     )

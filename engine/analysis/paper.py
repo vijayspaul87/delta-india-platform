@@ -178,7 +178,7 @@ async def load(
     since = datetime.now(UTC) - timedelta(days=days) if days else datetime(2000, 1, 1, tzinfo=UTC)
     rows = await pool.fetch(
         "SELECT strategy, mode, symbol, side, entry_kind, result, pnl_usd, fees_usd, risk_usd,"
-        " opened_at, filled_at, closed_at FROM bot_trades"
+        " opened_at, filled_at, closed_at FROM bot_trades_shown"
         " WHERE mode = $1 AND closed_at IS NOT NULL AND closed_at >= $2",
         mode,
         since,
@@ -263,14 +263,15 @@ async def leaderboard(
     pool: Any, mode: str, period: str, now: datetime | None = None
 ) -> dict[str, Any]:
     """Live table of the bot and the strategies: closed results in the period plus each open
-    trade's unrealised result at the latest mark price, in R and USD."""
+    trade's unrealised result at the latest mark price, in R and USD, and which symbols it came
+    from. Paper dollars are at each symbol's fixed size (bot_trades_shown, migration 0080)."""
     now = now or datetime.now(UTC)
     since = period_start(period, now)
     closed = [
         dict(r)
         for r in await pool.fetch(
             "SELECT strategy, symbol, result, pnl_usd, fees_usd, risk_usd, opened_at, filled_at,"
-            " closed_at FROM bot_trades WHERE mode = $1 AND closed_at >= $2"
+            " closed_at FROM bot_trades_shown WHERE mode = $1 AND closed_at >= $2"
             " AND result NOT IN ('refused', 'cancelled') AND pnl_usd IS NOT NULL",
             mode,
             since,
@@ -280,7 +281,7 @@ async def leaderboard(
         "SELECT b.strategy, b.symbol, b.side, b.size, b.entry, b.stop_loss, b.risk_usd,"
         " b.filled_at, coalesce(p.contract_value, 1) AS cv,"
         " (SELECT price FROM mark_prices m WHERE m.symbol = b.symbol ORDER BY ts DESC LIMIT 1)"
-        " AS mark FROM bot_trades b LEFT JOIN products p ON p.symbol = b.symbol"
+        " AS mark FROM bot_trades_shown b LEFT JOIN products p ON p.symbol = b.symbol"
         " WHERE b.mode = $1 AND b.closed_at IS NULL",
         mode,
     )
@@ -290,17 +291,34 @@ async def leaderboard(
         s = stats([t for t in closed if t["strategy"] == name])
         open_r = open_usd = 0.0
         open_n = waiting = 0
+        by: dict[str, dict[str, Any]] = {}
+
+        def part(sym: str, by: dict[str, dict[str, Any]] = by) -> dict[str, Any]:
+            return by.setdefault(sym, {"symbol": sym, "trades": 0, "r": 0.0, "usd": 0.0,
+                                       "open": None, "waiting": False})  # fmt: skip
+
+        for t in (t for t in closed if t["strategy"] == name):
+            x = part(t["symbol"])
+            x["trades"] += 1
+            x["r"] += _r(t) or 0.0
+            x["usd"] += float(t["pnl_usd"])
         for o in (o for o in opens if o["strategy"] == name):
             if o["filled_at"] is None:
                 waiting += 1  # a limit entry not filled yet
+                part(o["symbol"])["waiting"] = True
                 continue
             open_n += 1
+            x = part(o["symbol"])
+            x["open"] = {"side": o["side"], "size": o["size"], "entry": float(o["entry"])}
             if o["mark"] is None:
                 continue
             d = 1 if o["side"] == "buy" else -1
             usd = float((Decimal(o["mark"]) - Decimal(o["entry"])) * d * o["size"] * o["cv"])
             open_usd += usd
-            open_r += usd / float(o["risk_usd"]) if o["risk_usd"] else 0.0
+            r = usd / float(o["risk_usd"]) if o["risk_usd"] else 0.0
+            open_r += r
+            x["r"] += r
+            x["usd"] += usd
         rows.append({
             "strategy": name, "trades": s["trades"], "wins": s["wins"],
             "win_rate": s["win_rate"], "avg_r": s["avg_r"], "total_r": s["total_r"],
@@ -308,5 +326,7 @@ async def leaderboard(
             "open_r": round(open_r, 2), "open_usd": round(open_usd, 2),
             "live_r": round(s["total_r"] + open_r, 2),
             "live_usd": round(s["net_usd"] + open_usd, 2),
+            "symbols": [x | {"r": round(x["r"], 2), "usd": round(x["usd"], 2)}
+                        for x in sorted(by.values(), key=lambda x: -x["r"])],
         })  # fmt: skip
     return {"mode": mode, "period": period, "since": since.isoformat(), "rows": rank(rows)}

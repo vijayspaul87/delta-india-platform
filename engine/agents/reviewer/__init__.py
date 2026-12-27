@@ -119,7 +119,7 @@ class ReviewerAgent:
             out.append((0 if t.closed else 2, phase, f))
         # paper trades: the strategies (live bot trades are covered by the fills)
         rows = await self.pool.fetch(
-            "SELECT * FROM bot_trades WHERE mode = 'paper' AND filled_at IS NOT NULL"
+            "SELECT * FROM bot_trades_shown WHERE mode = 'paper' AND filled_at IS NOT NULL"
             " AND result IS DISTINCT FROM 'refused' AND result IS DISTINCT FROM 'cancelled'"
             " AND (closed_at > $1 OR (closed_at IS NULL AND coalesce(filled_at, opened_at) > $2))"
             " ORDER BY coalesce(closed_at, opened_at) DESC LIMIT 400",
