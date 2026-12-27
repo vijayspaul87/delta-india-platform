@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Added (what the missed ideas would have made)
+- **Bot -> Ideas, "If you had taken the missed ideas"** (7, 14 or 30 days): every idea alert nobody took is replayed
+  on 1-minute prices from its alert (out at the stop, at 2R or after 48 hours, fees in). By type, and with or against
+  the 4h trend: how many would have hit the target or the stop, R and dollars, and a verdict from 20 finished ideas.
+  Also with one trade per symbol at a time, since many overlap. Past ideas are filled in for 90 days back.
+- **Recent ideas**: instead of "alert only", what each one would have made; an alert folded into a stronger one says so.
+- Jarvis: `missed_ideas` ("what did I miss"), answered without the AI.
+
+### Fixed
+- Recent ideas: a trade that Confluence with room took on paper was shown as "alert only".
+- On a chart, tapping Ask before the page had loaded its own Claude usage pill showed two of them.
+
 ### Changed (paper P&L at one fixed size)
 - **Leaderboard: a Symbol column** (what each strategy traded, LONG / SHORT when a trade is open, and each symbol's
   own P&L when there are several).

@@ -321,6 +321,8 @@ def test_signal_records_are_free_brain_rules():
         ("which bots are losing", "old_years"),
         ("how many lots for $1", "lot_value"),
         ("show the value of 1 lot", "lot_value"),
+        ("what about the missed ideas", "missed_ideas"),
+        ("show the skipped trades", "missed_ideas"),
         ("which phase are the bots in", "bot_journey"),
         ("are my bots improving", "bot_journey"),
         ("show the settings history", "bot_journey"),

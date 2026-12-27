@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
+import { headline, type Missed } from "./missedIdeas";
 import { filterIdeas, ideaTotals, type Idea } from "./components/IdeasPanel";
 
 const idea = (paper: Idea["paper"], type = "confluence", strong = false): Idea => ({
@@ -36,5 +37,15 @@ describe("filterIdeas", () => {
     expect(filterIdeas(ideas, "confluence")).toHaveLength(2);
     expect(filterIdeas(ideas, "confluence_strong")).toHaveLength(1);
     expect(filterIdeas(ideas, "missed_near")).toHaveLength(1);
+  });
+});
+
+describe("missed ideas", () => {
+  const m = (closed: number, ideas: number) =>
+    ({ days: 14, total: { ideas, closed, target: 1, stop: 2 } }) as unknown as Missed;
+  it("says plainly how they ended", () => {
+    expect(headline(m(3, 5))).toBe("3 of 5 missed ideas have finished: 1 would have hit the target, 2 the stop.");
+    expect(headline(m(0, 5))).toContain("none finished yet");
+    expect(headline(m(0, 0))).toContain("No missed ideas");
   });
 });

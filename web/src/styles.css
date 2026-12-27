@@ -4532,7 +4532,8 @@ tr.selected td {
 /* the type switches and the ideas list take the page's full width under the scoreboard */
 .grid:has(.idea-types) > .card,
 .grid > .card:has(.idea-types),
-.grid > .card:has(.idea-filter) {
+.grid > .card:has(.idea-filter),
+.grid > .card:has(.idea-filter-wide) {
   grid-column: 1 / -1;
 }
 .conf-strong {

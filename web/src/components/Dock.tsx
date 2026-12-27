@@ -37,6 +37,9 @@ export function dockPlace(path: string): "corner" | "multi" | "bar" | "page" | n
   return "page";
 }
 
+const pageShowsUsage = () =>
+  [...document.querySelectorAll(".ai-spend:not(.floating)")].some((e) => e.getClientRects().length > 0);
+
 export function Dock() {
   const path = usePath();
   const c = useSyncExternalStore(subscribe, () => chart);
@@ -61,9 +64,12 @@ export function Dock() {
     const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpenOn(null);
     document.addEventListener("pointerdown", away);
     window.addEventListener("keydown", esc);
+    // the page's own pill can load, or the window change width, after the button was tapped
+    const again = window.setInterval(() => setUsage(!pageShowsUsage()), 300);
     return () => {
       document.removeEventListener("pointerdown", away);
       window.removeEventListener("keydown", esc);
+      window.clearInterval(again);
     };
   }, [open]);
 
@@ -71,7 +77,7 @@ export function Dock() {
   const toggle = () => {
     const r = btn.current?.getBoundingClientRect();
     if (!c && r) return chat.current?.(r);
-    setUsage(![...document.querySelectorAll(".ai-spend:not(.floating)")].some((e) => e.getClientRects().length));
+    setUsage(!pageShowsUsage());
     if (r)
       setAt({
         "--dock-top": `${Math.round(r.bottom + 6)}px`,

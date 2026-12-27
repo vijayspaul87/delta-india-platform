@@ -25,7 +25,7 @@ from engine.agents.setups.bot import (
     open_paper_trade,
 )
 from engine.agents.setups.monitor import TradeMonitor
-from engine.analysis import challenge, ideadesk, keylevels, verdict, widestop
+from engine.analysis import challenge, ideadesk, ideareplay, keylevels, verdict, widestop
 from engine.analysis.entry import VALID_S, Setup, load_params, load_setup
 from engine.analysis.entrytags import tag_new
 from engine.analysis.obsignals import ob_signals
@@ -617,6 +617,11 @@ class SetupsAgent:
                 except Exception:
                     self.stats["errors"] += 1
                     log.exception("entry tags failed")
+                try:  # what the ideas nobody took would have made
+                    await ideareplay.resolve(self.pool)
+                except Exception:
+                    self.stats["errors"] += 1
+                    log.exception("idea replay failed")
                 try:  # Claude's own strategies: losers off paper, the next one on
                     await self.desk_review()
                 except Exception:

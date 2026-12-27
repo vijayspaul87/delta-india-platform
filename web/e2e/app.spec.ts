@@ -1562,9 +1562,15 @@ test("bot: ideas tab: scoreboard by type, its paper bots on / off, recent ideas 
   await expect(page.getByTestId("idea-confluence_wide")).toContainText("PAPER");
   await expect(page.getByTestId("idea-conviction")).toBeVisible();
   await expect(page.locator(".idea-type")).toHaveCount(2);
-  await expect(page.getByTestId("idea-totals")).toContainText("3 ideas");
+  await expect(page.getByTestId("idea-totals")).toContainText("5 ideas");
   await expect(page.getByText("target hit")).toHaveCount(2);
   await expect(page.getByText("+2.00R").first()).toBeVisible();
+  // the ones nobody took: what they would have made
+  const missed = page.getByTestId("missed-ideas");
+  await expect(missed).toContainText("2 of 2 missed ideas have finished: 1 would have hit the target, 1 the stop.");
+  await expect(missed.locator("tr", { hasText: "Against the 4h trend" })).toContainText("+1.93R");
+  await expect(page.getByText("would be stopped")).toHaveCount(1);
+  await expect(page.getByText("would hit target")).toContainText("would hit target");
   await page.getByRole("group", { name: "Idea type" }).getByRole("button", { name: /Near miss/ }).click();
   await expect(page.getByText("No ideas of this type")).toBeVisible();
   await expect(page.getByRole("tab", { name: "By idea type" })).toHaveAttribute(

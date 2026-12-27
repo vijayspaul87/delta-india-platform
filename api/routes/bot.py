@@ -15,7 +15,15 @@ from pydantic import BaseModel, Field
 
 from api.deps import Ctx, ctx, jload
 from engine.agents.setups.bot import Bot
-from engine.analysis import botjourney, entrytags, ideadesk, oldyears, paper, qualitybook
+from engine.analysis import (
+    botjourney,
+    entrytags,
+    ideadesk,
+    ideareplay,
+    oldyears,
+    paper,
+    qualitybook,
+)
 from engine.analysis.entry import StrategyParams
 from engine.common.trading.streams import ALERTS
 from engine.strategies.registry import (
@@ -132,15 +140,6 @@ async def set_bot_config(body: BotConfigBody, c: Ctx = Depends(ctx)) -> dict[str
     return {"changed": json.loads(json.dumps(changes, default=str))}
 
 
-# idea alert kind -> the paper strategy that measures that idea type (engine/agents/setups)
-IDEA_KINDS = {
-    "signal.confluence": "confluence",
-    "signal.near": "missed_near",
-    "signal.reversal": "missed_reversal",
-    "signal.retest": "missed_retest",
-    "signal.failed": "missed_failed",
-    "signal.frvp": "frvp_poc",
-}
 IDEA_STRATEGY_NAMES = [WIDE_STRATEGY, CONVICTION_STRATEGY]  # the paper bots with a switch there
 
 
@@ -203,50 +202,11 @@ async def bot_ideas(
     c: Ctx = Depends(ctx),  # noqa: B008
 ) -> dict[str, Any]:
     """Recent idea alerts (confluence, near misses, reversals, retests, false breaks) with the
-    paper trade each one opened in its idea-type strategy: open, or how it ended in USD and
-    R. `type` = one strategy name to filter. Ideas for manual orders: never traded for real."""
-    kinds = [k for k, v in IDEA_KINDS.items() if type in (None, "", v)]
-    rows = await c.st.pool.fetch(
-        "SELECT a.ts, a.kind, a.payload, t.result, t.pnl_usd, t.risk_usd, t.closed_at,"
-        " t.exit_price FROM alert_log a"
-        " LEFT JOIN bot_trades_shown t ON t.mode = 'paper'"
-        "  AND t.setup_id = ($3::jsonb->>a.kind) || ':' || (a.payload->>'symbol') || ':'"
-        "  || split_part(a.payload->>'id', ':', 3)"
-        " WHERE a.kind = ANY($4::text[]) AND a.ts > now() - make_interval(days => $1)"
-        " ORDER BY a.ts DESC LIMIT $2",
-        days,
-        limit,
-        json.dumps(IDEA_KINDS),
-        kinds,
-    )
-    ideas = []
-    for r in rows:
-        p = jload(r["payload"]) or {}
-        pnl, risk = r["pnl_usd"], r["risk_usd"]
-        ideas.append(
-            {
-                "ts": r["ts"],
-                "type": IDEA_KINDS[r["kind"]],
-                "symbol": p.get("symbol"),
-                "side": p.get("side"),
-                "score": p.get("score"),
-                "max": p.get("max"),
-                "strong": bool(p.get("strong")),
-                "entry": p.get("entry"),
-                "stop": p.get("stop"),
-                "target_2r": p.get("target_2r"),
-                "trend": p.get("trend"),
-                "why": p.get("why"),
-                "paper": None
-                if risk is None
-                else {
-                    "result": r["result"] or "open",
-                    "pnl_usd": pnl,
-                    "r": round(float(pnl) / float(risk), 2) if pnl is not None and risk else None,
-                    "exit_price": r["exit_price"],
-                },
-            }
-        )
+    paper trade a bot made of each, or what it would have made (engine/analysis/ideareplay.py), and
+    `missed`: those nobody took, added up by type. `type` = one type to filter the list. Ideas for
+    manual orders: never traded for real."""
+    every = await ideareplay.ideas(c.st.pool, days)
+    ideas = [i for i in every if type in (None, "", i["type"])][:limit]
     states = {
         x["name"]: {"state": x["state"], "paused": x["paused"]}
         for x in await c.st.pool.fetch(
@@ -254,4 +214,9 @@ async def bot_ideas(
             IDEA_STRATEGY_NAMES,
         )
     }
-    return {"ideas": ideas, "strategies": states, "days": days}
+    return {
+        "ideas": ideas,
+        "strategies": states,
+        "days": days,
+        "missed": ideareplay.summary(every, days),
+    }

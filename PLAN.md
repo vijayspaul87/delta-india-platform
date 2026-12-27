@@ -234,6 +234,10 @@ class Strategy:
   on two years of candles (docs/strategies/quality_book.md). The morning card has its line. STRONG
   alerts are paper-traded as `conviction` by the setups agent (within 3 min, once, not when Claude
   held them), watched beside the book. Migration 0074. Jarvis: `quality_book` (read).
+- **Missed ideas** (`engine/analysis/ideareplay.py`, `idea_results`, migration 0081, Bot -> Ideas): the
+  setups agent replays every idea alert on 1m candles (stop, 2R or 48 h, paper fees); `GET /bot/ideas`
+  adds up the ones no paper bot took, by type and 4h trend. Display and learning only. Jarvis:
+  `missed_ideas` (read).
 - **Bots under test** (owner, 2026-12-26: few things, tested well): registry `KEPT` = `confluence_wide`,
   `ob_zones_7m`, `ob_bands` are the quality book's members; `STOPPED` were switched off on paper by
   migration 0078 (never a live one) and are folded away in the app. The worst-drop check

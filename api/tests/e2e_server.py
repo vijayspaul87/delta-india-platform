@@ -237,6 +237,25 @@ async def seed(pool: asyncpg.Pool) -> str:
             (entry + 500 if long_ else entry - 500)
             if won else (entry - 250 if long_ else entry + 250),
         )  # fmt: skip
+    # two ideas nobody took, replayed (Bot -> Ideas, "If you had taken the missed ideas")
+    for t, kind, side, hours, out, px, r, usd in (
+        (4000, "signal.retest", "sell", 20, "stop", 50300, -1.17, -350.15),
+        (5000, "signal.failed", "sell", 26, "target", 49400, 1.93, 579.0),
+    ):
+        aid = await pool.fetchval(
+            "INSERT INTO alert_log (ts, severity, kind, title, channels, payload) VALUES"
+            " (now() - make_interval(hours => $1), 'important', $2, 'idea', '{}', $3::jsonb)"
+            " RETURNING id",
+            hours, kind,
+            jsonx.dumps({"id": f"BTCUSD:7:{t}", "symbol": "BTCUSD", "side": side, "entry": 50000,
+                         "stop": 50300, "target_2r": 49400,
+                         "trend": "down" if out == "stop" else "up"}).decode(),
+        )  # fmt: skip
+        await pool.execute(
+            "INSERT INTO idea_results (alert_id, outcome, exit_price, exit_at, r, best_r, pnl_usd)"
+            " VALUES ($1, $2, $3, now() - interval '3 hours', $4, 0.6, $5)",
+            aid, out, px, r, usd,
+        )  # fmt: skip
     await pool.execute(
         "INSERT INTO alert_log (severity, kind, title, body, channels) VALUES"
         " ('info', 'test', 'E2E seeded alert', 'details', '{\"mattermost\": \"sent\"}'::jsonb)"

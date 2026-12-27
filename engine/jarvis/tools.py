@@ -484,6 +484,14 @@ async def quality_book(c: Ctx, a: dict[str, Any]) -> str:
     return qualitybook.text(await qualitybook.board(c.pool, days))
 
 
+async def missed_ideas(c: Ctx, a: dict[str, Any]) -> str:
+    """What the ideas nobody took would have made (engine/analysis/ideareplay.py). Read-only."""
+    from engine.analysis import ideareplay
+
+    days = max(1, min(int(a.get("days") or 14), ideareplay.BACK_DAYS))
+    return ideareplay.text(await ideareplay.board(c.pool, days))
+
+
 async def old_years(c: Ctx, a: dict[str, Any]) -> str:
     """The bots on 2020 to 2023 (engine/analysis/oldyears.py). Read-only."""
     from engine.analysis import oldyears
@@ -1584,6 +1592,11 @@ TOOLS: tuple[Tool, ...] = (
          " after fees, trades a week, which members are trading or paused, and beside it the paper"
          " record of the STRONG alerts; each bot with its worst-drop check (broken or unlucky).",
          _obj({"days": {"type": "integer", "minimum": 1, "maximum": 365}}), quality_book),
+    Tool("missed_ideas", "read", "The idea alerts nobody took (confluence, near miss, reversal,"
+         " retest, false break, FRVP), replayed: how many would have hit 2R or the stop, R and"
+         " dollars after fees, by type and with or against the 4h trend. Use it for 'what did I"
+         " miss' and for which alert types are worth acting on.",
+         _obj({"days": {"type": "integer", "minimum": 1, "maximum": 90}}), missed_ideas),
     Tool("old_years", "read", "How the app's own bots (OB bands, OB zones) did on bitcoin from 2020"
          " to 2023, years they were not tuned on: R per trade by year, which lost every year, and"
          " which of those are still trading. Use it for: which bots to pause, why the bots lose.",

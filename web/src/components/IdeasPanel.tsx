@@ -3,7 +3,9 @@ import { put, type Dec } from "../api";
 import { fmt, price, time, signedUsd } from "../format";
 import { useAction, useQuery } from "../hooks";
 import { Link } from "../router";
-import { Badge, Card, Empty, ErrorText, toast } from "./ui";
+import { headline, rText, VERDICT, WOULD, type Missed, type Would } from "../missedIdeas";
+import { Badge, Card, Empty, ErrorText, Tabs, toast } from "./ui";
+import { PAPER_SIZE } from "./BotLeaderboard";
 
 /** GET /bot/ideas (api/routes/bot.py). */
 export interface Idea {
@@ -21,15 +23,19 @@ export interface Idea {
   why?: string | null;
   paper: {
     result: string;
+    strategy?: string;
     pnl_usd: Dec | null;
     r: number | null;
     exit_price: Dec | null;
   } | null;
+  merged?: string | null; // the same call as another alert: not an idea of its own
+  would?: Would | null; // what it would have made (null: not replayed yet)
 }
 interface IdeasResp {
   ideas: Idea[];
   strategies: Record<string, { state: string; paused: boolean }>;
   days: number;
+  missed: Missed;
 }
 type Stats = { closed: number; wins: number; total_pnl: Dec; open: number };
 
@@ -89,6 +95,133 @@ export function filterIdeas(ideas: Idea[], f: string): Idea[] {
   return ideas.filter((i) => i.type === f);
 }
 
+const PERIODS = [
+  ["7", "7 days"],
+  ["14", "14 days"],
+  ["30", "30 days"],
+] as const;
+const cls = (v: number) => (v >= 0 ? "pos" : "neg");
+
+/** The ideas nobody took, added up by type: what they would have made. */
+function MissedCard({
+  m,
+  days,
+  setDays,
+}: {
+  m?: Missed;
+  days: string;
+  setDays: (d: (typeof PERIODS)[number][0]) => void;
+}) {
+  return (
+    <Card
+      title="If you had taken the missed ideas"
+      stacked
+      actions={
+        <Tabs tabs={PERIODS} value={days as "14"} onChange={setDays} />
+      }
+    >
+      <div className="idea-filter-wide" data-testid="missed-ideas">
+        {m && <p>{headline(m)}</p>}
+        {m && m.total.closed > 0 && (
+          <>
+            <div className="scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Ideas</th>
+                    <th>Finished</th>
+                    <th>Target</th>
+                    <th>Stop</th>
+                    <th>Total</th>
+                    <th>Each</th>
+                    <th>P&amp;L</th>
+                    <th>Verdict</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {[m.total, ...m.groups].map((g) => (
+                    <tr key={g.key} className={g.key === "all" ? "selected" : undefined}>
+                      <td>
+                        <b>{g.label}</b>
+                      </td>
+                      <td>
+                        {g.closed} of {g.ideas}
+                      </td>
+                      <td>{g.target}</td>
+                      <td>{g.stop}</td>
+                      <td className={g.closed ? cls(g.total_r) : ""}>
+                        <b>{g.closed ? rText(g.total_r) : "—"}</b>
+                      </td>
+                      <td className={g.avg_r === null ? "" : cls(g.avg_r)}>
+                        {g.avg_r === null ? "—" : rText(g.avg_r)}
+                      </td>
+                      <td className={g.closed ? cls(g.pnl_usd) : ""}>
+                        {g.closed ? usd(g.pnl_usd) : "—"}
+                      </td>
+                      <td>
+                        <Badge kind={VERDICT[g.verdict][0]}>{VERDICT[g.verdict][1]}</Badge>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="small" data-testid="missed-one">
+              Many of these overlap. Holding one trade per symbol at a time:{" "}
+              {m.one_at_a_time.trades} trade{m.one_at_a_time.trades === 1 ? "" : "s"},{" "}
+              <b className={cls(m.one_at_a_time.total_r)}>
+                {rText(m.one_at_a_time.total_r)}
+              </b>{" "}
+              ({usd(m.one_at_a_time.pnl_usd)}).
+            </p>
+          </>
+        )}
+        <p className="muted small">
+          Each idea is replayed on 1-minute prices from its alert: out at the
+          stop, at 2R, or after {m?.hold_hours ?? 48} hours, with fees. Real
+          trades do a little worse (slippage, acting late). A type gets a verdict
+          from {m?.min_ideas ?? 20} finished ideas. {PAPER_SIZE}
+        </p>
+      </div>
+    </Card>
+  );
+}
+
+/** What one idea nobody took would have made. */
+function WouldCell({ i }: { i: Idea }) {
+  if (i.merged)
+    return (
+      <span className="muted" title={i.merged}>
+        same as another alert
+      </span>
+    );
+  const w = i.would;
+  if (!w)
+    return (
+      <span className="muted" title="The replay runs every 10 minutes">
+        not checked yet
+      </span>
+    );
+  const [kind, label] = WOULD[w.outcome];
+  return (
+    <span
+      title={
+        w.best_r === null
+          ? "Nobody took it"
+          : `Nobody took it. The furthest it went the idea's way: ${rText(w.best_r)}`
+      }
+    >
+      <Badge kind={kind}>{label}</Badge>
+      {w.r !== null && w.pnl_usd !== null && (
+        <span className={cls(w.r)}>
+          {" "}
+          {rText(w.r)} ({usd(w.pnl_usd)})
+        </span>
+      )}
+    </span>
+  );
+}
+
 /** Bot -> Ideas: the two paper bots that trade ideas (OFF / PAPER) and the recent ideas, with the
  * paper trade of the ones a bot took. Ideas are for manual orders: never traded for real. */
 export function IdeasPanel({
@@ -96,7 +229,8 @@ export function IdeasPanel({
 }: {
   stats?: Record<string, Stats | undefined>;
 }) {
-  const q = useQuery<IdeasResp>("/bot/ideas?days=14&limit=300", {
+  const [period, setPeriod] = useState<(typeof PERIODS)[number][0]>("14");
+  const q = useQuery<IdeasResp>(`/bot/ideas?days=${period}&limit=500`, {
     pollMs: 60_000,
   });
   const a = useAction();
@@ -187,6 +321,7 @@ export function IdeasPanel({
           })}
         </div>
       </Card>
+      <MissedCard m={q.data?.missed} days={period} setDays={setPeriod} />
       <Card title={`Recent ideas (${days} days)`}>
         <div className="idea-filter" role="group" aria-label="Idea type">
           {[
@@ -222,7 +357,7 @@ export function IdeasPanel({
                   <th>Type</th>
                   <th>Idea</th>
                   <th>Entry · SL · 2R</th>
-                  <th>Paper</th>
+                  <th>Result</th>
                 </tr>
               </thead>
               <tbody>
@@ -272,7 +407,8 @@ export function IdeasPanel({
                       <td className="small">
                         {res ? (
                           <>
-                            <Badge kind={res[0]}>{res[1]}</Badge>
+                            <Badge kind={res[0]}>{res[1]}</Badge>{" "}
+                            <span className="muted">on paper</span>
                             {i.paper && i.paper.result !== "open" && (
                               <>
                                 {" "}
@@ -289,12 +425,7 @@ export function IdeasPanel({
                             )}
                           </>
                         ) : (
-                          <span
-                            className="muted"
-                            title="Only an alert: no paper bot took it"
-                          >
-                            alert only
-                          </span>
+                          <WouldCell i={i} />
                         )}
                       </td>
                     </tr>

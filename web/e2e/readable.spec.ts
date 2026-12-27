@@ -78,4 +78,13 @@ test("one Ask button and one Claude usage pill, whatever the width", async ({ pa
   await page.getByRole("button", { name: "Show the Jarvis buttons" }).click();
   await expect(page.getByRole("button", { name: "Ask Jarvis about this chart" })).toBeVisible();
   await expect.poll(seen).toBe(1);
+  // tapped before the page's own pill has loaded: the floating one makes way for it
+  await page.route("**/jarvis/budget", async (r) => {
+    await new Promise((ok) => setTimeout(ok, 1500));
+    await r.continue();
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Show the Jarvis buttons" }).click();
+  await page.waitForTimeout(2500);
+  await expect.poll(seen).toBe(1);
 });
