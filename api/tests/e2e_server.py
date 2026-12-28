@@ -287,16 +287,18 @@ async def seed(pool: asyncpg.Pool) -> str:
             f"zones{i}", days * 86400.0, r,
         )  # fmt: skip
     # Bot ledger: one open paper trade near the mark and two closed today (Dashboard bot card).
+    # x.t: 8 hours ago, but never before midnight UTC, or "today" is empty in the early hours.
     await pool.execute(
         "INSERT INTO bot_trades (mode, strategy, symbol, side, size, entry, stop_loss,"
         " take_profit, risk_usd, setup_id, opened_at, closed_at, exit_price, result,"
-        " pnl_usd, fees_usd) VALUES"
+        " pnl_usd, fees_usd) SELECT v.* FROM (SELECT greatest(now() - interval '8 hours',"
+        " date_trunc('day', now(), 'UTC')) AS t) x CROSS JOIN LATERAL (VALUES"
         " ('paper','ob_bands','BTCUSD','buy',20,49900,49600,50500,5,'e2e-open',"
         "  now() - interval '40 min',NULL,NULL,NULL,NULL,NULL),"
         " ('paper','ob_bands','ETHUSD','sell',30,3020,3050,2960,5,'e2e-tp',"
-        "  now() - interval '5 hour',now() - interval '3 hour',2960,'tp',9.6,0.4),"
+        "  x.t + (now() - x.t) * 0.4,x.t + (now() - x.t) * 0.6,2960,'tp',9.6,0.4),"
         " ('paper','ob_bands','BTCUSD','buy',20,50100,49800,50700,5,'e2e-sl',"
-        "  now() - interval '8 hour',now() - interval '7 hour',49800,'sl',-5.2,0.2)"
+        "  x.t,x.t + (now() - x.t) * 0.1,49800,'sl',-5.2,0.2)) v"
     )
     await pool.execute(  # a limit entry waiting for the pullback
         "INSERT INTO bot_trades (mode, strategy, symbol, side, size, entry, stop_loss,"
