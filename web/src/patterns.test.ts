@@ -32,10 +32,11 @@ describe("reversal patterns on the chart", () => {
 
   it("says what it is, how it went, and how often it worked before", () => {
     const text = (p: Partial<Pattern>) => patternMarkers([pat(p)])[0]!.text;
-    expect(text({})).toBe("↓ M DOUBLE TOP (63% of 63 hit target, +0.06R each)");
-    expect(text({ status: "forming", record: null })).toBe("↓ M DOUBLE TOP forming? (too few before to judge)");
-    // a forming one is named at its last top, not at the crowded right edge
-    expect(patternMarkers([pat({ status: "forming" })])[0]).toMatchObject({ time: 600, position: "aboveBar" });
+    expect(text({})).toBe("↓ M DOUBLE TOP (before: +0.06R avg)");
+    expect(text({ record: null })).toBe("↓ M DOUBLE TOP (too few before)");
+    expect(text({ status: "forming" })).toBe("↓ M DOUBLE TOP forming?");
+    // a forming one is named at its first top, not at the crowded right edge
+    expect(patternMarkers([pat({ status: "forming" })])[0]).toMatchObject({ time: 200, position: "aboveBar" });
     expect(patternMarkers([pat({})])[0]).toMatchObject({ time: 1000, position: "belowBar" });
     expect(text({ status: "target" })).toBe("↓ M DOUBLE TOP ✓ target");
     expect(text({ status: "stop" })).toBe("↓ M DOUBLE TOP ✗ failed");

@@ -261,7 +261,7 @@ export const LAYER_NOTE: Record<string, string> = {
   Strong:
     "The STRONG alerts: the 4h and the 1h trend agree. ⚡ arrow = STRONG alerts; 💎 square = the same idea in a calm month (the last 28 days quieter than usual), its own paper bot. Each says BUY or SELL with the entry; ● EXIT = where it ended and its result in R; grey ● WAIT = held back (often: the 1h does not agree yet). Lines for the one running: entry, stop, and from where the stop follows the price (there is no target). Being tested on paper, not proven.",
   Patterns:
-    "Major reversal shapes on this timeframe: double / triple top and bottom (M / W), head & shoulders, wedges. Red = points down, green = points up, grey = failed. forming? = not complete until a candle closes through the dashed line. The brackets say how often this shape reached its target before. Information, not a signal: over years of prices these shapes did no better than random entries. Use them with the 4h and 1h trend.",
+    "Major reversal shapes on this timeframe: double / triple top and bottom (M / W), head & shoulders, wedges. Red = points down, green = points up, grey = failed. forming? = not complete until a candle closes through the dashed line. The brackets say what this shape made on average before, after fees (R = the risk to its stop). Information, not a signal: over years of prices these shapes did no better than random entries. Use them with the 4h and 1h trend.",
   Zones:
     "Supply (orange) and demand (blue) zones. Down trend → supply rejects price → SELL. Up trend → demand holds price → BUY. Closed through → the zone flips. All 8 cases: ? Guide.",
   "Value area":

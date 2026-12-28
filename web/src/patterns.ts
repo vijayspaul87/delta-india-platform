@@ -96,25 +96,24 @@ const END: Record<Pattern["status"], string> = {
   over: " · no result",
 };
 
-/** The past record in a few words, for the running or forming one. */
+/** The past record, short enough for a chart label: what this shape made on average, after fees. */
 export function pastWords(p: Pattern): string {
   const r = p.record;
-  if (!r || r.n < 20) return "too few before to judge";
-  return `${r.hit}% of ${r.n} hit target, ${r.r >= 0 ? "+" : "−"}${Math.abs(r.r).toFixed(2)}R each`;
+  if (!r || r.n < 20) return "too few before";
+  return `before: ${r.r >= 0 ? "+" : "−"}${Math.abs(r.r).toFixed(2)}R avg`;
 }
 
 export function patternMarkers(list: Pattern[]): SeriesMarker<Time>[] {
   return list.map((p) => {
-    const now = p.status === "forming" || p.status === "running";
     const forming = p.status === "forming";
     return {
-      // forming: at its last top / bottom, clear of the price tags at the right edge
-      time: (forming ? p.points[p.points.length - 1]!.t : p.time) as UTCTimestamp,
+      // forming: at its first top / bottom, so the name is not cut at the right edge
+      time: (forming ? p.points[p.wedge ? 0 : 1]!.t : p.time) as UTCTimestamp,
       // on the far side of the break, clear of the shape's own lines
       position: (p.side === "buy") === forming ? "belowBar" : "aboveBar",
       shape: "circle",
       color: colour(p),
-      text: `${p.side === "buy" ? "↑" : "↓"} ${SHORT[p.kind] ?? p.name}${END[p.status]}${now ? ` (${pastWords(p)})` : ""}`,
+      text: `${p.side === "buy" ? "↑" : "↓"} ${SHORT[p.kind] ?? p.name}${END[p.status]}${p.status === "running" ? ` (${pastWords(p)})` : ""}`,
     };
   });
 }
