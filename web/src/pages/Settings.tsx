@@ -389,6 +389,13 @@ function PnlLockScreen() {
         )}
       </div>
       <p className={st.error ? "warn small" : "muted small"}>{pnlLine(st, time)}</p>
+      {st.mode !== "off" && (
+        <p className="muted small">
+          In the pull-down list but not on the lock screen? Then the phone hides
+          it: allow lock-screen notifications for TradeArena (or Chrome) in the
+          phone&apos;s settings, and don&apos;t hide silent ones.
+        </p>
+      )}
     </div>
   );
 }

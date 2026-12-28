@@ -2,7 +2,8 @@
 
 Opt-in per device (push_subscriptions.pnl_ticker, Settings > Alerts): 'sign' shows only
 in profit / in loss per position, 'amounts' shows the dollars. While positions are open the
-Alert agent sends an update at most every EVERY_S seconds when the text changed; when the last
+Alert agent sends one every EVERY_S seconds, also when it reads the same (some phones take it
+off the lock screen at every unlock, only a new one brings it back); when the last
 position closes it sends one "Flat" line and goes quiet. Same tag ("pnl") so each update
 replaces the last one, silent, short TTL (an old P&L is never delivered late). High urgency: a
 locked, idle phone may hold back anything less until the TTL is over, so it would never show.
@@ -66,9 +67,9 @@ def text(s: Snap, mode: str) -> tuple[str, str]:
 
 
 class Ticker:
-    """Decides when to send; `send(endpoint, title, body)` delivers to one device. A device that
-    just chose it (nothing sent, no error yet) gets one at once, also without a position, so
-    the owner sees that it works."""
+    """Decides when to send; `send(endpoint, title, body, loud)` delivers to one device. A
+    device that just chose it (nothing sent, no error yet) gets one at once, also without
+    a position, so the owner sees that it works."""
 
     def __init__(self, every_s: float = EVERY_S, clock: Any = None) -> None:
         self.every_s = every_s
@@ -92,9 +93,9 @@ class Ticker:
             if not r["fresh"]:
                 if not s.positions and (not was or was.startswith(FLAT)):
                     continue  # flat and already said so (or never had anything to say)
-                if s.positions and (was == words or now - at < self.every_s):
+                if s.positions and now - at < self.every_s:
                     continue
             self.last[ep] = (now, words)
-            await send(ep, title, body)
+            await send(ep, title, body, r["fresh"])  # asked for just now: with sound
             sent += 1
         return sent

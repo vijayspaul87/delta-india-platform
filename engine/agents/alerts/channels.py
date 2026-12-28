@@ -165,9 +165,10 @@ class WebPush:
             return "sent"
         return f"sent {ok}/{len(subs)}" + (f"; error: {', '.join(errors)}" if errors else "")
 
-    async def send_pnl(self, endpoint: str, title: str, body: str) -> bool:
-        """The lock-screen P&L (pnlticker.py) to one device: silent, dropped if not delivered
-        within 5 minutes. What became of it is kept for Settings > Alerts."""
+    async def send_pnl(self, endpoint: str, title: str, body: str, loud: bool = False) -> bool:
+        """The lock-screen P&L (pnlticker.py) to one device: silent (`loud`: with the
+        phone's sound, once, when the owner asked for it), dropped if not delivered within
+        5 min. What became of it is kept for Settings > Alerts."""
         error: str | None = None
         if not (self.s.vapid_private_key and self.s.vapid_public_key):
             error = NOT_CONFIGURED
@@ -178,7 +179,9 @@ class WebPush:
             if raw is None:
                 return False
             keys = raw if isinstance(raw, dict) else jsonx.loads(raw)
-            payload = jsonx.dumps({"type": "pnl", "title": title, "body": body}).decode()
+            payload = jsonx.dumps(
+                {"type": "pnl", "title": title, "body": body, "loud": loud}
+            ).decode()
             try:
                 await asyncio.to_thread(
                     self._push, {"endpoint": endpoint, "keys": keys}, payload, "pnl", 300

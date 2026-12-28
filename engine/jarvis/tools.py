@@ -1428,7 +1428,7 @@ async def lock_screen_pnl(c: Ctx, a: dict[str, Any]) -> str:
         f"{r['n']} {names.get(r['pnl_ticker'], r['pnl_ticker'])}" for r in rows) + "."]  # fmt: skip
     if any(r["pnl_ticker"] != "off" for r in rows):
         title, body = text(await snapshot(c.pool), "amounts")
-        out.append(f"It reads now: {title} · {body} (updates at most every 5 min while open).")
+        out.append(f"It reads now: {title} · {body} (a new one every 5 min while open).")
         for r in rows:
             if r["pnl_ticker"] != "off":
                 at = f"{r['sent']:%d %b %H:%M} UTC" if r["sent"] else "never yet"

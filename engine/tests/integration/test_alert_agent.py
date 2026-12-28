@@ -495,8 +495,8 @@ async def test_price_alert_fires_once_when_mark_crosses(pg_pool, bus):
 
 
 async def test_lock_screen_pnl_updates_quietly_and_says_flat_once(pg_pool, monkeypatch):
-    """Only phones that chose it; 'sign' never shows an amount; one at once after choosing; no
-    repeat of the same text or sooner than every 5 min; one "Flat" when the last position
+    """Only phones that chose it; 'sign' never shows an amount; one at once after choosing; then
+    every 5 min while a position is open, also with the same text; one "Flat" when the last position
     closes, then quiet; a failure is kept for the Settings page and tried again."""
     from api.admin import vapid_keys
     from engine.agents.alerts.pnlticker import Ticker
@@ -513,11 +513,11 @@ async def test_lock_screen_pnl_updates_quietly_and_says_flat_once(pg_pool, monke
         )  # fmt: skip
     t = [0.0]
     ticker = Ticker(every_s=300, clock=lambda: t[0])
-    sent, fail = [], []
+    sent, fail, loud = [], [], [True]  # asked for just now: with sound
 
     def fake_push(self, info, payload, severity, ttl=3600):
         p = jsonx.loads(payload)
-        assert p["type"] == "pnl" and severity == "pnl" and ttl == 300
+        assert p["type"] == "pnl" and p["loud"] is loud[0] and severity == "pnl" and ttl == 300
         if fail:
             raise TimeoutError
         sent.append((info["endpoint"], p["title"], p["body"]))
@@ -531,6 +531,7 @@ async def test_lock_screen_pnl_updates_quietly_and_says_flat_once(pg_pool, monke
 
     assert await tick() == 2  # just chosen: one at once, flat or not
     assert {x[1] for x in sent} == {"Flat: no open positions"}
+    loud[0] = False
     assert await tick() == 0
     assert await Ticker().tick(pg_pool, push.send_pnl) == 0  # nor after a restart
     await pg_pool.execute(
@@ -547,13 +548,13 @@ async def test_lock_screen_pnl_updates_quietly_and_says_flat_once(pg_pool, monke
     assert await tick() == 0  # changed, but under 5 min
     t[0] = 700
     fail.append(1)
-    assert await tick() == 1  # 'sign' reads the same: only 'amounts'
+    assert await tick() == 2  # 'sign' reads the same: sent again
     q = "SELECT pnl_error FROM push_subscriptions WHERE endpoint = $1"
     assert await pg_pool.fetchval(q, b) == "TimeoutError"
     fail.clear()
     await pg_pool.execute("UPDATE positions SET unrealized_pnl = 21 WHERE symbol = 'BTCUSD'")
     t[0] = 1001
-    assert await tick() == 1 and await pg_pool.fetchval(q, b) is None
+    assert await tick() == 2 and await pg_pool.fetchval(q, b) is None
     await pg_pool.execute("UPDATE positions SET size = 0")
     assert await tick() == 2
     assert sent[-1][1] == "Flat: no open positions"

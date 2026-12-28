@@ -3,6 +3,9 @@
 ## [Unreleased]
 
 ### Fixed
+- **P&L in the pull-down list but not on the lock screen.** Some phones keep only notifications newer than the last unlock
+  there, and ours updated the old one. Each update is now a new notification that takes the old one away; "Send it now"
+  sounds once, the updates stay silent. Settings > Alerts says where to look in the phone's own settings.
 - **P&L on the lock screen did not show on a locked phone.** It was sent at low urgency with a 5 minute life, which an
   idle phone may hold back until it expires. It now goes at high urgency, the first one within seconds of choosing it
   (also without a position), and Settings > Alerts says when the last one was sent or why it failed, with "Send it now".
