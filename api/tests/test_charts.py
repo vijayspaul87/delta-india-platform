@@ -347,3 +347,25 @@ async def test_removing_the_stop_of_an_open_position_needs_step_up(ready):
     await api.pool.execute("UPDATE positions SET size = 0")
     r = await api.req("DELETE", "/orders?symbol=BTCUSD&wait_s=0")
     assert r.status_code != 403, r.text
+
+
+async def test_strong_signals_for_the_chart(api):
+    """Entry, stop and exit of the STRONG and calm-month signals; WAIT when none is running."""
+    assert (await api.c.get("/market/strong-signals")).status_code == 401
+    await api.create_user()
+    await api.login()
+    empty = (await api.c.get("/market/strong-signals?symbol=xautusd")).json()
+    assert (empty["now"], empty["running"], empty["signals"]) == ("WAIT", None, [])
+    assert empty["month"]["calm"] is None and "not known yet" in empty["month_words"]
+    await api.pool.execute(
+        "INSERT INTO market_calls (source, alert_id, symbol, call, idea_side, entry, stop, target,"
+        " agree, against, frames, confidence, exits) VALUES ('signal.strong', 's1', 'BTCUSD',"
+        " 'SELL', 'sell', 50000, 50300, 5000, 0, 0, 0, 'high',"
+        ' \'{"stop0": "50300", "atr": "200"}\')'
+    )
+    b = (await api.c.get("/market/strong-signals")).json()
+    assert b["now"] == "SELL" and b["running"] == b["signals"][0]
+    s = b["running"]
+    assert (s["kind"], s["entry"], s["stop"], s["exit"]) == ("strong", 50000, 50300, None)
+    assert (s["trail_from"], s["trail_points"]) == (49300, 1000)
+    assert (await api.c.get("/market/strong-signals?days=0")).status_code == 422

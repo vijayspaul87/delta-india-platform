@@ -36,6 +36,8 @@ export interface Idea {
 interface IdeasResp {
   ideas: Idea[];
   strategies: Record<string, { state: string; paused: boolean }>;
+  /** per symbol: is the month calm, in words */
+  months?: Record<string, string>;
   days: number;
   missed: Missed;
 }
@@ -52,7 +54,7 @@ export const IDEA_TYPES = [
   ["frvp_poc", "FRVP POC", "With the 4h trend, a pullback to the FRVP 1 POC rejected by a 7m candle"],
 ] as const;
 
-/** The two bots that trade ideas on paper by themselves. */
+/** The bots that trade ideas on paper by themselves. */
 export const IDEA_BOTS = [
   [
     "confluence_wide",
@@ -63,6 +65,11 @@ export const IDEA_BOTS = [
     "conviction_4h",
     "STRONG alerts",
     "The STRONG alerts sent to your phone, traded on paper: stop from the 4h chart, then a trailing exit",
+  ],
+  [
+    "conviction_calm",
+    "STRONG, calm month",
+    "The STRONG ideas, only while the last 28 days were quieter than usual for the past year. Did better on old prices, not proven",
   ],
 ] as const;
 const LABEL: Record<string, string> = Object.fromEntries(
@@ -242,7 +249,7 @@ function WouldCell({ i }: { i: Idea }) {
   );
 }
 
-/** Bot -> Ideas: the two paper bots that trade ideas (OFF / PAPER) and the recent ideas, with the
+/** Bot -> Ideas: the paper bots that trade ideas (OFF / PAPER) and the recent ideas, with the
  * paper trade of the ones a bot took. Ideas are for manual orders: never traded for real. */
 export function IdeasPanel({
   stats,
@@ -274,7 +281,7 @@ export function IdeasPanel({
       <Card title="Paper bots on the ideas">
         <p className="small">
           Idea alerts (Mattermost and the chart&apos;s markers) are{" "}
-          <b>ideas for your own orders</b>: no bot trades them for real. These two
+          <b>ideas for your own orders</b>: no bot trades them for real. These
           bots trade some of them on <b>paper</b>, so their record shows whether
           they are worth acting on. Judge one after 20 closed trades.
         </p>
@@ -294,6 +301,12 @@ export function IdeasPanel({
                   <b>{label}</b>{" "}
                   <Badge kind={on ? "info" : ""}>{on ? "PAPER" : "OFF"}</Badge>
                   <div className="muted small">{hint}</div>
+                  {name === "conviction_calm" &&
+                    Object.entries(q.data?.months ?? {}).map(([sym, words]) => (
+                      <div key={sym} className="small">
+                        <b>{sym}</b> {words}
+                      </div>
+                    ))}
                   <div className="small">
                     {s && s.closed ? (
                       <>

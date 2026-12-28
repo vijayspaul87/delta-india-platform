@@ -23,8 +23,9 @@ export class LabelSlots {
   }
 }
 
-/** Buy / sell signals keep their words before structure marks do. */
-const rank = (m: SeriesMarker<Time>) => (/^(BUY|SELL|L|S|TP)/.test(m.text ?? "") ? 0 : 1);
+/** STRONG and calm-month signals keep their words first, then buy / sell signals, then structure marks. */
+const rank = (m: SeriesMarker<Time>) => 
+  /^(⚡|💎)/u.test(m.text ?? "") ? -1 : /^(BUY|SELL|L|S|TP)/.test(m.text ?? "") ? 0 : 1;
 
 /** Marker words closer than `gap` seconds on the same side of the candles would print over each
  * other: the signal, then the newest, keeps its word; the others stay as a bare mark. */
@@ -39,3 +40,7 @@ export function thinLabels(marks: SeriesMarker<Time>[], gap: number): SeriesMark
   const on = new Set(kept);
   return marks.map((m) => (!m.text || on.has(m) ? m : { ...m, text: "" }));
 }
+
+/** Marks older than the first candle drawn: the chart would pile them all up on that candle. */
+export const onChart = (marks: SeriesMarker<Time>[], first: number | undefined): SeriesMarker<Time>[] =>
+  first === undefined ? [] : marks.filter((m) => (m.time as number) >= first);

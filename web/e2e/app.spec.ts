@@ -1575,10 +1575,11 @@ test("bot: ideas tab: scoreboard by type, its paper bots on / off, recent ideas 
   await login(page);
   await nav(page, "Bot");
   await page.getByRole("tab", { name: "Ideas", exact: true }).click();
-  // only the two bots that trade ideas have a switch
+  // only the bots that trade ideas have a switch
   await expect(page.getByTestId("idea-confluence_wide")).toContainText("PAPER");
   await expect(page.getByTestId("idea-conviction_4h")).toBeVisible();
-  await expect(page.locator(".idea-type")).toHaveCount(2);
+  await expect(page.getByTestId("idea-conviction_calm")).toContainText("BTCUSD");
+  await expect(page.locator(".idea-type")).toHaveCount(3);
   await expect(page.getByTestId("idea-totals")).toContainText("5 ideas");
   await expect(page.getByText("target hit")).toHaveCount(2);
   await expect(page.getByText("+2.00R").first()).toBeVisible();
@@ -2023,6 +2024,28 @@ test("smart money: the real read on seeded candles answers without errors", asyn
   const j = await r.json();
   expect(j.minutes).toBe(1);
   expect(Array.isArray(j.events) && Array.isArray(j.gaps) && Array.isArray(j.signals)).toBe(true);
+  errs.check();
+});
+
+test("strong signals: on the chart from the start, with a switch", async ({ page }) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await page.setViewportSize({ width: 1400, height: 860 });
+  const answered = page.waitForResponse(/\/market\/strong-signals\?/);
+  await page.goto("/app/chart/BTCUSD?res=1m");
+  const j = await (await answered).json();
+  expect(j.now).toBe("BUY");
+  const near = j.signals.filter((s: { entry: number }) => s.entry > 1000);
+  expect(near.map((s: { kind: string; call: string; status: string }) => `${s.kind} ${s.call} ${s.status}`)).toEqual([
+    "calm BUY closed",
+    "strong WAIT held",
+    "strong BUY open",
+  ]);
+  const chip = page.getByTestId("chart-rail").getByRole("button", { name: /(Show|Hide) Strong/ });
+  await expect(chip).toHaveAttribute("aria-pressed", "true");
+  await chip.click();
+  await page.reload();
+  await expect(chip).toHaveAttribute("aria-pressed", "false");
   errs.check();
 });
 

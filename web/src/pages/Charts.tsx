@@ -1,4 +1,4 @@
-import { LabelSlots, thinLabels } from "../indicator/labels";
+import { LabelSlots, onChart, thinLabels } from "../indicator/labels";
 import {
   CandlestickSeries,
   ColorType,
@@ -77,6 +77,7 @@ import {
 } from "../indicator/studies";
 import { bigMarkers, wallLines, type BigFlow } from "../bigflow";
 import { obLines, obMarkers, type ObSignals } from "../obSignals";
+import { strongLines, strongMarkers, type StrongBoard } from "../strongSignals";
 import {
   SMC_GUIDE,
   smcLines,
@@ -154,6 +155,7 @@ const TOOL_GLYPH: Record<Tool, string> = {
 };
 
 const VA_KEY = "ta.chart.va";
+const STRONG_KEY = "ta.chart.strong"; // STRONG and calm-month signals
 const OB_KEY = "ta.chart.ob";
 const SMC_KEY = "ta.chart.smc"; // smart money concepts on the chart's own timeframe
 const BIG_KEY = "ta.chart.big"; // big buyers / sellers: order book walls and big trades
@@ -248,6 +250,8 @@ export const LAYER_NOTE: Record<string, string> = {
     "The Bayesian indicator's markers: L / S = its long / short signals, TP = take profit. Context, not orders.",
   Ideas:
     "OB ideas (7m): green ▲ BUY / red ▼ SELL = every strategy rule met, with entry, stop and 2R / 4R lines. Grey ● = a zone rejection the strategy skipped (reason shown). Blue REVERSAL = a 30m trend change. ★ BUY / SELL (6/8…) = the chart's indicators agree (30m checklist). Amber POC BUY / SELL = with the 4h trend, a pullback to the FRVP 1 POC rejected. Ideas only: your call, your risk.",
+  Strong:
+    "The STRONG alerts, on 4h trends. ⚡ arrow = STRONG alerts; 💎 square = the same idea in a calm month (the last 28 days quieter than usual), its own paper bot. Each says BUY or SELL with the entry; ● EXIT = where it ended and its result in R; grey ● WAIT = held back. Lines for the one running: entry, stop, and from where the stop follows the price (there is no target). Being tested on paper, not proven.",
   Zones:
     "Supply (orange) and demand (blue) zones. Down trend → supply rejects price → SELL. Up trend → demand holds price → BUY. Closed through → the zone flips. All 8 cases: ? Guide.",
   "Value area":
@@ -697,6 +701,7 @@ export function Charts({
   // value area (VAH / POC / VAL) and OB zones buy / sell ideas on 7m candles
   const [showVA, setShowVA] = useState(() => loadFlag(VA_KEY));
   const [showOB, setShowOB] = useState(() => loadFlag(OB_KEY));
+  const [showStrong, setShowStrong] = useState(() => loadFlag(STRONG_KEY));
   const [showSig, setShowSig] = useState(() => loadFlag(SIG_KEY, false));
   const [showSmc, setShowSmc] = useState(() => loadFlag(SMC_KEY, false));
   const [showBig, setShowBig] = useState(() => loadFlag(BIG_KEY, false));
@@ -713,6 +718,12 @@ export function Charts({
       : null,
     { pollMs: 60_000 },
   );
+  const strongq = useQuery<StrongBoard>(
+    showStrong ? `/market/strong-signals${qs({ symbol: sym, days: 60 })}` : null,
+    { pollMs: 60_000 },
+  );
+  const strongData =
+    showStrong && strongq.data?.symbol === sym ? strongq.data : undefined;
   const smcM = smcMinutes(RES_MIN[res] ?? 1);
   const smcq = useQuery<SmcData>(
     showSmc && smcM
@@ -1121,14 +1132,22 @@ export function Charts({
       showSig && result && view ? indicatorMarkers(view, result, settings) : [];
     const obMarks =
       showOB && obq.data ? obMarkers(obq.data.signals, minutes) : [];
+    const strongMarks = strongData
+      ? strongMarkers(strongData.signals, minutes)
+      : [];
     // your own trades keep every word; the others are thinned where they would overlap
     const signs = [
       ...indMarks,
       ...obMarks,
+      ...strongMarks,
       ...smcMarkers(smcData, minutes),
       ...bigMarkers(bigData, minutes),
     ];
-    const all = [...mine, ...thinLabels(signs, minutes * 60 * 10)]
+    const first = view?.[0]?.time;
+    const all = [
+      ...onChart(mine, first),
+      ...thinLabels(onChart(signs, first), minutes * 60 * 10),
+    ]
       .sort((a, b) => (a.time as number) - (b.time as number))
       .map((m) => (wide ? { ...m, text: "" } : m));
     markers.current?.setMarkers(all);
@@ -1143,6 +1162,7 @@ export function Charts({
     showOB,
     showSig,
     obq.data,
+    strongData,
     smcData,
     bigData,
     wide,
@@ -1165,6 +1185,24 @@ export function Charts({
         }),
     );
   }, [obq.data, showVA, showOB, sym, showLabels]);
+
+  // the STRONG or calm-month signal that is running: entry, stop, where the stop follows
+  const strongPx = useRef<IPriceLine[]>([]);
+  useEffect(() => {
+    const s = series.current;
+    if (!s) return;
+    strongPx.current.forEach((l) => s.removePriceLine(l));
+    strongPx.current = strongLines(strongData?.running).map((l) =>
+      s.createPriceLine({
+        price: l.price,
+        color: l.color,
+        title: showLabels ? l.title : "",
+        lineWidth: 1,
+        lineStyle: l.dotted ? LineStyle.Dotted : LineStyle.Solid,
+        axisLabelVisible: showLabels,
+      }),
+    );
+  }, [strongData, sym, showLabels]);
 
   // SMC: the open fair value gaps near price, the range middle, the newest signal's levels
   const smcPx = useRef<IPriceLine[]>([]);
@@ -1531,6 +1569,7 @@ export function Charts({
       if (o.ob !== undefined) flag(OB_KEY, setShowOB, o.ob);
       if (o.smc !== undefined) flag(SMC_KEY, setShowSmc, o.smc);
       if (o.big !== undefined) flag(BIG_KEY, setShowBig, o.big);
+      if (o.strong !== undefined) flag(STRONG_KEY, setShowStrong, o.strong);
       if (c.draw) setDrawWant(r);
     };
     onDraw.current = () => {
@@ -1757,6 +1796,12 @@ export function Charts({
       (on: boolean) => setOwn(on ? "trades" : "off"),
     ],
     ["Signals", "Sg", showSig, (on: boolean) => flag(SIG_KEY, setShowSig, on)],
+    [
+      "Strong",
+      "St",
+      showStrong,
+      (on: boolean) => flag(STRONG_KEY, setShowStrong, on),
+    ],
     ["Ideas", "I", showOB, (on: boolean) => flag(OB_KEY, setShowOB, on)],
     ["SMC", "SM", showSmc, (on: boolean) => flag(SMC_KEY, setShowSmc, on)],
     [

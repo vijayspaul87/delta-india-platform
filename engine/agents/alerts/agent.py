@@ -31,7 +31,7 @@ from engine.agents.alerts.channels import Alert
 from engine.agents.alerts.pnlticker import Ticker
 from engine.agents.alerts.summary import build_summary
 from engine.agents.alerts.weekly import build_weekly
-from engine.common import hoststats, jsonx
+from engine.common import hoststats, jsonx, signaltext
 from engine.common.bus import RedisBus
 from engine.common.trading.limits import LimitStore
 from engine.common.trading.pricealerts import check_price_alerts
@@ -349,7 +349,8 @@ class AlertAgent:
                 str(data[k]) for k in ("agent", "symbol", "strategy") if data.get(k)
             ) or (data.get("webhook") or data.get("by") or "")
             subject = f"{who}|{data.get('severity', '')}"
-            args = (kind, self._title(kind, data), _fmt(data), data, subject,
+            text = signaltext.body(kind, data) or _fmt(data)
+            args = (kind, self._title(kind, data), text, data, subject,
                     KIND_DEDUPE_S.get(kind))  # fmt: skip
             if self.jarvis_wait_s > 0 and entry_id and jarvis_triggers.comments_on(kind, data):
                 self._held[entry_id] = (time.monotonic() + self.jarvis_wait_s, *args)

@@ -30,8 +30,8 @@ import time
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from engine.analysis import calm, modelcheck, morning
 from engine.analysis import marketjournal as mj
-from engine.analysis import modelcheck, morning
 from engine.analysis import tradereview as tr
 from engine.common import claudecli, claudeusage, modelswitch
 from engine.common.bus import RedisBus
@@ -337,10 +337,26 @@ class ReviewerAgent:
             return None
         return await modelcheck.weekly(self.pool, self.bus, self.s)
 
+    async def maybe_history(self, now: datetime) -> int:
+        """Once a day the hourly prices the calm-month rule looks back on (engine/analysis/calm.py);
+        when nothing could be loaded: again in an hour. No AI."""
+        flag = f"{self.bus.prefix}reviewer:calm-history"
+        if not await self.bus.redis.set(flag, "1", nx=True, ex=3600):
+            return 0
+        n = await calm.fill(self.s, self.pool, self.checkin_symbols(), now)
+        if n:
+            await self.bus.redis.expire(flag, 86400)
+        return n
+
     async def run(self) -> None:
         if not self.on:
             log.warning("AI trade reviews are off (no ANTHROPIC_API_KEY or AI_REVIEW_ENABLED=0)")
         while not self._stop:
+            try:  # before the alerts: they say whether the month is calm
+                await self.maybe_history(datetime.now(UTC))
+            except Exception:
+                self.stats["errors"] = self.stats.get("errors", 0) + 1
+                log.exception("calm-month history failed")
             if self.on:
                 try:
                     await self.cycle()

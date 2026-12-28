@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from engine.common import signaltext
 from engine.common.fx import inr
 
 GREEN, RED, ORANGE, BLUE, GREY = "#2EA043", "#D93F3F", "#F0883E", "#3B82F6", "#8B949E"
@@ -56,6 +57,7 @@ ICON = {
     "signal.reversal": ":arrows_counterclockwise:",
     "signal.claude": ":brain:",
     "signal.strong": ":zap:",
+    "signal.calm": ":gem:",
     "signal.retest": ":rotating_light:",
     "signal.zone": ":construction:",
     "signal.failed": ":leftwards_arrow_with_hook:",
@@ -143,7 +145,7 @@ def color_for(kind: str, severity: str, payload: dict[str, Any]) -> str:
     if kind == "signal.result":
         return {"passed": GREEN, "failed": RED}.get(str(payload.get("result")), GREY)
     v = payload.get("verdict")
-    if kind == "signal.strong":
+    if kind in ("signal.strong", "signal.calm"):
         return GREEN if payload.get("side") == "buy" else RED
     if kind.startswith("signal.") and isinstance(v, dict) and v.get("call"):
         # the clear call decides the colour: green BUY, red SELL, amber WAIT
@@ -324,10 +326,15 @@ def alert_message(
         "signal.frvp",
         "signal.claude",
         "signal.strong",
+        "signal.calm",
     ):
         att["title"] = f"{icon} {title}"
         e, sl = num(payload.get("entry")), num(payload.get("stop"))
         t2, t4 = num(payload.get("target_2r")), num(payload.get("target_4r"))
+        tf = num(payload.get("trail_from"))
+        do = signaltext.call(kind, payload)
+        who = (f":label: **Strategy:** {signaltext.strategy(kind, payload)} · :point_right:"
+               f" **{do + ' now' if do != 'WAIT' else 'WAIT, no trade yet'}**")  # fmt: skip
 
         def pts(v: Decimal | None) -> str:
             return f"{v - e:+,.0f}".replace("-", "\u2212") if v is not None and e else ""
@@ -340,6 +347,7 @@ def alert_message(
             f"| :octagonal_sign: **Stop-loss** | {sl:,.1f} | {pts(sl)} (1R) |" if sl else "",
             f"| :moneybag: Target 1 | {t2:,.1f} | {pts(t2)} (2R) |" if t2 else "",
             f"| :moneybag: Target 2 | {t4:,.1f} | {pts(t4)} (4R) |" if t4 else "",
+            f"| :door: **Exit**: the stop follows from | {tf:,.1f} | {pts(tf)} |" if tf else "",
         ]
         zone = payload.get("zone") or {}
         story = ""
@@ -407,6 +415,7 @@ def alert_message(
             "signal.claude": "Claude, every 10 min, by the strategy of the week only",
             "signal.strong": "conviction score: trends, level, Claude, funding;"
             " 4h stop (manual trades)",
+            "signal.calm": "a STRONG idea in a calm month, while an earlier STRONG still runs",
             "signal.frvp": "the chart's FRVP 1 (volume profile of the last big swing)",
             "signal.confluence": "the chart's indicators on 30m (trend, EMAs, structure,"
             " zones / trend lines / value area, candle, RSI)",
@@ -448,6 +457,8 @@ def alert_message(
             call += "\n:heavy_plus_sign: **Also seen:** " + " · ".join(also)
         parts = [
             *([call, ""] if call else []),
+            who,
+            "",
             story,
             *(r for r in rows if r),
             "",
@@ -474,7 +485,13 @@ def alert_message(
             "|:---|---:|---:|",
             f"| :dart: Entry | **{e:,.1f}** | |" if e else "",
             f"| :octagonal_sign: Stop-loss | {sl:,.1f} | {pts(sl)} |" if sl else "",
-            f"| :moneybag: Take-profit | {tp:,.1f} | {pts(tp)} |" if tp else "",
+            (
+                "| :moneybag: Take-profit | none | the stop follows the price |"
+                if e and signaltext.no_target(float(e), float(tp))
+                else f"| :moneybag: Take-profit | {tp:,.1f} | {pts(tp)} |"
+            )
+            if tp
+            else "",
             f"| :checkered_flag: **Exit** | **{x:,.1f}** | {pts(x)} |" if x else "",
         ]
         side = "LONG" if payload.get("side") == "buy" else "SHORT"

@@ -591,6 +591,17 @@ async def conviction_board(c: Ctx, a: dict[str, Any]) -> str:
     return head + "\n" + "\n".join(lines)
 
 
+async def strong_signals(c: Ctx, a: dict[str, Any]) -> str:
+    """STRONG and calm-month signals with entry and exit (engine/analysis/strongsignals.py)."""
+    from engine.analysis import calm, strongsignals
+
+    sym = str(a.get("symbol") or "").upper()
+    return "\n\n".join([strongsignals.text(await strongsignals.board(c.pool, s))
+                        for s in ([sym] if sym in calm.SYMBOLS else calm.SYMBOLS)]) + (
+        "\nThe calm-month rule did better on old prices it was not made from, not proven; both are"
+        " paper bots.")  # fmt: skip
+
+
 async def alert_learning(c: Ctx, a: dict[str, Any]) -> str:
     """What the alerts learned from their own results (engine/analysis/alertlearn.py)."""
     from engine.analysis import alertlearn
@@ -1691,6 +1702,11 @@ TOOLS: tuple[Tool, ...] = (
          " switch): on or off, the exit change each paper bot is testing on new trades, what was"
          " kept, dropped or taken back, and the rules it cannot change.",
          _obj(), self_improvement),
+    Tool("strong_signals", "read", "STRONG and calm-month signals of a symbol, as the chart's"
+         " Strong layer shows them: BUY / SELL / WAIT now, entry, stop, exit and result of each,"
+         " and whether the last 28 days were calmer than usual (the calm-month paper bot,"
+         " conviction_calm, only trades then; pause_strategy switches it off).",
+         _obj({"symbol": {"type": "string", "enum": ["BTCUSD", "XAUTUSD"]}}), strong_signals),
     Tool("exit_scoreboard", "read", "The exit scoreboard: every idea of the paper bots Confluence"
          " with room and STRONG alerts replayed with each exit version side by side (trail closer /"
          " further, wider stop, leave when the 4h trend turns...): R and dollars after fees, which"

@@ -52,13 +52,14 @@ async def _in_use(pool: Any, strategy: str) -> R.Exits:
 
 
 async def add(pool: Any, strategy: str, symbol: str, key: str, side: str, entry: float,
-              exits: dict[str, Any]) -> None:  # fmt: skip
-    """One idea with the bot's own exits; the same candle's idea again is not counted twice."""
-    await pool.execute(
-        "INSERT INTO exit_ideas (strategy, symbol, key, side, entry, exits)"
-        " VALUES ($1, $2, $3, $4, $5, $6::jsonb) ON CONFLICT DO NOTHING",
-        strategy, symbol, key, side, entry, json.dumps(exits),
-    )  # fmt: skip
+              exits: dict[str, Any], calm: bool | None = None) -> bool:  # fmt: skip
+    """One idea with the bot's own exits; the same candle's idea again is not counted twice.
+    True when it is a new one."""
+    return bool(await pool.fetchval(
+        "INSERT INTO exit_ideas (strategy, symbol, key, side, entry, exits, calm)"
+        " VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7) ON CONFLICT DO NOTHING RETURNING id",
+        strategy, symbol, key, side, entry, json.dumps(exits), calm,
+    ))  # fmt: skip
 
 
 async def refresh(pool: Any, now: datetime | None = None, limit: int = PER_PASS) -> int:

@@ -47,6 +47,9 @@ Jarvis's own book stays paper until the owner turns it live.
   tune-up and copy to live now also need a gain on older prices (tuneup.check_older); the server needs
   about two years of BTCUSD 1m candles for it (`server.sh history 770`).
 - `server.sh learn` fills the learning screens now and prints a report the owner can paste here.
+- STRONG, calm month (2026-12-28, engine/analysis/calm.py, `conviction_calm`, docs/strategies/calm_month.md): paper;
+  judge at 30+ closed trades beside `conviction_4h`. Don't tune its window. Chart: "Strong" layer. Alert wording:
+  engine/common/signaltext.py (a new signal kind needs a name there; a test checks).
 - Exit scoreboard (2026-12-27, engine/analysis/scoreboard.py): shows, never decides. Don't let evolve.py use it.
 - Self-improvement (2026-12-27, engine/analysis/evolve.py): off until the owner turns it on; one test takes
   10 weeks to 6 months. Don't widen what it may try or loosen evolve_rules.py without a new walk over old prices.

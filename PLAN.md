@@ -200,6 +200,14 @@ class Strategy:
   it, because switching on this evidence did worse on old prices (docs/strategies/self_improvement.md).
   Running ideas count at the price now; "clearly ahead" needs 8 weeks and t >= 3.5 with each week as one
   piece of evidence. Jarvis: `exit_scoreboard` (read).
+- **STRONG, calm month** (`engine/analysis/calm.py`, strategy `conviction_calm`, migration 0087; docs/strategies/
+  calm_month.md): PAPER ONLY. Takes every STRONG idea (`exit_ideas`, sent or not) while the 28-day spread of hourly
+  closes is at or below its one-year median; not known (under 90 days of it) = no trade. STRONG's exits, never tuned
+  by the self-improvement engine. The reviewer agent downloads the hourly history once a day (public prices). Alert
+  `signal.calm` only when an earlier STRONG runs and this bot is free; otherwise the STRONG alert says "calm month".
+- **STRONG on the chart** (`engine/analysis/strongsignals.py`, `GET /market/strong-signals`): both strategies' signals
+  with entry, stop, exit, result and BUY / SELL / WAIT now. Jarvis: `strong_signals` (read).
+- **Alert text** (`engine/common/signaltext.py`): every signal's phone text is call, strategy, entry, stop, exit, why.
 - **Older-prices score** (`engine/analysis/longcheck.py`): the weekly tune-up also backtests each
   strategy's live settings on the prices before its window (`strategy_tuneups.base.older`, with the
   settings tested in `.tested`, size left out). `/strategies` returns it as `older`; the Strategies

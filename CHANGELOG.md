@@ -3,6 +3,23 @@
 ## [Unreleased]
 
 ### Added
+- **STRONG, calm month: a new paper bot** beside the STRONG one. It takes the STRONG ideas only while the last 28 days
+  were quieter than usual for the past year; on old prices the rule was not made from, that did better (+0.37R against
+  +0.19R a trade), promising, not proven (docs/strategies/calm_month.md). Off / Paper on Bot -> Ideas, which also says
+  whether the month is calm. Its hourly history is downloaded by itself. Migration 0087.
+- **STRONG signals on the chart** (new "Strong" switch, every chart and multi-chart): ⚡ arrow = STRONG, 💎 square = calm
+  month, each with BUY or SELL and the entry; a circle where it ended with the result; grey WAIT = held back. The one
+  running has lines for entry, stop, and where the stop starts to follow. Jarvis: `strong_signals` (read), "show strong
+  signals on the bitcoin chart".
+- **Alerts say what to do in plain words**: phone notices start with BUY, SELL or WAIT, then the strategy, entry, stop,
+  exit and why, in place of a list of raw fields. Mattermost cards name the strategy and the call on their first line.
+  A STRONG alert says when the month is calm; a calm-month idea while an earlier STRONG still runs is its own alert.
+
+### Fixed
+- Chart markers from before the first candle no longer pile up on the left edge.
+- Alerts of paper trades without a target showed a made-up take-profit far away; they now say the stop follows the price.
+
+### Added (learning)
 - `bash scripts/server.sh learn`: fills the exit scoreboard and the missed ideas at once instead of over hours, then
   prints one report (prices, alerts, paper bots, scoreboard, what was learned). No AI, no orders, no settings changed.
 - **Exit scoreboard** (Weekly review page): every idea of Confluence with room and the STRONG alerts, traded or not, is

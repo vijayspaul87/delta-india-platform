@@ -13,5 +13,6 @@ async def test_quality(api):
         "ob_zones_7m",
         "ob_bands",
         "conviction_4h",
+        "conviction_calm",
     ]
     assert (await api.c.get("/bot/quality?days=0")).status_code == 422

@@ -11,7 +11,7 @@ import { stepTextSize } from "./textSize";
 // Hindi and Kannada (in their scripts) are read through indic.ts into the same English words;
 // what Jarvis says back ("Opening …", "Did you mean …?") is in the owner's language (sayIn).
 
-export type Overlays = { trend?: boolean; zones?: boolean; va?: boolean; ob?: boolean; smc?: boolean; big?: boolean };
+export type Overlays = { trend?: boolean; zones?: boolean; va?: boolean; ob?: boolean; smc?: boolean; big?: boolean; strong?: boolean };
 
 export type Command =
   | {
@@ -35,6 +35,7 @@ export const OVERLAY_KEYS: Record<keyof Overlays, string> = {
   ob: "ta.chart.ob",
   smc: "ta.chart.smc",
   big: "ta.chart.big",
+  strong: "ta.chart.strong",
 };
 
 const RESOLUTIONS = ["1m", "3m", "5m", "7m", "10m", "15m", "30m", "1h", "2h", "4h", "1d"];
@@ -187,6 +188,7 @@ function readCommand(raw: string, strict: boolean): Command | null {
   const ob = wants(t, /(order ?blocks?|ob signals?)/);
   const smc = wants(t, /\b(smc|smart money|fair value gaps?|fvgs?|change of character|choch|break of structure|bos|liquidity sweeps?)\b/);
   const big = wants(t, /\b(big (orders?|buyers?|sellers?|trades?|players?)|large (orders?|buyers?|sellers?|trades?)|whales?|(order|buy|sell) walls?|walls?)\b/);
+  const strong = wants(t, /\b(strong (signals?|alerts?|calls?)|calm (month )?(signals?|alerts?|calls?))\b/);
   // "plot / draw trendlines": Jarvis draws its own lines (kept as drawings); "show trendlines"
   // or "auto trend": the chart's automatic lines
   const draw = !!trend && /\b(plot|draw|put|add|lagao|laga do|bana do|banao|mark)\b/.test(t) && !/auto ?trend/.test(t);
@@ -196,6 +198,7 @@ function readCommand(raw: string, strict: boolean): Command | null {
   if (ob !== undefined) overlays.ob = ob;
   if (smc !== undefined) overlays.smc = smc;
   if (big !== undefined) overlays.big = big;
+  if (strong !== undefined) overlays.strong = strong;
   const symbol = SYMBOLS.find(([re]) => re.test(t))?.[1] ?? null;
   const page = PAGES.find(([re]) => re.test(t));
 
@@ -218,7 +221,7 @@ export function chartCommand(c: { symbol: string; res: string | null; full: bool
     `Opening the ${name}${c.res ? ` ${c.res}` : ""} chart${c.full ? " full screen" : ""}`,
     ...(c.draw ? ["drawing trendlines"] : []),
     ...Object.entries(c.overlays).map(
-      ([k, on]) => `${on ? "with" : "without"} ${{ trend: "trendlines", zones: "zones", va: "value area", ob: "order blocks", smc: "smart money", big: "big orders" }[k]}`,
+      ([k, on]) => `${on ? "with" : "without"} ${{ trend: "trendlines", zones: "zones", va: "value area", ob: "order blocks", smc: "smart money", big: "big orders", strong: "strong signals" }[k]}`,
     ),
   ];
   return { kind: "chart", ...c, say: bits.join(", ") };
@@ -249,6 +252,7 @@ const LAYER_SAY: Record<keyof Overlays, { hi: string; kn: string }> = {
   ob: { hi: "ऑर्डर ब्लॉक", kn: "ಆರ್ಡರ್ ಬ್ಲಾಕ್" },
   smc: { hi: "स्मार्ट मनी", kn: "ಸ್ಮಾರ್ಟ್ ಮನಿ" },
   big: { hi: "बड़े ऑर्डर", kn: "ದೊಡ್ಡ ಆರ್ಡರ್" },
+  strong: { hi: "स्ट्रॉन्ग सिग्नल", kn: "ಸ್ಟ್ರಾಂಗ್ ಸಿಗ್ನಲ್" },
 };
 
 /** "hi" / "kn" for a speech language ("hi-IN"), else "en". */

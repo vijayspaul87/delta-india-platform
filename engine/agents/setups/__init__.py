@@ -48,6 +48,7 @@ from engine.common.trading.entryguard import entry_block, resolve_blocks
 from engine.common.trading.limits import LimitStore, live_environment
 from engine.common.trading.streams import ALERTS
 from engine.strategies.registry import (
+    CALM_STRATEGY,
     CONVICTION_STRATEGY,
     WIDE_STRATEGY,
 )
@@ -504,6 +505,27 @@ class SetupsAgent:
                 opened += 1
         return opened
 
+    async def calm_paper(self) -> int:
+        """Every STRONG idea of a calm month as a paper trade of `conviction_calm`, one open per
+        symbol: from the ideas and not from the alerts, because that is what was tested
+        (docs/strategies/calm_month.md). How many were opened."""
+        opened = 0
+        for r in await self.pool.fetch(
+            "SELECT symbol, side, entry, exits, extract(epoch FROM at)::bigint AS at"
+            " FROM exit_ideas e WHERE strategy = $2 AND calm"
+            " AND at > now() - make_interval(secs => $1) AND NOT EXISTS (SELECT 1"
+            " FROM bot_trades WHERE setup_id ="
+            " $3 || ':' || e.symbol || ':' || extract(epoch FROM e.at)::bigint) ORDER BY at",
+            float(CONVICTION_FRESH_S), CONVICTION_STRATEGY, CALM_STRATEGY,
+        ):  # fmt: skip
+            ex = json.loads(r["exits"]) if isinstance(r["exits"], str) else r["exits"]
+            far = far_target(r["side"], Decimal(str(r["entry"])))
+            s = {"side": r["side"], "entry": r["entry"], "stop": float(ex["stop0"]),
+                 "target_2r": float(far), "time": r["at"]}  # fmt: skip
+            if await self._paper_idea(CALM_STRATEGY, r["symbol"], s, ex):
+                opened += 1
+        return opened
+
     async def desk_paper(self, now: float | None = None) -> int:
         """Claude's own strategies (engine/analysis/ideadesk.py) at each candle's close: a paper
         trade with exactly the exits the idea was tested with. No AI needed. How many opened."""
@@ -617,6 +639,11 @@ class SetupsAgent:
             except Exception:
                 self.stats["errors"] += 1
                 log.exception("conviction paper check failed")
+            try:
+                await self.calm_paper()
+            except Exception:
+                self.stats["errors"] += 1
+                log.exception("calm-month paper check failed")
             try:
                 await self.desk_paper()
             except Exception:

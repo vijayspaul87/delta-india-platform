@@ -143,6 +143,7 @@ STRATEGY_NAMES = {
     "club_pullback": "Club: confluence after a deep pullback (2R)",
     "conviction": "STRONG alerts (old, 2R)",
     "conviction_4h": "STRONG alerts (4h, trailing)",
+    "conviction_calm": "STRONG, calm month (4h, trailing)",
 }
 
 # The confluence idea with a four times wider stop and a trail (engine/analysis/widestop.py)
@@ -154,6 +155,8 @@ KEPT = ("confluence_wide", "ob_zones_7m", "ob_bands")
 
 # STRONG conviction alerts paper-traded with their own record (engine/analysis/conviction.py)
 CONVICTION_STRATEGY = "conviction_4h"
+# the same ideas only in a calm month, its own paper record (engine/analysis/calm.py)
+CALM_STRATEGY = "conviction_calm"
 
 
 # Claude's own strategies from the idea desk (engine/analysis/ideadesk.py): ai_idea_<number>

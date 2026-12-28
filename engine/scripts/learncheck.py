@@ -14,8 +14,8 @@ import time
 from datetime import UTC, datetime
 from typing import Any
 
-from engine.analysis import alertlearn, evolve, ideareplay, scoreboard
-from engine.strategies.registry import strategy_name
+from engine.analysis import alertlearn, calm, evolve, ideareplay, scoreboard
+from engine.strategies.registry import CALM_STRATEGY, strategy_name
 
 SYMBOLS = ("BTCUSD", "XAUTUSD")
 FILL_S = 900  # the most time for the scoreboard; a second run goes on where this one stopped
@@ -63,7 +63,7 @@ async def checks(pool: Any, now: datetime | None = None) -> list[tuple[bool, str
         )  # fmt: skip
         out.append((r["ts"] is not None,
                     f"{name} sent: {r['n']} in 7 days, last {_ago(r['ts'], now)}"))  # fmt: skip
-    for s in evolve.BOTS:
+    for s in (*evolve.BOTS, CALM_STRATEGY):
         r = await pool.fetchrow(
             "SELECT s.state, s.paused, count(t.id) FILTER (WHERE t.opened_at > $2::timestamptz"
             " - interval '7 days')::int AS n, count(t.id) FILTER (WHERE t.closed_at IS NULL)::int"
@@ -74,6 +74,9 @@ async def checks(pool: Any, now: datetime | None = None) -> list[tuple[bool, str
         out.append((on, f"{strategy_name(s)}: " + (
             f"{r['n']} paper trades in 7 days, {r['open']} open, last {_ago(r['ts'], now)}" if on
             else "NOT trading on paper")))  # fmt: skip
+    for s in SYMBOLS:  # the calm-month bot needs the past year's hourly prices
+        m = await calm.state(pool, s, now)
+        out.append((m["calm"] is not None, f"{s} month: {calm.words(m)}"))
     ts = await pool.fetchval("SELECT max(ts) FROM alert_learning")
     out.append((ts is not None and (now - ts).total_seconds() < 2 * 86400,
                 f"alerts learned from their results: last {_ago(ts, now)}"))  # fmt: skip

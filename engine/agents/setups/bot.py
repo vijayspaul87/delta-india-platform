@@ -28,6 +28,7 @@ from engine.common.trading.models import Action, OrderIntent
 from engine.common.trading.streams import ALERTS, submit_intent
 from engine.strategies.registry import (
     AI_IDEA,
+    CALM_STRATEGY,
     CONVICTION_STRATEGY,
     WIDE_STRATEGY,
     strategy_name,
@@ -50,6 +51,7 @@ NOT_BOT = [
     "smc_60m",  # their history
     WIDE_STRATEGY,
     CONVICTION_STRATEGY,
+    CALM_STRATEGY,
     "autopilot",
     "jarvis",
     AI_IDEA + "%",  # read with LIKE; the other names match themselves

@@ -487,6 +487,19 @@ async def smc_route(
     return {**res, "record": await lab.smc_record(c.st.pool, sym, minutes)}
 
 
+@router.get("/market/strong-signals")
+async def strong_signals_route(
+    symbol: str = Query("BTCUSD", max_length=20),
+    days: int = Query(60, ge=1, le=365),
+    c: Ctx = Depends(ctx),  # noqa: B008
+) -> dict[str, Any]:
+    """STRONG and calm-month signals with entry, stop and exit, what is running now (BUY / SELL /
+    WAIT) and whether the month is calm (engine/analysis/strongsignals.py)."""
+    from engine.analysis import strongsignals
+
+    return await strongsignals.board(c.st.pool, symbol.upper(), days)
+
+
 @router.get("/market/ob-signals")
 async def ob_signals_route(
     symbol: str = Query("BTCUSD", max_length=20),

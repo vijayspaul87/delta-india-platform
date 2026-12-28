@@ -17,6 +17,7 @@ export const STRATEGY_NAMES: Record<string, string> = {
   club_pullback: "Club: confluence after a deep pullback (2R)",
   conviction: "STRONG alerts (old, 2R)",
   conviction_4h: "STRONG alerts (4h, trailing)",
+  conviction_calm: "STRONG, calm month (4h, trailing)",
   smc_15m: "Smart money 15m (2R)",
   smc_60m: "Smart money 1h (2R)",
   autopilot: "Autopilot (paper: BTC, gold)",

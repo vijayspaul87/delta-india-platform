@@ -24,7 +24,7 @@ from engine.common import jsonx
 from engine.strategies.registry import KEPT, strategy_name
 
 MEMBERS = KEPT
-WATCHED = ("conviction_4h",)  # its own paper record, shown beside the book
+WATCHED = ("conviction_4h", "conviction_calm")  # their own paper records, shown beside the book
 MIN_TRADES = 30  # fewer say nothing yet
 NOT_A_TRADE = ("refused", "cancelled", "expired")
 

@@ -22,7 +22,9 @@ that record: on "hold" the alert is not sent; the idea is still graded, with the
 takes too long, the alert goes out labelled "not reviewed by Claude". A MEDIUM (4)
 is graded only. Everything scored is graded (engine/analysis/verdict.py); the STRONG ones that are
 sent are also opened as paper trades (strategy `conviction_4h`, by the setups agent), so the owner
-can see over time whether the strong alerts make money. Nothing places orders, and
+can see over time whether the strong alerts make money. In a calm month (engine/analysis/calm.py) an
+alert says so, and the `conviction_calm` paper bot takes the idea; when a STRONG already runs but
+that bot is free, its idea goes out as its own alert (`signal.calm`). Nothing places orders, and
 nothing here limits the number of trades per day: quality comes from the score, not a quota.
 
 The sentiment line is plain English from the same data: who is crowded, what the trends say,
@@ -51,6 +53,7 @@ STRONG, MEDIUM = 5, 4
 CROWDED = 0.03  # % funding per 8h that counts as crowded
 CLAUDE_MIN_AGE_MIN = 30
 SOURCE = "signal.strong"
+CALM_KIND = "signal.calm"  # a calm-month idea while an earlier STRONG still runs
 STOP_ATR, TRAIL_ATR, TRAIL_AFTER_R = 1.5, 5.0, 1.0  # of the 4h chart
 HELD_H = 4  # an idea that was held back is looked at again after one 4h candle
 REVIEW_S = 90  # an alert does not wait longer than this for Claude
@@ -143,12 +146,16 @@ def score(report: Report, side: str, *, claude: str | None = None) -> Conviction
     return Conviction(report.symbol, side, s, parts, report.price, stop, atr)
 
 
+def trail_from(c: Conviction) -> float:
+    """The best price from which the stop moves past where it started."""
+    d = 1 if c.side == "buy" else -1
+    return c.entry + d * (TRAIL_ATR * c.atr - abs(c.entry - c.stop))
+
+
 def exit_words(c: Conviction, usd: tuple[float, int] | None = None) -> str:
     """The plan after the entry, for the card."""
-    risk = abs(c.entry - c.stop)
     d = 1 if c.side == "buy" else -1
-    # the trail passes the first stop only when the best price is this far ahead
-    moves = c.entry + d * (TRAIL_ATR * c.atr - risk)
+    moves = trail_from(c)
     size = f" At {usd[1]:,} lots the stop costs about ${usd[0]:,.0f}." if usd else ""
     return (f"no target. From {moves:,.1f} on, keep the stop {TRAIL_ATR * c.atr:,.0f} points"
             f" {'below the highest' if d > 0 else 'above the lowest'} price.{size} It can run for"
@@ -249,6 +256,17 @@ async def _review(reviewer: Reviewer | None, c: Conviction, market: str) -> tupl
     return verdict != "hold", f"{verdict}: {reason}"
 
 
+async def _calm_free(pool: Any, sym: str) -> bool:
+    """The calm-month paper bot is on and holds nothing on the symbol."""
+    from engine.strategies.registry import CALM_STRATEGY
+
+    return bool(await pool.fetchval(
+        "SELECT 1 FROM strategies s WHERE s.name = $1 AND s.state = 'paper' AND NOT s.paused"
+        " AND NOT EXISTS (SELECT 1 FROM bot_trades WHERE strategy = $1 AND symbol = $2"
+        "                 AND closed_at IS NULL)", CALM_STRATEGY, sym,
+    ))  # fmt: skip
+
+
 async def run(
     pool: Any, bus: Any, reports: dict[str, Report], alerts: str, reviewer: Reviewer | None = None
 ) -> list[Conviction]:
@@ -256,7 +274,7 @@ async def run(
     its record or Claude holds it (`reviewer`; None = Claude is off). One STRONG at a time per
     symbol: nothing new while the last one sent still runs."""
     from engine.agents.setups.bot import far_target
-    from engine.analysis import alertlearn, scoreboard, verdict
+    from engine.analysis import alertlearn, calm, scoreboard, verdict
     from engine.strategies.registry import CONVICTION_STRATEGY
 
     sent: list[Conviction] = []
@@ -267,25 +285,31 @@ async def run(
             c = score(rep, side, claude=claude)
             if c is None or not c.grade:
                 continue
+            quiet, calm_idea = None, False
             if c.grade == "STRONG":  # the exit scoreboard counts every one, sent or not
                 try:
-                    await scoreboard.add(pool, CONVICTION_STRATEGY, sym,
-                                         scoreboard.strong_key(datetime.now(UTC)), side,
-                                         float(c.entry), c.exits)  # fmt: skip
+                    quiet = (await calm.state(pool, sym))["calm"]
+                    free = bool(quiet) and await _calm_free(pool, sym)  # before its bot sees it
+                    new = await scoreboard.add(pool, CONVICTION_STRATEGY, sym,
+                                               scoreboard.strong_key(datetime.now(UTC)), side,
+                                               float(c.entry), c.exits, quiet)  # fmt: skip
+                    calm_idea = free and new
                 except Exception:
                     log.exception("scoreboard idea failed")
             recent = await pool.fetchval(
-                "SELECT 1 FROM market_calls WHERE source = $1 AND symbol = $2 AND exits IS NOT NULL"
+                "SELECT coalesce(review, '') LIKE 'hold:%' OR confidence = 'medium'"
+                " FROM market_calls WHERE source = $1 AND symbol = $2 AND exits IS NOT NULL"
                 " AND ((outcome IS NULL AND confidence = 'high'"  # one sent is still running
                 "       AND coalesce(review, '') NOT LIKE 'hold:%')"
                 "  OR (idea_side = $3 AND review LIKE 'hold:%'"
                 "      AND created_at > now() - make_interval(hours => $5))"
                 "  OR (idea_side = $3 AND $4 = 'medium' AND confidence = 'medium'"
-                "      AND outcome IS NULL)) LIMIT 1",
+                "      AND outcome IS NULL)) ORDER BY 1 DESC LIMIT 1",
                 SOURCE, sym, side, "high" if c.grade == "STRONG" else "medium", HELD_H,
             )  # fmt: skip
-            if recent:
-                continue
+            if recent or (recent is False and not calm_idea):
+                continue  # held or said lately, or one is running
+            again = recent is False  # one is running: only the calm-month bot takes this one
             word = "BUY" if side == "buy" else "SELL"
             v: dict[str, Any] = {"call": word, "idea_side": side, "agree": 0, "against": 0,
                                  "frames_n": 0,
@@ -295,6 +319,8 @@ async def run(
             aid = f"{sym}:{side}:{rep.price:.0f}:{c.grade}:{datetime.now(UTC):%Y%m%d%H%M}"
             title = (f"{'🟢' if side == 'buy' else '🔴'} {c.grade} {word} {sym} at "
                      f"{c.entry:,.1f} · score {c.score}/7")  # fmt: skip
+            if quiet:
+                title += " · 💎 calm month"
             market, send, review = sentiment(rep), False, None
             if c.grade == "STRONG":  # reviewed before it is saved: a crash loses no alert
                 bad = learned.why(SOURCE, sym, side)
@@ -306,18 +332,21 @@ async def run(
                 elif review.startswith(NOT_REVIEWED):
                     title += f" · {NOT_REVIEWED}"
             far = float(far_target(side, Decimal(str(c.entry))))
-            await verdict.save(pool, SOURCE, aid, sym, v, c.entry, c.stop, far, title, review,
-                               c.exits)  # fmt: skip
+            if not again:  # the STRONG record stays one at a time; the calm bot has its own
+                await verdict.save(pool, SOURCE, aid, sym, v, c.entry, c.stop, far, title, review,
+                                   c.exits)  # fmt: skip
             sent.append(c)
             if send:
-                await bus.publish_json(alerts, SOURCE, {
+                usd = await _cost(pool, c)
+                await bus.publish_json(alerts, CALM_KIND if again else SOURCE, {
                     "severity": "important", "agent": f"conviction:{aid}", "id": aid,
                     "title": title, "review": review, "verdict": v, "symbol": sym, "side": side,
                     "entry": c.entry, "stop": c.stop,
                     "risk_points": abs(c.entry - c.stop), "trend": _label(rep),
                     "value_area": None, "why": " · ".join(c.parts),
-                    "rules_say": market, "strategy": "conviction",
-                    "verdict_card": card(c, market, review or "", await _cost(pool, c)),
+                    "rules_say": market, "strategy": "conviction", "calm": quiet,
+                    "exit_plan": exit_words(c, usd), "trail_from": trail_from(c),
+                    "verdict_card": card(c, market, review or "", usd),
                 })  # fmt: skip
     return sent
 

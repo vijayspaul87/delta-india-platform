@@ -18,6 +18,7 @@ from engine.agents.setups.bot import Bot
 from engine.analysis import (
     alertlearn,
     botjourney,
+    calm,
     entrytags,
     ideadesk,
     ideareplay,
@@ -28,6 +29,7 @@ from engine.analysis import (
 from engine.analysis.entry import StrategyParams
 from engine.common.trading.streams import ALERTS
 from engine.strategies.registry import (
+    CALM_STRATEGY,
     CONVICTION_STRATEGY,
     WIDE_STRATEGY,
 )
@@ -141,7 +143,8 @@ async def set_bot_config(body: BotConfigBody, c: Ctx = Depends(ctx)) -> dict[str
     return {"changed": json.loads(json.dumps(changes, default=str))}
 
 
-IDEA_STRATEGY_NAMES = [WIDE_STRATEGY, CONVICTION_STRATEGY]  # the paper bots with a switch there
+# the paper bots with a switch there
+IDEA_STRATEGY_NAMES = [WIDE_STRATEGY, CONVICTION_STRATEGY, CALM_STRATEGY]
 
 
 @router.get("/bot/desk")
@@ -233,6 +236,7 @@ async def bot_ideas(
     return {
         "ideas": ideas,
         "strategies": states,
+        "months": {s: calm.words(await calm.state(c.st.pool, s)) for s in calm.SYMBOLS},
         "days": days,
         "missed": ideareplay.summary(every, days),
     }

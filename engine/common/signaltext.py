@@ -1,0 +1,115 @@
+"""What an alert says in plain text: the strategy, BUY / SELL / WAIT, entry, stop and exit. The body
+of the phone notice and of the alerts list in the app; the Mattermost card (mmformat.py) shows the
+same strategy and call."""
+
+from __future__ import annotations
+
+from typing import Any
+
+STRATEGY = {
+    "signal.ob": "OB zones (7m chart)",
+    "signal.near": "OB zones, near miss (one rule failed)",
+    "signal.reversal": "Trend reversal (30m)",
+    "signal.retest": "Retest of a missed idea",
+    "signal.zone": "Supply / demand zones (30m)",
+    "signal.failed": "False break (30m)",
+    "signal.confluence": "Confluence (30m)",
+    "signal.frvp": "FRVP POC retest",
+    "signal.claude": "Claude's signal",
+    "signal.strong": "STRONG alerts (4h, trailing)",
+    "signal.calm": "STRONG, calm month (4h, trailing)",
+}
+
+
+def strategy(kind: str, p: dict[str, Any]) -> str:
+    name = STRATEGY.get(kind, "")
+    if kind == "signal.claude" and p.get("strategy"):
+        return f"{name}, by {p['strategy']}"
+    if kind == "signal.strong" and p.get("calm"):
+        return f"{name} + calm month"
+    return name
+
+
+def call(kind: str, p: dict[str, Any]) -> str:
+    """BUY / SELL / WAIT; a broken zone is news about a level, so it waits for the retest."""
+    v = p.get("verdict")
+    if isinstance(v, dict) and v.get("call"):
+        return str(v["call"])
+    return "WAIT" if kind == "signal.zone" else "BUY" if p.get("side") == "buy" else "SELL"
+
+
+def no_target(entry: float, target: float) -> bool:
+    """The target stored for a trade that has none (bot.far_target)."""
+    return target >= entry * 5 or target <= entry / 5
+
+
+def _num(v: Any) -> float | None:
+    try:
+        return float(v) if v not in (None, "") else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _levels(entry: float | None, stop: float | None) -> list[str]:
+    out = [f"Entry: {entry:,.1f}"] if entry else []
+    if stop:
+        away = f" ({abs(entry - stop):,.1f} points away)" if entry else ""
+        out.append(f"Stop: {stop:,.1f}{away}")
+    return out
+
+
+def signal(kind: str, p: dict[str, Any]) -> str:
+    do, sym = call(kind, p), p.get("symbol", "")
+    side = "BUY" if p.get("side") == "buy" else "SELL"
+    v = p.get("verdict") if isinstance(p.get("verdict"), dict) else {}
+    out = [f"{do} {sym} now" if do != "WAIT" else f"WAIT on {sym}, no trade yet"]
+    out.append(f"Strategy: {strategy(kind, p)}")
+    if kind == "signal.zone":
+        return "\n".join([*out, f"Why: {p.get('why') or 'a zone was broken'}",
+                          "Next: an alert follows if the retest holds"])  # fmt: skip
+    if do == "WAIT":
+        out.append(f"Why wait: {(v or {}).get('why') or 'the timeframes do not agree'}")
+        out.append(f"If you still {side.lower()}:")
+    out += _levels(_num(p.get("entry")), _num(p.get("stop")))
+    t2, t4 = _num(p.get("target_2r")), _num(p.get("target_4r"))
+    if p.get("exit_plan"):
+        out.append(f"Exit: {p['exit_plan']}")
+    elif t2:
+        out.append(f"Exit: take profit at {t2:,.1f} (2R)"
+                   + (f", then {t4:,.1f} (4R)" if t4 else ""))  # fmt: skip
+    if p.get("why") and do != "WAIT":
+        out.append(f"Why: {p['why']}")
+    if p.get("review"):
+        out.append(f"Claude's review: {p['review']}")
+    return "\n".join(out)
+
+
+def bot(kind: str, p: dict[str, Any]) -> str:
+    """A bot's trade opened or closed."""
+    paper = str(p.get("mode") or "").lower() != "live"
+    side = "BUY" if p.get("side") == "buy" else "SELL"
+    entry = _num(p.get("entry"))
+    out = [f"{'PAPER ' if paper else 'LIVE '}{side} {p.get('symbol', '')}"
+           + (" (no real money)" if paper else ""), f"Strategy: {p['strategy_name']}"]  # fmt: skip
+    if kind == "bot.close":
+        x = _num(p.get("exit"))
+        out += [f"Entry: {entry:,.1f}"] if entry else []
+        out += [f"Exit: {x:,.1f} ({p.get('result', '')})"] if x else []
+        out += [f"Result: {p['pnl']} USD after fees"] if p.get("pnl") is not None else []
+        out += [str(p["note"])] if p.get("note") else []
+        return "\n".join(out)
+    out += _levels(entry, _num(p.get("stop_loss")))
+    tp = _num(p.get("take_profit"))
+    if tp and entry:
+        out.append("Exit: no target, the stop follows the price" if no_target(entry, tp)
+                   else f"Exit: take profit at {tp:,.1f}")  # fmt: skip
+    return "\n".join([*out, *([f"Risk: {p['risk']}"] if p.get("risk") else [])])
+
+
+def body(kind: str, p: dict[str, Any]) -> str | None:
+    """The text for a signal or a bot's trade; None for every other alert."""
+    if kind in STRATEGY and p.get("symbol"):
+        return signal(kind, p)
+    if kind in ("bot.open", "bot.close") and p.get("strategy_name"):
+        return bot(kind, p)
+    return None

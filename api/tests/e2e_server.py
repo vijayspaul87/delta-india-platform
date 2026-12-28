@@ -823,6 +823,25 @@ async def seed_learning(pool: asyncpg.Pool) -> None:
             )  # fmt: skip
             n += 1
     await alertlearn.run(pool)
+    # the chart's Strong layer: a STRONG buy that runs, one held back, a finished calm-month trade
+    for mins, side, px, review in ((150, "sell", 50100, "hold: price is stretched"),
+                                   (40, "buy", 50000, "send: trend and level agree")):  # fmt: skip
+        d = 1 if side == "buy" else -1
+        await pool.execute(
+            "INSERT INTO market_calls (created_at, source, alert_id, symbol, call, idea_side,"
+            " entry, stop, target, agree, against, frames, confidence, review, exits) VALUES (now()"
+            " - make_interval(mins => $1), 'signal.strong', $2, 'BTCUSD', $3, $4, $5, $6, $5, 3, 0,"
+            " 4, 'high', $7, $8::jsonb)",
+            mins, f"strong-{mins}", "BUY" if d > 0 else "SELL", side, px, px - d * 300, review,
+            json.dumps({"stop0": str(px - d * 300), "atr": "200", "mult": 5, "after_r": 1}),
+        )  # fmt: skip
+    await pool.execute(
+        "INSERT INTO bot_trades (mode, strategy, symbol, side, size, entry, stop_loss, take_profit,"
+        " risk_usd, setup_id, opened_at, filled_at, closed_at, exit_price, result, r_mult, pnl_usd,"
+        " trail) VALUES ('paper', 'conviction_calm', 'BTCUSD', 'buy', 20, 49900, 50050, 499000, 5,"
+        " 'e2e-calm', now() - interval '200 min', now() - interval '200 min', now() - interval"
+        ' \'100 min\', 50050, \'trail\', 0.5, 2.5, \'{"stop0": "49600", "atr": "200"}\')'
+    )
     await pool.execute("DELETE FROM exit_ideas")  # the exit scoreboard: 24 replayed ideas
     for i in range(24):
         runs = {
