@@ -517,7 +517,7 @@ async def test_lock_screen_pnl_updates_quietly_and_says_flat_once(pg_pool, monke
 
     def fake_push(self, info, payload, severity, ttl=3600):
         p = jsonx.loads(payload)
-        assert p["type"] == "pnl" and p["loud"] is loud[0] and severity == "pnl" and ttl == 300
+        assert p["type"] == "pnl" and p["loud"] is loud[0] and severity == "pnl" and ttl == 120
         if fail:
             raise TimeoutError
         sent.append((info["endpoint"], p["title"], p["body"]))
@@ -541,8 +541,8 @@ async def test_lock_screen_pnl_updates_quietly_and_says_flat_once(pg_pool, monke
     t[0], sent[:] = 301, []
     assert await tick() == 2
     by = {ep: (ti, bo) for ep, ti, bo in sent}
-    assert by[b] == ("Open P&L +$9.30", "BTC long +$12.40 · Gold short \u2212$3.10")
-    assert by[a] == ("▲ In profit", "BTC long ▲ · Gold short ▼")
+    assert by[b] == ("🟢 BTC +$12.40 · 🔴 Gold \u2212$3.10", "Total +$9.30 after fees")
+    assert by[a] == ("🟢 BTC · 🔴 Gold", "After fees")
     await pg_pool.execute("UPDATE positions SET unrealized_pnl = 20 WHERE symbol = 'BTCUSD'")
     t[0] = 400
     assert await tick() == 0  # changed, but under 5 min

@@ -451,7 +451,8 @@ button.small {
   font-size: calc(12px * var(--fs, 1));
   margin-right: 4px;
 }
-button.primary {
+button.primary,
+.button.primary {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--on-accent);

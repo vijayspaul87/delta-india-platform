@@ -25,6 +25,7 @@ MEDIA = {
     ".json": "application/json",
     ".txt": "text/plain",
     ".woff2": "font/woff2",
+    ".apk": "application/vnd.android.package-archive",
 }
 
 

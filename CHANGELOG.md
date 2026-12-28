@@ -23,6 +23,12 @@
   none made it better on 873 old trades (docs/strategies/strong_4h.md, section 6). The score stays as it is.
 
 ### Added
+- **Live P&L on the phone's lock screen, second by second** (a small Android app, `android/`, 25 KB): each open symbol and its
+  P&L after fees in green or red, only while a trade is open, also as a widget. It holds a key of its own that can read this
+  P&L and nothing else (Settings > Alerts > Live P&L app: connect, remove). Online only while the screen is on; a number
+  older than 12 seconds is taken away. Setup, with the one Cloudflare rule it needs: docs/phone-app.md. Migration 0089.
+- The lock-screen notification now reads the same: 🟢 / 🔴, symbol and P&L after fees, every minute (was: before fees, every
+  5 minutes). Jarvis (`lock_screen_pnl`) knows the connected phones.
 - **MACD pane on the chart** (new "MACD" switch, `MC` in the full screen's rail), like TradingView's CM_Ult_MacD: line green over
   / red under its signal, four-colour histogram, a dot at each cross once the candle has closed. On by default on a
   computer, off on phones and in multi-chart panels (each keeps its own choice). Information only: on old prices trading

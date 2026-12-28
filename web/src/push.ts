@@ -74,11 +74,31 @@ export function pnlLine(s: PnlState, at: (iso: string) => string): string {
   if (s.mode === "off") return "Off. Web Push alone does not show your P&L: choose what to show here.";
   if (s.error) return `The last one could not be sent (${s.error}).`;
   if (!s.sent_at) return "Sending the first one: it should show within half a minute.";
-  return `Last sent ${at(s.sent_at)}. ${s.open ? "Updates at most every 5 minutes." : "No open position now, so it stays quiet."}`;
+  return `Last sent ${at(s.sent_at)}. ${s.open ? "Updates every minute." : "No open position now, so it stays quiet."}`;
 }
 
 export async function setPnlMode(mode: PnlMode): Promise<void> {
   const sub = await currentSubscription();
   if (!sub) throw new Error("Turn on alerts on this device first.");
   await put("/push/pnl-ticker", { endpoint: sub.endpoint, mode });
+}
+
+/** A phone with the live P&L app (android/, api/routes/phones.py). */
+export interface Phone {
+  id: string;
+  name: string;
+  created_at: string;
+  last_seen_at: string | null;
+}
+
+/** "SM-S921B" / "CPH2581" from the browser's name of the phone, else "Android phone". */
+export function phoneName(ua: string): string {
+  const model = /Android [^;)]*; ([^;)]+)/.exec(ua)?.[1]?.replace(/ Build.*/, "").trim();
+  return model && model.length > 1 ? model.slice(0, 40) : "Android phone";
+}
+
+/** Opens the app with its key. The package is named, so no other app can catch the link. */
+export function pairLink(url: string, token: string): string {
+  const q = `u=${encodeURIComponent(url)}&t=${encodeURIComponent(token)}`;
+  return `intent://pair?${q}#Intent;scheme=tradearena-live;package=in.co.tradearena.live;end`;
 }

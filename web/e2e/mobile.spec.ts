@@ -949,3 +949,47 @@ test("Explain / Ask pop out of one small button on every page and tuck away agai
   await expect(page.getByRole("button", { name: "Kill switch" }).first()).toBeVisible();
   await expect(page.locator(".dock-btn")).toHaveCount(0);
 });
+
+test("live P&L app: connect the phone, its key reads the feed at once, remove ends it", async ({
+  page,
+  baseURL,
+}) => {
+  test.skip(test.info().project.name !== "android", "the app is for Android");
+  const errs = watchErrors(page);
+  await login(page);
+  await expireStepUp(page.request);
+  await page.goto("/app/settings/alerts");
+  const card = page.getByTestId("phone-app");
+  const apk = await page.request.get("/app/tradearena-live.apk");
+  expect(apk.headers()["content-type"]).toContain("android.package-archive");
+  expect((await apk.body()).subarray(0, 2).toString()).toBe("PK");
+  await card.getByRole("button", { name: "2. Connect this phone" }).click();
+  await answerStepUp(page);
+  const link = card.getByRole("link", { name: "3. Open it and connect" });
+  const href = (await link.getAttribute("href"))!;
+  expect(href).toContain("package=in.co.tradearena.live;end");
+  await expect(card.getByText("never connected yet")).toBeVisible();
+
+  // as the app does it: only the key, and the first line must come at once, not at the end
+  const key = new URLSearchParams(href.split("?")[1]!.split("#")[0]).get("t")!;
+  const stop = new AbortController();
+  const r = await fetch(`${baseURL}/inbound/phone/pnl`, {
+    headers: { authorization: `Bearer ${key}` },
+    signal: stop.signal,
+  });
+  expect(r.status).toBe(200);
+  const reader = r.body!.getReader();
+  const first = JSON.parse(new TextDecoder().decode((await reader.read()).value)) as {
+    rows: { n: string; p: number }[];
+  };
+  expect(Array.isArray(first.rows)).toBe(true);
+  stop.abort();
+
+  await card.getByRole("button", { name: "Remove" }).click();
+  await expect(card.getByRole("button", { name: "Remove" })).toHaveCount(0);
+  const gone = await fetch(`${baseURL}/inbound/phone/pnl`, {
+    headers: { authorization: `Bearer ${key}` },
+  });
+  expect(gone.status).toBe(401);
+  errs.check();
+});

@@ -34,6 +34,9 @@ import {
   type PnlState,
   pnlLine,
   setPnlMode,
+  pairLink,
+  type Phone,
+  phoneName,
   isStandalone,
   pushSupported,
 } from "../push";
@@ -400,6 +403,62 @@ function PnlLockScreen() {
   );
 }
 
+/** The small Android app that shows the P&L second by second on the lock screen (android/). */
+function PhoneApp() {
+  const phones = useQuery<Phone[]>("/phones");
+  const [link, setLink] = useState("");
+  const a = useAction();
+  const android = /Android/.test(navigator.userAgent);
+  const connect = () =>
+    void a.run(async () => {
+      const p = await post<{ url: string; token: string }>("/phones", { name: phoneName(navigator.userAgent) });
+      setLink(pairLink(p.url, p.token));
+      void phones.reload();
+    });
+  const remove = (id: string) =>
+    void a.run(async () => {
+      await del(`/phones/${id}`);
+      setLink("");
+      void phones.reload();
+    });
+  return (
+    <div data-testid="phone-app">
+      <h4>Live P&amp;L app (Android)</h4>
+      <p className="muted small">
+        Each open symbol and its P&amp;L after fees, green or red, every second
+        on the lock screen and as a widget. It can only read that, never trade.
+      </p>
+      {android ? (
+        <div className="row">
+          <a className="button" href="/app/tradearena-live.apk" download>
+            1. Get the app
+          </a>
+          {link ? (
+            <a className="button primary" href={link}>
+              3. Open it and connect
+            </a>
+          ) : (
+            <button disabled={a.busy} onClick={connect}>
+              2. Connect this phone
+            </button>
+          )}
+        </div>
+      ) : (
+        <p className="small">Open this page on the Android phone to set it up.</p>
+      )}
+      {(phones.data ?? []).map((p) => (
+        <p key={p.id} className="small">
+          <b>{p.name}</b>:{" "}
+          {p.last_seen_at ? `last connected ${time(p.last_seen_at)}` : "never connected yet"}{" "}
+          <button disabled={a.busy} onClick={() => remove(p.id)}>
+            Remove
+          </button>
+        </p>
+      ))}
+    </div>
+  );
+}
+
 function Alerts({ cfg }: { cfg: AppConfig }) {
   const [severity, setSeverity] = useState("");
   const history = useQuery<AlertRow[]>(
@@ -461,6 +520,7 @@ function Alerts({ cfg }: { cfg: AppConfig }) {
           history below.
         </p>
         {subscribed && <PnlLockScreen />}
+        <PhoneApp />
         <div className="row">
           <select
             aria-label="Test severity"

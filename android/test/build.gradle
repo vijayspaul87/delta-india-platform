@@ -1,0 +1,48 @@
+// The phone app's tests, on the JVM (Robolectric): cd android/test && gradle test
+// (needs ANDROID_HOME with platforms/android-34 and build-tools/36.0.0)
+plugins { id "java" }
+// Google's mirror of Maven Central: the central one often limits shared machines
+repositories { maven { url = "https://maven-central.storage-download.googleapis.com/maven2" }; google() }
+def jar = "${System.getenv('ANDROID_HOME')}/platforms/android-34/android.jar"
+def conf = layout.buildDirectory.dir("conf")
+def gen = layout.buildDirectory.dir("gen")
+def bt = "${System.getenv('ANDROID_HOME')}/build-tools/36.0.0"
+sourceSets {
+    main { java.srcDirs = ["../src", gen] }
+    test { java.srcDirs = ["src"]; resources.srcDirs = [conf] }
+}
+configurations { aars }
+// Robolectric asks for these two Android libraries: their classes, out of the .aar
+def unpacked = tasks.register("unpacked", Copy) {
+    configurations.aars.each { a -> from(zipTree(a)) { include "classes.jar"; rename { "${a.name}.jar" } } }
+    into layout.buildDirectory.dir("aars")
+}
+dependencies {
+    aars "androidx.test:monitor:1.7.2@aar"
+    aars "androidx.tracing:tracing:1.1.0@aar"
+    testRuntimeOnly files(layout.buildDirectory.files("aars/monitor-1.7.2.aar.jar", "aars/tracing-1.1.0.aar.jar")) { builtBy unpacked }
+    compileOnly files(jar)
+    testCompileOnly files(jar)
+    testImplementation "junit:junit:4.13.2"
+    testImplementation "org.robolectric:robolectric:4.14.1"
+    testRuntimeOnly files(jar)
+}
+def res = tasks.register("res") {
+    doLast {
+        def d = layout.buildDirectory.get().asFile
+        def c = conf.get().asFile; c.mkdirs(); gen.get().asFile.mkdirs()
+        exec { commandLine "$bt/aapt2", "compile", "--dir", file("../res"), "-o", "$d/res.zip" }
+        exec {
+            commandLine "$bt/aapt2", "link", "-o", "$d/res.apk", "-I", jar, "--manifest", file("../AndroidManifest.xml"),
+                "--java", gen.get().asFile, "--min-sdk-version", "26", "--target-sdk-version", "34", "$d/res.zip"
+        }
+        def p = new File(c, "com/android/tools/test_config.properties"); p.parentFile.mkdirs()
+        p.text = "android_merged_manifest=${file('../AndroidManifest.xml')}\nandroid_resource_apk=$d/res.apk\nandroid_custom_package=in.co.tradearena.live\n"
+    }
+}
+compileJava.dependsOn res
+processTestResources.dependsOn res
+test {
+    systemProperty "robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2"
+    systemProperties System.properties.subMap(["https.proxyHost", "https.proxyPort", "http.nonProxyHosts"])
+    testLogging { events "passed", "failed"; exceptionFormat "full" }; outputs.upToDateWhen { false } }

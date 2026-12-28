@@ -360,7 +360,7 @@ tool, and safe / propose actions by tier). For the features of 2026-12-20:
 | Time Machine, both sides (chart band) | `odds_both_sides` (stop / target points from the price now) | - | - |
 | SMC layer on charts (structure, fair value gaps, sweeps, buy / sell signals), its backtest | `smc` (symbol, minutes 1-240; adds the newest lab verdict); `backtest_results` (SMC rows); `playbook(smc_glossary)` (the ? Guide's words: BOS, CHoCH, FVG, sweeps, premium / discount, OB); screen command "show smart money / fvg / smc" (also Hindi / Kannada) turns the layer on or off | - (ideas only; nothing to undo) | - |
 | Bull vs bear debate (setup second opinions, the order card's Debate button) | `playbook(debate)`; the setup trigger asks for it; `POST /jarvis/debate`; `debates` (each chart debate, its verdict and what the price did; AGREE / DISAGREE accuracy) | - | - (advice only; never an order) |
-| Lock-screen P&L per phone (Settings > Alerts) | `lock_screen_pnl` | - | - (only the owner switches it) |
+| Lock-screen P&L per phone and the live P&L app's phones (Settings > Alerts) | `lock_screen_pnl` | - | - (only the owner switches it) |
 | Free brain (Jarvis page) | `learned_answers` | - | - |
 
 Undoing a stricter guard or a strategy pause loosens, so it asks for the step-up code. A

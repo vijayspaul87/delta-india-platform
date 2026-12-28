@@ -1421,20 +1421,28 @@ async def lock_screen_pnl(c: Ctx, a: dict[str, Any]) -> str:
         "SELECT pnl_ticker, count(*) AS n, max(pnl_sent_at) AS sent, max(pnl_error) AS error"
         " FROM push_subscriptions GROUP BY 1 ORDER BY 1"
     )
+    phones = await c.pool.fetch("SELECT name, last_seen_at FROM phones ORDER BY created_at")
+    app = "Live P&L phone app: " + (
+        ", ".join(
+            f"{p['name']} (last connected {p['last_seen_at']:%d %b %H:%M} UTC)"
+            if p["last_seen_at"] else f"{p['name']} (never connected yet)"
+            for p in phones
+        ) + "." if phones else "no phone connected (Settings > Alerts > Live P&L app)."
+    )  # fmt: skip
     if not rows:
-        return "No device has alerts on, so no lock-screen P&L."
+        return "No device has alerts on, so no lock-screen P&L notification. " + app
     names = {"off": "off", "sign": "profit / loss only", "amounts": "with amounts"}
     out = ["Lock-screen P&L by device: " + ", ".join(
         f"{r['n']} {names.get(r['pnl_ticker'], r['pnl_ticker'])}" for r in rows) + "."]  # fmt: skip
     if any(r["pnl_ticker"] != "off" for r in rows):
         title, body = text(await snapshot(c.pool), "amounts")
-        out.append(f"It reads now: {title} · {body} (a new one every 5 min while open).")
+        out.append(f"It reads now: {title} · {body} (a new one every minute while open).")
         for r in rows:
             if r["pnl_ticker"] != "off":
                 at = f"{r['sent']:%d %b %H:%M} UTC" if r["sent"] else "never yet"
                 bad = f", the last one failed: {r['error']}" if r["error"] else ""
                 out.append(f"Last sent ({names[r['pnl_ticker']]}): {at}{bad}.")
-    return " ".join(out) + " Only the owner changes it (Settings > Alerts, per phone)."
+    return " ".join([*out, app]) + " Only the owner changes it (Settings > Alerts, per phone)."
 
 
 async def learned_answers(c: Ctx, a: dict[str, Any]) -> str:
@@ -1972,7 +1980,8 @@ TOOLS: tuple[Tool, ...] = (
          " for 'how am I trading', coaching and before suggesting a guard.",
          _obj({"days": {"type": "integer", "minimum": 1, "maximum": 730}}), report_card),
     Tool("lock_screen_pnl", "read", "Which of the owner's phones show the P&L on the lock"
-         " screen (off / profit-loss only / with amounts) and what it reads now.", _obj(),
+         " screen (off / profit-loss only / with amounts), what it reads now, and the phones with"
+         " the live P&L app.", _obj(),
          lock_screen_pnl),
     Tool("learned_answers", "read", "The free brain: questions the app now answers without"
          " the AI (learned every night from your answers to the owner's questions, spoken or"

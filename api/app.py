@@ -135,6 +135,7 @@ def create_app(
         market,
         mattermost,
         news,
+        phones,
         price_alerts,
         push,
         review,
@@ -152,6 +153,7 @@ def create_app(
     app.include_router(data.router)
     app.include_router(stream.router)
     app.include_router(push.router)
+    app.include_router(phones.router)
     app.include_router(market.router)
     app.include_router(web.router)
     app.include_router(webhooks.router)

@@ -38,3 +38,5 @@ web/e2e/*.js
 web/*.config.js
 web/tsconfig.tsbuildinfo
 dump.rdb
+android/test/build/
+android/test/.gradle/

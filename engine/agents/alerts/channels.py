@@ -168,7 +168,7 @@ class WebPush:
     async def send_pnl(self, endpoint: str, title: str, body: str, loud: bool = False) -> bool:
         """The lock-screen P&L (pnlticker.py) to one device: silent (`loud`: with the
         phone's sound, once, when the owner asked for it), dropped if not delivered within
-        5 min. What became of it is kept for Settings > Alerts."""
+        2 min. What became of it is kept for Settings > Alerts."""
         error: str | None = None
         if not (self.s.vapid_private_key and self.s.vapid_public_key):
             error = NOT_CONFIGURED
@@ -184,7 +184,7 @@ class WebPush:
             ).decode()
             try:
                 await asyncio.to_thread(
-                    self._push, {"endpoint": endpoint, "keys": keys}, payload, "pnl", 300
+                    self._push, {"endpoint": endpoint, "keys": keys}, payload, "pnl", 120
                 )
             except Exception as e:
                 status = getattr(getattr(e, "response", None), "status_code", None)
