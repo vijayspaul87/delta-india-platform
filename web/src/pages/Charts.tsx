@@ -251,7 +251,7 @@ export const LAYER_NOTE: Record<string, string> = {
   Ideas:
     "OB ideas (7m): green ▲ BUY / red ▼ SELL = every strategy rule met, with entry, stop and 2R / 4R lines. Grey ● = a zone rejection the strategy skipped (reason shown). Blue REVERSAL = a 30m trend change. ★ BUY / SELL (6/8…) = the chart's indicators agree (30m checklist). Amber POC BUY / SELL = with the 4h trend, a pullback to the FRVP 1 POC rejected. Ideas only: your call, your risk.",
   Strong:
-    "The STRONG alerts, on 4h trends. ⚡ arrow = STRONG alerts; 💎 square = the same idea in a calm month (the last 28 days quieter than usual), its own paper bot. Each says BUY or SELL with the entry; ● EXIT = where it ended and its result in R; grey ● WAIT = held back. Lines for the one running: entry, stop, and from where the stop follows the price (there is no target). Being tested on paper, not proven.",
+    "The STRONG alerts: the 4h and the 1h trend agree. ⚡ arrow = STRONG alerts; 💎 square = the same idea in a calm month (the last 28 days quieter than usual), its own paper bot. Each says BUY or SELL with the entry; ● EXIT = where it ended and its result in R; grey ● WAIT = held back (often: the 1h does not agree yet). Lines for the one running: entry, stop, and from where the stop follows the price (there is no target). Being tested on paper, not proven.",
   Zones:
     "Supply (orange) and demand (blue) zones. Down trend → supply rejects price → SELL. Up trend → demand holds price → BUY. Closed through → the zone flips. All 8 cases: ? Guide.",
   "Value area":

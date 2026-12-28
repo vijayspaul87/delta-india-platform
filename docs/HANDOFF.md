@@ -50,6 +50,8 @@ Jarvis's own book stays paper until the owner turns it live.
 - STRONG, calm month (2026-12-28, engine/analysis/calm.py, `conviction_calm`, docs/strategies/calm_month.md): paper;
   judge at 30+ closed trades beside `conviction_4h`. Don't tune its window. Chart: "Strong" layer. Alert wording:
   engine/common/signaltext.py (a new signal kind needs a name there; a test checks).
+- STRONG needs 4h AND 1h (2026-12-28, `needs_1h`); else a WAIT. The 1h alone or as the base trend was tested and is worse:
+  docs/strategies/strong_4h.md sections 4-5, do not re-test on the same prices.
 - Exit scoreboard (2026-12-27, engine/analysis/scoreboard.py): shows, never decides. Don't let evolve.py use it.
 - Self-improvement (2026-12-27, engine/analysis/evolve.py): off until the owner turns it on; one test takes
   10 weeks to 6 months. Don't widen what it may try or loosen evolve_rules.py without a new walk over old prices.

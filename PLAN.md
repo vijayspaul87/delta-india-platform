@@ -300,7 +300,8 @@ class Strategy:
   `idea_desk` (read), `ask_idea_desk` (safe), `test_strategy_idea` (paper).
 - **Conviction score** (`engine/analysis/conviction.py`, reviewer agent every 10 min): both
   sides of each symbol scored out of 7 (4h trend required; 1h, 15m, key level, Claude's signal
-  within 30 min, funding not crowded against). 5+ STRONG: phone alert (`signal.strong`); 4 MEDIUM:
+  within 30 min, funding not crowded against). 5+ with the 1h trend = STRONG: phone alert
+  (`signal.strong`); 5+ without it = a WAIT alert (`needs_1h`: once per side in 4 h, graded, never traded, no Claude call); 4 MEDIUM:
   graded only. Exits from the 4h chart: stop 1.5 ATR, no target, from +1R a stop 5 ATR behind the best
   price (docs/strategies/strong_4h.md); graded with that trail for up to 60 days. One STRONG at a time
   per symbol; no daily cap. One whose record loses is held without asking Claude. Before a STRONG alert is sent, one Claude call (`ask_claude`: the market

@@ -15,6 +15,12 @@
   exit and why, in place of a list of raw fields. Mattermost cards name the strategy and the call on their first line.
   A STRONG alert says when the month is calm; a calm-month idea while an earlier STRONG still runs is its own alert.
 
+### Changed
+- **STRONG needs the 1h trend as well as the 4h.** When the score is high enough but the 1h is mixed or against it, the
+  alert, the chart and Jarvis say WAIT with the reason; the BUY or SELL goes out as soon as the 1h agrees. No paper bot
+  trades a WAIT; each is still graded, so the rule can be checked. Tested: signals from the 1h alone, or with the 1h as
+  the main trend, did worse than the 4h (docs/strategies/strong_4h.md, sections 4 and 5).
+
 ### Fixed
 - Chart markers from before the first candle no longer pile up on the left edge.
 - Alerts of paper trades without a target showed a made-up take-profit far away; they now say the stop follows the price.

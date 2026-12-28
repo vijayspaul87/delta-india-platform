@@ -182,3 +182,48 @@ async def test_a_losing_record_holds_the_alert_without_asking_claude(pg_pool, bu
     assert [d["symbol"] for _, k, d in await bus.read(ALERTS) if k == C.SOURCE] == ["XAUTUSD"]
     r = await pg_pool.fetchrow("SELECT review, title FROM market_calls WHERE symbol = 'BTCUSD'")
     assert r["review"] == "hold: it lost -0.40R a trade" and r["title"].endswith("its record")
+
+
+async def test_no_strong_while_the_1h_disagrees(pg_pool, bus):
+    """The 4h can be late: a WAIT that is never traded, and the BUY at once when the 1h agrees."""
+    from engine.agents.setups import SetupsAgent
+    from engine.agents.setups.bot import Bot
+    from engine.analysis import strongsignals
+    from engine.common import signaltext
+
+    asked = []
+
+    async def ok(c, _):
+        asked.append(c)
+        return "send", "fine"
+
+    await pg_pool.execute(
+        "INSERT INTO market_calls (source, alert_id, symbol, call, idea_side, entry, stop, target,"
+        " agree, against, frames, confidence, why, title) VALUES ('signal.claude', 'c3',"
+        " 'BTCUSD', 'BUY', 'buy', 100, 99, 102, 3, 0, 3, 'high', '', '')"
+    )  # fmt: skip
+    turned = {"BTCUSD": rep("BTCUSD", {"4h": 1, "1h": -1, "15m": 1})}
+    for _ in range(3):  # said once
+        await C.run(pg_pool, bus, turned, ALERTS, reviewer=ok)
+    ((kind, d),) = [(k, d) for _, k, d in await bus.read(ALERTS)]
+    assert d["verdict"]["call"] == "WAIT" and d["title"].startswith("⏸️ WAIT BTCUSD")
+    said = signaltext.body(kind, d)
+    assert said.startswith("WAIT on BTCUSD, no trade yet") and "the 1h points down" in said
+    assert asked == []  # a rule: no Claude call
+    assert await pg_pool.fetchval("SELECT count(*) FROM exit_ideas") == 0  # nor the calm bot's
+    agent = SetupsAgent(pg_pool, bus, [], "http://api/x", bot=Bot(pg_pool, bus))
+    assert await agent.conviction_paper() == 0
+    b = await strongsignals.board(pg_pool, "BTCUSD")
+    assert b["now"] == "WAIT" and b["signals"][0]["status"] == "held"
+    assert "1h points down" in b["signals"][0]["why"]
+    from engine.jarvis import tools as T
+
+    _, text, _ = await T.run_tool(T.Ctx(pg_pool, bus, None), "conviction_board", {})
+    assert "1h trend did not agree (graded only): 1" in text and "Held back by" not in text
+
+    agree = {"BTCUSD": rep("BTCUSD", {"4h": 1, "1h": 1, "15m": 1})}
+    await C.run(pg_pool, bus, agree, ALERTS, reviewer=ok)
+    last = [d for _, _, d in await bus.read(ALERTS)][-1]
+    assert last["verdict"]["call"] == "BUY" and len(asked) == 1
+    await C.run(pg_pool, bus, turned, ALERTS, reviewer=ok)  # one is running: no WAIT over it
+    assert len(await bus.read(ALERTS)) == 2

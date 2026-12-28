@@ -27,6 +27,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from engine.analysis import verdict
+from engine.analysis.conviction import H1_HOLD
 from engine.analysis.research import FILTER_KEYS, Rec, matches
 
 log = logging.getLogger(__name__)
@@ -142,8 +143,9 @@ async def worked_since(pool: Any) -> list[dict[str, Any]]:
         kind, _, sym = d["source"].partition(":")
         rows = await pool.fetch(
             "SELECT source, symbol, r, created_at, graded_at FROM market_calls WHERE source = $1"
-            " AND ($2 = '' OR symbol = $2) AND created_at > $3 AND r IS NOT NULL",
-            kind, sym, d["updated_at"],
+            " AND ($2 = '' OR symbol = $2) AND created_at > $3 AND r IS NOT NULL"
+            " AND coalesce(review, '') NOT LIKE $4 || '%'",  # a WAIT for the 1h is not its rule
+            kind, sym, d["updated_at"], H1_HOLD,
         )  # fmt: skip
         rs = [r["r"] for r in one_at_a_time(rows)]
         if len(rs) >= TRUST_N and statistics.fmean(rs) >= EARN_R:

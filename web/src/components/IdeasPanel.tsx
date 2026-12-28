@@ -64,7 +64,7 @@ export const IDEA_BOTS = [
   [
     "conviction_4h",
     "STRONG alerts",
-    "The STRONG alerts sent to your phone, traded on paper: stop from the 4h chart, then a trailing exit",
+    "The STRONG alerts sent to your phone (4h and 1h trend agree), traded on paper: stop from the 4h chart, then a trailing exit",
   ],
   [
     "conviction_calm",

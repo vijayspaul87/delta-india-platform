@@ -62,6 +62,22 @@ def test_grades_by_score():
     assert c.score == 4 and c.grade == "MEDIUM"
 
 
+def test_strong_needs_the_1h_too():
+    # 4h + 15m + level + Claude + funding = 6, but the 1h is not there: a WAIT with the reason
+    for side, d in (("buy", 1), ("sell", -1)):
+        near = {"support": 99.5} if d > 0 else {"resistance": 100.5}
+        mixed = C.score(rep({"4h": d, "1h": 0, "15m": d}, **near), side, claude=side)
+        assert mixed.score == 6 and mixed.needs_1h and "no clear trend" in mixed.wait_1h
+        against = C.score(rep({"4h": d, "1h": -d, "15m": d}, **near), side, claude=side)
+        assert against.needs_1h and f"points {'down' if d > 0 else 'up'}" in against.wait_1h
+        assert "WAIT" in C.card(against, "") and "STRONG" not in C.card(against, "")
+        assert C.score(rep({"4h": d, "15m": d}, **near), side, claude=side).needs_1h  # not known
+        agree = C.score(rep({"4h": d, "1h": d, "15m": d}, **near), side, claude=side)
+        assert agree.grade == "STRONG" and not agree.needs_1h
+    # a MEDIUM is only graded: no WAIT for it
+    assert not C.score(rep({"4h": 1, "1h": -1, "15m": 1}, support=50.0), "buy").needs_1h
+
+
 def test_crowded_funding_against_the_side_costs_a_point():
     # crowded longs paying: a buy loses the funding point (score 5 with the level point)
     up = C.score(rep({"4h": 1, "1h": 1, "15m": 1}, funding=0.05), "buy")

@@ -15,7 +15,11 @@ TRAIL_ATR x ATR(4h) behind the best price. With the 1h stop and 2R target it had
 score lost in every period tested; with these it earned in every one, not proven
 (docs/strategies/strong_4h.md). As tested, one at a time: no new STRONG on a symbol while one runs.
 
-STRONG (>= 5) is alerted to the phone unless its own record says it loses on the symbol
+STRONG (>= 5) also needs the 1h trend on its side, as in every trade that was tested. A score of 5
+without it (`needs_1h`) is a WAIT: alerted and shown as one, graded, never traded, and it does not
+delay the BUY / SELL once the 1h agrees (docs/strategies/strong_4h.md, sections 4 and 5).
+
+STRONG is alerted to the phone unless its own record says it loses on the symbol
 (engine/analysis/alertlearn.py), after one short review call to Claude (`ask_claude`), who sees
 that record: on "hold" the alert is not sent; the idea is still graded, with the reason stored
 (market_calls.review). Claude can only hold back, never add an alert; when it is off, fails or
@@ -58,6 +62,7 @@ STOP_ATR, TRAIL_ATR, TRAIL_AFTER_R = 1.5, 5.0, 1.0  # of the 4h chart
 HELD_H = 4  # an idea that was held back is looked at again after one 4h candle
 REVIEW_S = 90  # an alert does not wait longer than this for Claude
 NOT_REVIEWED = "not reviewed by Claude"
+H1_HOLD = "hold: the 1h"  # how market_calls.review starts for a WAIT on the 1h trend
 
 REVIEW_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -90,6 +95,7 @@ class Conviction:
     entry: float = 0.0
     stop: float = 0.0
     atr: float = 0.0  # of the 4h chart
+    h1: int | None = 1  # the 1h trend: 1 with the idea, 0 mixed, -1 against it, None not known
 
     @property
     def exits(self) -> dict[str, Any]:
@@ -99,7 +105,22 @@ class Conviction:
 
     @property
     def grade(self) -> str:
+        """By the score alone: a STRONG that `needs_1h` is a WAIT."""
         return "STRONG" if self.score >= STRONG else "MEDIUM" if self.score >= MEDIUM else ""
+
+    @property
+    def needs_1h(self) -> bool:
+        return self.score >= STRONG and self.h1 != 1
+
+    @property
+    def wait_1h(self) -> str:
+        """Why it waits, in words."""
+        up, down = ("up", "down") if self.side == "buy" else ("down", "up")
+        now = {0: "has no clear trend", -1: f"points {down}"}.get(self.h1 or 0, "")
+        if self.h1 is None:
+            now = "trend is not known"
+        return (f"the 1h {now} while the 4h trend is {up}; no {self.side} until the 1h turns {up}"
+                " too")  # fmt: skip
 
 
 def _label(report: Report) -> str:
@@ -124,7 +145,8 @@ def score(report: Report, side: str, *, claude: str | None = None) -> Conviction
         return None
     parts: list[str] = ["4h trend agrees (+2)"]
     s = 2
-    if _frame(report, "1h") == want:
+    h1 = _frame(report, "1h")
+    if h1 == want:
         s += 1
         parts.append("1h trend agrees (+1)")
     if _frame(report, "15m") == want:
@@ -143,7 +165,8 @@ def score(report: Report, side: str, *, claude: str | None = None) -> Conviction
         s += 1
         parts.append("funding not crowded against it (+1)")
     stop = report.price - want * STOP_ATR * atr
-    return Conviction(report.symbol, side, s, parts, report.price, stop, atr)
+    return Conviction(report.symbol, side, s, parts, report.price, stop, atr,
+                      None if h1 is None else h1 * want)  # fmt: skip
 
 
 def trail_from(c: Conviction) -> float:
@@ -286,7 +309,9 @@ async def run(
             if c is None or not c.grade:
                 continue
             quiet, calm_idea = None, False
-            if c.grade == "STRONG":  # the exit scoreboard counts every one, sent or not
+            if (
+                c.grade == "STRONG" and not c.needs_1h
+            ):  # the exit scoreboard counts every one, sent or not
                 try:
                     quiet = (await calm.state(pool, sym))["calm"]
                     free = bool(quiet) and await _calm_free(pool, sym)  # before its bot sees it
@@ -302,10 +327,13 @@ async def run(
                 " AND ((outcome IS NULL AND confidence = 'high'"  # one sent is still running
                 "       AND coalesce(review, '') NOT LIKE 'hold:%')"
                 "  OR (idea_side = $3 AND review LIKE 'hold:%'"
+                # a WAIT for the 1h is over as soon as the 1h agrees
+                "      AND ($6 OR review NOT LIKE $7 || '%')"
                 "      AND created_at > now() - make_interval(hours => $5))"
                 "  OR (idea_side = $3 AND $4 = 'medium' AND confidence = 'medium'"
                 "      AND outcome IS NULL)) ORDER BY 1 DESC LIMIT 1",
                 SOURCE, sym, side, "high" if c.grade == "STRONG" else "medium", HELD_H,
+                c.needs_1h or c.grade != "STRONG", H1_HOLD,
             )  # fmt: skip
             if recent or (recent is False and not calm_idea):
                 continue  # held or said lately, or one is running
@@ -324,9 +352,15 @@ async def run(
             market, send, review = sentiment(rep), False, None
             if c.grade == "STRONG":  # reviewed before it is saved: a crash loses no alert
                 bad = learned.why(SOURCE, sym, side)
-                send, review = (
-                    (False, f"hold: {bad}") if bad else await _review(reviewer, c, market)
-                )
+                if bad:
+                    send, review = False, f"hold: {bad}"
+                elif c.needs_1h:  # a rule, not an opinion: Claude is not asked
+                    send, review = True, f"hold: {c.wait_1h}"
+                    v |= {"call": "WAIT", "why": c.wait_1h}
+                    title = (f"⏸️ WAIT {sym} at {c.entry:,.1f} · the 1h is not with the 4h yet"
+                             f" · score {c.score}/7")  # fmt: skip
+                else:
+                    send, review = await _review(reviewer, c, market)
                 if not send:
                     title += " · held: its record" if bad else " · held by Claude"
                 elif review.startswith(NOT_REVIEWED):
@@ -340,7 +374,8 @@ async def run(
                 usd = await _cost(pool, c)
                 await bus.publish_json(alerts, CALM_KIND if again else SOURCE, {
                     "severity": "important", "agent": f"conviction:{aid}", "id": aid,
-                    "title": title, "review": review, "verdict": v, "symbol": sym, "side": side,
+                    "title": title, "review": None if c.needs_1h else review, "verdict": v,
+                    "symbol": sym, "side": side,
                     "entry": c.entry, "stop": c.stop,
                     "risk_points": abs(c.entry - c.stop), "trend": _label(rep),
                     "value_area": None, "why": " · ".join(c.parts),
@@ -363,6 +398,9 @@ def card(c: Conviction, market: str, review: str = "", usd: tuple[float, int] | 
     says, then Claude's review."""
     dot = "🟢" if c.side == "buy" else "🔴"
     head = f"### {dot} **{c.grade} {c.side.upper()}** · score {c.score} of 7"
+    if c.needs_1h:
+        head = f"### ⏸️ **WAIT** · no {c.side.upper()} yet · score {c.score} of 7\n{c.wait_1h}"
+        review = ""
     return (
         head
         + "\n"

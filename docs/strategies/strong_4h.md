@@ -57,7 +57,8 @@ A turn = the 1h and 15m trends (price, EMA 20, EMA 50 in order) both on the new 
 
 - A 1h turn against the 4h trend is not a signal, and leaving a STRONG on it gives most of the gain back.
 - In the replay the 1h agreed with every STRONG taken. The app's score can also reach 5 without the 1h
-  (4h 2, 15m 1, Claude 1, funding 1, level 1); that case was never tested.
+  (4h 2, 15m 1, Claude 1, funding 1, level 1); that case was never tested, so since
+  2026-12-28 it is a WAIT until the 1h agrees.
 - Random entries on the same side within a week, with the same exits, did as well as STRONG (+0.3R): the
   trend and the exits earn, not the exact moment.
 

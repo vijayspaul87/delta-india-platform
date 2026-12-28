@@ -575,7 +575,14 @@ async def conviction_board(c: Ctx, a: dict[str, Any]) -> str:
         f" 1.5 ATR of the 4h chart, then trailing, no target: most lose small, a few win big."
         f" STRONG graded: {len(strong)}, one at a time per symbol. Not proven."
     )
-    held = [r for r in rows if (r["review"] or "").startswith("hold")]
+    early = [r for r in rows if (r["review"] or "").startswith(conviction.H1_HOLD)]
+    if early:
+        done = [r["r"] for r in early if r["r"] is not None]
+        head += (
+            f" WAIT because the 1h trend did not agree (graded only): {len(early)},"
+            f" {len(done)} graded, {sum(done):+.1f}R (below zero = waiting was right)."
+        )
+    held = [r for r in rows if (r["review"] or "").startswith("hold") and r not in early]
     if held:  # was the veto right? the held ideas are graded like the others
         done = [r["r"] for r in held if r["r"] is not None]
         head += (
