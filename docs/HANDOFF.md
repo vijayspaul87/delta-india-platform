@@ -121,7 +121,7 @@ Jarvis's own book stays paper until the owner turns it live.
 
 ## Remind the owner (carried over; ask whether each is done, then drop it)
 
-1. After this deploy: Settings > Alerts on the phone -> "P&L on the lock screen"; in a few days
+1. Settings > Alerts on the phone -> "P&L on the lock screen" (fixed 28 Dec: high urgency, "Send it now", last send shown); in a few days
    check the Jarvis page's "Questions Jarvis answers free".
 2. `ta bybit-load` then `ta bybit-check` (both should say CLOSE); `ta tardis-check 2026-12-01`.
 3. `ta frvp-backtest` (and `90`) output; daily candles for BTCUSD and XAUTUSD so the regime

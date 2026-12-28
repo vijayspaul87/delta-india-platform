@@ -87,20 +87,24 @@ class PnlTicker(BaseModel):
 
 @router.get("/pnl-ticker")
 async def pnl_ticker_get(endpoint: str, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
-    """This device's lock-screen P&L choice (None: the device is not subscribed)."""
-    mode = await c.st.pool.fetchval(
-        "SELECT pnl_ticker FROM push_subscriptions WHERE endpoint = $1 AND user_id = $2",
+    """This device's lock-screen P&L choice (None: not subscribed) and the last one sent."""
+    r = await c.st.pool.fetchrow(
+        "SELECT pnl_ticker AS mode, pnl_sent_at AS sent_at, pnl_error AS error,"
+        " EXISTS (SELECT 1 FROM positions WHERE size <> 0) AS open"
+        " FROM push_subscriptions WHERE endpoint = $1 AND user_id = $2",
         endpoint,
         c.session.user.id,
     )
-    return {"mode": mode}
+    return dict(r) if r else {"mode": None}
 
 
 @router.put("/pnl-ticker")
 async def pnl_ticker_put(body: PnlTicker, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
-    """P&L on this phone's lock screen: off, profit / loss only, or with amounts."""
+    """P&L on this phone's lock screen: off, profit / loss only, or with amounts.
+    Saving it (again) sends one within seconds."""
     r = await c.st.pool.fetchval(
-        "UPDATE push_subscriptions SET pnl_ticker = $3 WHERE endpoint = $1 AND user_id = $2"
+        "UPDATE push_subscriptions SET pnl_ticker = $3, pnl_sent_at = NULL, pnl_error = NULL"
+        " WHERE endpoint = $1 AND user_id = $2"
         " RETURNING endpoint",
         str(body.endpoint),
         c.session.user.id,

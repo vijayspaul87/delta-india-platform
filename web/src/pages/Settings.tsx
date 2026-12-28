@@ -29,8 +29,10 @@ import {
   currentSubscription,
   disablePush,
   enablePush,
-  getPnlMode,
+  getPnl,
   type PnlMode,
+  type PnlState,
+  pnlLine,
   setPnlMode,
   isStandalone,
   pushSupported,
@@ -349,36 +351,44 @@ const ROUTING: [string, string, string][] = [
 /** P&L on this phone's lock screen: one quiet notification that updates itself every few
  * minutes while positions are open (off by default; amounts only if chosen). */
 function PnlLockScreen() {
-  const [mode, setMode] = useState<PnlMode | null>(null);
+  const [st, setSt] = useState<PnlState | null>(null);
   const a = useAction();
   useEffect(() => {
-    getPnlMode()
-      .then(setMode)
-      .catch(() => setMode(null));
+    const load = () => void getPnl().then(setSt, () => undefined);
+    load();
+    const t = setInterval(load, 5000);
+    return () => clearInterval(t);
   }, []);
-  if (mode === null) return null;
+  if (!st?.mode) return null;
+  const save = (m: PnlMode) =>
+    void a.run(async () => {
+      await setPnlMode(m);
+      setSt({ mode: m, open: st.open });
+      toast("ok", m === "off" ? "P&L off the lock screen" : "P&L on its way: lock the phone and look");
+    });
   return (
-    <div className="row" data-testid="pnl-lock">
-      <label>
-        P&amp;L on the lock screen{" "}
-        <select
-          aria-label="P&L on the lock screen"
-          value={mode}
-          disabled={a.busy}
-          onChange={(e) => {
-            const m = e.target.value as PnlMode;
-            void a.run(async () => {
-              await setPnlMode(m);
-              setMode(m);
-              toast("ok", m === "off" ? "P&L off the lock screen" : "P&L on the lock screen: updates every few minutes while positions are open");
-            });
-          }}
-        >
-          <option value="off">Off</option>
-          <option value="sign">Profit / loss only (no amounts)</option>
-          <option value="amounts">With amounts</option>
-        </select>
-      </label>
+    <div data-testid="pnl-lock">
+      <div className="row">
+        <label>
+          P&amp;L on the lock screen{" "}
+          <select
+            aria-label="P&L on the lock screen"
+            value={st.mode}
+            disabled={a.busy}
+            onChange={(e) => save(e.target.value as PnlMode)}
+          >
+            <option value="off">Off</option>
+            <option value="sign">Profit / loss only (no amounts)</option>
+            <option value="amounts">With amounts</option>
+          </select>
+        </label>
+        {st.mode !== "off" && (
+          <button disabled={a.busy} onClick={() => save(st.mode as PnlMode)}>
+            Send it now
+          </button>
+        )}
+      </div>
+      <p className={st.error ? "warn small" : "muted small"}>{pnlLine(st, time)}</p>
     </div>
   );
 }

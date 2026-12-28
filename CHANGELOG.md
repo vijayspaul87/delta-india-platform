@@ -3,6 +3,11 @@
 ## [Unreleased]
 
 ### Fixed
+- **P&L on the lock screen did not show on a locked phone.** It was sent at low urgency with a 5 minute life, which an
+  idle phone may hold back until it expires. It now goes at high urgency, the first one within seconds of choosing it
+  (also without a position), and Settings > Alerts says when the last one was sent or why it failed, with "Send it now".
+  A phone that says Web Push is on but that the server had dropped signs itself up again there. Jarvis
+  (`lock_screen_pnl`) tells the last send too. Migration 0088.
 - **False spikes no longer stay on the chart.** The exchange sometimes corrects a candle after it is published; the app
   copied each candle once and kept the old one. It now compares the last 3 days with Delta at every start and every hour
   and takes over what changed. A false low on 27 Dec had hidden a head and shoulders on the 7m chart, and such a candle

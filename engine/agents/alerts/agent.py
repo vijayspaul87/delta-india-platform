@@ -294,7 +294,7 @@ class AlertAgent:
             asyncio.create_task(self._every(60, self.bot_reports)),
             asyncio.create_task(self._every(3600, self.server_check)),
             asyncio.create_task(self._every(self.price_alert_s, self.price_alerts)),
-            asyncio.create_task(self._every(60, self.pnl_ticker)),
+            asyncio.create_task(self._every(15, self.pnl_ticker)),
         ]
         log.info("alert agent started")
         await self._stop.wait()

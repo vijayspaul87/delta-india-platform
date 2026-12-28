@@ -99,10 +99,15 @@ async def test_push_subscribe_and_test_alert(api, bus):
     assert await api.pool.fetchval("SELECT count(*) FROM push_subscriptions") == 1
     # P&L on this phone's lock screen: off until chosen, only for a subscribed device
     ep = sub["endpoint"]
-    assert (await api.req("GET", f"/push/pnl-ticker?endpoint={ep}")).json() == {"mode": "off"}
+    assert (await api.req("GET", f"/push/pnl-ticker?endpoint={ep}")).json()["mode"] == "off"
     r = await api.req("PUT", "/push/pnl-ticker", json={"endpoint": ep, "mode": "sign"})
     assert r.json() == {"mode": "sign"}
-    assert (await api.req("GET", f"/push/pnl-ticker?endpoint={ep}")).json() == {"mode": "sign"}
+    await api.pool.execute("UPDATE push_subscriptions SET pnl_sent_at = now(), pnl_error = 'x'")
+    st = (await api.req("GET", f"/push/pnl-ticker?endpoint={ep}")).json()
+    assert st["mode"] == "sign" and st["sent_at"] and st["error"] == "x" and st["open"] is False
+    await api.req("PUT", "/push/pnl-ticker", json={"endpoint": ep, "mode": "sign"})  # send it now
+    st = (await api.req("GET", f"/push/pnl-ticker?endpoint={ep}")).json()
+    assert st == {"mode": "sign", "sent_at": None, "error": None, "open": False}
     r = await api.req(
         "PUT",
         "/push/pnl-ticker",

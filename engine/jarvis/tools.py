@@ -1403,7 +1403,8 @@ async def lock_screen_pnl(c: Ctx, a: dict[str, Any]) -> str:
     from engine.agents.alerts.pnlticker import snapshot, text
 
     rows = await c.pool.fetch(
-        "SELECT pnl_ticker, count(*) AS n FROM push_subscriptions GROUP BY 1 ORDER BY 1"
+        "SELECT pnl_ticker, count(*) AS n, max(pnl_sent_at) AS sent, max(pnl_error) AS error"
+        " FROM push_subscriptions GROUP BY 1 ORDER BY 1"
     )
     if not rows:
         return "No device has alerts on, so no lock-screen P&L."
@@ -1413,6 +1414,11 @@ async def lock_screen_pnl(c: Ctx, a: dict[str, Any]) -> str:
     if any(r["pnl_ticker"] != "off" for r in rows):
         title, body = text(await snapshot(c.pool), "amounts")
         out.append(f"It reads now: {title} · {body} (updates at most every 5 min while open).")
+        for r in rows:
+            if r["pnl_ticker"] != "off":
+                at = f"{r['sent']:%d %b %H:%M} UTC" if r["sent"] else "never yet"
+                bad = f", the last one failed: {r['error']}" if r["error"] else ""
+                out.append(f"Last sent ({names[r['pnl_ticker']]}): {at}{bad}.")
     return " ".join(out) + " Only the owner changes it (Settings > Alerts, per phone)."
 
 

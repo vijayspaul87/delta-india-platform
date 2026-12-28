@@ -50,12 +50,31 @@ export async function disablePush(): Promise<string> {
 
 export type PnlMode = "off" | "sign" | "amounts";
 
-/** This device's lock-screen P&L choice (null: alerts are not on here). */
-export async function getPnlMode(): Promise<PnlMode | null> {
+export interface PnlState {
+  mode: PnlMode | null;
+  sent_at?: string | null;
+  error?: string | null;
+  open?: boolean;
+}
+
+/** This device's lock-screen P&L choice and the last one sent (null: alerts are not on here). */
+export async function getPnl(): Promise<PnlState | null> {
   const sub = await currentSubscription();
   if (!sub) return null;
-  const r = await get<{ mode: PnlMode | null }>(`/push/pnl-ticker?endpoint=${encodeURIComponent(sub.endpoint)}`);
-  return r.mode;
+  const ask = () => get<PnlState>(`/push/pnl-ticker?endpoint=${encodeURIComponent(sub.endpoint)}`);
+  const s = await ask();
+  if (s.mode) return s;
+  // on here, but the server no longer knows this device: tell it again
+  await post("/push/subscribe", sub.toJSON());
+  return ask();
+}
+
+/** What the owner reads under the choice: is it working, and if not, why. */
+export function pnlLine(s: PnlState, at: (iso: string) => string): string {
+  if (s.mode === "off") return "Off. Web Push alone does not show your P&L: choose what to show here.";
+  if (s.error) return `The last one could not be sent (${s.error}).`;
+  if (!s.sent_at) return "Sending the first one: it should show within half a minute.";
+  return `Last sent ${at(s.sent_at)}. ${s.open ? "Updates at most every 5 minutes." : "No open position now, so it stays quiet."}`;
 }
 
 export async function setPnlMode(mode: PnlMode): Promise<void> {

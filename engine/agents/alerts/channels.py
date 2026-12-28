@@ -165,35 +165,45 @@ class WebPush:
             return "sent"
         return f"sent {ok}/{len(subs)}" + (f"; error: {', '.join(errors)}" if errors else "")
 
-    async def send_pnl(self, mode: str, title: str, body: str) -> int:
-        """The lock-screen P&L (pnlticker.py) to the devices that chose `mode`: quiet, low
-        urgency, dropped if not delivered within 5 minutes. Returns how many got it."""
+    async def send_pnl(self, endpoint: str, title: str, body: str) -> bool:
+        """The lock-screen P&L (pnlticker.py) to one device: silent, dropped if not delivered
+        within 5 minutes. What became of it is kept for Settings > Alerts."""
+        error: str | None = None
         if not (self.s.vapid_private_key and self.s.vapid_public_key):
-            return 0
-        subs = await self.pool.fetch(
-            "SELECT endpoint, keys FROM push_subscriptions WHERE pnl_ticker = $1", mode
-        )
-        payload = jsonx.dumps({"type": "pnl", "title": title, "body": body}).decode()
-        ok = 0
-        for sub in subs:
-            keys = sub["keys"] if isinstance(sub["keys"], dict) else jsonx.loads(sub["keys"])
+            error = NOT_CONFIGURED
+        else:
+            raw = await self.pool.fetchval(
+                "SELECT keys FROM push_subscriptions WHERE endpoint = $1", endpoint
+            )
+            if raw is None:
+                return False
+            keys = raw if isinstance(raw, dict) else jsonx.loads(raw)
+            payload = jsonx.dumps({"type": "pnl", "title": title, "body": body}).decode()
             try:
                 await asyncio.to_thread(
-                    self._push, {"endpoint": sub["endpoint"], "keys": keys}, payload, "low", 300
+                    self._push, {"endpoint": endpoint, "keys": keys}, payload, "pnl", 300
                 )
-                ok += 1
             except Exception as e:
                 status = getattr(getattr(e, "response", None), "status_code", None)
                 if status in (404, 410):
                     await self.pool.execute(
-                        "DELETE FROM push_subscriptions WHERE endpoint = $1", sub["endpoint"]
+                        "DELETE FROM push_subscriptions WHERE endpoint = $1", endpoint
                     )
-        return ok
+                    return False
+                error = f"HTTP {status}" if status else type(e).__name__
+        await self.pool.execute(
+            "UPDATE push_subscriptions SET pnl_error = $2,"
+            " pnl_sent_at = CASE WHEN $2::text IS NULL THEN now() ELSE pnl_sent_at END"
+            " WHERE endpoint = $1",
+            endpoint,
+            error,
+        )
+        return error is None
 
     def _push(self, info: dict[str, Any], payload: str, severity: str, ttl: int = 3600) -> None:
         from pywebpush import webpush
 
-        urgency = {"critical": "high", "low": "low"}.get(severity, "normal")
+        urgency = {"critical": "high", "pnl": "high"}.get(severity, "normal")
         webpush(
             subscription_info=info,
             data=payload,

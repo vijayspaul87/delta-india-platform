@@ -4,7 +4,8 @@ Opt-in per device (push_subscriptions.pnl_ticker, Settings > Alerts): 'sign' sho
 in profit / in loss per position, 'amounts' shows the dollars. While positions are open the
 Alert agent sends an update at most every EVERY_S seconds when the text changed; when the last
 position closes it sends one "Flat" line and goes quiet. Same tag ("pnl") so each update
-replaces the last one, silent, low urgency, short TTL (an old P&L is never delivered late).
+replaces the last one, silent, short TTL (an old P&L is never delivered late). High urgency: a
+locked, idle phone may hold back anything less until the TTL is over, so it would never show.
 Read-only: it never touches orders.
 """
 
@@ -16,6 +17,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 EVERY_S = 300
+FLAT = "Flat: no open positions"
 NAMES = {"BTCUSD": "BTC", "XAUTUSD": "Gold"}
 MINUS = "\u2212"  # a real minus sign reads better on the lock screen
 
@@ -55,7 +57,7 @@ def text(s: Snap, mode: str) -> tuple[str, str]:
         parts.append(f"Today {_usd(s.today)}")
     total = sum(p for _s, _l, p in s.positions)
     if not s.positions:
-        title = "Flat: no open positions"
+        title = FLAT
     elif mode == "amounts":
         title = f"Open P&L {_usd(total)}"
     else:
@@ -64,35 +66,35 @@ def text(s: Snap, mode: str) -> tuple[str, str]:
 
 
 class Ticker:
-    """Decides when to send; `send(mode, title, body)` delivers to the devices in that mode."""
+    """Decides when to send; `send(endpoint, title, body)` delivers to one device. A device that
+    just chose it (nothing sent, no error yet) gets one at once, also without a position, so
+    the owner sees that it works."""
 
     def __init__(self, every_s: float = EVERY_S, clock: Any = None) -> None:
         self.every_s = every_s
         self.clock = clock or time.monotonic
-        self.last: dict[str, tuple[float, str]] = {}  # mode -> (sent at, text)
-        self.flat_sent: set[str] = set()
+        self.last: dict[str, tuple[float, str]] = {}  # endpoint -> (sent at, text)
 
     async def tick(self, pool: Any, send: Any) -> int:
         rows = await pool.fetch(
-            "SELECT DISTINCT pnl_ticker FROM push_subscriptions WHERE pnl_ticker <> 'off'"
+            "SELECT endpoint, pnl_ticker, pnl_sent_at IS NULL AND pnl_error IS NULL AS fresh"
+            " FROM push_subscriptions WHERE pnl_ticker <> 'off' ORDER BY endpoint"
         )
-        modes = [r["pnl_ticker"] for r in rows]
-        if not modes:
+        if not rows:
             return 0
         s = await snapshot(pool)
         now, sent = self.clock(), 0
-        for mode in modes:
-            title, body = text(s, mode)
-            if not s.positions:
-                if mode in self.flat_sent or mode not in self.last:
+        for r in rows:
+            ep = r["endpoint"]
+            title, body = text(s, r["pnl_ticker"])
+            words = f"{title}|{body}"
+            at, was = self.last.get(ep, (-1e18, ""))
+            if not r["fresh"]:
+                if not s.positions and (not was or was.startswith(FLAT)):
                     continue  # flat and already said so (or never had anything to say)
-                self.flat_sent.add(mode)
-            else:
-                self.flat_sent.discard(mode)
-                at, was = self.last.get(mode, (-1e18, ""))
-                if was == f"{title}|{body}" or now - at < self.every_s:
+                if s.positions and (was == words or now - at < self.every_s):
                     continue
-            await send(mode, title, body)
-            self.last[mode] = (now, f"{title}|{body}")
+            self.last[ep] = (now, words)
+            await send(ep, title, body)
             sent += 1
         return sent

@@ -494,16 +494,18 @@ async def test_price_alert_fires_once_when_mark_crosses(pg_pool, bus):
     assert len(ch["mattermost"].got) == 1
 
 
-async def test_lock_screen_pnl_updates_quietly_and_says_flat_once(pg_pool):
-    """Only phones that chose it; 'sign' never shows an amount; no repeat of the same text or
-    sooner than every 5 min; one "Flat" when the last position closes, then quiet."""
+async def test_lock_screen_pnl_updates_quietly_and_says_flat_once(pg_pool, monkeypatch):
+    """Only phones that chose it; 'sign' never shows an amount; one at once after choosing; no
+    repeat of the same text or sooner than every 5 min; one "Flat" when the last position
+    closes, then quiet; a failure is kept for the Settings page and tried again."""
+    from api.admin import vapid_keys
     from engine.agents.alerts.pnlticker import Ticker
 
+    a, b, off = "https://p.example/a", "https://p.example/b", "https://p.example/c"
     uid = await pg_pool.fetchval(
         "INSERT INTO users (username, totp_secret) VALUES ('u', 'x') RETURNING id"
     )
-    for ep, mode in (("https://p.example/a", "sign"), ("https://p.example/b", "amounts"),
-                     ("https://p.example/c", "off")):  # fmt: skip
+    for ep, mode in ((a, "sign"), (b, "amounts"), (off, "off")):
         await pg_pool.execute(
             "INSERT INTO push_subscriptions (endpoint, user_id, keys, pnl_ticker)"
             ' VALUES ($1, $2, \'{"p256dh": "a", "auth": "b"}\', $3)',
@@ -511,26 +513,59 @@ async def test_lock_screen_pnl_updates_quietly_and_says_flat_once(pg_pool):
         )  # fmt: skip
     t = [0.0]
     ticker = Ticker(every_s=300, clock=lambda: t[0])
-    sent = []
+    sent, fail = [], []
 
-    async def send(mode, title, body):
-        sent.append((mode, title, body))
+    def fake_push(self, info, payload, severity, ttl=3600):
+        p = jsonx.loads(payload)
+        assert p["type"] == "pnl" and severity == "pnl" and ttl == 300
+        if fail:
+            raise TimeoutError
+        sent.append((info["endpoint"], p["title"], p["body"]))
 
-    assert await ticker.tick(pg_pool, send) == 0  # flat from the start: nothing to say
+    monkeypatch.setattr(WebPush, "_push", fake_push)
+    priv, pub = vapid_keys()
+    push = WebPush(Settings(vapid_private_key=priv, vapid_public_key=pub), pg_pool)
+
+    async def tick():
+        return await ticker.tick(pg_pool, push.send_pnl)
+
+    assert await tick() == 2  # just chosen: one at once, flat or not
+    assert {x[1] for x in sent} == {"Flat: no open positions"}
+    assert await tick() == 0
+    assert await Ticker().tick(pg_pool, push.send_pnl) == 0  # nor after a restart
     await pg_pool.execute(
         "INSERT INTO positions (symbol, size, unrealized_pnl, raw) VALUES"
         " ('BTCUSD', 2, 12.4, '{}'), ('XAUTUSD', -1, -3.1, '{}')"
     )
-    assert await ticker.tick(pg_pool, send) == 2
-    by = {m: (ti, b) for m, ti, b in sent}
-    assert by["amounts"] == ("Open P&L +$9.30", "BTC long +$12.40 · Gold short \u2212$3.10")
-    assert by["sign"] == ("▲ In profit", "BTC long ▲ · Gold short ▼")
+    t[0], sent[:] = 301, []
+    assert await tick() == 2
+    by = {ep: (ti, bo) for ep, ti, bo in sent}
+    assert by[b] == ("Open P&L +$9.30", "BTC long +$12.40 · Gold short \u2212$3.10")
+    assert by[a] == ("▲ In profit", "BTC long ▲ · Gold short ▼")
     await pg_pool.execute("UPDATE positions SET unrealized_pnl = 20 WHERE symbol = 'BTCUSD'")
-    t[0] = 100
-    assert await ticker.tick(pg_pool, send) == 0  # changed, but under 5 min
     t[0] = 400
-    assert await ticker.tick(pg_pool, send) == 1  # 'sign' reads the same: only 'amounts'
+    assert await tick() == 0  # changed, but under 5 min
+    t[0] = 700
+    fail.append(1)
+    assert await tick() == 1  # 'sign' reads the same: only 'amounts'
+    q = "SELECT pnl_error FROM push_subscriptions WHERE endpoint = $1"
+    assert await pg_pool.fetchval(q, b) == "TimeoutError"
+    fail.clear()
+    await pg_pool.execute("UPDATE positions SET unrealized_pnl = 21 WHERE symbol = 'BTCUSD'")
+    t[0] = 1001
+    assert await tick() == 1 and await pg_pool.fetchval(q, b) is None
     await pg_pool.execute("UPDATE positions SET size = 0")
-    assert await ticker.tick(pg_pool, send) == 2
+    assert await tick() == 2
     assert sent[-1][1] == "Flat: no open positions"
-    assert await ticker.tick(pg_pool, send) == 0
+    assert await tick() == 0
+    assert await pg_pool.fetchval("SELECT pnl_sent_at FROM push_subscriptions WHERE endpoint=$1",
+                                  off) is None  # fmt: skip
+
+
+def test_a_locked_phone_gets_the_pnl_at_high_urgency(monkeypatch):
+    import pywebpush
+
+    got = {}
+    monkeypatch.setattr(pywebpush, "webpush", lambda **k: got.update(k))
+    WebPush(Settings(), None)._push({}, "{}", "pnl", 300)  # type: ignore[arg-type]
+    assert got["headers"] == {"Urgency": "high"} and got["ttl"] == 300
