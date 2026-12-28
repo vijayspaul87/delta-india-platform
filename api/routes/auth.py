@@ -221,8 +221,21 @@ async def refresh(
     st: AppState = Depends(state),  # noqa: B008
 ) -> dict[str, Any]:
     _check_origin(request, st)
-    rotated = await st.auth.refresh(request.cookies.get(REFRESH_COOKIE))
+    rt = request.cookies.get(REFRESH_COOKIE)
+    rotated = await st.auth.refresh(rt)
     if rotated is None:
+        if ended := await st.auth.ended_why(rt):
+            await audit(
+                st.pool,
+                f"user:{ended[0]}",
+                "auth.login_ended",
+                None,
+                details={
+                    "why": ended[1],
+                    "ip": client_ip(request, st.settings),
+                    "user_agent": request.headers.get("user-agent", "")[:200],
+                },
+            )
         _set_cookies(resp, st, None)
         raise HTTPException(401, {"error": "refresh_failed"})
     _set_cookies(resp, st, rotated)

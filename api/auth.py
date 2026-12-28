@@ -5,7 +5,8 @@
   logged-in session after a step-up.
 - Sessions: opaque random tokens; only their SHA-256 is stored. Idle timeout (1 h) and
   absolute lifetime (12 h). A separate refresh token (httpOnly cookie scoped to
-  /auth/refresh) is rotated on every use; reusing an old refresh token revokes the session.
+  /auth/refresh) is rotated on every use; reusing an old refresh token revokes the session
+  (unless the newer login was never used: its answer was lost on the way to the device).
 - Step-up: a fresh TOTP/passkey check, valid a few minutes, required for sensitive actions.
 - Devices: identified by a long-lived random httpOnly cookie; a login from a new device is
   reported as a critical alert.
@@ -444,7 +445,11 @@ class AuthStore:
         if now - r["created_at"] > timedelta(hours=self.s.api_session_max_h):
             return None
         if touch:
-            await self.pool.execute("UPDATE sessions SET last_seen = now() WHERE id = $1", r["id"])
+            # used: this login arrived, so older refresh tokens are no longer accepted
+            await self.pool.execute(
+                "UPDATE sessions SET last_seen = now(), unconfirmed_refresh = '{}' WHERE id = $1",
+                r["id"],
+            )
         user = User(r["user_id"], r["username"], r["has_totp"], r["disabled"])
         return Session(
             r["id"],
@@ -457,38 +462,67 @@ class AuthStore:
         )
 
     async def refresh(self, refresh_token: str | None) -> tuple[str, str] | None:
-        """Rotate: new session token + new refresh token. An old (already rotated) refresh
-        token revokes the whole session: someone replayed it."""
+        """Rotate: new session token + new refresh token. An old (already rotated) refresh token
+        revokes the whole session: someone replayed it. Except while the newer login was never
+        used: then its answer was lost (a phone that slept or lost its signal) and the same
+        device is trying again."""
         if not refresh_token:
             return None
         h = sha256(refresh_token)
+        async with self.pool.acquire() as conn, conn.transaction():
+            r = await conn.fetchrow(
+                "SELECT id, refresh_hash, refresh_expires_at, revoked_at, created_at"
+                " FROM sessions WHERE refresh_hash = $1 OR $1 = ANY(unconfirmed_refresh)"
+                " FOR UPDATE",
+                h,
+            )
+            if r is None:
+                await conn.execute(
+                    "UPDATE sessions SET revoked_at = now() WHERE $1 = ANY(old_refresh)"
+                    " AND revoked_at IS NULL",
+                    h,
+                )
+                return None
+            now = datetime.now(UTC)
+            if (
+                r["revoked_at"] is not None
+                or r["refresh_expires_at"] < now
+                or now - r["created_at"] > timedelta(hours=self.s.api_session_max_h)
+            ):
+                return None
+            token, new_refresh = new_token(), new_token()
+            # the present token coming back proves it arrived: only it is unconfirmed now
+            await conn.execute(
+                "UPDATE sessions SET id = $2, refresh_hash = $3, last_seen = now(),"
+                " old_refresh = array_append(old_refresh, $4), unconfirmed_refresh ="
+                " CASE WHEN $5 THEN ARRAY[$4] ELSE array_append(unconfirmed_refresh, $4) END"
+                " WHERE id = $1",
+                r["id"],
+                sha256(token),
+                sha256(new_refresh),
+                r["refresh_hash"],
+                r["refresh_hash"] == h,
+            )
+        return token, new_refresh
+
+    async def ended_why(self, refresh_token: str | None) -> tuple[str, str] | None:
+        """(user, why) for a login that could not be renewed, for the audit log."""
         r = await self.pool.fetchrow(
-            "SELECT id, refresh_expires_at, revoked_at, created_at FROM sessions"
-            " WHERE refresh_hash = $1",
-            h,
+            "SELECT u.username, s.refresh_hash = $1 AS current, s.revoked_at, s.created_at,"
+            " d.revoked AS device_revoked FROM sessions s JOIN users u ON u.id = s.user_id"
+            " LEFT JOIN devices d ON d.id = s.device_id"
+            " WHERE s.refresh_hash = $1 OR $1 = ANY(s.old_refresh)",
+            sha256(refresh_token or ""),
         )
         if r is None:
-            await self.pool.execute(
-                "UPDATE sessions SET revoked_at = now() WHERE $1 = ANY(old_refresh)", h
-            )
             return None
-        now = datetime.now(UTC)
-        if (
-            r["revoked_at"] is not None
-            or r["refresh_expires_at"] < now
-            or now - r["created_at"] > timedelta(hours=self.s.api_session_max_h)
-        ):
-            return None
-        token, new_refresh = new_token(), new_token()
-        await self.pool.execute(
-            "UPDATE sessions SET id = $2, refresh_hash = $3, last_seen = now(),"
-            " old_refresh = array_append(old_refresh, $4) WHERE id = $1",
-            r["id"],
-            sha256(token),
-            sha256(new_refresh),
-            h,
-        )
-        return token, new_refresh
+        if not r["current"]:
+            return r["username"], "an old login key was used again"
+        if r["device_revoked"]:
+            return r["username"], "the device was removed"
+        if r["revoked_at"] is not None:
+            return r["username"], "signed out or ended earlier"
+        return r["username"], f"the {self.s.api_session_max_h} h limit"
 
     async def mark_stepup(self, session: Session) -> None:
         await self.pool.execute("UPDATE sessions SET stepup_at = now() WHERE id = $1", session.id)

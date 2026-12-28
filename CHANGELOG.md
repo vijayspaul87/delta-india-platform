@@ -45,6 +45,11 @@
 - Jarvis: `missed_ideas` ("what did I miss"), answered without the AI.
 
 ### Fixed
+- **The phone no longer logs off early**: when it slept or lost its signal while the login was being renewed, the next try
+  used the old key and the server took it for a stolen login and ended it. That try now works until the renewed login has
+  been used; after that an old key ends the login as before. Still 1 hour without use locks, 12 hours at most. A "no" from
+  something between the phone and the server no longer shows the login screen either, and the audit log says why a login
+  ended (`auth.login_ended`). Migration 0086.
 - Recent ideas: a trade that Confluence with room took on paper was shown as "alert only".
 - On a chart, tapping Ask before the page had loaded its own Claude usage pill showed two of them.
 

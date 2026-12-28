@@ -101,7 +101,7 @@ export function App() {
           setBoot({ state: "in", me, cfg });
         })
         .catch((e: unknown) => {
-          if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
+          if (e instanceof ApiError && e.status === 401) {
             setBoot({ state: "out" });
             return;
           }

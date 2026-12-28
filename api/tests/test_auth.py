@@ -51,6 +51,13 @@ async def test_new_device_alert_once(api, bus):
     assert alerts.count("auth.new_device") == 1
 
 
+def put_cookie(api, name: str, value: str, path: str) -> None:
+    jar = api.c.cookies.jar
+    for c in [c for c in jar if c.name == name]:
+        jar.clear(c.domain, c.path, c.name)
+    api.c.cookies.set(name, value, domain="localhost.local", path=path)
+
+
 async def test_idle_timeout_and_logout(api):
     await api.create_user()
     await api.login()
@@ -71,15 +78,43 @@ async def test_refresh_rotates_and_reuse_revokes(api):
     r = await api.req("POST", "/auth/refresh")
     assert r.status_code == 200
     assert (await api.req("GET", "/auth/me")).status_code == 200
-    # replaying the old refresh token (stolen cookie) kills the session
-    new_rt = api.c.cookies.get("rt", path="/auth/refresh")
-    assert new_rt != old_rt
-    jar = api.c.cookies.jar
-    for c in [c for c in jar if c.name == "rt"]:
-        jar.clear(c.domain, c.path, c.name)
-    api.c.cookies.set("rt", old_rt, domain="localhost.local", path="/auth/refresh")
+    # the new login was used, so replaying the old refresh token (stolen cookie) kills the session
+    assert api.c.cookies.get("rt", path="/auth/refresh") != old_rt
+    put_cookie(api, "rt", old_rt, "/auth/refresh")
     assert (await api.req("POST", "/auth/refresh")).status_code == 401
     assert (await api.req("GET", "/auth/me")).status_code == 401
+    d = await api.pool.fetchval("SELECT details FROM audit_log WHERE action = 'auth.login_ended'")
+    assert "an old login key was used again" in str(d)
+
+
+async def test_a_renewal_whose_answer_was_lost_can_be_tried_again(api):
+    """A phone sleeps or loses its signal during a renewal: it still has the old cookies."""
+    await api.create_user()
+    await api.login()
+    first = api.c.cookies.get("rt", path="/auth/refresh")
+    sid = api.c.cookies.get("sid", path="/")
+    for _ in range(3):  # three answers in a row never arrive
+        assert (await api.req("POST", "/auth/refresh")).status_code == 200
+        lost = api.c.cookies.get("rt", path="/auth/refresh")
+        put_cookie(api, "rt", first, "/auth/refresh")
+        put_cookie(api, "sid", sid, "/")
+    assert (await api.req("GET", "/auth/me")).status_code == 401  # only the renewal is accepted
+    assert (await api.req("POST", "/auth/refresh")).status_code == 200
+    assert (await api.req("GET", "/auth/me")).status_code == 200
+    # that one arrived and was used: from now on an older token is a stolen one again
+    put_cookie(api, "rt", lost, "/auth/refresh")
+    assert (await api.req("POST", "/auth/refresh")).status_code == 401
+    assert (await api.req("GET", "/auth/me")).status_code == 401
+
+
+async def test_a_lost_renewal_does_not_outlive_the_limits(api):
+    await api.create_user()
+    await api.login()
+    first = api.c.cookies.get("rt", path="/auth/refresh")
+    assert (await api.req("POST", "/auth/refresh")).status_code == 200
+    put_cookie(api, "rt", first, "/auth/refresh")
+    await api.pool.execute("UPDATE sessions SET created_at = now() - interval '13 hours'")
+    assert (await api.req("POST", "/auth/refresh")).status_code == 401
 
 
 async def test_csrf_guards(api):

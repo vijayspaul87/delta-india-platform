@@ -709,7 +709,7 @@ docs/JARVIS.md.
 
 ## 6. Control API (FastAPI)
 
-- Auth: passkeys (WebAuthn) primary, TOTP fallback; short sessions (1 h idle, 12 h at most; owner, 2026-12-27; was 15 min); refresh tokens in httpOnly secure cookies.
+- Auth: passkeys (WebAuthn) primary, TOTP fallback; short sessions (1 h idle, 12 h at most; owner, 2026-12-27; was 15 min); refresh tokens in httpOnly secure cookies, rotated on use. A rotated token used again ends the login, unless the newer login was never used: then its answer was lost (a phone that slept) and the device may try again (2026-12-28).
 - **AI analyst** (owner's request, 2026-12-14): Mattermost `/ask` sends a read-only snapshot
   to the Claude API and posts the answer. No tools, no order path: the LLM can only produce
   text; the key is in the API container only. No LLM ever sits between a signal and an order.
