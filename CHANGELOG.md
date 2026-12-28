@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Fixed
+- **False spikes no longer stay on the chart.** The exchange sometimes corrects a candle after it is published; the app
+  copied each candle once and kept the old one. It now compares the last 3 days with Delta at every start and every hour
+  and takes over what changed. A false low on 27 Dec had hidden a head and shoulders on the 7m chart, and such a candle
+  also reaches the indicators and strategies.
+- FRVP names no longer print over each other when two of them have nearly the same POC.
+- The Patterns layer now says in the top left corner which pattern was found last, or that there is none; a click goes to it.
+
 ### Added
 - **Reversal patterns on the chart** (new "Patterns" switch, every timeframe, every chart and multi-chart): double and
   triple top / bottom (M / W), head and shoulders and inverse, rising and falling wedge. Drawn with the neckline, forming

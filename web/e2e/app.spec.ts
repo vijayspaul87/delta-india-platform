@@ -2060,7 +2060,11 @@ test("reversal patterns: an answer for every timeframe, with a switch", async ({
   expect(j.candles).toBeGreaterThan(100);
   const chip = page.getByTestId("chart-rail").getByRole("button", { name: /(Show|Hide) Patterns/ });
   await expect(chip).toHaveAttribute("aria-pressed", "true");
+  // the newest one in words (or that there is none), also when none is in view
+  const note = page.getByTestId("pattern-note");
+  await expect(note).toHaveText(/^(1m: |Patterns 1m: none lately)/);
   await chip.click();
+  await expect(note).toHaveCount(0);
   await chip.click();
   await expect(page.getByText(/Information, not a signal/)).toBeVisible();
   await chip.click();

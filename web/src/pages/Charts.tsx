@@ -82,6 +82,7 @@ import {
   patternDrawings,
   patternLines,
   patternMarkers,
+  patternNote,
   pickPatterns,
   type PatternBoard,
 } from "../patterns";
@@ -740,12 +741,14 @@ export function Charts({
     { pollMs: 60_000 },
   );
   // an answer for the timeframe before this one is not drawn on it
-  const pats = useMemo(() => {
+  const patAll = useMemo(() => {
     const d = patq.data;
     return showPat && d?.symbol === sym && d.minutes === (RES_MIN[res] ?? 1)
-      ? pickPatterns(d.patterns)
-      : [];
+      ? d.patterns
+      : null;
   }, [showPat, patq.data, sym, res]);
+  const pats = useMemo(() => pickPatterns(patAll ?? []), [patAll]);
+  const patNote = patAll && patternNote(patAll, res);
   const smcM = smcMinutes(RES_MIN[res] ?? 1);
   const smcq = useQuery<SmcData>(
     showSmc && smcM
@@ -1897,6 +1900,15 @@ export function Charts({
     if (!on)
       toast("ok", `${label}: ${LAYER_NOTE[label] ?? ""}`, 12_000, "layer-note");
   };
+  /** Scroll the chart so the candle at `time` is in the middle, at the zoom it has. */
+  const goTo = (time: number) => {
+    const ts = chart.current?.timeScale();
+    const now = ts?.getVisibleLogicalRange();
+    const i = view?.findIndex((b) => (b.time as number) >= time) ?? -1;
+    if (!ts || !now || i < 0) return;
+    const half = (now.to - now.from) / 2;
+    ts.setVisibleLogicalRange({ from: i - half, to: i + half });
+  };
   const pickTool = (t: Tool) => {
     setPending(null);
     setTool(tool === t ? "cursor" : t);
@@ -2677,21 +2689,44 @@ export function Charts({
           >
             Fit
           </button>
-          {showInd && t && (
-            <div className="indicator-table" data-testid="indicator-table">
-              <div>
-                Probability of up trend:{" "}
-                <b className={t.posterior > 0.5 ? "pos" : "muted"}>
-                  {(t.posterior * 100).toFixed(1)}%
-                </b>
-              </div>
-              <div>
-                Probability of down trend:{" "}
-                <b className={t.posterior < 0.5 ? "neg" : "muted"}>
-                  {((1 - t.posterior) * 100).toFixed(1)}%
-                </b>
-              </div>
-              {showTable && (
+          {((showInd && t) || patNote) && (
+            <div
+              className="indicator-table"
+              data-testid={showInd && t ? "indicator-table" : "chart-corner"}
+            >
+              {showInd && t && (
+                <>
+                  <div>
+                    Probability of up trend:{" "}
+                    <b className={t.posterior > 0.5 ? "pos" : "muted"}>
+                      {(t.posterior * 100).toFixed(1)}%
+                    </b>
+                  </div>
+                  <div>
+                    Probability of down trend:{" "}
+                    <b className={t.posterior < 0.5 ? "neg" : "muted"}>
+                      {((1 - t.posterior) * 100).toFixed(1)}%
+                    </b>
+                  </div>
+                </>
+              )}
+              {patNote &&
+                (patNote.time === null ? (
+                  <div className="muted" data-testid="pattern-note">
+                    {patNote.text}
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="pattern-note"
+                    data-testid="pattern-note"
+                    title="Go to it on the chart"
+                    onClick={() => goTo(patNote.time!)}
+                  >
+                    {patNote.text}
+                  </button>
+                ))}
+              {showInd && t && showTable && (
                 <table>
                   <thead>
                     <tr>

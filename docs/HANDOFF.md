@@ -22,6 +22,8 @@ Jarvis's own book stays paper until the owner turns it live.
 
 ## What is built (pointers, newest first)
 
+- Stored candles are compared with Delta's again for 72 h (market_data `recheck_candles`, at the start and hourly;
+  `candles_revised` in its health): Delta corrects candles after publishing them.
 - Reversal patterns on the chart (engine/analysis/chartpatterns.py, web/src/patterns.ts, layer "Patterns"): information
   only, tested no better than random (docs/strategies/chart_patterns.md). Don't make a bot or a score out of them.
 - The stopped bots' code is removed (PLAN §4.9, migration 0079: autopilot, pullback bot, MTF trend, OB

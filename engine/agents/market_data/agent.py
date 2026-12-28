@@ -78,6 +78,10 @@ class MarketDataConfig:
     # an immediate repair; a feed down longer than `feed_alert_after_s` raises an alert.
     repair_interval_s: float = 300.0
     repair_lookback_hours: int = 24
+    # the exchange corrects candles afterwards (a false spike taken out): the last
+    # `recheck_hours` are compared with REST at the start and every `recheck_interval_s`
+    recheck_interval_s: float = 3600.0
+    recheck_hours: int = 72
     watchdog_interval_s: float = 5.0
     clock_jump_s: float = 30.0
     feed_alert_after_s: float = 120.0
@@ -147,7 +151,7 @@ class MarketDataAgent:
         self.stats: dict[str, int] = {
             "book_resyncs": 0, "candle_mismatches": 0, "candles_missing": 0,
             "fill_seq_gaps": 0, "publish_errors": 0, "private_rest_errors": 0,
-            "candles_repaired": 0, "clock_jumps": 0,
+            "candles_repaired": 0, "candles_revised": 0, "clock_jumps": 0,
         }  # fmt: skip
         self.system_status = "unknown"
 
@@ -194,12 +198,14 @@ class MarketDataAgent:
             (cfg.product_refresh_interval_s, self._refresh_products),
             (cfg.health_interval_s, self._publish_health),
             (cfg.repair_interval_s, self.repair_gaps),
+            (cfg.recheck_interval_s, self.recheck_candles),
             (cfg.watchdog_interval_s, self._watchdog),
             (cfg.flow_interval_s, self.refresh_flow),
         ]
         tasks = [
             asyncio.create_task(self.public_ws.run(), name="ws_public"),
             asyncio.create_task(self.store.run_flusher(self._stop), name="flusher"),
+            asyncio.create_task(self._first_recheck(), name="recheck"),
             *(asyncio.create_task(self._every(i, fn)) for i, fn in periodic),
         ]
         if self.private_ws is not None:
@@ -493,6 +499,35 @@ class MarketDataAgent:
             self.stats["candles_repaired"] += added
             log.warning("missing candles repaired from REST", extra={"n": added})
         return added
+
+    async def _first_recheck(self) -> None:
+        try:
+            await self.recheck_candles()
+        except Exception:
+            log.exception("candle recheck failed")
+
+    async def recheck_candles(self) -> int:
+        """Compare the last `recheck_hours` of candles with REST and take over what the exchange
+        has changed since they were stored."""
+        now_s = int(self.clock.time())
+        changed = 0
+        for sym, res, is_mark in self._candle_series():
+            try:
+                r = await verify_and_repair(
+                    self.rest, self.store, sym, res, is_mark=is_mark, now_s=now_s,
+                    lookback=max(3, self.cfg.recheck_hours * 3600 // RES_SECONDS[res]),
+                )  # fmt: skip
+            except DeltaError as e:
+                log.error("candle recheck failed",
+                          extra={"symbol": sym, "res": res, "error": str(e)})  # fmt: skip
+                continue
+            n = r.revised + r.mismatched
+            if n:
+                log.warning("candles corrected from REST",
+                            extra={"symbol": sym, "res": res, "mark": is_mark, "n": n})  # fmt: skip
+            changed += n
+        self.stats["candles_revised"] += changed
+        return changed
 
     async def _watchdog(self) -> None:
         """Sleep/stall detection and feed-down alerts."""

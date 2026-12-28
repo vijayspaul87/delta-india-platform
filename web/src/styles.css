@@ -949,6 +949,23 @@ legend {
   font-size: calc(12px * var(--fs, 1));
   pointer-events: none;
 }
+.indicator-table .pattern-note {
+  display: block;
+  min-height: 0;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  text-transform: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: underline dotted;
+  cursor: pointer;
+  pointer-events: auto;
+}
 .indicator-table table {
   margin-top: 4px;
 }
@@ -979,6 +996,7 @@ legend {
   }
   .indicator-table {
     padding: 4px 8px;
+    max-width: 216px; /* clear of the Fit button */
   }
 }
 .strategy-desc {

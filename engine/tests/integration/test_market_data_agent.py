@@ -4,6 +4,7 @@ import asyncio
 import json
 import time
 from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 
 import httpx
@@ -310,6 +311,29 @@ def make_agent(pg_pool, bus, clock=None):
     rest = DeltaClient(REST)
     kw = {"clock": clock} if clock else {}
     return MarketDataAgent(cfg, rest=rest, store=MarketDataStore(pg_pool), bus=bus, **kw), rest
+
+
+async def test_a_candle_the_exchange_corrected_is_taken_over(pg_pool, bus, rest_mock):
+    """A false spike stored from REST, gone from REST since: older than the 3-minute check."""
+    agent, rest = make_agent(pg_pool, bus)
+    try:
+        await agent.repair_gaps()
+        old = await pg_pool.fetchrow("SELECT ts, low FROM candles ORDER BY ts OFFSET 10 LIMIT 1")
+        await pg_pool.execute("UPDATE candles SET low = 0.1 WHERE ts = $1", old["ts"])
+        stamps = "SELECT count(*) FROM candles WHERE updated_at > $1"
+        before = await pg_pool.fetchval("SELECT max(updated_at) FROM candles")
+        await agent._verify_candles()
+        assert await pg_pool.fetchval("SELECT min(low) FROM candles") == Decimal(
+            "0.1"
+        )  # not seen by it
+        agent.cfg.recheck_hours = 1
+        assert await agent.recheck_candles() == 1
+        now = await pg_pool.fetchval("SELECT low FROM candles WHERE ts = $1", old["ts"])
+        assert now == old["low"] and agent.health()["candles_revised"] == 1
+        assert await pg_pool.fetchval(stamps, before) <= 7  # the others are not written again
+        assert await agent.recheck_candles() == 0
+    finally:
+        await rest.aclose()
 
 
 async def test_repair_fills_every_missing_candle_from_rest(pg_pool, bus, rest_mock):

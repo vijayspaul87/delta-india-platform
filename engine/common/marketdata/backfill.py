@@ -85,6 +85,7 @@ class VerifyResult:
     checked: int = 0
     missing_in_db: int = 0
     mismatched: int = 0
+    revised: int = 0  # stored from REST earlier, and the exchange has changed it since
 
 
 def _same(db_row: dict[str, Any], rest_row: dict[str, Any]) -> bool:
@@ -122,14 +123,20 @@ async def verify_and_repair(
         for r in await store.candles_between(symbol, resolution, start, last + res, is_mark=is_mark)
     }
     out = VerifyResult()
+    write = []
     for r in rest_rows:
         out.checked += 1
         d = db_rows.get(int(r["time"]))
         if d is None:
             out.missing_in_db += 1
-        elif d["source"] != "rest" and not _same(d, r):
+        elif d["source"] == "rest":
+            if _same(d, r):
+                continue
+            out.revised += 1
+        elif not _same(d, r):
             out.mismatched += 1
+        write.append(r)
     await store.upsert_candles(
-        [candle_from_rest(symbol, resolution, r, is_mark) for r in rest_rows], "rest"
+        [candle_from_rest(symbol, resolution, r, is_mark) for r in write], "rest"
     )
     return out

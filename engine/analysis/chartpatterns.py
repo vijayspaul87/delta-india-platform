@@ -37,6 +37,7 @@ BUFFER = 0.2  # x ATR, the stop beyond the last turning point
 WARMUP = 60
 CANDLES = 1500  # read for the chart
 KEEP_S = 20
+KEEP_MAX_S = 600  # stored candles can be corrected afterwards
 FEE = 0.0005 * 1.18 * 2 + 0.0001  # both ways with GST, and a little slippage
 RECORD = Path(__file__).with_name("chart_patterns.json")
 
@@ -288,11 +289,13 @@ def rows(b: Sequence[Bar], symbol: str, minutes: int) -> list[dict[str, Any]]:
 
 async def board(pool: Any, symbol: str, minutes: int) -> dict[str, Any]:
     """The patterns of one chart. Only a closed candle can change them, so an answer is kept until
-    the next one closes (and KEEP_S while that candle is still being written)."""
+    the next one closes (at most KEEP_MAX_S; KEEP_S while that candle is still being written)."""
     key, sec = (symbol, minutes), minutes * 60
     hit = _CACHE.get(key)
-    if hit and (time.time() < hit[2] or time.monotonic() - hit[0] < KEEP_S):
-        return hit[1]
+    if hit:
+        age = time.monotonic() - hit[0]
+        if age < KEEP_S or (age < KEEP_MAX_S and time.time() < hit[2]):
+            return hit[1]
     b = await candles(pool, symbol, minutes)
     res = {"symbol": symbol, "minutes": minutes, "candles": len(b),
            "patterns": rows(b, symbol, minutes)}  # fmt: skip

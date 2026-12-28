@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { patternDrawings, patternLines, patternMarkers, pickPatterns, type Pattern } from "./patterns";
+import { patternDrawings, patternLines, patternMarkers, patternNote, pickPatterns, type Pattern } from "./patterns";
 
 const pat = (p: Partial<Pattern>): Pattern => ({
   kind: "double_top", name: "Double top (M)", side: "sell", status: "running", time: 1000, entry: 97,
@@ -47,6 +47,13 @@ describe("reversal patterns on the chart", () => {
     expect(patternLines([pat({ status: "stop" })])).toEqual([]);
     expect(patternLines([pat({})]).map((l) => [l.price, l.title])).toEqual([[85, "pattern target"], [111, "pattern wrong"]]);
     expect(patternLines([pat({}), pat({ status: "forming" })]).map((l) => l.title)).toEqual(["needs a close below 98"]);
+  });
+
+  it("says the newest one in words, or that there is none", () => {
+    expect(patternNote([], "7m")).toEqual({ text: "Patterns 7m: none lately", time: null });
+    const n = patternNote([pat({ time: 2000, status: "target" }), pat({})], "7m");
+    expect(n.time).toBe(2000);
+    expect(n.text).toMatch(/^7m: ↓ Double top \(M\) ✓ target · 1 Jan/);
   });
 
   it("keeps the newest three that do not lie over each other", () => {

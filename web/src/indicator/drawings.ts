@@ -201,6 +201,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
   private candles: OHLCV[] = [];
   /** 30m candles for finding the swings (any chart timeframe); the chart's own until loaded */
   private swingBars: OHLCV[] = [];
+  private names: (() => void)[] = []; // printed after every shape, so no band covers a name
   private labels = true; // text labels on drawings (the "Labels" chip)
   private profiles = new Map<string, Profile | null>();
   private chart: IChartApi | null = null;
@@ -400,6 +401,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
       const vr = scope.verticalPixelRatio;
       const tr = vr * textScale(); // the names grow with the text size
       const W = scope.bitmapSize.width;
+      this.names = [];
       for (const d of all) {
         const a = this.toPoint(d.a);
         const b = d.b ? this.toPoint(d.b) : null;
@@ -409,7 +411,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
         if (d.kind === "frvp") {
           if (!b) continue;
           ctx.globalAlpha = d.broken && !sel ? 0.55 : 1;
-          this.paintProfile(ctx, d, a, b, hr, vr, W, sel);
+          this.paintProfile(ctx, d, a, b, hr, vr, W, scope.bitmapSize.height, sel);
           ctx.globalAlpha = 1;
           continue;
         }
@@ -482,6 +484,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
         }
       }
       ctx.setLineDash([]);
+      this.names.forEach((print) => print());
     });
   }
 
@@ -495,6 +498,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     hr: number,
     vr: number,
     W: number,
+    H: number,
     sel: boolean,
   ): void {
     const tr = vr * textScale();
@@ -510,6 +514,18 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     const yTop = Y(pr.top);
     const yBot = Y(pr.bottom);
     if (yTop === null || yBot === null) return;
+    // a name at the first free place ([left, baseline]), never on top of another
+    const put = (text: string, size: number, at: [number, number][]) => {
+      const spots = at.map(([x, y]): [number, number] => [x, y - size * tr]);
+      const free = this.slots.place(spots, ctx.measureText(text).width, (size + 3) * tr, W, H);
+      if (!free) return;
+      const { font, fillStyle } = ctx;
+      this.names.push(() => {
+        ctx.font = font;
+        ctx.fillStyle = fillStyle;
+        solid(ctx, text, free[0], free[1] + size * tr);
+      });
+    };
     ctx.fillStyle = alpha(d.color, sel ? 0.1 : 0.06);
     ctx.fillRect(x1, yTop, x2 - x1, yBot - yTop);
     // low-volume gaps (yellow), from the range to the right edge
@@ -527,7 +543,8 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
         ctx.font = `bold ${Math.round(10 * tr)}px system-ui, sans-serif`;
         const tw = ctx.measureText(d.name).width;
         ctx.fillStyle = "rgba(161, 98, 7, 1)";
-        solid(ctx, d.name, Math.max(x1 + 4 * hr, W - tw - 96 * hr), (gy1 + gy2) / 2 + 4 * tr);
+        const gx = Math.max(x1 + 4 * hr, W - tw - 96 * hr);
+        put(d.name, 10, [0, 1, 2, 3].map((i) => [gx - i * (tw + 10 * hr), (gy1 + gy2) / 2 + 4 * tr]));
       }
     }
     // the histogram: up volume (teal) then down volume (red), up to 35 % of the range
@@ -560,14 +577,17 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
       if (!this.labels) return;
       ctx.font = `${Math.round(10 * tr)}px system-ui, sans-serif`;
       ctx.fillStyle = ctx.strokeStyle;
-      solid(ctx, label, x2 + 4 * hr, y + 3 * tr);
+      // beside the line's end; two lines at nearly the same price: above, then below each other
+      const right = Math.min(x2 + 4 * hr, W - ctx.measureText(label).width - 96 * hr);
+      const beside = right >= x2 ? [3] : []; // no room beside it: over or under the line
+      put(label, 10, [...beside, -7, 16, -21, 30].map((dy) => [right, y + dy * tr]));
     };
     line(pr.poc, 2, [], `${d.name ? d.name + " " : ""}POC ${pr.poc.toFixed(1)}`);
     if ((d.name || d.note) && this.labels) {
       ctx.font = `${Math.round(10 * tr)}px system-ui, sans-serif`;
       ctx.fillStyle = d.color;
       const head = [d.name, d.note].filter(Boolean).join(" · ");
-      solid(ctx, head, x1 + 4 * hr, yTop - 16 * tr);
+      put(head, 10, [16, 30, 44].map((dy) => [Math.max(x1, 0) + 4 * hr, yTop - dy * tr]));
     }
     if (!pr.byVolume) {
       ctx.fillStyle = d.color;
