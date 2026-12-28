@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { forgetAll } from "../hooks";
 import type { Scoreboard, Version } from "../components/ExitScoreboard";
 import type { Evolve } from "../components/SelfImprovement";
 import { approveEffect, type ModelStatus, Review, type WeeklyReview } from "./Review";
@@ -81,6 +82,7 @@ const show = async (d: WeeklyReview) => {
 };
 
 afterEach(() => {
+  forgetAll(); // the page's remembered answer would show in the next test
   cleanup();
   vi.unstubAllGlobals();
 });

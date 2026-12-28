@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { forgetAll } from "../hooks";
 import { type Book, QualityBook } from "./QualityBook";
 
 const book: Book = {
@@ -23,6 +24,7 @@ const show = async (b: Book) => {
   return (await screen.findByTestId("quality-book")).textContent!;
 };
 afterEach(() => {
+  forgetAll(); // the page's remembered answer would show in the next test
   cleanup();
   vi.unstubAllGlobals();
 });

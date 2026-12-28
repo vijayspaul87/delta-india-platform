@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { forgetAll } from "../hooks";
 import { type Desk, type DeskIdea, IdeaDesk } from "./IdeaDesk";
 import { isIdeaStrategy, strategyLabel } from "../strategyNames";
 
@@ -24,6 +25,7 @@ const show = async (d: Desk) => {
   return (await screen.findByTestId("idea-desk")).textContent!;
 };
 afterEach(() => {
+  forgetAll(); // the page's remembered answer would show in the next test
   cleanup();
   vi.unstubAllGlobals();
 });
