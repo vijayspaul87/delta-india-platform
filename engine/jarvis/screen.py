@@ -49,6 +49,7 @@ SCHEMA: dict[str, Any] = {
         "ob": {"type": "string", "enum": SWITCH},
         "smc": {"type": "string", "enum": SWITCH},
         "strong": {"type": "string", "enum": SWITCH},
+        "patterns": {"type": "string", "enum": SWITCH},
         "page": {"type": "string", "enum": [*PAGES, "none"]},
     },
     "required": [
@@ -63,6 +64,7 @@ SCHEMA: dict[str, Any] = {
         "ob",
         "smc",
         "strong",
+        "patterns",
         "page",
     ],
     "additionalProperties": False,
@@ -75,9 +77,10 @@ Answer only with the JSON the schema allows.
 kind "chart": open a price chart. symbol BTCUSD (bitcoin, btc) or XAUTUSD (gold, xau, yellow
 metal); res the timeframe (a "quarter hour" is 15m, "hourly" 1h, "daily" 1d; "none" if not said);
 full true for full screen / maximised; draw true when the owner asks to draw or plot trendlines
-(Jarvis draws them); trend/zones/va/ob/smc/strong "on" or "off" when asked to show or hide
+(Jarvis draws them); trend/zones/va/ob/smc/strong/patterns "on" or "off" when asked to show or hide
 trendlines, supply-demand zones, value area / volume profile, order blocks, smart money (SMC,
-fair value gaps, BOS / CHoCH, liquidity sweeps), STRONG or calm-month signals, else "unchanged".
+fair value gaps, BOS / CHoCH, liquidity sweeps), STRONG or calm-month signals, reversal
+patterns (double top, head and shoulders), else "unchanged".
 kind "page": go to a page: / dashboard or home, /positions, /history (closed trades, P&L),
 /orders, /news (and calendar), /journal, /strategies, /review (weekly review),
 /multichart, /risk, /settings,
@@ -117,7 +120,7 @@ def command(fields: dict[str, Any]) -> dict[str, Any] | None:
         return None
     overlays = {
         k: fields.get(k) == "on"
-        for k in ("trend", "zones", "va", "ob", "smc", "strong")
+        for k in ("trend", "zones", "va", "ob", "smc", "strong", "patterns")
         if fields.get(k) in ("on", "off")
     }
     sym = fields.get("symbol")

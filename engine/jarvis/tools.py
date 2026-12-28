@@ -1211,6 +1211,17 @@ async def smc(c: Ctx, a: dict[str, Any]) -> str:
     return text + " " + lab.record_text(await lab.smc_record(c.pool, sym, minutes))
 
 
+async def chart_patterns(c: Ctx, a: dict[str, Any]) -> str:
+    """The chart's Patterns layer as words, with each pattern's own record."""
+    from engine.analysis import chartpatterns as cp
+
+    want = a.get("resolution")
+    out = [cp.text(await cp.board(c.pool, _sym(a), cp.FRAMES[r]))
+           for r in ([want] if want in cp.FRAMES else ("15m", "1h", "4h"))]  # fmt: skip
+    return "\n".join(out) + ("\nInformation, not a signal: over years of prices these shapes did no"
+                             " better than random entries.")  # fmt: skip
+
+
 async def big_players(c: Ctx, a: dict[str, Any]) -> str:
     """The chart's "Big orders" layer as words: order book walls (live and pulled) and the big
     trades (market orders that filled), with what they usually mean."""
@@ -1787,6 +1798,14 @@ TOOLS: tuple[Tool, ...] = (
          " Ideas only: it places nothing.",
          _obj({"symbol": SYM, "minutes": {"type": "integer", "minimum": 1, "maximum": 240},
                "days": {"type": "number", "minimum": 1, "maximum": 30}}, ["symbol"]), smc),
+    Tool("chart_patterns", "read", "Major reversal patterns on the chart, as its Patterns layer"
+         " shows them: double / triple top and bottom (M / W), head and shoulders and inverse,"
+         " rising / falling wedge. Forming or complete, the level that completes it, target, where"
+         " it is wrong, how it ended, and how that pattern did in the past. No resolution = 15m,"
+         " 1h and 4h. Information only, never a reason to trade by itself.",
+         _obj({"symbol": SYM, "resolution": {"type": "string", "enum": [
+             "1m", "3m", "5m", "7m", "10m", "15m", "30m", "1h", "2h", "4h", "1d"]}}, ["symbol"]),
+         chart_patterns),
     Tool("big_players", "read", "Where the big buyers and sellers are, as the chart's Big orders"
          " layer shows: walls in the order book now (big resting limit orders within 1.5% of the"
          " price: buy walls below, sell walls above, size in $, how long they have stood) and"

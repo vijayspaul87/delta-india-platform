@@ -1,0 +1,932 @@
+{
+"BTCUSD:10:double_bottom": {
+"chance": -0.12,
+"hit": 57,
+"n": 395,
+"r": -0.05
+},
+"BTCUSD:10:double_top": {
+"chance": -0.12,
+"hit": 50,
+"n": 411,
+"r": -0.22
+},
+"BTCUSD:10:falling_wedge": {
+"chance": -0.24,
+"hit": 19,
+"n": 27,
+"r": -0.47
+},
+"BTCUSD:10:head_shoulders": {
+"chance": -0.23,
+"hit": 22,
+"n": 302,
+"r": -0.32
+},
+"BTCUSD:10:inverse_head_shoulders": {
+"chance": -0.25,
+"hit": 31,
+"n": 308,
+"r": -0.16
+},
+"BTCUSD:10:rising_wedge": {
+"chance": -0.19,
+"hit": 26,
+"n": 47,
+"r": -0.23
+},
+"BTCUSD:10:triple_bottom": {
+"chance": -0.18,
+"hit": 43,
+"n": 46,
+"r": -0.31
+},
+"BTCUSD:10:triple_top": {
+"chance": -0.16,
+"hit": 60,
+"n": 62,
+"r": -0.04
+},
+"BTCUSD:120:double_bottom": {
+"chance": 0.06,
+"hit": 59,
+"n": 27,
+"r": 0.1
+},
+"BTCUSD:120:double_top": {
+"chance": -0.12,
+"hit": 64,
+"n": 33,
+"r": 0.08
+},
+"BTCUSD:120:falling_wedge": {
+"chance": -0.24,
+"hit": 50,
+"n": 2,
+"r": 0.14
+},
+"BTCUSD:120:head_shoulders": {
+"chance": -0.15,
+"hit": 14,
+"n": 21,
+"r": -0.56
+},
+"BTCUSD:120:inverse_head_shoulders": {
+"chance": 0.23,
+"hit": 29,
+"n": 17,
+"r": -0.15
+},
+"BTCUSD:120:rising_wedge": {
+"chance": -0.23,
+"hit": 0,
+"n": 3,
+"r": -0.67
+},
+"BTCUSD:120:triple_bottom": {
+"chance": -0.54,
+"hit": 50,
+"n": 2,
+"r": -0.14
+},
+"BTCUSD:120:triple_top": {
+"chance": 0.16,
+"hit": 50,
+"n": 2,
+"r": -0.13
+},
+"BTCUSD:1440:double_bottom": {
+"chance": 0.32,
+"hit": 67,
+"n": 3,
+"r": 0.08
+},
+"BTCUSD:1440:double_top": {
+"chance": 0.27,
+"hit": 0,
+"n": 2,
+"r": -0.84
+},
+"BTCUSD:15:double_bottom": {
+"chance": -0.06,
+"hit": 56,
+"n": 257,
+"r": -0.04
+},
+"BTCUSD:15:double_top": {
+"chance": -0.12,
+"hit": 49,
+"n": 267,
+"r": -0.19
+},
+"BTCUSD:15:falling_wedge": {
+"chance": -0.3,
+"hit": 24,
+"n": 21,
+"r": -0.32
+},
+"BTCUSD:15:head_shoulders": {
+"chance": -0.19,
+"hit": 23,
+"n": 184,
+"r": -0.26
+},
+"BTCUSD:15:inverse_head_shoulders": {
+"chance": -0.11,
+"hit": 24,
+"n": 200,
+"r": -0.28
+},
+"BTCUSD:15:rising_wedge": {
+"chance": -0.22,
+"hit": 39,
+"n": 28,
+"r": -0.07
+},
+"BTCUSD:15:triple_bottom": {
+"chance": -0.07,
+"hit": 55,
+"n": 31,
+"r": -0.1
+},
+"BTCUSD:15:triple_top": {
+"chance": -0.01,
+"hit": 67,
+"n": 36,
+"r": 0.11
+},
+"BTCUSD:1:double_bottom": {
+"chance": -1.29,
+"hit": 51,
+"n": 1704,
+"r": -0.73
+},
+"BTCUSD:1:double_top": {
+"chance": -1.45,
+"hit": 54,
+"n": 1696,
+"r": -0.69
+},
+"BTCUSD:1:falling_wedge": {
+"chance": -1.25,
+"hit": 28,
+"n": 131,
+"r": -1.3
+},
+"BTCUSD:1:head_shoulders": {
+"chance": -1.8,
+"hit": 30,
+"n": 974,
+"r": -1.21
+},
+"BTCUSD:1:inverse_head_shoulders": {
+"chance": -1.18,
+"hit": 27,
+"n": 972,
+"r": -1.19
+},
+"BTCUSD:1:rising_wedge": {
+"chance": -1.44,
+"hit": 33,
+"n": 147,
+"r": -1.06
+},
+"BTCUSD:1:triple_bottom": {
+"chance": -0.58,
+"hit": 55,
+"n": 228,
+"r": -0.61
+},
+"BTCUSD:1:triple_top": {
+"chance": -0.61,
+"hit": 54,
+"n": 238,
+"r": -0.67
+},
+"BTCUSD:240:double_bottom": {
+"chance": 0.15,
+"hit": 50,
+"n": 14,
+"r": -0.06
+},
+"BTCUSD:240:double_top": {
+"chance": 0.04,
+"hit": 29,
+"n": 17,
+"r": -0.34
+},
+"BTCUSD:240:head_shoulders": {
+"chance": -0.16,
+"hit": 25,
+"n": 16,
+"r": -0.31
+},
+"BTCUSD:240:inverse_head_shoulders": {
+"chance": 0.29,
+"hit": 31,
+"n": 16,
+"r": -0.03
+},
+"BTCUSD:240:rising_wedge": {
+"chance": -0.83,
+"hit": 0,
+"n": 2,
+"r": -0.5
+},
+"BTCUSD:240:triple_top": {
+"chance": -0.06,
+"hit": 100,
+"n": 1,
+"r": 0.79
+},
+"BTCUSD:30:double_bottom": {
+"chance": -0.06,
+"hit": 58,
+"n": 142,
+"r": 0.04
+},
+"BTCUSD:30:double_top": {
+"chance": -0.06,
+"hit": 57,
+"n": 122,
+"r": -0.1
+},
+"BTCUSD:30:falling_wedge": {
+"chance": -0.01,
+"hit": 40,
+"n": 5,
+"r": 0.07
+},
+"BTCUSD:30:head_shoulders": {
+"chance": -0.13,
+"hit": 24,
+"n": 101,
+"r": -0.33
+},
+"BTCUSD:30:inverse_head_shoulders": {
+"chance": -0.06,
+"hit": 27,
+"n": 89,
+"r": -0.23
+},
+"BTCUSD:30:rising_wedge": {
+"chance": -0.26,
+"hit": 25,
+"n": 16,
+"r": -0.28
+},
+"BTCUSD:30:triple_bottom": {
+"chance": -0.07,
+"hit": 38,
+"n": 13,
+"r": -0.36
+},
+"BTCUSD:30:triple_top": {
+"chance": -0.08,
+"hit": 53,
+"n": 15,
+"r": -0.13
+},
+"BTCUSD:3:double_bottom": {
+"chance": -0.3,
+"hit": 47,
+"n": 505,
+"r": -0.42
+},
+"BTCUSD:3:double_top": {
+"chance": -0.29,
+"hit": 55,
+"n": 562,
+"r": -0.31
+},
+"BTCUSD:3:falling_wedge": {
+"chance": -0.66,
+"hit": 45,
+"n": 38,
+"r": 0.09
+},
+"BTCUSD:3:head_shoulders": {
+"chance": -0.43,
+"hit": 28,
+"n": 302,
+"r": -0.58
+},
+"BTCUSD:3:inverse_head_shoulders": {
+"chance": -0.46,
+"hit": 24,
+"n": 287,
+"r": -0.65
+},
+"BTCUSD:3:rising_wedge": {
+"chance": -0.59,
+"hit": 14,
+"n": 50,
+"r": -1.17
+},
+"BTCUSD:3:triple_bottom": {
+"chance": -0.3,
+"hit": 42,
+"n": 40,
+"r": -0.51
+},
+"BTCUSD:3:triple_top": {
+"chance": -0.33,
+"hit": 61,
+"n": 70,
+"r": -0.17
+},
+"BTCUSD:5:double_bottom": {
+"chance": -0.22,
+"hit": 51,
+"n": 894,
+"r": -0.25
+},
+"BTCUSD:5:double_top": {
+"chance": -0.2,
+"hit": 54,
+"n": 940,
+"r": -0.25
+},
+"BTCUSD:5:falling_wedge": {
+"chance": -0.41,
+"hit": 37,
+"n": 41,
+"r": -0.26
+},
+"BTCUSD:5:head_shoulders": {
+"chance": -0.35,
+"hit": 27,
+"n": 760,
+"r": -0.45
+},
+"BTCUSD:5:inverse_head_shoulders": {
+"chance": -0.35,
+"hit": 28,
+"n": 703,
+"r": -0.4
+},
+"BTCUSD:5:rising_wedge": {
+"chance": -0.39,
+"hit": 23,
+"n": 81,
+"r": -0.57
+},
+"BTCUSD:5:triple_bottom": {
+"chance": -0.21,
+"hit": 59,
+"n": 96,
+"r": -0.12
+},
+"BTCUSD:5:triple_top": {
+"chance": -0.23,
+"hit": 57,
+"n": 107,
+"r": -0.22
+},
+"BTCUSD:60:double_bottom": {
+"chance": 0.0,
+"hit": 50,
+"n": 64,
+"r": -0.08
+},
+"BTCUSD:60:double_top": {
+"chance": -0.07,
+"hit": 63,
+"n": 63,
+"r": 0.06
+},
+"BTCUSD:60:falling_wedge": {
+"chance": -0.08,
+"hit": 50,
+"n": 2,
+"r": 0.25
+},
+"BTCUSD:60:head_shoulders": {
+"chance": -0.25,
+"hit": 24,
+"n": 42,
+"r": -0.32
+},
+"BTCUSD:60:inverse_head_shoulders": {
+"chance": -0.05,
+"hit": 18,
+"n": 40,
+"r": -0.32
+},
+"BTCUSD:60:rising_wedge": {
+"chance": -0.2,
+"hit": 50,
+"n": 6,
+"r": 0.2
+},
+"BTCUSD:60:triple_bottom": {
+"chance": 0.1,
+"hit": 29,
+"n": 7,
+"r": -0.57
+},
+"BTCUSD:60:triple_top": {
+"chance": 0.05,
+"hit": 43,
+"n": 7,
+"r": -0.22
+},
+"BTCUSD:7:double_bottom": {
+"chance": -0.16,
+"hit": 54,
+"n": 623,
+"r": -0.14
+},
+"BTCUSD:7:double_top": {
+"chance": -0.18,
+"hit": 54,
+"n": 622,
+"r": -0.19
+},
+"BTCUSD:7:falling_wedge": {
+"chance": -0.4,
+"hit": 48,
+"n": 23,
+"r": -0.11
+},
+"BTCUSD:7:head_shoulders": {
+"chance": -0.28,
+"hit": 24,
+"n": 527,
+"r": -0.44
+},
+"BTCUSD:7:inverse_head_shoulders": {
+"chance": -0.34,
+"hit": 26,
+"n": 473,
+"r": -0.33
+},
+"BTCUSD:7:rising_wedge": {
+"chance": -0.25,
+"hit": 31,
+"n": 67,
+"r": -0.25
+},
+"BTCUSD:7:triple_bottom": {
+"chance": -0.12,
+"hit": 49,
+"n": 78,
+"r": -0.28
+},
+"BTCUSD:7:triple_top": {
+"chance": -0.17,
+"hit": 61,
+"n": 80,
+"r": -0.1
+},
+"XAUTUSD:10:double_bottom": {
+"chance": -0.6,
+"hit": 54,
+"n": 102,
+"r": -0.45
+},
+"XAUTUSD:10:double_top": {
+"chance": -0.57,
+"hit": 51,
+"n": 105,
+"r": -0.77
+},
+"XAUTUSD:10:falling_wedge": {
+"chance": -0.95,
+"hit": 22,
+"n": 9,
+"r": -1.45
+},
+"XAUTUSD:10:head_shoulders": {
+"chance": -0.97,
+"hit": 23,
+"n": 86,
+"r": -1.45
+},
+"XAUTUSD:10:inverse_head_shoulders": {
+"chance": -0.82,
+"hit": 17,
+"n": 69,
+"r": -1.35
+},
+"XAUTUSD:10:rising_wedge": {
+"chance": -1.0,
+"hit": 11,
+"n": 19,
+"r": -2.4
+},
+"XAUTUSD:10:triple_bottom": {
+"chance": -0.42,
+"hit": 60,
+"n": 20,
+"r": -0.27
+},
+"XAUTUSD:10:triple_top": {
+"chance": -0.81,
+"hit": 39,
+"n": 23,
+"r": -1.01
+},
+"XAUTUSD:120:double_bottom": {
+"chance": -0.18,
+"hit": 43,
+"n": 7,
+"r": -0.33
+},
+"XAUTUSD:120:double_top": {
+"chance": -0.49,
+"hit": 67,
+"n": 6,
+"r": 0.07
+},
+"XAUTUSD:120:head_shoulders": {
+"chance": 0.04,
+"hit": 50,
+"n": 8,
+"r": 0.02
+},
+"XAUTUSD:120:inverse_head_shoulders": {
+"chance": -0.25,
+"hit": 33,
+"n": 6,
+"r": 0.04
+},
+"XAUTUSD:120:rising_wedge": {
+"chance": -0.34,
+"hit": 50,
+"n": 2,
+"r": 1.29
+},
+"XAUTUSD:1440:double_bottom": {
+"chance": -0.17,
+"hit": 100,
+"n": 2,
+"r": 0.64
+},
+"XAUTUSD:1440:head_shoulders": {
+"chance": 1.07,
+"hit": 0,
+"n": 2,
+"r": -1.1
+},
+"XAUTUSD:15:double_bottom": {
+"chance": -0.48,
+"hit": 53,
+"n": 74,
+"r": -0.32
+},
+"XAUTUSD:15:double_top": {
+"chance": -0.4,
+"hit": 55,
+"n": 65,
+"r": -0.65
+},
+"XAUTUSD:15:falling_wedge": {
+"chance": -0.47,
+"hit": 50,
+"n": 4,
+"r": -0.26
+},
+"XAUTUSD:15:head_shoulders": {
+"chance": -0.83,
+"hit": 26,
+"n": 53,
+"r": -1.85
+},
+"XAUTUSD:15:inverse_head_shoulders": {
+"chance": -0.81,
+"hit": 17,
+"n": 46,
+"r": -0.97
+},
+"XAUTUSD:15:rising_wedge": {
+"chance": -0.83,
+"hit": 19,
+"n": 21,
+"r": -2.54
+},
+"XAUTUSD:15:triple_bottom": {
+"chance": -0.48,
+"hit": 62,
+"n": 8,
+"r": -0.14
+},
+"XAUTUSD:15:triple_top": {
+"chance": -0.31,
+"hit": 64,
+"n": 14,
+"r": -0.48
+},
+"XAUTUSD:1:double_bottom": {
+"chance": -2.62,
+"hit": 59,
+"n": 1093,
+"r": -1.39
+},
+"XAUTUSD:1:double_top": {
+"chance": -2.45,
+"hit": 59,
+"n": 1228,
+"r": -1.42
+},
+"XAUTUSD:1:falling_wedge": {
+"chance": -7.0,
+"hit": 37,
+"n": 179,
+"r": -5.45
+},
+"XAUTUSD:1:head_shoulders": {
+"chance": -5.24,
+"hit": 32,
+"n": 790,
+"r": -4.7
+},
+"XAUTUSD:1:inverse_head_shoulders": {
+"chance": -5.11,
+"hit": 31,
+"n": 764,
+"r": -4.0
+},
+"XAUTUSD:1:rising_wedge": {
+"chance": -8.73,
+"hit": 42,
+"n": 269,
+"r": -8.0
+},
+"XAUTUSD:1:triple_bottom": {
+"chance": -2.72,
+"hit": 55,
+"n": 156,
+"r": -1.37
+},
+"XAUTUSD:1:triple_top": {
+"chance": -2.29,
+"hit": 56,
+"n": 164,
+"r": -1.39
+},
+"XAUTUSD:240:double_bottom": {
+"chance": -0.0,
+"hit": 40,
+"n": 5,
+"r": -0.31
+},
+"XAUTUSD:240:double_top": {
+"chance": -0.03,
+"hit": 100,
+"n": 3,
+"r": 0.6
+},
+"XAUTUSD:240:head_shoulders": {
+"chance": -0.54,
+"hit": 0,
+"n": 5,
+"r": -1.12
+},
+"XAUTUSD:240:inverse_head_shoulders": {
+"chance": 0.67,
+"hit": 50,
+"n": 2,
+"r": 0.57
+},
+"XAUTUSD:240:rising_wedge": {
+"chance": -1.08,
+"hit": 0,
+"n": 1,
+"r": -1.1
+},
+"XAUTUSD:240:triple_bottom": {
+"chance": -0.52,
+"hit": 0,
+"n": 1,
+"r": -0.69
+},
+"XAUTUSD:30:double_bottom": {
+"chance": -0.2,
+"hit": 50,
+"n": 30,
+"r": -0.27
+},
+"XAUTUSD:30:double_top": {
+"chance": -0.22,
+"hit": 62,
+"n": 29,
+"r": -0.02
+},
+"XAUTUSD:30:falling_wedge": {
+"chance": 0.24,
+"hit": 0,
+"n": 2,
+"r": -2.35
+},
+"XAUTUSD:30:head_shoulders": {
+"chance": -0.75,
+"hit": 40,
+"n": 10,
+"r": -0.2
+},
+"XAUTUSD:30:inverse_head_shoulders": {
+"chance": 0.01,
+"hit": 20,
+"n": 25,
+"r": -0.89
+},
+"XAUTUSD:30:rising_wedge": {
+"chance": -0.56,
+"hit": 20,
+"n": 10,
+"r": -1.13
+},
+"XAUTUSD:30:triple_bottom": {
+"chance": -0.39,
+"hit": 75,
+"n": 4,
+"r": 0.14
+},
+"XAUTUSD:30:triple_top": {
+"chance": -0.09,
+"hit": 50,
+"n": 2,
+"r": -0.29
+},
+"XAUTUSD:3:double_bottom": {
+"chance": -1.55,
+"hit": 54,
+"n": 341,
+"r": -0.96
+},
+"XAUTUSD:3:double_top": {
+"chance": -1.53,
+"hit": 52,
+"n": 444,
+"r": -1.03
+},
+"XAUTUSD:3:falling_wedge": {
+"chance": -2.47,
+"hit": 21,
+"n": 48,
+"r": -4.17
+},
+"XAUTUSD:3:head_shoulders": {
+"chance": -2.58,
+"hit": 21,
+"n": 284,
+"r": -2.67
+},
+"XAUTUSD:3:inverse_head_shoulders": {
+"chance": -2.64,
+"hit": 28,
+"n": 277,
+"r": -2.59
+},
+"XAUTUSD:3:rising_wedge": {
+"chance": -2.86,
+"hit": 41,
+"n": 56,
+"r": -1.74
+},
+"XAUTUSD:3:triple_bottom": {
+"chance": -1.15,
+"hit": 37,
+"n": 43,
+"r": -1.14
+},
+"XAUTUSD:3:triple_top": {
+"chance": -1.83,
+"hit": 57,
+"n": 51,
+"r": -0.94
+},
+"XAUTUSD:5:double_bottom": {
+"chance": -1.12,
+"hit": 45,
+"n": 198,
+"r": -0.93
+},
+"XAUTUSD:5:double_top": {
+"chance": -0.98,
+"hit": 49,
+"n": 269,
+"r": -0.91
+},
+"XAUTUSD:5:falling_wedge": {
+"chance": -1.87,
+"hit": 21,
+"n": 24,
+"r": -1.58
+},
+"XAUTUSD:5:head_shoulders": {
+"chance": -1.81,
+"hit": 24,
+"n": 173,
+"r": -1.75
+},
+"XAUTUSD:5:inverse_head_shoulders": {
+"chance": -1.61,
+"hit": 22,
+"n": 164,
+"r": -1.93
+},
+"XAUTUSD:5:rising_wedge": {
+"chance": -2.67,
+"hit": 45,
+"n": 33,
+"r": -4.15
+},
+"XAUTUSD:5:triple_bottom": {
+"chance": -1.15,
+"hit": 69,
+"n": 35,
+"r": -0.51
+},
+"XAUTUSD:5:triple_top": {
+"chance": -0.88,
+"hit": 56,
+"n": 34,
+"r": -0.85
+},
+"XAUTUSD:60:double_bottom": {
+"chance": -0.16,
+"hit": 44,
+"n": 9,
+"r": -0.32
+},
+"XAUTUSD:60:double_top": {
+"chance": -0.17,
+"hit": 50,
+"n": 12,
+"r": -0.21
+},
+"XAUTUSD:60:head_shoulders": {
+"chance": 0.06,
+"hit": 33,
+"n": 9,
+"r": -0.39
+},
+"XAUTUSD:60:inverse_head_shoulders": {
+"chance": -0.32,
+"hit": 43,
+"n": 7,
+"r": 0.28
+},
+"XAUTUSD:60:rising_wedge": {
+"chance": -0.29,
+"hit": 38,
+"n": 8,
+"r": 0.29
+},
+"XAUTUSD:60:triple_top": {
+"chance": -0.17,
+"hit": 100,
+"n": 1,
+"r": 0.3
+},
+"XAUTUSD:7:double_bottom": {
+"chance": -0.83,
+"hit": 46,
+"n": 136,
+"r": -0.77
+},
+"XAUTUSD:7:double_top": {
+"chance": -0.91,
+"hit": 54,
+"n": 176,
+"r": -0.77
+},
+"XAUTUSD:7:falling_wedge": {
+"chance": -1.84,
+"hit": 15,
+"n": 13,
+"r": -4.81
+},
+"XAUTUSD:7:head_shoulders": {
+"chance": -1.03,
+"hit": 26,
+"n": 124,
+"r": -1.64
+},
+"XAUTUSD:7:inverse_head_shoulders": {
+"chance": -1.47,
+"hit": 25,
+"n": 115,
+"r": -1.65
+},
+"XAUTUSD:7:rising_wedge": {
+"chance": -1.75,
+"hit": 42,
+"n": 24,
+"r": -4.46
+},
+"XAUTUSD:7:triple_bottom": {
+"chance": -0.7,
+"hit": 62,
+"n": 24,
+"r": -0.42
+},
+"XAUTUSD:7:triple_top": {
+"chance": -0.9,
+"hit": 50,
+"n": 34,
+"r": -0.95
+}
+}

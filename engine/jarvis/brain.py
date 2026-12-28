@@ -93,6 +93,8 @@ SEEDS: list[tuple[str, re.Pattern[str]]] = [
                                   r"\blearn(ed|t|ing)?\b.*\balerts?\b|\blearning loop\b|"
                                   r"\bhow many (alerts?|ideas?|signals?)\b.*\b(right|correct|"
                                   r"failed|worked)\b")),
+    ("chart_patterns", re.compile(r"\b(double|triple) (top|bottom)s?\b|\bhead (and|&) shoulders?\b|"
+                                  r"\b(chart|reversal) patterns?\b|\bwedges?\b")),
     ("strong_signals", re.compile(r"\bcalm(er)? months?\b|\b(strong|calm) signals?\b")),
     ("conviction_board", re.compile(r"\bconviction\b|\bstrong (buy|sell)s?\b|"
                                     r"\bscore\b.*\b(trade|signal)s?\b")),

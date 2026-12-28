@@ -79,6 +79,13 @@ import { bigMarkers, wallLines, type BigFlow } from "../bigflow";
 import { obLines, obMarkers, type ObSignals } from "../obSignals";
 import { strongLines, strongMarkers, type StrongBoard } from "../strongSignals";
 import {
+  patternDrawings,
+  patternLines,
+  patternMarkers,
+  pickPatterns,
+  type PatternBoard,
+} from "../patterns";
+import {
   SMC_GUIDE,
   smcLines,
   smcMarkers,
@@ -156,6 +163,7 @@ const TOOL_GLYPH: Record<Tool, string> = {
 
 const VA_KEY = "ta.chart.va";
 const STRONG_KEY = "ta.chart.strong"; // STRONG and calm-month signals
+const PAT_KEY = "ta.chart.patterns"; // reversal patterns on the chart's own timeframe
 const OB_KEY = "ta.chart.ob";
 const SMC_KEY = "ta.chart.smc"; // smart money concepts on the chart's own timeframe
 const BIG_KEY = "ta.chart.big"; // big buyers / sellers: order book walls and big trades
@@ -252,6 +260,8 @@ export const LAYER_NOTE: Record<string, string> = {
     "OB ideas (7m): green ▲ BUY / red ▼ SELL = every strategy rule met, with entry, stop and 2R / 4R lines. Grey ● = a zone rejection the strategy skipped (reason shown). Blue REVERSAL = a 30m trend change. ★ BUY / SELL (6/8…) = the chart's indicators agree (30m checklist). Amber POC BUY / SELL = with the 4h trend, a pullback to the FRVP 1 POC rejected. Ideas only: your call, your risk.",
   Strong:
     "The STRONG alerts: the 4h and the 1h trend agree. ⚡ arrow = STRONG alerts; 💎 square = the same idea in a calm month (the last 28 days quieter than usual), its own paper bot. Each says BUY or SELL with the entry; ● EXIT = where it ended and its result in R; grey ● WAIT = held back (often: the 1h does not agree yet). Lines for the one running: entry, stop, and from where the stop follows the price (there is no target). Being tested on paper, not proven.",
+  Patterns:
+    "Major reversal shapes on this timeframe: double / triple top and bottom (M / W), head & shoulders, wedges. Red = points down, green = points up, grey = failed. forming? = not complete until a candle closes through the dashed line. The brackets say how often this shape reached its target before. Information, not a signal: over years of prices these shapes did no better than random entries. Use them with the 4h and 1h trend.",
   Zones:
     "Supply (orange) and demand (blue) zones. Down trend → supply rejects price → SELL. Up trend → demand holds price → BUY. Closed through → the zone flips. All 8 cases: ? Guide.",
   "Value area":
@@ -702,6 +712,7 @@ export function Charts({
   const [showVA, setShowVA] = useState(() => loadFlag(VA_KEY));
   const [showOB, setShowOB] = useState(() => loadFlag(OB_KEY));
   const [showStrong, setShowStrong] = useState(() => loadFlag(STRONG_KEY));
+  const [showPat, setShowPat] = useState(() => loadFlag(PAT_KEY));
   const [showSig, setShowSig] = useState(() => loadFlag(SIG_KEY, false));
   const [showSmc, setShowSmc] = useState(() => loadFlag(SMC_KEY, false));
   const [showBig, setShowBig] = useState(() => loadFlag(BIG_KEY, false));
@@ -724,6 +735,17 @@ export function Charts({
   );
   const strongData =
     showStrong && strongq.data?.symbol === sym ? strongq.data : undefined;
+  const patq = useQuery<PatternBoard>(
+    showPat ? `/market/patterns${qs({ symbol: sym, resolution: res })}` : null,
+    { pollMs: 60_000 },
+  );
+  // an answer for the timeframe before this one is not drawn on it
+  const pats = useMemo(() => {
+    const d = patq.data;
+    return showPat && d?.symbol === sym && d.minutes === (RES_MIN[res] ?? 1)
+      ? pickPatterns(d.patterns)
+      : [];
+  }, [showPat, patq.data, sym, res]);
   const smcM = smcMinutes(RES_MIN[res] ?? 1);
   const smcq = useQuery<SmcData>(
     showSmc && smcM
@@ -1140,6 +1162,7 @@ export function Charts({
       ...indMarks,
       ...obMarks,
       ...strongMarks,
+      ...patternMarkers(pats),
       ...smcMarkers(smcData, minutes),
       ...bigMarkers(bigData, minutes),
     ];
@@ -1163,6 +1186,7 @@ export function Charts({
     showSig,
     obq.data,
     strongData,
+    pats,
     smcData,
     bigData,
     wide,
@@ -1203,6 +1227,24 @@ export function Charts({
       }),
     );
   }, [strongData, sym, showLabels]);
+
+  // the newest reversal pattern without a result: the level it needs, or its target and stop
+  const patPx = useRef<IPriceLine[]>([]);
+  useEffect(() => {
+    const s = series.current;
+    if (!s) return;
+    patPx.current.forEach((l) => s.removePriceLine(l));
+    patPx.current = patternLines(pats).map((l) =>
+      s.createPriceLine({
+        price: l.price,
+        color: l.color,
+        title: showLabels ? l.title : "",
+        lineWidth: 1,
+        lineStyle: LineStyle.Dotted,
+        axisLabelVisible: showLabels,
+      }),
+    );
+  }, [pats, showLabels]);
 
   // SMC: the open fair value gaps near price, the range middle, the newest signal's levels
   const smcPx = useRef<IPriceLine[]>([]);
@@ -1569,6 +1611,7 @@ export function Charts({
       if (o.ob !== undefined) flag(OB_KEY, setShowOB, o.ob);
       if (o.smc !== undefined) flag(SMC_KEY, setShowSmc, o.smc);
       if (o.big !== undefined) flag(BIG_KEY, setShowBig, o.big);
+      if (o.patterns !== undefined) flag(PAT_KEY, setShowPat, o.patterns);
       if (o.strong !== undefined) flag(STRONG_KEY, setShowStrong, o.strong);
       if (c.draw) setDrawWant(r);
     };
@@ -1645,8 +1688,9 @@ export function Charts({
       ...(showDrawn ? drawings : drawings.filter(isLive)),
       ...(showTL && minutes <= 30 ? tlines : []),
       ...ownLines,
+      ...patternDrawings(pats),
     ],
-    [drawings, showDrawn, showTL, tlines, ownLines, minutes],
+    [drawings, showDrawn, showTL, tlines, ownLines, minutes, pats],
   );
   useEffect(() => {
     drawPrim.current.set(shown, null, selected);
@@ -1802,6 +1846,7 @@ export function Charts({
       showStrong,
       (on: boolean) => flag(STRONG_KEY, setShowStrong, on),
     ],
+    ["Patterns", "Pt", showPat, (on: boolean) => flag(PAT_KEY, setShowPat, on)],
     ["Ideas", "I", showOB, (on: boolean) => flag(OB_KEY, setShowOB, on)],
     ["SMC", "SM", showSmc, (on: boolean) => flag(SMC_KEY, setShowSmc, on)],
     [

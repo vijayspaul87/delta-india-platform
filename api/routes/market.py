@@ -487,6 +487,22 @@ async def smc_route(
     return {**res, "record": await lab.smc_record(c.st.pool, sym, minutes)}
 
 
+@router.get("/market/patterns")
+async def patterns_route(
+    symbol: str = Query("BTCUSD", max_length=20),
+    resolution: str = Query("15m", max_length=4),
+    c: Ctx = Depends(ctx),  # noqa: B008
+) -> dict[str, Any]:
+    """Major reversal patterns on one timeframe, from closed candles, each with its state and its
+    record on old prices: information, not signals (engine/analysis/chartpatterns.py)."""
+    from engine.analysis import chartpatterns
+
+    minutes = CHART_RESOLUTIONS.get(resolution)
+    if minutes is None:
+        raise HTTPException(422, {"error": "bad_resolution", "detail": list(CHART_RESOLUTIONS)})
+    return await chartpatterns.board(c.st.pool, symbol.upper(), minutes)
+
+
 @router.get("/market/strong-signals")
 async def strong_signals_route(
     symbol: str = Query("BTCUSD", max_length=20),

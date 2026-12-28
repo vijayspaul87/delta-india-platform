@@ -22,6 +22,8 @@ Jarvis's own book stays paper until the owner turns it live.
 
 ## What is built (pointers, newest first)
 
+- Reversal patterns on the chart (engine/analysis/chartpatterns.py, web/src/patterns.ts, layer "Patterns"): information
+  only, tested no better than random (docs/strategies/chart_patterns.md). Don't make a bot or a score out of them.
 - The stopped bots' code is removed (PLAN §4.9, migration 0079: autopilot, pullback bot, MTF trend, OB
   zones 1:4, Confluence 2R / STRONG, Club, missed ideas, FRVP, smart money). Their trades, alerts, chart
   layers and lab rows stay. The `autopilot_*` tables are left in the database, unused.

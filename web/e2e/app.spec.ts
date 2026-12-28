@@ -2049,6 +2049,26 @@ test("strong signals: on the chart from the start, with a switch", async ({ page
   errs.check();
 });
 
+test("reversal patterns: an answer for every timeframe, with a switch", async ({ page }) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await page.setViewportSize({ width: 1400, height: 860 });
+  const answered = page.waitForResponse(/\/market\/patterns\?/);
+  await page.goto("/app/chart/BTCUSD?res=1m");
+  const j = await (await answered).json();
+  expect(j).toMatchObject({ symbol: "BTCUSD", minutes: 1 });
+  expect(j.candles).toBeGreaterThan(100);
+  const chip = page.getByTestId("chart-rail").getByRole("button", { name: /(Show|Hide) Patterns/ });
+  await expect(chip).toHaveAttribute("aria-pressed", "true");
+  await chip.click();
+  await chip.click();
+  await expect(page.getByText(/Information, not a signal/)).toBeVisible();
+  await chip.click();
+  await page.reload();
+  await expect(chip).toHaveAttribute("aria-pressed", "false");
+  errs.check();
+});
+
 test("big orders: walls and big trades on the chart, from the order book and the trades", async ({
   page,
 }) => {

@@ -3,6 +3,11 @@
 ## [Unreleased]
 
 ### Added
+- **Reversal patterns on the chart** (new "Patterns" switch, every timeframe, every chart and multi-chart): double and
+  triple top / bottom (M / W), head and shoulders and inverse, rising and falling wedge. Drawn with the neckline, forming
+  or complete, target and where it is wrong, how it ended, and how often that shape reached its target before.
+  Information only: on years of prices they did no better than random entries (docs/strategies/chart_patterns.md), so
+  nothing alerts or trades on them. Jarvis: `chart_patterns` (read), "show reversal patterns on the gold 1 hour chart".
 - **STRONG, calm month: a new paper bot** beside the STRONG one. It takes the STRONG ideas only while the last 28 days
   were quieter than usual for the past year; on old prices the rule was not made from, that did better (+0.37R against
   +0.19R a trade), promising, not proven (docs/strategies/calm_month.md). Off / Paper on Bot -> Ideas, which also says

@@ -207,6 +207,8 @@ class Strategy:
   `signal.calm` only when an earlier STRONG runs and this bot is free; otherwise the STRONG alert says "calm month".
 - **STRONG on the chart** (`engine/analysis/strongsignals.py`, `GET /market/strong-signals`): both strategies' signals
   with entry, stop, exit, result and BUY / SELL / WAIT now. Jarvis: `strong_signals` (read).
+- **Reversal patterns on the chart** (`engine/analysis/chartpatterns.py`, `GET /market/patterns`): information only, no
+  alert, score or trade uses them (docs/strategies/chart_patterns.md). Jarvis: `chart_patterns` (read).
 - **Alert text** (`engine/common/signaltext.py`): every signal's phone text is call, strategy, entry, stop, exit, why.
 - **Older-prices score** (`engine/analysis/longcheck.py`): the weekly tune-up also backtests each
   strategy's live settings on the prices before its window (`strategy_tuneups.base.older`, with the

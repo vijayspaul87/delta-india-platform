@@ -369,3 +369,34 @@ async def test_strong_signals_for_the_chart(api):
     assert (s["kind"], s["entry"], s["stop"], s["exit"]) == ("strong", 50000, 50300, None)
     assert (s["trail_from"], s["trail_points"]) == (49300, 1000)
     assert (await api.c.get("/market/strong-signals?days=0")).status_code == 422
+
+
+async def test_reversal_patterns_for_the_chart(api):
+    """A double top out of stored 5m candles, on the timeframe asked for; closed candles only."""
+    assert (await api.c.get("/market/patterns")).status_code == 401
+    await api.create_user()
+    await api.login()
+    assert (await api.c.get("/market/patterns?resolution=9m")).status_code == 422
+    assert (await api.c.get("/market/patterns?symbol=xautusd")).json()["patterns"] == []
+    legs = [(100, 60), (130, 10), (115, 10), (130, 10), (108, 10)]
+    px, at = [100.0], 100.0
+    for to, steps in legs:
+        px += [at + (to - at) * k / steps for k in range(1, steps + 1)]
+        at = float(to)
+    now = int(datetime.now(UTC).timestamp()) // 300 * 300
+    rows = [(datetime.fromtimestamp(now - 300 * (len(px) - 1 - i), UTC),
+             Decimal(str(px[max(i - 1, 0)])),
+             Decimal(str(max(p, px[max(i - 1, 0)]) + 0.5)),
+             Decimal(str(min(p, px[max(i - 1, 0)]) - 0.5)), Decimal(str(p)))
+            for i, p in enumerate(px)]  # fmt: skip
+    await api.pool.executemany(
+        "INSERT INTO candles (symbol, resolution, ts, open, high, low, close, volume, is_mark,"
+        " source) VALUES ('BTCUSD', '5m', $1, $2, $3, $4, $5, 1, false, 'ws')", rows)  # fmt: skip
+    from engine.analysis import chartpatterns
+
+    chartpatterns._CACHE.clear()
+    d = (await api.c.get("/market/patterns?symbol=btcusd&resolution=5m")).json()
+    (p,) = d["patterns"]
+    assert (d["minutes"], p["kind"], p["side"], p["status"]) == (5, "double_top", "sell", "running")
+    assert p["target"] < p["entry"] < p["level"] < p["stop"]
+    assert p["record"]["n"] > 0
