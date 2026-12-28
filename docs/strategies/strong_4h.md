@@ -75,3 +75,34 @@ written down first; prices and costs as in section 4.
 
 The 1h as the main trend is not better. With the 1h's own stop it loses in every recent market; with the 4h
 stop it is about level overall, but near zero on the last two years of BTC. Kept: 4h.
+
+## 6. The other things on the chart as extra conditions for STRONG (2026-12-28)
+Owner: "can we combine multiple indicators and other things which we have in chart to predict buy or sell signals".
+Ideas (the first STRONG of each 4h candle), exits and costs as in calm_month.md. All 13 rules and the pass mark were
+written down before any result: better in both price sets, and luck (the same share of ideas, shifted in time) as good
+in at most 5 % of tries. Known = bitcoin 2020-23 and two years to 2026, gold. New = bitcoin Dec 2023 - Dec 2024, ether,
+solana. Everything is judged on closed candles.
+
+| STRONG only when... | All prices (trades) | Known | New | Luck does as well |
+|---|---|---|---|---|
+| **no extra condition** | **+0.20R (873)** | +0.23R | +0.18R | - |
+| entry inside the 3-day value area | +0.09R (772) | +0.12R | +0.07R | 99 % |
+| entry on the cheap half of it | +0.20R (279) | +0.26R | +0.16R | 40 % |
+| FRVP 1 POC behind the trade | +0.20R (871) | +0.23R | +0.19R | 37 % |
+| a yellow FRVP gap within 1 ATR(4h) ahead | +0.19R (820) | +0.25R | +0.15R | 56 % |
+| 4h MACD on its side | +0.22R (856) | +0.29R | +0.17R | 19 % |
+| 1h MACD on its side | +0.20R (857) | +0.17R | +0.22R | 58 % |
+| 1h RSI not stretched | +0.18R (860) | +0.23R | +0.15R | 91 % |
+| no opposing 30m zone within 1 ATR(4h) | +0.15R (747) | +0.17R | +0.14R | 81 % |
+| at an own-side 30m zone | +0.06R (204) | +0.03R | +0.10R | 68 % |
+| 1h structure (SMC) on its side | +0.21R (864) | +0.25R | +0.18R | 26 % |
+| at least 6 of these 10 | +0.21R (816) | +0.27R | +0.17R | 31 % |
+| at least 7 of these 10 | +0.15R (609) | +0.13R | +0.17R | 66 % |
+| small trees learn which answers matter | +0.11R (786), +0.19R without them | +0.10R | +0.12R | 99 % |
+
+- **None passes.** Asking for more agreement (7 of 10) was no better than 6. The value area, which helped the 30m zone bots,
+  hurts here: a trend trade often starts outside the range.
+- The check works: a planted edge came out at +0.64R (luck 0 %), three coin flips between +0.16R and +0.25R.
+- The trade counts hardly fall because a refused idea is usually followed by an accepted one hours later: this mostly
+  moves the entry, and as in section 4 the exact entry matters little.
+- So the score stays as it is. Don't add these as points; the calm month is still the only filter worth its paper test.

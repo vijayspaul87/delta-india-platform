@@ -15,6 +15,10 @@
 - FRVP names no longer print over each other when two of them have nearly the same POC.
 - The Patterns layer now says in the top left corner which pattern was found last, or that there is none; a click goes to it.
 
+### Tested, not built
+- Value area, FRVP, MACD, RSI, zones and SMC as extra conditions for STRONG, one by one, together, and learned by small trees:
+  none made it better on 873 old trades (docs/strategies/strong_4h.md, section 6). The score stays as it is.
+
 ### Added
 - **MACD pane on the chart** (new "MACD" switch, `MC` in the full screen's rail), like TradingView's CM_Ult_MacD: line green over
   / red under its signal, four-colour histogram, a dot at each cross once the candle has closed. On by default on a
