@@ -95,6 +95,7 @@ SEEDS: list[tuple[str, re.Pattern[str]]] = [
                                   r"failed|worked)\b")),
     ("chart_patterns", re.compile(r"\b(double|triple) (top|bottom)s?\b|\bhead (and|&) shoulders?\b|"
                                   r"\b(chart|reversal) patterns?\b|\bwedges?\b")),
+    ("macd", re.compile(r"\bmacd\b")),
     ("strong_signals", re.compile(r"\bcalm(er)? months?\b|\b(strong|calm) signals?\b")),
     ("conviction_board", re.compile(r"\bconviction\b|\bstrong (buy|sell)s?\b|"
                                     r"\bscore\b.*\b(trade|signal)s?\b")),

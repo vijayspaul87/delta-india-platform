@@ -2073,6 +2073,28 @@ test("reversal patterns: an answer for every timeframe, with a switch", async ({
   errs.check();
 });
 
+test("MACD: its own pane under the RSI, with a switch that is kept", async ({ page }) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await page.setViewportSize({ width: 1400, height: 860 });
+  await page.goto("/app/chart/BTCUSD?res=1m");
+  const chip = page.getByTestId("chart-rail").getByRole("button", { name: /(Show|Hide) MACD/ });
+  await expect(chip).toHaveAttribute("aria-pressed", "true");
+  // lightweight-charts: one price-axis canvas pair per visible pane
+  const height = () =>
+    page.evaluate(() => [...document.querySelectorAll(".tv-lightweight-charts tr")].filter((r) => r.clientHeight > 60).length);
+  await expect.poll(height).toBe(3); // price, RSI, MACD
+  await chip.click();
+  await expect.poll(height).toBe(2);
+  await page.reload();
+  await expect(chip).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(height).toBe(2);
+  await chip.click();
+  await expect(page.getByText(/trading every cross lost after fees/)).toBeVisible();
+  await expect.poll(height).toBe(3);
+  errs.check();
+});
+
 test("big orders: walls and big trades on the chart, from the order book and the trades", async ({
   page,
 }) => {

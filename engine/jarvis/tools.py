@@ -1222,6 +1222,21 @@ async def chart_patterns(c: Ctx, a: dict[str, Any]) -> str:
                              " better than random entries.")  # fmt: skip
 
 
+async def macd(c: Ctx, a: dict[str, Any]) -> str:
+    """The chart's MACD pane as words, on closed candles."""
+    from engine.analysis import macd as mc
+    from engine.analysis.chartpatterns import FRAMES
+
+    want = a.get("resolution")
+    out = [await mc.text(c.pool, _sym(a), r, FRAMES[r])
+           for r in ([want] if want in FRAMES else ("15m", "1h", "4h"))]  # fmt: skip
+    return (
+        f"{_sym(a)} MACD\n"
+        + "\n".join(out)
+        + ("\nInformation, not a signal: over years of prices its crosses lost after fees.")
+    )
+
+
 async def big_players(c: Ctx, a: dict[str, Any]) -> str:
     """The chart's "Big orders" layer as words: order book walls (live and pulled) and the big
     trades (market orders that filled), with what they usually mean."""
@@ -1812,6 +1827,13 @@ TOOLS: tuple[Tool, ...] = (
          _obj({"symbol": SYM, "resolution": {"type": "string", "enum": [
              "1m", "3m", "5m", "7m", "10m", "15m", "30m", "1h", "2h", "4h", "1d"]}}, ["symbol"]),
          chart_patterns),
+    Tool("macd", "read", "MACD (12, 26, 9) as the chart's MACD pane shows it: over or under its"
+         " signal line, growing or fading, over or under zero, the last cross. Without a"
+         " resolution: 15m, 1h and 4h. Its crosses lost money after fees on old prices"
+         " (docs/strategies/macd.md): context, never a reason to trade on its own.",
+         _obj({"symbol": SYM, "resolution": {"type": "string", "enum": [
+             "1m", "3m", "5m", "7m", "10m", "15m", "30m", "1h", "2h", "4h", "1d"]}}, ["symbol"]),
+         macd),
     Tool("big_players", "read", "Where the big buyers and sellers are, as the chart's Big orders"
          " layer shows: walls in the order book now (big resting limit orders within 1.5% of the"
          " price: buy walls below, sell walls above, size in $, how long they have stood) and"

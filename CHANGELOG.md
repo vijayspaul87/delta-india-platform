@@ -16,6 +16,10 @@
 - The Patterns layer now says in the top left corner which pattern was found last, or that there is none; a click goes to it.
 
 ### Added
+- **MACD pane on the chart** (new "MACD" switch, `MC` in the full screen's rail), like TradingView's CM_Ult_MacD: line green over
+  / red under its signal, four-colour histogram, a dot at each cross once the candle has closed. On by default on a
+  computer, off on phones and in multi-chart panels (each keeps its own choice). Information only: on old prices trading
+  its crosses lost after fees (docs/strategies/macd.md). Jarvis: `macd` (read, free answer), "show macd on the gold chart".
 - **Reversal patterns on the chart** (new "Patterns" switch, every timeframe, every chart and multi-chart): double and
   triple top / bottom (M / W), head and shoulders and inverse, rising and falling wedge. Drawn with the neckline, forming
   or complete, target and where it is wrong, how it ended, and what that shape made on average before.

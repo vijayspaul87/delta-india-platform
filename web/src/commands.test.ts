@@ -57,6 +57,8 @@ describe("parseCommand", () => {
     // smart money layer
     expect(parseCommand("show smart money on the gold 15 minute chart")).toMatchObject({ kind: "chart", symbol: "XAUTUSD", res: "15m", overlays: { smc: true } });
     expect(parseCommand("show reversal patterns on the gold 1 hour chart")).toMatchObject({ symbol: "XAUTUSD", res: "1h", overlays: { patterns: true } });
+    expect(parseCommand("show macd on the gold 1 hour chart")).toMatchObject({ symbol: "XAUTUSD", res: "1h", overlays: { macd: true } });
+    expect(parseCommand("what does the macd say on btc?")).toBeNull();
     expect(parseCommand("open btc chart without patterns")).toMatchObject({ overlays: { patterns: false } });
     expect(parseCommand("open btc chart with strong signals")).toMatchObject({ overlays: { strong: true } });
     expect(parseCommand("show fvg on btc chart")).toMatchObject({ overlays: { smc: true } });

@@ -209,6 +209,7 @@ class Strategy:
   with entry, stop, exit, result and BUY / SELL / WAIT now. Jarvis: `strong_signals` (read).
 - **Reversal patterns on the chart** (`engine/analysis/chartpatterns.py`, `GET /market/patterns`): information only, no
   alert, score or trade uses them (docs/strategies/chart_patterns.md). Jarvis: `chart_patterns` (read).
+  The MACD pane (12 / 26 / 9, 2026-12-28) is information only too (docs/strategies/macd.md). Jarvis: `macd` (read).
 - **Alert text** (`engine/common/signaltext.py`): every signal's phone text is call, strategy, entry, stop, exit, why.
 - **Older-prices score** (`engine/analysis/longcheck.py`): the weekly tune-up also backtests each
   strategy's live settings on the prices before its window (`strategy_tuneups.base.older`, with the

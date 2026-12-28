@@ -2,6 +2,7 @@ import { LabelSlots, onChart, thinLabels } from "../indicator/labels";
 import {
   CandlestickSeries,
   ColorType,
+  HistogramSeries,
   LineSeries,
   LineStyle,
   createChart,
@@ -68,7 +69,9 @@ import {
 } from "../indicator/trades";
 import {
   EMAS,
+  MACD_COLORS,
   RSI_LEN,
+  macd,
   ema,
   loadStudies,
   rsi,
@@ -164,6 +167,8 @@ const TOOL_GLYPH: Record<Tool, string> = {
 
 const VA_KEY = "ta.chart.va";
 const STRONG_KEY = "ta.chart.strong"; // STRONG and calm-month signals
+const MACD_KEY = "ta.chart.macd"; // the MACD pane; a multi-chart panel (small) keeps its own choice
+const MACD_PANEL_KEY = "ta.chart.macd.panel";
 const PAT_KEY = "ta.chart.patterns"; // reversal patterns on the chart's own timeframe
 const OB_KEY = "ta.chart.ob";
 const SMC_KEY = "ta.chart.smc"; // smart money concepts on the chart's own timeframe
@@ -263,6 +268,8 @@ export const LAYER_NOTE: Record<string, string> = {
     "The STRONG alerts: the 4h and the 1h trend agree. ⚡ arrow = STRONG alerts; 💎 square = the same idea in a calm month (the last 28 days quieter than usual), its own paper bot. Each says BUY or SELL with the entry; ● EXIT = where it ended and its result in R; grey ● WAIT = held back (often: the 1h does not agree yet). Lines for the one running: entry, stop, and from where the stop follows the price (there is no target). Being tested on paper, not proven.",
   Patterns:
     "Major reversal shapes on this timeframe: double / triple top and bottom (M / W), head & shoulders, wedges. Red = points down, green = points up, grey = failed. forming? = not complete until a candle closes through the dashed line. The brackets say what this shape made on average before, after fees (R = the risk to its stop). Information, not a signal: over years of prices these shapes did no better than random entries. Use them with the 4h and 1h trend.",
+  MACD:
+    "MACD 12 / 26 / 9 under the RSI, like CM_Ult_MacD on TradingView. Thick line green = over its yellow signal line (momentum up), red = under it. Dot = they crossed on a closed candle. Bars = the distance between them: light blue growing, dark blue shrinking, red falling, brown recovering. Information, not a signal: over years of prices trading every cross lost after fees; on 5m to 15m the crosses were no better than random entries. Use it with the 4h and 1h trend.",
   Zones:
     "Supply (orange) and demand (blue) zones. Down trend → supply rejects price → SELL. Up trend → demand holds price → BUY. Closed through → the zone flips. All 8 cases: ? Guide.",
   "Value area":
@@ -714,6 +721,9 @@ export function Charts({
   const [showOB, setShowOB] = useState(() => loadFlag(OB_KEY));
   const [showStrong, setShowStrong] = useState(() => loadFlag(STRONG_KEY));
   const [showPat, setShowPat] = useState(() => loadFlag(PAT_KEY));
+  const macdKey = rail ? MACD_PANEL_KEY : MACD_KEY;
+  // on by default where there is room for one more pane
+  const [showMacd, setShowMacd] = useState(() => loadFlag(macdKey, !shortNames(rail)));
   const [showSig, setShowSig] = useState(() => loadFlag(SIG_KEY, false));
   const [showSmc, setShowSmc] = useState(() => loadFlag(SMC_KEY, false));
   const [showBig, setShowBig] = useState(() => loadFlag(BIG_KEY, false));
@@ -899,6 +909,12 @@ export function Charts({
   const [pending, setPending] = useState<Anchor | null>(null);
   const emaSeries = useRef<Map<number, ISeriesApi<"Line">>>(new Map());
   const rsiSeries = useRef<ISeriesApi<"Line"> | null>(null);
+  const macdPane = useRef<{
+    hist: ISeriesApi<"Histogram">;
+    signal: ISeriesApi<"Line">;
+    line: ISeriesApi<"Line">;
+    dots: ISeriesMarkersPluginApi<Time>;
+  } | null>(null);
   const loadedKey = useRef("");
   const latest = useRef<Candle[] | null>(null); // newest bars, including live ticks
   const drawnLast = useRef(0); // time of the last bar drawn with setData
@@ -1041,9 +1057,31 @@ export function Charts({
     r.attachPrimitive(rsiZones.current);
     r.priceScale().applyOptions({ scaleMargins: { top: 0.06, bottom: 0.06 } });
     rsiSeries.current = r;
+    // MACD in the pane under the RSI: histogram, signal line, MACD line, a dot at each cross
+    const quiet = { priceLineVisible: false, lastValueVisible: false } as const;
+    const hist = c.addSeries(HistogramSeries, { ...quiet, base: 0 }, 2);
+    const signal = c.addSeries(
+      LineSeries,
+      { ...quiet, color: MACD_COLORS.signal, lineWidth: 1, crosshairMarkerVisible: false },
+      2,
+    );
+    const line = c.addSeries(
+      LineSeries,
+      {
+        color: MACD_COLORS.up,
+        lineWidth: 3,
+        priceLineVisible: false,
+        crosshairMarkerVisible: false,
+        title: short ? "" : "MACD",
+      },
+      2,
+    );
+    line.priceScale().applyOptions({ scaleMargins: { top: 0.12, bottom: 0.12 } });
+    macdPane.current = { hist, signal, line, dots: createSeriesMarkers(signal, []) };
     const panes = c.panes();
     panes[0]?.setStretchFactor(3);
     panes[1]?.setStretchFactor(1);
+    panes[2]?.setStretchFactor(1);
     c.timeScale().subscribeVisibleLogicalRangeChange((r) =>
       setWide(!!r && r.to - r.from > WIDE_BARS),
     );
@@ -1322,6 +1360,32 @@ export function Charts({
       c.panes()[1]?.setVisible(studies.rsi);
     }
   }, [view, studies]);
+
+  // MACD in its own pane; the newest candle is still forming, so its cross gets no dot yet
+  useEffect(() => {
+    const c = chart.current;
+    const p = macdPane.current;
+    if (!c || !p || !view) return;
+    const all = showMacd ? macd(view.map((b) => Number(b.close))) : [];
+    const pts = all.flatMap((m, i) =>
+      m ? [{ ...m, time: view[i]!.time as UTCTimestamp, last: i === all.length - 1 }] : [],
+    );
+    p.hist.setData(pts.map((m) => ({ time: m.time, value: m.hist, color: m.bar })));
+    p.signal.setData(pts.map((m) => ({ time: m.time, value: m.signal })));
+    p.line.setData(pts.map((m) => ({ time: m.time, value: m.macd, color: m.line })));
+    p.dots.setMarkers(
+      pts
+        .filter((m) => m.cross && !m.last)
+        .map((m) => ({
+          time: m.time,
+          position: "inBar",
+          shape: "circle",
+          size: 0.8,
+          color: m.cross === "up" ? MACD_COLORS.up : MACD_COLORS.down,
+        })),
+    );
+    c.panes()[2]?.setVisible(showMacd);
+  }, [view, showMacd, rail]);
 
   // order-block zones as filled bands from the OB candle to the right edge
   useEffect(() => {
@@ -1615,6 +1679,7 @@ export function Charts({
       if (o.smc !== undefined) flag(SMC_KEY, setShowSmc, o.smc);
       if (o.big !== undefined) flag(BIG_KEY, setShowBig, o.big);
       if (o.patterns !== undefined) flag(PAT_KEY, setShowPat, o.patterns);
+      if (o.macd !== undefined) flag(macdKey, setShowMacd, o.macd);
       if (o.strong !== undefined) flag(STRONG_KEY, setShowStrong, o.strong);
       if (c.draw) setDrawWant(r);
     };
@@ -1850,6 +1915,7 @@ export function Charts({
       (on: boolean) => flag(STRONG_KEY, setShowStrong, on),
     ],
     ["Patterns", "Pt", showPat, (on: boolean) => flag(PAT_KEY, setShowPat, on)],
+    ["MACD", "MC", showMacd, (on: boolean) => flag(macdKey, setShowMacd, on)],
     ["Ideas", "I", showOB, (on: boolean) => flag(OB_KEY, setShowOB, on)],
     ["SMC", "SM", showSmc, (on: boolean) => flag(SMC_KEY, setShowSmc, on)],
     [

@@ -97,6 +97,7 @@ CASES: tuple[Case, ...] = (
     C("Which way of leaving our paper trades is ahead over all the ideas?", "exit_scoreboard"),
     C("Is bitcoin's month calm, and what do the strong signals say now?", "strong_signals"),
     C("Is there a double top or any reversal pattern on gold on the 1 hour?", "chart_patterns"),
+    C("What does the MACD say on gold on the 1 hour?", "macd"),
     C("Who is ahead in the challenge, the app or me?", "challenge_board"),
     C("How is the quality book doing this month?", "quality_book"),
     C(

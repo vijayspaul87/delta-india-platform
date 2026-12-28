@@ -1,5 +1,5 @@
 /** Classic chart studies: EMAs and RSI, computed like TradingView's ta.ema / ta.rsi. */
-import { change, ema, rma, type Series } from "./series";
+import { change, ema, rma, sma, type Series } from "./series";
 
 export const EMAS = [
   { len: 13, color: "#f5c542" }, // yellow
@@ -27,6 +27,51 @@ export function rsi(close: Series, len = RSI_LEN): Series {
     if (d === 0) return 100;
     if (u === 0) return 0;
     return 100 - 100 / (1 + u / d);
+  });
+}
+
+export const MACD = { fast: 12, slow: 26, signal: 9 } as const;
+export const MACD_COLORS = {
+  up: "#8cff66", // MACD over its signal line
+  down: "#ef6461", // under it
+  signal: "#f7f06d",
+  histUp: "#7ffcff", // over zero and growing
+  histUpWeak: "#5b5bf6", // over zero, shrinking
+  histDown: "#ef6461", // under zero and falling
+  histDownWeak: "#a05a5a", // under zero, recovering
+} as const;
+
+export interface MacdPoint {
+  macd: number;
+  signal: number;
+  hist: number;
+  line: string;
+  bar: string;
+  /** the MACD crossed its signal line on this candle */
+  cross: "up" | "down" | null;
+}
+
+/** CM_Ult_MacD_MTF's defaults on the chart's own timeframe: EMA 12 - EMA 26, a 9-bar SIMPLE average as
+ * the signal (TradingView's own MACD uses an EMA there), the four histogram colours, and the crosses.
+ * One entry per candle, null until all lines exist. */
+export function macd(close: Series): (MacdPoint | null)[] {
+  const slow = ema(close, MACD.slow);
+  const m = ema(close, MACD.fast).map((v, i) => v - slow[i]!);
+  const sig = sma(m, MACD.signal);
+  return m.map((v, i) => {
+    const s = sig[i]!;
+    if (Number.isNaN(s)) return null;
+    const hist = v - s;
+    const was = i ? m[i - 1]! - sig[i - 1]! : NaN; // comparisons with na are false, as in Pine
+    const C = MACD_COLORS;
+    return {
+      macd: v,
+      signal: s,
+      hist,
+      line: hist >= 0 ? C.up : C.down,
+      bar: hist > 0 ? (hist < was ? C.histUpWeak : C.histUp) : hist > was ? C.histDownWeak : C.histDown,
+      cross: hist >= 0 && was < 0 ? "up" : hist < 0 && was >= 0 ? "down" : null,
+    };
   });
 }
 
