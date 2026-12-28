@@ -72,7 +72,8 @@ async def refresh(pool: Any, now: datetime | None = None, limit: int = PER_PASS)
         rows += [(r, use) for r in await pool.fetch(
             "SELECT * FROM exit_ideas WHERE strategy = $1 AND at > $2::timestamptz AND at < $3"
             " AND ((NOT done AND coalesce(upto, at) < $3)"
-            "  OR (done AND NOT runs ? $4)) ORDER BY upto NULLS FIRST, at LIMIT $5",
+            "  OR (done AND runs <> '{}' AND NOT runs ? $4))"
+            " ORDER BY upto NULLS FIRST, at LIMIT $5",
             s, now - timedelta(days=DAYS), bar, evolve.key(use), limit,
         )]  # fmt: skip
     if not rows:

@@ -12,6 +12,8 @@
 #   bash scripts/server.sh backfill-flow [d]  BTC 1m/5m candles + funding/OI history (365 d)
 #   bash scripts/server.sh frvp-backtest [d]  FRVP POC retest backtest, BTC + ETH (read-only)
 #   bash scripts/server.sh strategy-tuneup    weekly tune-up now: re-test strategies, judge alerts
+#   bash scripts/server.sh learn              fill the learning screens now (exit scoreboard, missed
+#                                        ideas) and print a report to paste to Claude; places nothing
 #   bash scripts/server.sh tardis-check [day] [SYMBOLS]  Tardis data vs Delta's candles (read-only)
 #   bash scripts/server.sh bybit-load [SYMS] [from]  years of Bybit 1m history, for backtests
 #   bash scripts/server.sh bybit-check [SYMS] [d]    Bybit history vs Delta's real candles
@@ -159,6 +161,10 @@ case "${1:-}" in
   strategy-tuneup)
     # the weekly tune-up, now: strategies re-tested (changes come as Jarvis cards), alert kinds
     "${COMPOSE[@]}" run --rm market_data python -m engine.analysis.tuneup
+    ;;
+  learn)
+    # replays ideas on saved prices and prints a report: no AI, no orders, no settings
+    "${COMPOSE[@]}" run --rm market_data python -m engine.scripts.learncheck
     ;;
   jarvis-spend)
     # read-only: the whole AI bill today (UTC day): Jarvis's thoughts and every other AI call

@@ -11,6 +11,7 @@ from engine.analysis import evolve as E
 from engine.analysis import evolve_rules as R
 from engine.analysis import scoreboard as S
 from engine.jarvis import tools as T
+from engine.scripts import learncheck
 from engine.strategies.registry import WIDE_STRATEGY as W
 
 MIGRATIONS = Path(__file__).parents[2] / "db" / "migrations"
@@ -80,6 +81,27 @@ async def test_no_prices_yet_waits(pg_pool):
     await pg_pool.execute("UPDATE exit_ideas SET upto = $1", t0 + timedelta(hours=2))
     await S.refresh(pg_pool)
     assert (await S.board(pg_pool))["bots"][0]["ideas"] == 1
+
+
+async def test_an_old_idea_without_prices_is_left_alone(pg_pool):
+    await idea(pg_pool, "none", datetime.now(UTC) - timedelta(days=E.HOLD_DAYS + 5))
+    assert await S.refresh(pg_pool) == 1 and await S.refresh(pg_pool) == 0
+
+
+async def test_server_learn_fills_and_reports(pg_pool):
+    t0 = datetime.now(UTC) - timedelta(days=2)
+    for i in range(S.PER_PASS + 5):  # more than one pass
+        await idea(pg_pool, f"i{i}", t0)
+    await candles(pg_pool, t0, RIDE)
+    before = await pg_pool.fetch("SELECT * FROM strategies ORDER BY name")
+    assert (await learncheck.fill(pg_pool))[0] == S.PER_PASS + 5
+    assert (await learncheck.fill(pg_pool))[0] == 0
+    said = await learncheck.report(pg_pool)
+    assert "LOOK BTCUSD prices: last one 48 h ago" in said  # stale prices are called out
+    assert "OK   exit scoreboard: 25 of 25 ideas have prices" in said
+    assert "25 ideas (0 still running)" in said and "Self-improvement is OFF" in said
+    assert before == await pg_pool.fetch("SELECT * FROM strategies ORDER BY name")
+    assert await pg_pool.fetchval("SELECT count(*) FROM order_intents") == 0
 
 
 async def test_every_idea_counts_and_nothing_is_placed(pg_pool, bus):

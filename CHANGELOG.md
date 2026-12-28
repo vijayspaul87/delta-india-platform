@@ -3,6 +3,8 @@
 ## [Unreleased]
 
 ### Added
+- `bash scripts/server.sh learn`: fills the exit scoreboard and the missed ideas at once instead of over hours, then
+  prints one report (prices, alerts, paper bots, scoreboard, what was learned). No AI, no orders, no settings changed.
 - **Exit scoreboard** (Weekly review page): every idea of Confluence with room and the STRONG alerts, traded or not, is
   replayed with 13 ways of leaving side by side, so progress shows from the first week. Best first, in dollars and R after
   fees, against the bot's own exits, and whether it could be luck. It only measures; it changes no exit. Filled from the
