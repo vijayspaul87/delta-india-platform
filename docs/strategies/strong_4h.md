@@ -60,3 +60,17 @@ A turn = the 1h and 15m trends (price, EMA 20, EMA 50 in order) both on the new 
   (4h 2, 15m 1, Claude 1, funding 1, level 1); that case was never tested.
 - Random entries on the same side within a week, with the same exits, did as well as STRONG (+0.3R): the
   trend and the exits earn, not the exact moment.
+
+## 5. The 1h as the main trend instead of the 4h (2026-12-28)
+STRONG one step faster: the 1h trend is required; 15m, 5m and the 24h level add the points. Rules
+written down first; prices and costs as in section 4.
+
+| R per trade | BTC 2020-23 | BTC last 2 years | Gold | ETH | BTC + gold (t) |
+|---|---|---|---|---|---|
+| **STRONG as now (4h)** | +0.20 | +0.28 | +0.52 | +0.13 | **+0.26 (1.6) x 324** |
+| 1h trend, 1h stop and trail | +0.01 | -0.14 | -0.22 | -0.03 | -0.06 (-0.9) x 1,490 |
+| 1h trend, 4h stop and trail | +0.34 | +0.03 | +0.16 | +0.24 | +0.22 (1.4) x 397 |
+| the same, only when the 4h is not against it | +0.37 | +0.03 | +0.08 | +0.19 | +0.22 (1.4) x 396 |
+
+The 1h as the main trend is not better. With the 1h's own stop it loses in every recent market; with the 4h
+stop it is about level overall, but near zero on the last two years of BTC. Kept: 4h.
