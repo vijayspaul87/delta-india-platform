@@ -37,3 +37,26 @@ only kinds with a good recent record were followed (90, 180 or 365 days; three t
 So results are used one way (engine/analysis/alertlearn.py): a kind that loses is held back; a good
 record never makes an alert stronger. A lesson from Claude's research must also hold on calls made after
 it was found.
+
+## 4. Letting the 1h chart signal when the 4h has not turned yet (2026-12-28)
+Owner: the 4h can still show a trend after things have reversed; can the 1h give the signal then?
+Rules were written down before any result. Same prices plus ETH as a check, same costs, one at a time.
+A turn = the 1h and 15m trends (price, EMA 20, EMA 50 in order) both on the new side.
+
+| R per trade | BTC 2020-23 | BTC last 2 years | Gold | ETH | BTC + gold (t) |
+|---|---|---|---|---|---|
+| **STRONG as now** | +0.20 | +0.28 | +0.52 | +0.13 | **+0.26 (1.6)** |
+| 1h turned, 4h still opposite, 4h exits | -0.10 | +0.13 | -0.54 | +0.15 | -0.10 (-0.5) |
+| the same, 1h exits | -0.43 | -0.37 | -0.76 | +0.11 | -0.46 (-3.7) |
+| 1h turned, 4h mixed, 4h exits | -0.11 | -0.29 | +0.16 | +0.29 | -0.14 (-1.0) |
+| the same, 1h exits | -0.04 | -0.17 | -0.40 | +0.14 | -0.12 (-1.2) |
+| any 1h turn, 4h ignored, 4h exits | +0.35 | -0.01 | +0.21 | +0.16 | +0.21 (1.3) |
+| STRONG, but leave when the 1h turns against it | +0.04 | +0.12 | -0.17 | +0.05 | +0.04 (0.5) |
+| STRONG + 1h turns with the 4h opposite, one book | +0.10 | +0.13 | +0.36 | +0.14 | +0.13 (0.9) |
+| STRONG + 1h turns with the 4h mixed, one book | +0.34 | +0.11 | +0.39 | +0.32 | +0.27 (1.6) |
+
+- A 1h turn against the 4h trend is not a signal, and leaving a STRONG on it gives most of the gain back.
+- In the replay the 1h agreed with every STRONG taken. The app's score can also reach 5 without the 1h
+  (4h 2, 15m 1, Claude 1, funding 1, level 1); that case was never tested.
+- Random entries on the same side within a week, with the same exits, did as well as STRONG (+0.3R): the
+  trend and the exits earn, not the exact moment.
