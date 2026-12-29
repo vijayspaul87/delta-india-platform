@@ -780,7 +780,7 @@ docs/JARVIS.md.
 
 **Secrets**
 - AWS Secrets Manager + customer-managed KMS key; fetched at startup via EC2 IAM role (no AWS keys on disk).
-- `gitleaks` pre-commit + CI. Log formatter masks keys/signatures/tokens.
+- `gitleaks` pre-commit + CI. `scripts/guard.py` (a Claude Code hook, `.claude/settings.json`) refuses Claude's own `git commit` / `git push` when a change holds a key, a secrets file or withdrawal code. Log formatter masks keys/signatures/tokens.
 
 **Server & network**
 - **Zero inbound ports.** Shell via AWS SSM Session Manager; API exposed only via Cloudflare Tunnel.

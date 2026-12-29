@@ -8,7 +8,8 @@ description: Finish and deliver any change on this repo - checks, docs, commit, 
 ## 1. Done means (check every line before telling the owner anything)
 - [ ] It does what the owner asked, in their words (re-read their last message).
 - [ ] PLAN.md §0 rules and §8 security checklist hold: testnet default, no withdrawal code,
-      no secrets in git or chat, only Execution holds the trade key, every order Risk -> Execution,
+      no secrets in git or chat (`scripts/guard.py` refuses such a commit or push: fix the change,
+      never go around it), only Execution holds the trade key, every order Risk -> Execution,
       kill switch never needs step-up. Delta API details verified in docs.delta.exchange.
 - [ ] Tests added or changed for the new behaviour (unit; integration for DB/Redis; api test for
       endpoints; vitest for web helpers; an e2e assertion + e2e seed for anything on screen).

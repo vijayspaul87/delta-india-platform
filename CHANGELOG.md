@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Security
+- **Claude can't commit or push a secret or withdrawal code.** A check (`scripts/guard.py`) runs before each of its commits and
+  pushes and refuses keys, `.env` and key files, and code that calls withdrawals. Until now the secret scan ran only on GitHub,
+  after the push. Nothing changes in the app.
+
 ### Fixed
 - **P&L in the pull-down list but not on the lock screen.** Some phones keep only notifications newer than the last unlock
   there, and ours updated the old one. Each update is now a new notification that takes the old one away; "Send it now"
