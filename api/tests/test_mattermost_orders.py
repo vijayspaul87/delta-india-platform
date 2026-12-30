@@ -59,7 +59,7 @@ async def test_entry_to_order_and_close(world):
     api = world
     r = await api.c.post(f"{URL}/command", **slash("btc"))
     att = r.json()["attachments"][0]
-    assert "LONG BTCUSD" in att["title"], att
+    assert "BUY" in att["title"], att
     place = att["actions"][0]["integration"]["context"]
     # pressing Place order: the dialog cannot open here, so the fallback text is shown
     r = await api.c.post(

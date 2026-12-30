@@ -12,7 +12,7 @@ from typing import Any
 import asyncpg
 import httpx
 
-from engine.common import jsonx
+from engine.common import jsonx, signaltext
 from engine.common.config import Settings
 from engine.common.mmformat import alert_message
 
@@ -46,9 +46,11 @@ class Alert:
 
 
 def _text(a: Alert) -> str:
-    """The body for plain-text channels, with Jarvis's view of the event when it has one."""
+    """The body for plain-text channels: first whether it suggests a trade at all, last Jarvis's
+    view of the event when it has one."""
     view = str(a.payload.get("jarvis") or "")
-    return f"{a.body}\n\nJarvis: {view}".strip() if view else a.body
+    body = "\n".join(x for x in (signaltext.no_call(a.kind), a.body) if x)
+    return f"{body}\n\nJarvis: {view}".strip() if view else body
 
 
 def _err(e: Exception) -> str:

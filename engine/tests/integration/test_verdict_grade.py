@@ -2,13 +2,11 @@
 idea hit the stop (waiting was right), one still running, one whose window ended flat; then the
 scorecard and Jarvis's call_scorecard tool."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
 from engine.analysis import verdict
 from engine.jarvis import tools as T
-from engine.tests.integration.test_market_journal import candles
-
-NOW = datetime(2026, 12, 16, 10, 0, tzinfo=UTC)
+from engine.tests.integration.test_market_journal import NOW, candles
 
 
 async def test_a_trailing_call_is_right_when_it_ends_in_profit(pg_pool):
@@ -69,8 +67,8 @@ async def test_calls_graded_and_scored(pg_pool, bus):
     assert {k: r["outcome"] for k, r in rows.items()} == {"a": "target", "b": "stop", "c": None}
     # each rated with the reason in words
     ok, title, why = verdict.result(rows["a"])
-    assert ok == "passed" and title == "✅ PASSED · BUY BTCUSD at 50,000.0 (16 Dec 10:00 UTC)"
-    assert why.startswith("the 2R target 50,400.0 was reached at 16 Dec ")
+    assert ok == "passed" and title == f"✅ PASSED · BUY BTCUSD at 50,000.0 ({NOW:%d %b %H:%M} UTC)"
+    assert why.startswith(f"the 2R target 50,400.0 was reached at {NOW:%d %b} ")
     ok, title, why = verdict.result(rows["b"])
     assert ok == "passed" and title.startswith("✅ WAIT was right · SELL idea BTCUSD")
     assert "the stop 50,300.0 was hit" in why and "Waiting saved a loss." in why

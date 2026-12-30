@@ -1,10 +1,13 @@
 """What an alert says in plain text: the strategy, BUY / SELL / WAIT, entry, stop and exit. The body
 of the phone notice and of the alerts list in the app; the Mattermost card (mmformat.py) shows the
-same strategy and call."""
+same strategy and call. `headline` is the title everywhere; `no_call` says so when an alert is
+about the market but suggests no trade, so it is never read as a buy or a sell."""
 
 from __future__ import annotations
 
 from typing import Any
+
+from engine.common.trading.livepnl import NAMES
 
 STRATEGY = {
     "signal.ob": "OB zones (7m chart)",
@@ -19,6 +22,21 @@ STRATEGY = {
     "signal.strong": "STRONG alerts (4h, trailing)",
     "signal.calm": "STRONG, calm month (4h, trailing)",
 }
+
+
+# about the market, with no trade in it: what the alert is instead
+NEWS = {
+    "btc.move": "a price move",
+    "chart.move": "a price move",
+    "chart.level": "a price at a key level",
+    "chart.regime": "a change in the market's mood",
+    "price_alert": "the price you set",
+    "econ.event": "a news event",
+    "news.major": "news",
+    "market.checkin": "Claude's view of the market",
+}
+WEAK = ("signal.near", "signal.reversal")  # skipped by the strategy, or early: own risk
+ICON = {"BUY": "🟢", "SELL": "🔴", "WAIT": "🟡"}
 
 
 def strategy(kind: str, p: dict[str, Any]) -> str:
@@ -56,6 +74,45 @@ def _levels(entry: float | None, stop: float | None) -> list[str]:
         away = f" ({abs(entry - stop):,.1f} points away)" if entry else ""
         out.append(f"Stop: {stop:,.1f}{away}")
     return out
+
+
+def headline(kind: str, p: dict[str, Any]) -> str | None:
+    """The title of a signal, the same on Mattermost, the phone and the app: '🟢 BUY BTC at 48,732.5
+    · stop 48,572.0 · target 49,053.5'. None for every other alert (it keeps its own)."""
+    s = p.get("setup")
+    if kind == "setup" and isinstance(s, dict) and s.get("symbol"):
+        name, side = (
+            NAMES.get(s["symbol"], s["symbol"]),
+            "BUY" if s.get("side") == "buy" else "SELL",
+        )
+        if s.get("status") == "ready":
+            return f"{ICON[side]} {side} {name} · Pullback setup is ready"
+        if s.get("status") == "wait":
+            return f"{ICON['WAIT']} WAIT · {name}: {side} only when the trigger comes"
+        return f"⚪ NO TRADE · {name}"
+    if kind not in STRATEGY or not p.get("symbol"):
+        return None
+    do, name = call(kind, p), NAMES.get(p["symbol"], p["symbol"])
+    if kind == "signal.zone":
+        return f"{ICON['WAIT']} WAIT · {name}: a zone broke, no trade yet"
+    if do == "WAIT":
+        return (
+            f"{ICON['WAIT']} WAIT · {name}: don't {'buy' if p.get('side') == 'buy' else 'sell'} yet"
+        )
+    strong = kind in ("signal.strong", "signal.calm") or p.get("strong")
+    out = f"{ICON[do]} {'STRONG ' if strong else ''}{do} {name}"
+    out += " (weak idea)" if kind in WEAK else ""
+    entry, stop, target = _num(p.get("entry")), _num(p.get("stop")), _num(p.get("target_2r"))
+    out += f" at {entry:,.1f}" if entry else ""
+    out += f" · stop {stop:,.1f}" if stop else ""
+    return out + (f" · target {target:,.1f}" if target else "")
+
+
+def no_call(kind: str) -> str | None:
+    """'No buy or sell suggested' for an alert that is only about the market."""
+    if kind == "signal.result":
+        return "How an earlier alert ended. Not a new buy or sell."
+    return f"No buy or sell suggested: this is only {NEWS[kind]}." if kind in NEWS else None
 
 
 def signal(kind: str, p: dict[str, Any]) -> str:

@@ -1,6 +1,7 @@
 import type { SeriesMarker, Time, UTCTimestamp } from "lightweight-charts";
 import type { Drawing } from "./indicator/drawings";
 import { fmtPx, type PxLine } from "./obSignals";
+import { patternWords } from "./trendBox";
 
 /** GET /market/patterns (engine/analysis/chartpatterns.py): major reversal patterns. */
 export interface Pattern {
@@ -134,18 +135,10 @@ export function patternLines(list: Pattern[]): PxLine[] {
 
 const WHEN = (t: number) =>
   new Date(t * 1000).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).replace(",", "");
-const NOW: Record<Pattern["status"], string> = {
-  forming: "forming",
-  running: "complete, running",
-  target: "✓ target",
-  stop: "✗ failed",
-  over: "ended, no result",
-};
-
 /** The newest pattern in words, so a chart without one in view still says what was found. */
 export function patternNote(all: Pattern[], res: string): { text: string; time: number | null } {
   const p = [...all].sort((a, b) => b.time - a.time)[0];
   if (!p) return { text: `Patterns ${res}: none lately`, time: null };
   const way = p.side === "buy" ? "↑" : "↓";
-  return { text: `${res}: ${way} ${p.name} ${NOW[p.status]} · ${WHEN(p.time)}`, time: p.time };
+  return { text: `${res}: ${way} ${p.name}: ${patternWords(p, fmtPx(p.level))} · ${WHEN(p.time)}`, time: p.time };
 }

@@ -13,7 +13,9 @@ from engine.common import jsonx
 from engine.common.trading.streams import ALERTS
 from engine.tests.integration.test_reviewer_agent import FakeClaude, settings
 
-NOW = datetime(2026, 12, 16, 10, 0, tzinfo=UTC)  # a Wednesday: gold open
+# last week's Wednesday (gold open): the scorecards look back from today, so a fixed date goes stale
+_day = datetime.now(UTC).replace(hour=10, minute=0, second=0, microsecond=0)
+NOW = _day - timedelta(days=(_day.weekday() - 2) % 7 + (7 if _day.weekday() in (2, 3) else 0))
 ANSWERS = {k: f"answer to {k}" for k, _ in mj.QUESTIONS}
 
 
@@ -97,7 +99,7 @@ async def test_checkins_graded_and_learned_from(pg_pool, bus):
 
 
 async def test_gold_closed_daily_cap_and_failures(pg_pool, bus):
-    sat = datetime(2026, 12, 19, 12, tzinfo=UTC)
+    sat = NOW + timedelta(days=3, hours=2)
     for sym in ("BTCUSD", "XAUTUSD"):
         await candles(pg_pool, sat - timedelta(minutes=120), 120, sym=sym)
     fake = FakeClaude(call())

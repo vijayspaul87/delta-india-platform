@@ -2,7 +2,7 @@
 
 import pytest
 
-from engine.agents.alerts.channels import IDEA_KINDS
+from engine.agents.alerts.channels import IDEA_KINDS, Alert, _text
 from engine.common import signaltext as S
 from engine.common.mmformat import GREEN, alert_message
 
@@ -58,4 +58,57 @@ def test_the_card_has_the_same(kind):
     a = alert_message("important", kind, "title", "", {**STRONG, "verdict_card": "### BUY"})
     a = a["attachments"][0]
     assert a["color"] == GREEN and "**Strategy:** STRONG" in a["text"]
-    assert "**BUY now**" in a["text"] and "the stop follows from | 88,900.0" in a["text"]
+    assert a["title"] == "🟢 STRONG BUY BTC at 87,500.0 · stop 86,900.0"
+    assert (
+        a["text"].startswith(":point_right: **What to do:** **BUY now**")
+        and "the stop follows from | 88,900.0" in a["text"]
+    )
+
+
+def test_the_title_is_the_call_and_a_wait_never_reads_as_a_buy_or_sell():
+    p = {"symbol": "XAUTUSD", "side": "sell", "entry": 4500, "stop": 4510, "target_2r": 4480}
+    sell, wait = {"verdict": {"call": "SELL"}}, {"verdict": {"call": "WAIT", "why": "RSI 25"}}
+    levels = " at 4,500.0 · stop 4,510.0 · target 4,480.0"
+    assert S.headline("signal.ob", {**p, **sell}) == "🔴 SELL Gold" + levels
+    assert S.headline("signal.near", {**p, **sell}) == "🔴 SELL Gold (weak idea)" + levels
+    assert S.headline("signal.confluence", {**p, **sell, "strong": True}).startswith("🔴 STRONG")
+    assert S.headline("signal.zone", p) == "🟡 WAIT · Gold: a zone broke, no trade yet"
+    assert S.headline("kill.auto", p) is None
+
+    a = alert_message("important", "signal.confluence", "PROBABLE SELL", "", {**p, **wait})
+    a = a["attachments"][0]
+    assert a["title"] == "🟡 WAIT · Gold: don't sell yet"
+    assert a["text"].startswith(
+        ":point_right: **What to do:** nothing yet, don't sell. Why: RSI 25."
+    )
+    assert "**Not confirmed: SELL**" in a["text"] and "robable" not in a["text"]
+    assert "If you still sell, at your own risk" in a["text"] and "SELL now" not in a["text"]
+
+
+@pytest.mark.parametrize(
+    "status,title",
+    [
+        ("ready", "🟢 BUY BTC · Pullback setup is ready"),
+        ("wait", "🟡 WAIT · BTC: BUY only when the trigger comes"),
+        ("skip", "⚪ NO TRADE · BTC"),
+    ],
+)
+def test_setups_say_buy_wait_or_no_trade(status, title):
+    s = {"symbol": "BTCUSD", "side": "buy", "status": status}
+    assert S.headline("setup", {"setup": s}) == title
+
+
+@pytest.mark.parametrize("kind", [*S.NEWS, "signal.result"])
+def test_market_news_says_it_suggests_no_trade(kind):
+    a = alert_message("info", kind, "t", "", {"symbol": "BTCUSD"})["attachments"][0]
+    assert a["text"].startswith(f":white_circle: **{S.no_call(kind)}**")
+    assert _text(Alert("info", kind, "t", "body", {})).startswith(S.no_call(kind))
+    assert S.no_call("bot.open") is None
+
+
+def test_a_bots_own_trade_is_not_a_suggestion():
+    p = {"mode": "paper", "side": "buy", "symbol": "BTCUSD", "strategy_name": "X", "entry": "1"}
+    text = alert_message("important", "bot.open", "t", "", p)["attachments"][0]["text"]
+    assert "paper money, not real. Nothing for you to do." in text
+    live = alert_message("important", "bot.open", "t", "", {**p, "mode": "live"})
+    assert "with real money. Nothing for you to do." in live["attachments"][0]["text"]

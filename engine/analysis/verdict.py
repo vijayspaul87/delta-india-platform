@@ -105,13 +105,10 @@ def title_prefix(v: dict[str, Any]) -> str:
 
 
 def card(v: dict[str, Any], record: str = "") -> str:
-    """The call and the timeframe table, at the top of the Mattermost card."""
-    head = f"### {ICON[v['call']]} **{v['call']}** {ICON[v['call']]}"
-    head += f" · {v['agree']} of {v['frames_n']} timeframes agree"
+    """How far the timeframes agree, for the Mattermost card (the call itself is its title)."""
+    head = f"**Timeframes:** {v['agree']} of {v['frames_n']} agree with the {v['idea_side']}"
     if v["call"] != "WAIT":
         head += f" · {STARS[v['confidence']]} {v['confidence']} confidence"
-    else:
-        head += f" (a {v['idea_side'].upper()} idea): {v['why']}"
     tfs = [f["tf"] for f in v["frames"]]
     rows = [
         "| | " + " | ".join(tfs) + " |",

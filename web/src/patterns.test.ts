@@ -53,7 +53,7 @@ describe("reversal patterns on the chart", () => {
     expect(patternNote([], "7m")).toEqual({ text: "Patterns 7m: none lately", time: null });
     const n = patternNote([pat({ time: 2000, status: "target" }), pat({})], "7m");
     expect(n.time).toBe(2000);
-    expect(n.text).toMatch(/^7m: ↓ Double top \(M\) ✓ target · 1 Jan/);
+    expect(n.text).toMatch(/^7m: ↓ Double top \(M\): reached its target, done · 1 Jan/);
   });
 
   it("keeps the newest three that do not lie over each other", () => {

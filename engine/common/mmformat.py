@@ -328,13 +328,23 @@ def alert_message(
         "signal.strong",
         "signal.calm",
     ):
-        att["title"] = f"{icon} {title}"
+        att["title"] = signaltext.headline(kind, payload) or f"{icon} {title}"
         e, sl = num(payload.get("entry")), num(payload.get("stop"))
         t2, t4 = num(payload.get("target_2r")), num(payload.get("target_4r"))
         tf = num(payload.get("trail_from"))
         do = signaltext.call(kind, payload)
-        who = (f":label: **Strategy:** {signaltext.strategy(kind, payload)} · :point_right:"
-               f" **{do + ' now' if do != 'WAIT' else 'WAIT, no trade yet'}**")  # fmt: skip
+        verb = "buy" if payload.get("side") == "buy" else "sell"
+        doubt = (payload.get("verdict") or {}).get("why") or "the timeframes do not agree"
+        if kind == "signal.zone":
+            act = "nothing yet. Another alert follows if the retest holds."
+        elif do == "WAIT":
+            act = f"nothing yet, don't {verb}. Why: {doubt}."
+        elif kind in signaltext.WEAK:
+            act = f"a weak **{do}** idea at your own risk. Skip it unless your own view agrees."
+        else:
+            act = f"**{do} now** at the entry below, with its stop-loss. Your call: not placed."
+        who = (f":point_right: **What to do:** {act}\n"
+               f":label: **Strategy:** {signaltext.strategy(kind, payload)}")  # fmt: skip
 
         def pts(v: Decimal | None) -> str:
             return f"{v - e:+,.0f}".replace("-", "\u2212") if v is not None and e else ""
@@ -349,15 +359,18 @@ def alert_message(
             f"| :moneybag: Target 2 | {t4:,.1f} | {pts(t4)} (4R) |" if t4 else "",
             f"| :door: **Exit**: the stop follows from | {tf:,.1f} | {pts(tf)} |" if tf else "",
         ]
+        if do == "WAIT" and any(rows[2:]):
+            rows[0] = f"_If you still {verb}, at your own risk:_\n\n{rows[0]}"
         zone = payload.get("zone") or {}
         story = ""
+        sure = "Probable" if do != "WAIT" else "Not confirmed:"
         if kind == "signal.confluence":
             side = "BUY" if payload.get("side") == "buy" else "SELL"
             story = (
                 (
                     f":rotating_light: **STRONG probable {side}**"
-                    if payload.get("strong")
-                    else f":dart: **Probable {side}**"
+                    if payload.get("strong") and do != "WAIT"
+                    else f":dart: **{sure} {side}**"
                 )
                 + f": {payload.get('why', '')}.\n\n"
                 "| Check | | Detail |\n|:---|:---:|:---|\n"
@@ -379,7 +392,7 @@ def alert_message(
         elif kind == "signal.retest":
             side = "BUY" if payload.get("side") == "buy" else "SELL"
             story = (
-                f":rotating_light: **Probable {side}**: the {payload.get('after', 'missed idea')}"
+                f":rotating_light: **{sure} {side}**: the {payload.get('after', 'missed idea')}"
                 f" was retested and held: {payload.get('why', '')}."
             )
         elif kind == "signal.claude":
@@ -450,18 +463,18 @@ def alert_message(
                 f" · {MOVES.get(str(g.get('move')), g.get('move'))} \u2192 {g.get('means')}"
                 f" \u2192 **{g.get('do')}**"
             )
-        # the clear call and the timeframe table first (engine/analysis/verdict.py)
+        # what to do first, then the levels, then why (engine/analysis/verdict.py: timeframes)
         call = payload.get("verdict_card") or ""
         also = payload.get("also") or []
         if call and also:
             call += "\n:heavy_plus_sign: **Also seen:** " + " · ".join(also)
         parts = [
-            *([call, ""] if call else []),
             who,
             "",
-            story,
             *(r for r in rows if r),
             "",
+            story,
+            *(["", call, ""] if call else []),
             guide,
             info,
             why,
@@ -500,7 +513,10 @@ def alert_message(
             f":robot_face: **Strategy:** {payload['strategy_name']} · **{mode}** · {side}"
             f" {payload.get('size', '')} {payload.get('symbol', '')}"
         )
-        lines = [who, "", *(r for r in rows if r)]
+        real = mode == "LIVE"
+        said = "with real money" if real else "with paper money, not real"
+        did = f":information_source: The bot did this by itself, {said}. Nothing for you to do."
+        lines = [who, did, "", *(r for r in rows if r)]
         if kind == "bot.close":
             pnl = num(payload.get("pnl"))
             held = ""
@@ -615,6 +631,8 @@ def alert_message(
             att["fields"].append(
                 {"short": True, "title": "PnL", "value": f"{dot(pnl)}{money(pnl)}"}
             )
+    if none := signaltext.no_call(kind):  # about the market only: never read as a buy or a sell
+        att["text"] = f":white_circle: **{none}**\n{att.get('text') or ''}".strip()
     if payload.get("jarvis"):  # Jarvis's view of this event, in the same message
         view = f"**Jarvis:** {str(payload['jarvis'])[:3000]}"
         att["text"] = f"{att['text']}\n\n{view}" if att.get("text") else view
@@ -703,24 +721,16 @@ def setup_message(
     """An entry setup card (engine.analysis.entry.Setup.to_dict()) with optional buttons.
     `live`: what Place order sends (real money or testnet)."""
     long = s.get("side") == "buy"
-    head = {"ready": "READY", "wait": "SETUP", "skip": "SKIP", "no_trade": "NO TRADE"}.get(
-        s.get("status", ""), "SETUP"
-    )
-    if s.get("status") in ("ready", "wait"):
-        color, icon = (GREEN, ":large_green_circle:") if long else (RED, ":red_circle:")
-        title = (
-            f"{icon} {head} · {'LONG' if long else 'SHORT'} {s['symbol']}"
-            " · Pullback setups (3m EMA)"  # the strategy (engine/analysis/entry.py)
-        )
-    else:
-        color, icon = GREY, ":pause_button:"
-        title = f"{icon} {head} · {s.get('symbol', '')}"
+    title = signaltext.headline("setup", {"setup": s}) or "Setup"
+    color = {"ready": GREEN if long else RED, "wait": WAIT_AMBER}.get(s.get("status", ""), GREY)
     att: dict[str, Any] = {
         "fallback": f"{title}: {s.get('reason') or s.get('trigger')}",
         "color": color,
         "title": title,
     }
     lines = []
+    if s.get("status") in ("ready", "wait"):  # the strategy (engine/analysis/entry.py)
+        lines.append(":label: **Strategy:** Pullback setups (3m EMA)")
     if s.get("trigger"):
         lines.append(f"**Trigger:** {s['trigger']}")
     if s.get("reason"):

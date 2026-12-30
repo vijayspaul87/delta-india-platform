@@ -32,6 +32,7 @@ import {
   type Dec,
 } from "../api";
 import { baseResolution, bucketStart, mergeBase, RES_MIN } from "../chartTime";
+import { trendWords, type Way } from "../trendBox";
 import { IndicatorPanel } from "../components/IndicatorPanel";
 import { BandsPrimitive, bandFor } from "../indicator/bands";
 import {
@@ -180,6 +181,13 @@ const CTL_KEY = "ta.chart.ctlOpen"; // full screen: the left controls column pin
 const CTL_PANEL_KEY = "ta.chart.ctlOpen.panel"; // the same in multi-chart panels
 const SIG_KEY = "ta.chart.signals"; // the indicator's TP / L / S markers
 const DRAWN_KEY = "ta.chart.drawings"; // your own saved drawings
+/** ▲ up / ▼ down in colour, for the trend box. */
+function WayText({ way }: { way: Way | null }) {
+  if (way === null) return <span className="muted">too few candles</span>;
+  if (way === "mixed") return <span className="muted">mixed</span>;
+  return <b className={way === "up" ? "pos" : "neg"}>{way === "up" ? "▲ up" : "▼ down"}</b>;
+}
+
 const TABLE_KEY = "ta.chart.table";
 const LABELS_KEY = "ta.chart.labels"; // text tags on the axis and the drawings // the indicator's MA table (the probability line stays)
 /** Candles last loaded per request (symbol, timeframe), newest last: up to 12. */
@@ -1584,6 +1592,13 @@ export function Charts({
   const need = warmupBars(settings);
   const have = bars?.length ?? 0;
   const t = result?.table;
+  const trend =
+    t &&
+    trendWords(t.posterior, t.now, {
+      bars: settings.length,
+      minutes: RES_MIN[res] ?? 1,
+      enough: have >= settings.length + settings.gap, // before that it reads 0 = down
+    });
   // drawings: bars for time mapping, what to paint, clicks, preview and keys
   const ohlcv = useMemo(
     () =>
@@ -2760,19 +2775,28 @@ export function Charts({
               className="indicator-table"
               data-testid={showInd && t ? "indicator-table" : "chart-corner"}
             >
-              {showInd && t && (
+              {showInd && trend && (
                 <>
-                  <div>
-                    Probability of up trend:{" "}
-                    <b className={t.posterior > 0.5 ? "pos" : "muted"}>
-                      {(t.posterior * 100).toFixed(1)}%
+                  <div
+                    data-testid="trend-read"
+                    title="What the two trends below say together. A reading of the chart, not a proven signal."
+                  >
+                    <b
+                      className={
+                        trend.read === "BUY" ? "pos" : trend.read === "SELL" ? "neg" : "warn"
+                      }
+                    >
+                      {trend.read === "WAIT" ? "WAIT" : `Leans ${trend.read}`}
                     </b>
+                    : {trend.why}
                   </div>
-                  <div>
-                    Probability of down trend:{" "}
-                    <b className={t.posterior < 0.5 ? "neg" : "muted"}>
-                      {((1 - t.posterior) * 100).toFixed(1)}%
-                    </b>
+                  <div
+                    title={`The Bayesian score of the slow trend: ${trend.pct}% one-sided. Not the chance that a trade wins. It turns late.`}
+                  >
+                    Big trend ({trend.span}): <WayText way={trend.big} />
+                  </div>
+                  <div title="Price against its EMA 20 and EMA 74 on this timeframe.">
+                    Short trend: <WayText way={trend.now} />
                   </div>
                 </>
               )}

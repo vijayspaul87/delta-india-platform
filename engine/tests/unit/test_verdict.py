@@ -49,16 +49,14 @@ def test_the_card() -> None:
     assert v
     assert verdict.title_prefix(v) == "🟢 BUY 3/4 · "
     c = verdict.card(v, "Track record: 7 of 11 ...")
-    assert c.startswith("### 🟢 **BUY** 🟢 · 3 of 4 timeframes agree · ★★☆ medium confidence")
+    assert c.startswith("**Timeframes:** 3 of 4 agree with the buy · ★★☆ medium confidence")
     assert "| | 15m | 1h | 4h | 1d |" in c
     assert "| Trend | 🟩 ▲ up | 🟩 ▲ up | 🟩 ▲ up | ⬜ ▬ mixed |" in c
     assert "| vs EMA 20/50 | above | above | above | between |" in c
     assert c.endswith(":bar_chart: Track record: 7 of 11 ...")
     w = verdict.make(report(1, 1, -1, 0), "buy")
     assert w
-    assert verdict.card(w).startswith(
-        "### ⏸️ **WAIT** ⏸️ · 2 of 4 timeframes agree (a BUY idea): the 4h trend is against it"
-    )
+    assert verdict.card(w).startswith("**Timeframes:** 2 of 4 agree with the buy\n")
 
 
 def bar(ts: datetime, hi: float, lo: float, close: float) -> dict:

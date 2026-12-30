@@ -393,7 +393,7 @@ export interface BayesResult {
   tpLong: boolean[];
   tpShort: boolean[];
   zones: OrderBlock[]; // as drawn on the last bar
-  table: { posterior: number; rows: [string, number, number][] } | null;
+  table: { posterior: number; now: "up" | "down" | "mixed"; rows: [string, number, number][] } | null;
 }
 
 const COLOR_UP = hex("#0fac16");
@@ -426,6 +426,9 @@ function adx(high: Series, low: Series, close: Series, len: number): Series {
 }
 
 const MAX_OBS = 500; // deeper entries never reach the front of the list in practice
+
+const way = (up: boolean, down: boolean): "up" | "down" | "mixed" =>
+  (up ? "up" : down ? "down" : "mixed");
 
 export function computeBayes(
   bars: BayesBar[],
@@ -713,6 +716,10 @@ export function computeBayes(
       ? null
       : {
           posterior: posterior[last]!,
+          now: way(
+            close[last]! > e20[last]! && e20[last]! > e74[last]!,
+            close[last]! < e20[last]! && e20[last]! < e74[last]!,
+          ),
           rows: [
             ["SMA", slow[1]![last]!, fast[1]![last]!],
             ["EMA", slow[0]![last]!, fast[0]![last]!],

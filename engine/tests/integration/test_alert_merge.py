@@ -85,6 +85,9 @@ def test_plain_text_channels_carry_the_view():
     from engine.agents.alerts.channels import _text
 
     a = Alert("info", "chart.level", "Gold", "price: 3656", {"jarvis": "a bounce"})
-    assert _text(a) == "price: 3656\n\nJarvis: a bounce"
+    assert _text(a) == (
+        "No buy or sell suggested: this is only a price at a key level.\nprice: 3656"
+        "\n\nJarvis: a bounce"
+    )
     assert _text(Alert("info", "x", "t", "b", {})) == "b"
     assert Ntfy  # imported for the channel the text is for

@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Changed
+- **Alerts say BUY, SELL or WAIT first, everywhere.** The title on Mattermost, the phone and in the app is now the call with its
+  levels: "🟢 BUY BTC at 48,732.5 · stop ... · target ...", "🔴 SELL Gold ...", "🟡 WAIT · BTC: don't buy yet". A WAIT no longer
+  carries "PROBABLE SELL" in its title. The Mattermost card starts with "What to do", then the levels, then the reasons. Weak
+  ideas (near misses, early reversals) are marked weak. Price moves, news, events and market views say "No buy or sell
+  suggested"; a bot's own trade says that there is nothing for you to do.
+- **The chart's trend box in plain words:** "WAIT: big and short trend disagree", the big trend with the time it looks back
+  over, the short trend, and what the newest pattern suggests ("failed, ignore it"). It said only "Probability of down trend
+  95.1%", which read like the chance of a winning sell.
+
 ### Security
 - **Claude can't commit or push a secret or withdrawal code.** A check (`scripts/guard.py`) runs before each of its commits and
   pushes and refuses keys, `.env` and key files, and code that calls withdrawals. Until now the secret scan ran only on GitHub,

@@ -70,7 +70,7 @@ def test_strong_needs_the_1h_too():
         assert mixed.score == 6 and mixed.needs_1h and "no clear trend" in mixed.wait_1h
         against = C.score(rep({"4h": d, "1h": -d, "15m": d}, **near), side, claude=side)
         assert against.needs_1h and f"points {'down' if d > 0 else 'up'}" in against.wait_1h
-        assert "WAIT" in C.card(against, "") and "STRONG" not in C.card(against, "")
+        assert f"for the {side}" in C.card(against, "") and "STRONG" not in C.card(against, "")
         assert C.score(rep({"4h": d, "15m": d}, **near), side, claude=side).needs_1h  # not known
         agree = C.score(rep({"4h": d, "1h": d, "15m": d}, **near), side, claude=side)
         assert agree.grade == "STRONG" and not agree.needs_1h

@@ -396,11 +396,9 @@ async def _cost(pool: Any, c: Conviction) -> tuple[float, int]:
 def card(c: Conviction, market: str, review: str = "", usd: tuple[float, int] | None = None) -> str:
     """The Mattermost card's top: grade, score and the reasons, the exit plan, what the market
     says, then Claude's review."""
-    dot = "🟢" if c.side == "buy" else "🔴"
-    head = f"### {dot} **{c.grade} {c.side.upper()}** · score {c.score} of 7"
-    if c.needs_1h:
-        head = f"### ⏸️ **WAIT** · no {c.side.upper()} yet · score {c.score} of 7\n{c.wait_1h}"
-        review = ""
+    head = f"**{c.grade} {c.side.upper()}** · score {c.score} of 7"
+    if c.needs_1h:  # the card's first line says WAIT and why
+        head, review = f"**Score {c.score} of 7** for the {c.side}", ""
     return (
         head
         + "\n"

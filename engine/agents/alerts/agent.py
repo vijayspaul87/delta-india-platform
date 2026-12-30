@@ -372,6 +372,8 @@ class AlertAgent:
 
     @staticmethod
     def _title(kind: str, data: dict[str, Any]) -> str:
+        if call := signaltext.headline(kind, data):
+            return call  # BUY / SELL / WAIT first, the same words on every channel
         titles = {
             "kill.manual": f"KILL SWITCH activated by {data.get('by', '?')}",
             "kill.auto": "KILL SWITCH activated automatically",

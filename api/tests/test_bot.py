@@ -503,7 +503,8 @@ async def test_ob_signal_alerts_once_per_fresh_signal(api, monkeypatch):
     card = alert_message("important", "signal.confluence", cc["title"], "", cc)
     att = card["props"]["attachments"][0] if "props" in card else card["attachments"][0]
     assert att["color"] == GREEN
-    assert att["text"].startswith("### 🟢 **BUY** 🟢 · 4 of 4 timeframes agree")
+    assert att["text"].startswith(":point_right: **What to do:** **BUY now**")
+    assert "**Timeframes:** 4 of 4 agree with the buy" in att["text"]
     assert "**Also seen:** OB zone rejection at 45,000.0" in att["text"]
     assert "Track record: 0 graded so far" in att["text"]
     # the call is kept to be graded (market_calls); the SELL reversal runs into an up 4h: WAIT

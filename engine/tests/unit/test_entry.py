@@ -59,7 +59,7 @@ def test_signed_context_and_card() -> None:
     assert verify(key, sign(key, {"a": "x"}, -1)) is None  # expired
     s = build("BTCUSD", m1(1), report(1), stop_pct=0.5, rr=2).to_dict()
     att = setup_message(s, [{"name": "Place order"}], 25)["attachments"][0]
-    assert "LONG BTCUSD" in att["title"] and att["actions"][0]["name"] == "Place order"
+    assert "BUY" in att["title"] and att["actions"][0]["name"] == "Place order"
     assert "| **25** contracts |" in att["text"] and "| :dart: **Entry** (limit) |" in att["text"]
 
 
@@ -101,7 +101,7 @@ def test_setup_card_says_where_place_order_goes() -> None:
     assert "13:34 UTC (19:04 IST)" in t and "<t:" not in t
     assert "(1R) |" in t and "(2.0R) |" in t  # distances from the entry, in R
     assert ":green_circle:" not in str(att)  # Mattermost's name is large_green_circle
-    assert att["title"].endswith("· Pullback setups (3m EMA)")  # the strategy, by name
+    assert "**Strategy:** Pullback setups (3m EMA)" in t
     demo = setup_message(s, btn, 25, live=False)["attachments"][0]
     assert "testnet (demo money)" in demo["text"]
     off = setup_message(s, btn, 0, live=True)["attachments"][0]["text"]

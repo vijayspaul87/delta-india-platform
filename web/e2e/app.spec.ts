@@ -539,9 +539,10 @@ test("chart indicator: built timeframes, probability table, settings saved on th
     "1d",
   ]);
   await expect(page.getByTestId("indicator-table")).toContainText(
-    "Probability of up trend",
+    /Big trend \(about \d+ (hours?|days?)\): /,
   );
-  await expect(page.getByTestId("indicator-table")).toContainText("Probability of down trend");
+  await expect(page.getByTestId("indicator-table")).toContainText("Short trend: ");
+  await expect(page.getByTestId("trend-read")).toHaveText(/^(WAIT|Leans BUY|Leans SELL): /);
   await page.getByTestId("indicators-menu").click();
   for (const label of ["EMA 13", "EMA 20", "EMA 50", "EMA 150", "RSI 14"])
     await expect(page.getByLabel(label)).toBeChecked();
