@@ -45,7 +45,7 @@ async def wait_done(api, bt_id, timeout=30.0):
     raise AssertionError("backtest did not finish")
 
 
-FAST = {"htf_minutes": 60, "ltf_minutes": 3, "htf_ema_fast": 5, "htf_ema_slow": 10,
+FAST = {"htf_minutes": 60, "ltf_minutes": 5, "htf_ema_fast": 5, "htf_ema_slow": 10,
         "setups": ["pullback", "bos_retest"], "min_stop_pct": 0.1}  # fmt: skip
 
 
@@ -60,7 +60,7 @@ async def test_backtest_runs_on_stored_mark_candles(ready):
     assert bt["status"] == "done", bt["error"]
     res = bt["result"]
     assert res["config"]["symbol"] == "BTCUSD" and res["config"]["price"] == "mark"  # saved default
-    assert res["config"]["params"]["ltf_minutes"] == 3 and res["config"]["bars"] > 1000
+    assert res["config"]["params"]["ltf_minutes"] == 5 and res["config"]["bars"] > 800
     assert set(bt["summary"]) == {"all", "in_sample", "out_of_sample"}
     assert isinstance(res["trades"], list) and isinstance(res["equity"], list)
     assert bt["params"]["htf_ema_slow"] == 10

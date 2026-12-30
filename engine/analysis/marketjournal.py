@@ -489,7 +489,7 @@ RULES = {
     "ob_bands": "order-block bands: buy at a demand band (last down candle before a strong up"
     " move) in an uptrend, sell at a supply band in a downtrend, on a rejection candle; stop"
     " just beyond the band.",
-    "ob_zones_7m": "order-block zones on 3m with the 4h trend: price comes back into a fresh"
+    "ob_zones_7m": "order-block zones on 7m with the 4h trend: price comes back into a fresh"
     " demand zone (uptrend) / supply zone (downtrend) and closes strongly out of it; stop beyond"
     " the zone plus an ATR buffer; trailing stop.",
 }

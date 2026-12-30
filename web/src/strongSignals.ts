@@ -1,4 +1,5 @@
 import type { SeriesMarker, Time, UTCTimestamp } from "lightweight-charts";
+import { bucketStart } from "./chartTime";
 import { fmtPx, type PxLine } from "./obSignals";
 
 /** GET /market/strong-signals (engine/analysis/strongsignals.py). */
@@ -42,8 +43,7 @@ export function strongMarkers(
   signals: StrongSignal[],
   chartMinutes: number,
 ): SeriesMarker<Time>[] {
-  const span = chartMinutes * 60;
-  const at = (t: number) => (Math.floor(t / span) * span) as UTCTimestamp;
+  const at = (t: number) => bucketStart(t, chartMinutes) as UTCTimestamp;
   return signals.flatMap((s): SeriesMarker<Time>[] => {
     const buy = s.side === "buy";
     const near = buy ? "belowBar" : "aboveBar";

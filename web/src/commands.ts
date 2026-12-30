@@ -40,7 +40,7 @@ export const OVERLAY_KEYS: Record<keyof Overlays, string> = {
   macd: "ta.chart.macd",
 };
 
-const RESOLUTIONS = ["1m", "3m", "5m", "7m", "10m", "15m", "30m", "1h", "2h", "4h", "1d"];
+const RESOLUTIONS = ["1m", "5m", "7m", "10m", "15m", "30m", "1h", "2h", "4h", "1d"];
 
 const SYMBOLS: [RegExp, string][] = [
   [/\b(btc|bitcoin|btcusd|bit coin)\b/, "BTCUSD"],

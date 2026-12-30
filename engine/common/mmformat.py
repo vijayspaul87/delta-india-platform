@@ -777,7 +777,7 @@ def setup_message(
         )
     tail = []
     if s.get("status") in ("ready", "wait"):  # the strategy (engine/analysis/entry.py)
-        tail.append("Pullback setups (3m EMA)")
+        tail.append("Pullback setups (7m EMA)")
     if s.get("valid_until"):
         ist = datetime.fromtimestamp(int(s["valid_until"]), UTC) + timedelta(hours=5, minutes=30)
         tail.append(f"valid until {ist:%H:%M} IST")

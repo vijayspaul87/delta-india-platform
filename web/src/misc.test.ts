@@ -332,8 +332,8 @@ describe("bot", () => {
 });
 
 describe("bot strategy settings", () => {
-  const ok = { trend_tfs: ["1h", "4h"], direction: "both", filter_ema_5m: 20, entry_ema_3m: 20, zone_atr: 0.5,
-    touch_bars: 5, trigger_minutes: 3, min_rr_after_fees: 1, valid_min: 15, symbols: [] } as const;
+  const ok = { trend_tfs: ["1h", "4h"], direction: "both", filter_ema: 20, entry_ema: 20, zone_atr: 0.5,
+    touch_bars: 5, trigger_minutes: 7, min_rr_after_fees: 1, valid_min: 15, symbols: [] } as const;
   it("checks the ranges like the server", () => {
     expect(paramErrors({ ...ok, trend_tfs: [...ok.trend_tfs], symbols: [] })).toEqual([]);
     expect(paramErrors({ ...ok, trend_tfs: [], symbols: [] })).toContain("Pick at least one trend timeframe");
@@ -461,8 +461,8 @@ describe("chart tab and multi-chart", () => {
     expect(chartTabUrl("BTCUSD", "7m")).toBe("/app/chart/BTCUSD?res=7m");
   });
   it("starts the panels on the strategies' timeframes", () => {
-    const p = defaultPanels(["BTCUSD", "ETHUSD"], ["1m", "3m", "7m", "30m", "1h"]);
-    expect(p.map((x) => x.res)).toEqual(["7m", "30m", "1h", "3m"]);
+    const p = defaultPanels(["BTCUSD", "ETHUSD"], ["1m", "7m", "15m", "30m", "1h"]);
+    expect(p.map((x) => x.res)).toEqual(["7m", "30m", "1h", "15m"]);
     expect(p.every((x) => x.symbol === "BTCUSD")).toBe(true);
   });
 });

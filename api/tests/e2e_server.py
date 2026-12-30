@@ -703,7 +703,7 @@ async def seed_jarvis(pool: asyncpg.Pool) -> None:
     lab_rows = [
         dict(zip(keys, r, strict=True))
         for r in (
-            ("ob_zones_7m", "OB zones (3m, trailing)", "BTCUSD", 142, 0.21, 41.0, 1.52, 29.8,
+            ("ob_zones_7m", "OB zones (7m, trailing)", "BTCUSD", 142, 0.21, 41.0, 1.52, 29.8,
              6.1, 0.18, 0.24, "promising"),
             ("ob_bands", "OB bands", "XAUTUSD", 61, 0.06, 36.1, 1.11, 3.7, 8.4, 0.12, -0.01,
              "not proven"),
@@ -720,7 +720,7 @@ async def seed_jarvis(pool: asyncpg.Pool) -> None:
         " '1 day', now() - interval '1 day', $1::jsonb, $2)",
         jsonx.dumps(lab_rows).decode(),
         "Backtest #1: 14 strategy runs on 2 years of Bybit history, R per trade after fees."
-        " Promising (1): OB zones (3m, trailing) on BTCUSD +0.21R over 142 trades, PF 1.52.",
+        " Promising (1): OB zones (7m, trailing) on BTCUSD +0.21R over 142 trades, PF 1.52.",
     )
     # the deploy flow: one change Claude wrote and CI passed (ready to merge), one drafted
     await pool.execute(

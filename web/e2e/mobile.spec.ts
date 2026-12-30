@@ -236,7 +236,7 @@ test("bot: paper risk (raising it needs the code) and the setup card settings", 
   await expect(page.getByText("Risk per paper trade saved").first()).toBeVisible();
   // the setup cards for manual orders keep their settings: no code
   await page.getByRole("button", { name: "Show setup card settings" }).click();
-  const zone = page.getByLabel("Pullback zone depth (x 5m ATR)");
+  const zone = page.getByLabel("Pullback zone depth (x 7m ATR)");
   await zone.fill((await zone.inputValue()) === "0.8" ? "0.9" : "0.8"); // a real change
   await page.getByRole("button", { name: "Save settings" }).click();
   await expect(page.getByText("Setup card settings saved").first()).toBeVisible();

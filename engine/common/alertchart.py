@@ -31,7 +31,7 @@ log = logging.getLogger(__name__)
 
 PATH = "/integrations/mattermost/chart/"
 BARS, WARMUP, EMA_N = 60, 60, 20
-MINUTES = {"setup": 3, "signal.ob": 7, "signal.claude": 7, "signal.strong": 60, "signal.calm": 60}
+MINUTES = {"setup": 7, "signal.ob": 7, "signal.claude": 7, "signal.strong": 60, "signal.calm": 60}
 W, H = 1080, 860
 FONT = str(Path(__file__).parent / "fonts" / "Inter-Regular.ttf")  # the server has none
 BG, GRID, INK, MUTED = "#1f2329", "#2e343c", "#f2f4f7", "#a3acb8"

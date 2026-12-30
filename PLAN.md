@@ -804,6 +804,9 @@ docs/JARVIS.md.
 
 ---
 
+- **Timeframes** (the owner, 2026-12-30): 7m is the default for entries, on paper, live, the chart and in alerts; 3m is
+  used nowhere (not offered on the chart, on the Strategies page or to Jarvis; migration 0090). The pullback alerts read the
+  7m EMA 20 with a 15m filter. Trades booked on a low timeframe show on every higher one (web/src/indicator/trades.ts).
 - **Pullback bot** (2026-12-13, removed 2026-12-26 with the other stopped bots, §4.9): it could
   take the READY setup cards by itself. The cards stay, for the owner's own orders (their settings
   are on Bot -> Strategies). `/bot` and the Bot page keep the status, the reports and the **risk

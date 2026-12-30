@@ -45,7 +45,7 @@ test("bot overview: a bot that is off says it is not tested or improved", async 
     await r.fulfill({ json: b });
   });
   await nav(page, "Bot");
-  await expect(page.getByTestId("bj-off")).toContainText("Switched off: OB zones (3m, trailing), OB bands (vj_bayes_ob).");
+  await expect(page.getByTestId("bj-off")).toContainText("Switched off: OB zones (7m, trailing), OB bands (vj_bayes_ob).");
   await expect(page.getByTestId("bj-ob_bands")).toContainText("Not tested while it is switched off");
 });
 
@@ -527,7 +527,6 @@ test("chart indicator: built timeframes, probability table, settings saved on th
   const options = await res.locator("option").allTextContents();
   expect(options).toEqual([
     "1m",
-    "3m",
     "5m",
     "7m",
     "10m",
@@ -547,7 +546,7 @@ test("chart indicator: built timeframes, probability table, settings saved on th
   for (const label of ["EMA 13", "EMA 20", "EMA 50", "EMA 150", "RSI 14"])
     await expect(page.getByLabel(label)).toBeChecked();
   await expect(page.getByTestId("indicator-warmup")).toBeVisible(); // the seed has only 4 h of 1m candles
-  await res.selectOption("3m");
+  await res.selectOption("5m");
   await expect(page.getByTestId("indicator-table")).toBeVisible();
 
   await page.getByRole("button", { name: "Indicator settings" }).click();
@@ -904,7 +903,7 @@ test("jarvis: the core, panels, thoughts with answers and the live behind-the-sc
   await expect(labPanel).toContainText("#1 · 2 years of Bybit history · BTCUSD, XAUTUSD");
   await expect(labPanel.getByTestId("jv-lab-pause")).toContainText("losing in both halves");
   await expect(labPanel.getByTestId("jv-lab-row")).toHaveCount(4);
-  await expect(labPanel.getByTestId("jv-lab-row").first()).toContainText("OB zones (3m, trailing)");
+  await expect(labPanel.getByTestId("jv-lab-row").first()).toContainText("OB zones (7m, trailing)");
   await expect(labPanel.getByTestId("jv-lab-row").first()).toContainText("promising");
   await expect(page.getByTestId("jv-lab-run")).toHaveText("Backtest everything");
   await page.getByTestId("jv-tab-code").click();
@@ -2193,12 +2192,12 @@ test("multi-chart in a HUD theme: every panel's symbol and timeframe can be pick
     await m.getByRole("menuitem", { name: item, exact: true }).click();
     await expect(m).toHaveCount(0);
   };
-  for (const [i, res] of ["15m", "1h", "3m", "5m"].entries()) {
+  for (const [i, res] of ["15m", "1h", "7m", "5m"].entries()) {
     await pick(i, "Timeframe menu", "Timeframes", res);
     await pick(i, "Symbol menu", "Symbols", i % 2 ? "ETHUSD" : "BTCUSD");
   }
   await page.reload();
-  for (const [i, res] of ["15m", "1h", "3m", "5m"].entries()) {
+  for (const [i, res] of ["15m", "1h", "7m", "5m"].entries()) {
     const p = page.getByTestId(`panel-${i}`);
     await expect(p).toContainText(`Chart · ${i % 2 ? "ETHUSD" : "BTCUSD"}`);
     await expect(p.getByRole("button", { name: "Timeframe menu" })).toHaveText(res);

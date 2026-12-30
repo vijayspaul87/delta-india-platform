@@ -3,6 +3,18 @@
 Order-block zones from the **30m** chart, entries timed on **7m** candles, in the **4h** trend.
 For trading from a 7m chart; on BTC alone `trend_zones.md` (all on 30m) tested stronger.
 
+## 3m or 7m entries (2026-12-30)
+Entries were on 3m from 2026-12-15 and are on 7m again: the owner's choice, one timeframe everywhere.
+R a trade after fees, GST and slippage (funding left out), same rules otherwise:
+
+| Prices | 3m | 7m |
+|---|---|---|
+| bitcoin, June 2020 to November 2023 | +0.26 (250 trades, t 0.9) | +0.00 (233, t 0.0) |
+| bitcoin, the last 2 years | -0.04 (132) | -0.21 (133, t -1.0) |
+| gold, since April 2026 | +0.28 (33) | +0.38 (28) |
+
+None of these is proven either way, but 7m was weaker on bitcoin in both periods.
+
 ## Rules (defaults; editable on the Strategies page)
 - **Trend:** 4h EMA 50 > EMA 200 and 4h close > EMA 200 → longs only; mirrored → shorts only.
 - **Zones:** the newest unbroken order block on 30m candles (the owner's indicator logic,

@@ -1855,14 +1855,14 @@ TOOLS: tuple[Tool, ...] = (
          " it is wrong, how it ended, and how that pattern did in the past. No resolution = 15m,"
          " 1h and 4h. Information only, never a reason to trade by itself.",
          _obj({"symbol": SYM, "resolution": {"type": "string", "enum": [
-             "1m", "3m", "5m", "7m", "10m", "15m", "30m", "1h", "2h", "4h", "1d"]}}, ["symbol"]),
+             "1m", "5m", "7m", "10m", "15m", "30m", "1h", "2h", "4h", "1d"]}}, ["symbol"]),
          chart_patterns),
     Tool("macd", "read", "MACD (12, 26, 9) as the chart's MACD pane shows it: over or under its"
          " signal line, growing or fading, over or under zero, the last cross. Without a"
          " resolution: 15m, 1h and 4h. Its crosses lost money after fees on old prices"
          " (docs/strategies/macd.md): context, never a reason to trade on its own.",
          _obj({"symbol": SYM, "resolution": {"type": "string", "enum": [
-             "1m", "3m", "5m", "7m", "10m", "15m", "30m", "1h", "2h", "4h", "1d"]}}, ["symbol"]),
+             "1m", "5m", "7m", "10m", "15m", "30m", "1h", "2h", "4h", "1d"]}}, ["symbol"]),
          macd),
     Tool("big_players", "read", "Where the big buyers and sellers are, as the chart's Big orders"
          " layer shows: walls in the order book now (big resting limit orders within 1.5% of the"

@@ -6,7 +6,8 @@ GST and slippage; funding is left out. No strategy was tuned on these years.
 
 | Strategy | Trades | R a trade | t | 2020 | 2021 | 2022 | 2023 | |
 |---|---|---|---|---|---|---|---|---|
-| OB zones (3m, trailing) | 250 | +0.26 | +0.9 | +0.29 | -0.22 | +0.34 | +0.57 | earned, not proven |
+| OB zones (7m, trailing; now) | 233 | +0.00 | +0.0 | -0.37 | -0.17 | -0.19 | +0.68 | nothing either way |
+| OB zones (3m, trailing; until 2026-12-30) | 250 | +0.26 | +0.9 | +0.29 | -0.22 | +0.34 | +0.57 | earned, not proven |
 | OB bands (vj_bayes_ob) | 360 | +0.18 | +0.9 | +0.40 | +0.38 | +0.23 | -0.23 | earned, not proven |
 | Club: confluence after a deep pullback (2R) | 89 | -0.00 | -0.0 | -0.20 | +0.24 | +0.20 | -0.11 | nothing either way |
 | Smart money 4h (2R) | 264 | -0.09 | -1.2 | +0.18 | -0.13 | +0.01 | -0.33 | lost overall |

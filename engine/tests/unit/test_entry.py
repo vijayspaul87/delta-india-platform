@@ -79,11 +79,11 @@ def test_strategy_settings_change_the_setup() -> None:
     assert s.status == "no_trade" and "shorts are switched off" in s.reason
     s = build(
         "BTCUSD",
-        m1(1),
+        m1(1, 600),
         report(1),
         stop_pct=0.5,
         rr=2,
-        params=StrategyParams(entry_ema_3m=50, valid_min=30),
+        params=StrategyParams(entry_ema=50, valid_min=30),
     )
     assert s.tradable and "EMA 50" in s.trigger and s.valid_until - s.created == 1800
     strict = build(
@@ -99,7 +99,7 @@ def test_setup_card_says_where_place_order_goes() -> None:
     att = setup_message(s, btn, 25, live=True)["attachments"][0]
     t = att["text"]
     assert "**Place order:** **LIVE · real money** on Delta · 25 contracts" in t
-    assert "Pullback setups (3m EMA) · valid until 19:04 IST" in t and "<t:" not in t
+    assert "Pullback setups (7m EMA) · valid until 19:04 IST" in t and "<t:" not in t
     assert (
         ":scales: Lose **" in t
         and "your Risk page's 0.5% stop" in t
@@ -113,12 +113,12 @@ def test_setup_card_says_where_place_order_goes() -> None:
 
 
 def test_ready_on_a_closed_trigger_candle_and_it_lasts() -> None:
-    """READY needs a CLOSED 3m candle back across the EMA (not the forming 1m one), stays
+    """READY needs a CLOSED 7m candle back across the EMA (not the forming 1m one), stays
     READY while that candle is the newest closed one (an every-minute check can't miss it),
     with one id per trigger candle (the bot takes it once)."""
-    base = m1(1, 300, pull=15)
+    base = m1(1, 600, pull=25)
     seen = []
-    for k in range(1, 12):  # the rally back up, minute by minute
+    for k in range(1, 22):  # the rally back up, minute by minute
         bars = list(base)
         p = base[-1].close
         for _ in range(k):
@@ -130,7 +130,7 @@ def test_ready_on_a_closed_trigger_candle_and_it_lasts() -> None:
         seen.append((s.status, s.id if s.status == "ready" else "", s.trigger))
     ready = [x for x in seen if x[0] == "ready"]
     assert ready, seen
-    assert all("3m candle closed back above" in x[2] for x in ready)
+    assert all("7m candle closed back above" in x[2] for x in ready)
     ids = [x[1] for x in ready]
-    # each trigger candle's READY lasts its 3 minutes (one id), not a single minute
-    assert max(ids.count(i) for i in set(ids)) >= 2, seen
+    # each trigger candle's READY lasts its 7 minutes (one id), not a single minute
+    assert max(ids.count(i) for i in set(ids)) >= 5, seen

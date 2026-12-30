@@ -32,7 +32,7 @@ PAGES = [
     "/server",
     "/trade",
 ]
-RESOLUTIONS = ["1m", "3m", "5m", "7m", "10m", "15m", "30m", "1h", "2h", "4h", "1d"]
+RESOLUTIONS = ["1m", "5m", "7m", "10m", "15m", "30m", "1h", "2h", "4h", "1d"]
 SWITCH = ["on", "off", "unchanged"]
 
 SCHEMA: dict[str, Any] = {

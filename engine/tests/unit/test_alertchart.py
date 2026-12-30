@@ -37,7 +37,7 @@ def test_what_is_drawn():
     assert d == {"s": "BTCUSD", "m": 7, "t": 1000, "d": "BUY", "c": "BUY", "e": 48_852.5,
                  "x": 48_727.5, "a": 49_102.5}  # fmt: skip
     w = A.spec("setup", {"setup": SETUP}, 1000)
-    assert w["c"] == "WAIT" and w["d"] == "SELL" and w["m"] == 3 and w["x"] == 101
+    assert w["c"] == "WAIT" and w["d"] == "SELL" and w["m"] == 7 and w["x"] == 101
     assert A.spec("signal.strong", {**SIG, "target_2r": 500_000}, 1)["a"] == 0  # no made-up target
     assert A.spec("setup", {"setup": {**SETUP, "status": "no_trade"}}) is None
     assert A.spec("kill.auto", SIG) is None and A.spec("signal.zone", {"symbol": "BTCUSD"}) is None

@@ -63,7 +63,7 @@ async def test_the_morning_line(pool):
     a, z = NOW - timedelta(hours=24), NOW
     assert await Q.day_line(pool, a, z) == (
         "Quality book (paper): no trade. Confluence with room (4x stop, trailing): no setup;"
-        " OB zones (3m, trailing): no setup; OB bands (vj_bayes_ob): no setup."
+        " OB zones (7m, trailing): no setup; OB bands (vj_bayes_ob): no setup."
     )
     await pool.execute("UPDATE strategies SET paused = true WHERE name = 'confluence_wide'")
     await pool.execute(
@@ -72,7 +72,7 @@ async def test_the_morning_line(pool):
     )  # fmt: skip
     line = await Q.day_line(pool, a, z)
     assert (
-        "OB zones (3m, trailing) skipped a signal (news blackout)" in line
+        "OB zones (7m, trailing) skipped a signal (news blackout)" in line
         and "trailing) is paused" in line
     )
     await trade(pool, "ob_zones_7m", 20, 3, 1.5)

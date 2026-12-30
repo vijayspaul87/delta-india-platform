@@ -1,4 +1,5 @@
 import type { SeriesMarker, Time, UTCTimestamp } from "lightweight-charts";
+import { bucketStart } from "./chartTime";
 
 /** GET /market/ob-signals (engine/analysis/obsignals.py). */
 export interface ObSignal {
@@ -59,10 +60,9 @@ export function obMarkers(
   signals: ObSignal[],
   chartMinutes: number,
 ): SeriesMarker<Time>[] {
-  const span = chartMinutes * 60;
   return signals.map((s) => {
     const buy = s.side === "buy";
-    const time = (Math.floor(s.time / span) * span) as UTCTimestamp;
+    const time = bucketStart(s.time, chartMinutes) as UTCTimestamp;
     if (s.status === "confluence")
       // the chart's indicators agree (30m checklist): a probable BUY / SELL with its score
       return {

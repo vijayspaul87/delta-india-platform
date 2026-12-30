@@ -66,7 +66,7 @@ async def test_real_money_warning_and_jarvis(pg_pool, bus):
         ok
         and w in said
         and "[TRADES REAL MONEY]" in said
-        and "OB zones (3m, trailing): held" in said
+        and "OB zones (7m, trailing): held" in said
     )
 
     await pg_pool.execute("UPDATE strategies SET paused = true WHERE name = 'ob_bands'")

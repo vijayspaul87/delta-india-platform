@@ -128,7 +128,7 @@ async def test_claude_signal_by_the_strategy_of_the_week(pg_pool, bus):
     agent = ReviewerAgent(settings(ai_checkin_symbols="BTCUSD"), pg_pool, bus, client=fake)
     [r] = await agent.checkins(NOW)
     sent = fake.calls[0]["messages"][0]["content"]
-    assert "Strategy of the week: OB zones (3m, trailing)" in sent and "Its rules:" in sent
+    assert "Strategy of the week: OB zones (7m, trailing)" in sent and "Its rules:" in sent
     assert "default until the weekly tune-up" in sent
     msgs = [d for _, k, d in await bus.read(ALERTS) if k == "signal.claude"]
     assert len(msgs) == 1

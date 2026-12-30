@@ -3,6 +3,11 @@
 ## [Unreleased]
 
 ### Changed
+- **7m everywhere, 3m nowhere** (your choice). OB zones and the pullback setup alerts now time their entries on 7m candles, and
+  3m is gone from the charts, the Strategies page and Jarvis. A chart panel saved on 3m opens on 7m. Your saved settings
+  move by themselves (migration 0090). On 45 days of bitcoin the pullback alerts come half as often (about 9 a day instead
+  of 20) with the same result per trade, around zero after fees. OB zones was weaker on 7m than on 3m on bitcoin
+  (+0.00R against +0.26R a trade in 2020-23; neither is proven): docs/strategies/ob_zones_7m.md.
 - **Trade alerts on Mattermost are now a picture and a few lines.** Each BUY, SELL or WAIT with levels shows the last 60
   candles with entry, stop (red) and target (green) drawn on them; a trade without a fixed target shows an arrow. The
   tables are gone: levels, risk in points, the reason and which checks failed are one line each. Setup alerts now say that
@@ -25,6 +30,10 @@
   after the push. Nothing changes in the app.
 
 ### Fixed
+- **Trades booked on a low timeframe now show properly on the higher ones.** On 7m the line from entry to exit and its profit
+  were missing on most days (its candles start at midnight, the trades were placed on another grid); STRONG and idea marks
+  could sit one candle off there too. On 1h, 4h and 1d several trades inside one candle printed over each other: now one mark
+  says "3 trades +12.40", and entries or results on the same candle are added up.
 - **P&L in the pull-down list but not on the lock screen.** Some phones keep only notifications newer than the last unlock
   there, and ours updated the old one. Each update is now a new notification that takes the old one away; "Send it now"
   sounds once, the updates stay silent. Settings > Alerts says where to look in the phone's own settings.

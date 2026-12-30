@@ -51,7 +51,7 @@ def test_base_resolution_and_buckets():
 async def test_app_config_lists_buildable_timeframes(ready):
     cfg = (await ready.c.get("/app-config")).json()
     assert cfg["resolutions"] == [
-        "1m", "3m", "5m", "7m", "10m", "15m", "30m", "1h", "2h", "4h", "1d"
+        "1m", "5m", "7m", "10m", "15m", "30m", "1h", "2h", "4h", "1d"
     ]  # fmt: skip
     assert cfg["stored_resolutions"] == ["1m", "5m", "1h"]
 
@@ -77,16 +77,16 @@ async def test_7m_bars_from_1m(ready):
 
 async def test_limit_drops_a_cut_bar_and_before_pages(ready):
     await add_candles(ready.pool, "1m", DAY, 60, 1)
-    bars = (await ready.c.get("/market/candles?symbol=BTCUSD&resolution=3m&limit=4")).json()
-    # newest 4 bars, all complete (3 one-minute candles each)
-    assert len(bars) == 4 and all(n(b["volume"]) == 3 for b in bars)
-    assert bars[-1]["time"] == int((DAY + timedelta(minutes=57)).timestamp())
+    bars = (await ready.c.get("/market/candles?symbol=BTCUSD&resolution=7m&limit=4")).json()
+    # newest 4 bars: the first is complete, the last is still forming (minutes 56 to 59)
+    assert len(bars) == 4 and [n(b["volume"]) for b in bars] == [7, 7, 7, 4]
+    assert bars[-1]["time"] == int((DAY + timedelta(minutes=56)).timestamp())
     older = (
         await ready.c.get(
-            f"/market/candles?symbol=BTCUSD&resolution=3m&limit=4&before={bars[0]['time']}"
+            f"/market/candles?symbol=BTCUSD&resolution=7m&limit=4&before={bars[0]['time']}"
         )
     ).json()
-    assert older[-1]["time"] == bars[0]["time"] - 180 and len(older) == 4
+    assert older[-1]["time"] == bars[0]["time"] - 420 and len(older) == 4
 
 
 async def test_daily_from_hourly_and_stored_passthrough(ready):

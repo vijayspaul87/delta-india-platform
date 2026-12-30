@@ -22,6 +22,9 @@ Jarvis's own book stays paper until the owner turns it live.
 
 ## What is built (pointers, newest first)
 
+- **7m is the entry timeframe, 3m is used nowhere** (the owner, 2026-12-30; migration 0090): the chart's choices, Jarvis,
+  OB zones and the pullback alerts (engine/analysis/entry.py: 7m EMA, 15m filter). Don't bring 3m back. The study of ways to
+  set the pullback stop (fixed %, ATR, own or lower timeframe swing, on 3m to 1h, 2020 to 2026) lost after fees with every one of them.
 - Stored candles are compared with Delta's again for 72 h (market_data `recheck_candles`, at the start and hourly;
   `candles_revised` in its health): Delta corrects candles after publishing them.
 - Reversal patterns on the chart (engine/analysis/chartpatterns.py, web/src/patterns.ts, layer "Patterns"): information

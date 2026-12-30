@@ -35,7 +35,7 @@ export function defaultPanels(
     { symbol: sym, res: pick("7m", any) },
     { symbol: sym, res: pick("30m", any) },
     { symbol: sym, res: pick("4h", pick("1h", any)) },
-    { symbol: sym, res: pick("3m", any) },
+    { symbol: sym, res: pick("15m", any) },
   ];
 }
 
@@ -49,11 +49,10 @@ function load(cfg: AppConfig): { n: LayoutN; panels: Panel[] } {
     const n = (["1", "2", "4"].includes(v?.n ?? "") ? v!.n : "2") as LayoutN;
     const panels = base.map((p, i) => {
       const s = v?.panels?.[i];
-      return s &&
-        cfg.symbols.includes(s.symbol) &&
-        cfg.resolutions.includes(s.res)
-        ? s
-        : p;
+      if (!s || !cfg.symbols.includes(s.symbol)) return p;
+      // a timeframe that is gone (3m): the panel keeps its symbol, on 7m
+      const res = cfg.resolutions.includes(s.res) ? s.res : "7m";
+      return cfg.resolutions.includes(res) ? { ...s, res } : p;
     });
     return { n, panels };
   } catch {

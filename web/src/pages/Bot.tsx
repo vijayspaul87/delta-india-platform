@@ -32,8 +32,8 @@ export type BotMode = "off" | "paper" | "live";
 export interface StrategyParams {
   trend_tfs: string[];
   direction: "both" | "long" | "short";
-  filter_ema_5m: number;
-  entry_ema_3m: number;
+  filter_ema: number;
+  entry_ema: number;
   zone_atr: number;
   touch_bars: number;
   trigger_minutes: number;
@@ -52,16 +52,16 @@ export const PARAM_FIELDS: [
   number,
 ][] = [
   [
-    "filter_ema_5m",
-    "5m trend filter EMA",
-    "the 5m close must be on the trend's side of this EMA",
+    "filter_ema",
+    "15m trend filter EMA",
+    "the 15m close must be on the trend's side of this EMA",
     5,
     200,
     1,
   ],
   [
-    "entry_ema_3m",
-    "3m entry EMA",
+    "entry_ema",
+    "7m entry EMA",
     "the pullback target: entries wait for price to come back to it",
     5,
     200,
@@ -69,7 +69,7 @@ export const PARAM_FIELDS: [
   ],
   [
     "zone_atr",
-    "Pullback zone depth (x 5m ATR)",
+    "Pullback zone depth (x 7m ATR)",
     "deeper than this and the setup is skipped (trend may be failing)",
     0.1,
     3,
@@ -86,9 +86,9 @@ export const PARAM_FIELDS: [
   [
     "trigger_minutes",
     "Trigger candle (minutes)",
-    "READY when a closed candle of this size closes back across the entry EMA (3 is steadier than 1)",
-    1,
+    "READY when a closed candle of this size closes back across the entry EMA (7 = your chart)",
     5,
+    30,
     1,
   ],
   [
@@ -496,7 +496,7 @@ function StrategySettings({ b, onDone }: { b: BotStatus; onDone: () => void }) {
       <p className="small muted">
         For the setup cards you get for your own orders (/entry and the posted
         ones); no bot trades them. A card comes only when the trend timeframes
-        agree and price pulls back to the 3m EMA. Stop-loss and take-profit come
+        agree and price pulls back to the 7m EMA. Stop-loss and take-profit come
         from the Risk page. Saving takes effect within a minute.
       </p>
       <fieldset>

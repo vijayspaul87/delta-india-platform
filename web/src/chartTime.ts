@@ -3,7 +3,7 @@
  * markets, so a 7m bar starts at 00:00 every day). */
 
 export const RES_MIN: Record<string, number> = {
-  "1m": 1, "3m": 3, "5m": 5, "7m": 7, "10m": 10, "15m": 15, "30m": 30,
+  "1m": 1, "5m": 5, "7m": 7, "10m": 10, "15m": 15, "30m": 30,
   "1h": 60, "2h": 120, "4h": 240, "1d": 1440,
 }; // prettier-ignore
 

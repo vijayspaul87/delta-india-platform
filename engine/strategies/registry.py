@@ -27,8 +27,8 @@ MTF_FIELDS: list[Field] = [
        help="A cap on the size the risk % gives (1000 contracts = 1 BTC)."),
     _f("htf_minutes", "Trend timeframe", "select", "Timeframes", options=[60, 240],
        labels={"60": "1h", "240": "4h"}, help="The chart that decides the direction: longs only in an up-trend, shorts only in a down-trend. Tested: 4h works, 1h does not."),
-    _f("ltf_minutes", "Entry timeframe", "select", "Timeframes", options=[3, 5, 7, 15, 20, 30, 60],
-       labels={"3": "3m", "5": "5m", "7": "7m", "15": "15m", "20": "20m", "30": "30m", "60": "1h"},
+    _f("ltf_minutes", "Entry timeframe", "select", "Timeframes", options=[5, 7, 15, 20, 30, 60],
+       labels={"5": "5m", "7": "7m", "15": "15m", "20": "20m", "30": "30m", "60": "1h"},
        help="The candles that time the entry. Every closed candle of this size is checked for a setup."),
     _f("setups", "Setups", "multi", "Setups", options=["pullback", "ob_retest", "reversal", "bos_retest"],
        labels={"pullback": "Pullback in trend", "ob_retest": "Order-block zone retest",
@@ -107,7 +107,7 @@ OB_BANDS_DEFAULTS = MtfParams(
 # candles in the 4h EMA trend, a strong rejection close, stops and a wide trail by the 30m ATR.
 OB_ZONES_7M_DEFAULTS = MtfParams(
     symbol="BTCUSD",
-    ltf_minutes=3,  # 3m entries (was 7m; the name stays for continuity)
+    ltf_minutes=7,  # 3m from 2026-12-15 to 12-30; back to 7m, the owner's choice
     htf_minutes=240,
     htf_mode="ema",
     trend_source="htf",
@@ -123,11 +123,11 @@ OB_ZONES_7M_DEFAULTS = MtfParams(
 # How each strategy is called on cards and in Mattermost (the bot's own setups: "pullback")
 STRATEGY_NAMES = {
     "autopilot": "Autopilot (paper: BTC, gold)",
-    "pullback": "Pullback setups (3m EMA)",
+    "pullback": "Pullback setups (7m EMA)",
     "ob_bands": "OB bands (vj_bayes_ob)",
     "mtf_trend": "MTF trend",
-    "ob_zones_7m": "OB zones (3m, trailing)",
-    "ob_zones_tp": "OB zones (3m, fixed 1:4 target)",
+    "ob_zones_7m": "OB zones (7m, trailing)",
+    "ob_zones_tp": "OB zones (7m, fixed 1:4 target)",
     "confluence": "Confluence (30m, 2R)",
     "confluence_strong": "Confluence STRONG (2R)",
     "confluence_wide": "Confluence with room (4x stop, trailing)",

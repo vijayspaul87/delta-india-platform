@@ -53,7 +53,7 @@ async def test_tuneup_cards_and_alert_trust(api, monkeypatch):
     assert row["older"]["verdict"] == "held" and row["older"]["older"]["days"] == 500
     assert not row["older"]["stale"] and not row["older"]["real_money"]
     assert "💡 OB bands (vj_bayes_ob): Last 180 days: +0.35R per trade vs +0.20R now" in text
-    assert "✅ OB zones (3m, trailing): no setting beat the current ones" in text
+    assert "✅ OB zones (7m, trailing): no setting beat the current ones" in text
     [card] = await pool.fetch("SELECT * FROM jarvis_proposals WHERE kind = 'strategy_params'")
     assert card["symbol"] == "ob_bands" and jsonx.loads(card["args"]) == {"trail_atr": 8.0}
     assert card["title"] == "Tune OB bands (vj_bayes_ob): trailing stop (ATR) 10 -> 8"

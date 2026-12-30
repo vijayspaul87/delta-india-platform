@@ -1,8 +1,8 @@
 """Short-term entry setup for BTC / ETH (Mattermost `/entry` and auto-posted setups).
 
 Rule-based, not a prediction. Direction only with the bigger trend (1h and 4h agree);
-the entry is a pullback to the 3m EMA 20 inside a zone half a 5m ATR deep; "ready" when a
-closed trigger candle (3m by default, Bot page) has just closed back across the EMA after
+the entry is a pullback to the 7m EMA 20 inside a zone half a 7m ATR deep; "ready" when a
+closed trigger candle (7m by default, Bot page) has just closed back across the EMA after
 touching the zone, for that candle's whole life (so a check every minute sees it); "wait" (a
 resting limit at the EMA) while price is still away from it. Stop-loss and take-profit come from the
 Risk page (its per-symbol points table, else default_stop_pct and reward_risk); the R:R is
@@ -28,6 +28,7 @@ from engine.common.trading.limits import LimitStore
 from engine.strategies.ta import Bar, atr, ema, resample
 
 VALID_S = 15 * 60
+ENTRY_TF, FILTER_TF = 7, 15  # minutes; the owner, 2026-12-30: 7m for entries, 3m nowhere
 log = logging.getLogger("entry")
 
 
@@ -84,13 +85,13 @@ class StrategyParams(BaseModel):
 
     trend_tfs: list[TrendTf] = Field(default_factory=lambda: list(DEFAULT_TFS), min_length=1)
     direction: Literal["both", "long", "short"] = "both"
-    filter_ema_5m: int = Field(default=20, ge=5, le=200)
-    entry_ema_3m: int = Field(default=20, ge=5, le=200)
+    filter_ema: int = Field(default=20, ge=5, le=200)
+    entry_ema: int = Field(default=20, ge=5, le=200)
     zone_atr: float = Field(default=0.5, ge=0.1, le=3)
     touch_bars: int = Field(default=5, ge=1, le=30)
     # READY on a CLOSED candle of this size crossing back over the entry EMA (was the forming
     # 1m candle: READY flickered for seconds and the bot, checking once a minute, missed it)
-    trigger_minutes: int = Field(default=3, ge=1, le=5)
+    trigger_minutes: int = Field(default=ENTRY_TF, ge=5, le=30)
     min_rr_after_fees: float = Field(default=1.0, ge=0.5, le=5)
     valid_min: int = Field(default=15, ge=5, le=60)
     symbols: list[str] = Field(default_factory=list)  # empty = every recorded symbol
@@ -135,7 +136,7 @@ def build(
     sp = params or StrategyParams()
     now = now if now is not None else (m1[-1].time + 60 if m1 else 0)
     base = Setup(symbol, "no_trade", created=now, valid_until=now + sp.valid_min * 60)
-    if len(m1) < 150:
+    if len(m1) < FILTER_TF * 20:
         base.reason = "not enough 1m candles yet"
         return base
     base.price = price = m1[-1].close
@@ -146,28 +147,30 @@ def build(
     if (sp.direction == "long" and d < 0) or (sp.direction == "short" and d > 0):
         base.reason = f"{'shorts' if d < 0 else 'longs'} are switched off (Strategy settings)"
         return base
-    m5, m3 = resample(m1, 5), resample(m1, 3)
-    c5 = [b.close for b in m5]
-    if (c5[-1] - ema(c5, sp.filter_ema_5m)[-1]) * d < 0:
-        base.reason = f"5m is against the {'up' if d > 0 else 'down'}trend: wait for it to turn"
+    mf, me = resample(m1, FILTER_TF), resample(m1, ENTRY_TF)
+    cf = [b.close for b in mf]
+    if (cf[-1] - ema(cf, sp.filter_ema)[-1]) * d < 0:
+        base.reason = (
+            f"{FILTER_TF}m is against the {'up' if d > 0 else 'down'}trend: wait for it to turn"
+        )
         return base
-    e3 = ema([b.close for b in m3], sp.entry_ema_3m)[-1]
-    a5 = atr(m5, 14)[-1]
-    far = e3 - d * sp.zone_atr * a5  # deep edge of the pullback zone
+    avg = ema([b.close for b in me], sp.entry_ema)[-1]
+    a = atr(me, 14)[-1]
+    far = avg - d * sp.zone_atr * a  # deep edge of the pullback zone
     tm = sp.trigger_minutes
     # closed trigger candles only (the forming one would flicker across the EMA)
     trig = [b for b in resample(m1, tm) if b.time + tm * 60 <= now]
     # a touch of the zone up to the trigger: the last touch_bars 1m bars plus two trigger
     # candles' worth (READY stays for a whole trigger candle, so the touch may be older)
     recent = m1[-(sp.touch_bars + 2 * tm) :]
-    touched = (min(b.low for b in recent) <= e3) if d > 0 else (max(b.high for b in recent) >= e3)
+    touched = (min(b.low for b in recent) <= avg) if d > 0 else (max(b.high for b in recent) >= avg)
     # the newest closed trigger candle closed back across the EMA (the one before did not),
     # and price is still on that side now
     reclaimed = (
         len(trig) >= 2
-        and (trig[-1].close - e3) * d > 0
-        and (trig[-2].close - e3) * d <= 0
-        and (price - e3) * d > 0
+        and (trig[-1].close - avg) * d > 0
+        and (trig[-2].close - avg) * d <= 0
+        and (price - avg) * d > 0
     )
     s = base
     s.side = "buy" if d > 0 else "sell"
@@ -180,19 +183,19 @@ def build(
         s.trigger = (
             f"price {'dipped' if d > 0 else 'bounced'}, then a {tm}m candle closed back "
             + ("above" if d > 0 else "below")
-            + f" its average (3m EMA {sp.entry_ema_3m}), with the "
+            + f" its average ({ENTRY_TF}m EMA {sp.entry_ema}), with the "
             + ("uptrend" if d > 0 else "downtrend")
         )
-    elif (price - e3) * d > 0:
-        s.status, s.entry = "wait", e3
+    elif (price - avg) * d > 0:
+        s.status, s.entry = "wait", avg
         s.trigger = (
-            f"limit at the 3m EMA {sp.entry_ema_3m}; best if a {tm}m candle then closes back "
+            f"limit at the {ENTRY_TF}m EMA {sp.entry_ema}; best if a {tm}m candle then closes back "
             f"{'above' if d > 0 else 'below'} it"
         )
     else:
         s.status, s.entry = "wait", price
         s.trigger = (
-            f"in the zone; enter on a {tm}m close back {'above' if d > 0 else 'below'} {e3:,.1f}"
+            f"in the zone; enter on a {tm}m close back {'above' if d > 0 else 'below'} {avg:,.1f}"
         )
     entry = _tick(s.entry, tick)
     dist, target = preset if preset else (entry * stop_pct / 100, entry * stop_pct / 100 * rr)
@@ -215,9 +218,10 @@ def build(
         s.notes.append(
             f"Tight stop: price was at {edge:,.1f} in the last 15 minutes, past this stop"
         )
-    if a5 and dist < a5:
+    if a and dist < a:
         s.notes.append(
-            f"Tight stop: a normal 5m candle moves {a5:,.1f} points, the stop is {dist:,.1f} away"
+            f"Tight stop: a normal {ENTRY_TF}m candle moves {a:,.1f} points,"
+            f" the stop is {dist:,.1f} away"
         )
     if s.rr_after_fees < sp.min_rr_after_fees:
         s.status = "skip"
@@ -229,7 +233,7 @@ async def load_setup(pool: Any, symbol: str) -> tuple[Setup, int]:
     """The current setup for a symbol and the Risk page's default order size."""
     rows = await pool.fetch(
         "SELECT ts, open, high, low, close, volume FROM candles WHERE symbol = $1"
-        " AND resolution = '1m' AND NOT is_mark ORDER BY ts DESC LIMIT 400",
+        " AND resolution = '1m' AND NOT is_mark ORDER BY ts DESC LIMIT 1500",
         symbol,
     )
     m1 = [

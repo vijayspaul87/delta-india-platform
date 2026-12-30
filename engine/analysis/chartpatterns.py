@@ -51,7 +51,7 @@ NAMES = {
     "rising_wedge": "Rising wedge",
     "falling_wedge": "Falling wedge",
 }
-FRAMES = {"1m": 1, "3m": 3, "5m": 5, "7m": 7, "10m": 10, "15m": 15, "30m": 30, "1h": 60, "2h": 120,
+FRAMES = {"1m": 1, "5m": 5, "7m": 7, "10m": 10, "15m": 15, "30m": 30, "1h": 60, "2h": 120,
           "4h": 240, "1d": 1440}  # fmt: skip
 STORED = {"1h": 60, "5m": 5, "1m": 1}  # coarsest first
 _CACHE: dict[tuple[str, int], tuple[float, dict[str, Any], float]] = {}

@@ -32,7 +32,6 @@ DEFAULT_CONTRACT_TYPES = "perpetual_futures,futures"
 # 00:00 every day and the last one of the day is shorter.
 CHART_RESOLUTIONS: dict[str, int] = {
     "1m": 1,
-    "3m": 3,
     "5m": 5,
     "7m": 7,
     "10m": 10,
