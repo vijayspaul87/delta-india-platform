@@ -86,7 +86,15 @@ def headline(kind: str, p: dict[str, Any]) -> str | None:
             "BUY" if s.get("side") == "buy" else "SELL",
         )
         if s.get("status") == "ready":
-            return f"{ICON[side]} {side} {name} · Pullback setup is ready"
+            at = ""
+            for word, key in (
+                (" at", "entry"),
+                (" · stop", "stop_loss"),
+                (" · target", "take_profit"),
+            ):
+                v = _num(s.get(key))
+                at += f"{word} {v:,.1f}" if v else ""
+            return f"{ICON[side]} {side} {name}{at}"
         if s.get("status") == "wait":
             return f"{ICON['WAIT']} WAIT · {name}: {side} only when the trigger comes"
         return f"⚪ NO TRADE · {name}"
@@ -103,6 +111,8 @@ def headline(kind: str, p: dict[str, Any]) -> str | None:
     out = f"{ICON[do]} {'STRONG ' if strong else ''}{do} {name}"
     out += " (weak idea)" if kind in WEAK else ""
     entry, stop, target = _num(p.get("entry")), _num(p.get("stop")), _num(p.get("target_2r"))
+    if entry and target and no_target(entry, target):
+        target = None
     out += f" at {entry:,.1f}" if entry else ""
     out += f" · stop {stop:,.1f}" if stop else ""
     return out + (f" · target {target:,.1f}" if target else "")
@@ -129,6 +139,8 @@ def signal(kind: str, p: dict[str, Any]) -> str:
         out.append(f"If you still {side.lower()}:")
     out += _levels(_num(p.get("entry")), _num(p.get("stop")))
     t2, t4 = _num(p.get("target_2r")), _num(p.get("target_4r"))
+    if t2 and no_target(_num(p.get("entry")) or t2, t2):
+        t2 = None
     if p.get("exit_plan"):
         out.append(f"Exit: {p['exit_plan']}")
     elif t2:

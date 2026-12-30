@@ -31,7 +31,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 
 from api.deps import AppState, jload, state
@@ -43,7 +43,7 @@ from engine.agents.setups.bot import Bot
 from engine.analysis import ai, tradereview
 from engine.analysis.entry import load_setup
 from engine.analysis.trend import load_report
-from engine.common import claudecli
+from engine.common import alertchart, claudecli
 from engine.common.mmactions import action_key, button, sign, verify
 from engine.common.mmformat import alert_message, setup_message, trend_message
 from engine.common.trading.audit import audit
@@ -322,10 +322,17 @@ async def command(request: Request, st: AppState = Depends(state)) -> JSONRespon
     if cmd == "entry":
         s, size = await load_setup(st.pool, symbol)
         actions = await setup_buttons(st.bus, s, _action_url(st)) if s.tradable else None
+        chart = await alertchart.link(
+            st.bus,
+            st.settings.api_internal_url,
+            st.settings.mattermost_site_url,
+            "setup",
+            {"setup": s.to_dict()},
+        )
         return JSONResponse(
             {
                 "response_type": "in_channel",
-                **setup_message(s.to_dict(), actions, size, live=live_environment()),
+                **setup_message(s.to_dict(), actions, size, live=live_environment(), chart=chart),
             }
         )
     report = await load_report(st.pool, symbol)
@@ -507,6 +514,23 @@ async def _json(request: Request) -> dict[str, Any]:
     except ValueError:
         return {}
     return data if isinstance(data, dict) else {}
+
+
+_DRAWING = asyncio.Semaphore(2)  # a burst of readers must not take the API's time
+
+
+@router.get(alertchart.PATH + "{name}", include_in_schema=False)
+async def chart_picture(name: str, st: AppState = Depends(state)) -> Response:  # noqa: B008
+    """An alert's picture, for Mattermost's image proxy. Only for a link we signed; it shows
+    prices and the alert's own levels, nothing about the account."""
+    d = alertchart.read(await action_key(st.bus), name.removesuffix(".png"))
+    if d is None:
+        raise HTTPException(404, {"error": "unknown_chart"})
+    async with _DRAWING:
+        png = await asyncio.to_thread(alertchart.draw, d, await alertchart.bars(st.pool, d))
+    return Response(
+        png, media_type="image/png", headers={"Cache-Control": "private, max-age=86400"}
+    )
 
 
 @router.post("/integrations/mattermost/action", include_in_schema=False)

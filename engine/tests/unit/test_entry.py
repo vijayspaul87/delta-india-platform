@@ -60,13 +60,14 @@ def test_signed_context_and_card() -> None:
     s = build("BTCUSD", m1(1), report(1), stop_pct=0.5, rr=2).to_dict()
     att = setup_message(s, [{"name": "Place order"}], 25)["attachments"][0]
     assert "BUY" in att["title"] and att["actions"][0]["name"] == "Place order"
-    assert "| **25** contracts |" in att["text"] and "| :dart: **Entry** (limit) |" in att["text"]
+    assert "25 contracts" in att["text"] and "entry **" in att["text"] and "|" not in att["text"]
 
 
 def test_points_preset_overrides_percent() -> None:
     s = build("BTCUSD", m1(1), report(1), stop_pct=0.5, rr=2, preset=(100.0, 300.0))
     assert round(s.entry - s.stop_loss) == 100 and round(s.take_profit - s.entry) == 300
     assert round(s.rr, 2) == 3.0
+    assert s.basis.startswith("the 100 and 300 points set on your Risk page")
 
 
 def test_strategy_settings_change_the_setup() -> None:
@@ -97,19 +98,18 @@ def test_setup_card_says_where_place_order_goes() -> None:
     btn = [{"name": "Place order"}]
     att = setup_message(s, btn, 25, live=True)["attachments"][0]
     t = att["text"]
-    assert "| :inbox_tray: **Place order** | **LIVE · real money** on Delta · 25 contracts" in t
-    assert "13:34 UTC (19:04 IST)" in t and "<t:" not in t
-    assert "(1R) |" in t and "(2.0R) |" in t  # distances from the entry, in R
+    assert "**Place order:** **LIVE · real money** on Delta · 25 contracts" in t
+    assert "Pullback setups (3m EMA) · valid until 19:04 IST" in t and "<t:" not in t
+    assert (
+        ":scales: Lose **" in t
+        and "your Risk page's 0.5% stop" in t
+        and "not read from the chart" in t
+    )
     assert ":green_circle:" not in str(att)  # Mattermost's name is large_green_circle
-    assert "**Strategy:** Pullback setups (3m EMA)" in t
     demo = setup_message(s, btn, 25, live=False)["attachments"][0]
     assert "testnet (demo money)" in demo["text"]
     off = setup_message(s, btn, 0, live=True)["attachments"][0]["text"]
-    assert (
-        "0 · Place order is off |" in off
-        and "set a small **Default order size**" in off
-        and "Paper trading is not affected" in off
-    )
+    assert "Place order is off" in off and "Default order size is 0" in off
 
 
 def test_ready_on_a_closed_trigger_candle_and_it_lasts() -> None:

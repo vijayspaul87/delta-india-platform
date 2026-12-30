@@ -176,3 +176,22 @@ async def test_deploy_from_mattermost(world):
         f"{URL}/command", **slash(f"confirm {await api.code()}", command="/deploy")
     )
     assert "already waiting" in r.json()["text"]
+
+
+async def test_the_alerts_picture(world, bus):
+    """Only a link the server signed draws a picture, with no login, from candles before it."""
+    import time
+
+    from engine.common import alertchart
+    from engine.common.mmactions import action_key
+
+    api = world
+    d = {"s": "BTCUSD", "m": 3, "t": int(time.time()) - 3600, "d": "BUY", "c": "BUY",
+         "e": 53_000.0, "x": 52_900.0, "a": 53_200.0}  # fmt: skip
+    got = await alertchart.bars(api.pool, d)
+    assert len(got) > 60 and all(b.time < d["t"] for b in got)
+    tok = alertchart.token(await action_key(bus), d)
+    r = await api.c.get(f"{URL}/chart/{tok}.png")
+    assert r.status_code == 200 and r.headers["content-type"] == "image/png"
+    assert r.content.startswith(b"\x89PNG")
+    assert (await api.c.get(f"{URL}/chart/A{tok}.png")).status_code == 404

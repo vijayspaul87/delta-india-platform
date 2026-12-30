@@ -162,6 +162,7 @@ services:
       DELTA_TRADE_API_KEY: ""
       DELTA_TRADE_API_SECRET: ""
       MATTERMOST_COMMAND_TOKEN: ${MATTERMOST_COMMAND_TOKEN:-}   # slash commands
+      MATTERMOST_SITE_URL: ${MATTERMOST_SITE_URL:-}   # chart picture on /entry
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}   # /ask analyst (read-only; empty = off)
       CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}   # or the Claude plan (claude -p)
       JARVIS_GITHUB_TOKEN: ${JARVIS_GITHUB_TOKEN:-}   # deploy flow (this repo only); API only
@@ -186,6 +187,7 @@ services:
       DELTA_TRADE_API_KEY: ""
       DELTA_TRADE_API_SECRET: ""
       MATTERMOST_WEBHOOK_URL: ${MATTERMOST_WEBHOOK_URL:-}
+      MATTERMOST_SITE_URL: ${MATTERMOST_SITE_URL:-}   # chart pictures on the alerts
       MATTERMOST_BTC_WEBHOOK_URL: ${MATTERMOST_BTC_WEBHOOK_URL:-}
       MATTERMOST_BTC_CHANNEL: ${MATTERMOST_BTC_CHANNEL:-}
       MATTERMOST_IDEAS_WEBHOOK_URL: ${MATTERMOST_IDEAS_WEBHOOK_URL:-}
@@ -390,6 +392,10 @@ services:
       MM_SERVICESETTINGS_ENABLECOMMANDS: "true"
       # lets the /trend slash command call the API over the internal network
       MM_SERVICESETTINGS_ALLOWEDUNTRUSTEDINTERNALCONNECTIONS: api
+      # the chart pictures on alerts: Mattermost fetches them from the api container itself, for
+      # signed-in readers only (engine/common/alertchart.py); the api stays off the internet
+      MM_IMAGEPROXYSETTINGS_ENABLE: "true"
+      MM_IMAGEPROXYSETTINGS_IMAGEPROXYTYPE: local
       MM_SERVICESETTINGS_ENABLEMULTIFACTORAUTHENTICATION: "true"
       MM_TEAMSETTINGS_ENABLEOPENSERVER: "false"     # after the first (admin) account: invite only
       MM_EMAILSETTINGS_SENDPUSHNOTIFICATIONS: "true"

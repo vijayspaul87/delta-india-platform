@@ -105,6 +105,7 @@ CASES: tuple[Case, ...] = (
         "shadow_account",
     ),
     C("How many lots of gold make one dollar when the price moves one dollar?", "lot_value"),
+    C("How were the stop and target of the BTC pullback alert set?", "entry_setup"),
     C("The ideas we skipped this week, would they have made money?", "missed_ideas"),
     C("Are our bots improving, and what was changed on each one so far?", "bot_journey"),
     C("Which of our bots lost money every year from 2020 to 2023?", "old_years"),

@@ -47,6 +47,7 @@ class Setup:
     price: float = 0.0
     created: int = 0  # epoch s
     valid_until: int = 0
+    basis: str = ""  # where the stop and target come from, in plain words
     trigger_bar: int = 0  # READY: start of the closed candle that triggered it
 
     @property
@@ -177,9 +178,10 @@ def build(
         s.status, s.entry = "ready", price
         s.trigger_bar = trig[-1].time
         s.trigger = (
-            f"triggered: a {tm}m candle closed back "
+            f"price {'dipped' if d > 0 else 'bounced'}, then a {tm}m candle closed back "
             + ("above" if d > 0 else "below")
-            + f" the 3m EMA {sp.entry_ema_3m}"
+            + f" its average (3m EMA {sp.entry_ema_3m}), with the "
+            + ("uptrend" if d > 0 else "downtrend")
         )
     elif (price - e3) * d > 0:
         s.status, s.entry = "wait", e3
@@ -194,6 +196,12 @@ def build(
         )
     entry = _tick(s.entry, tick)
     dist, target = preset if preset else (entry * stop_pct / 100, entry * stop_pct / 100 * rr)
+    s.basis = (
+        f"the {dist:,.10g} and {target:,.10g} points set on your Risk page, not read from the chart"
+        if preset
+        else f"your Risk page's {stop_pct:g}% stop and {rr:g} times that as target,"
+        " not read from the chart"
+    )
     s.entry = entry
     s.stop_loss = _tick(entry - d * dist, tick)
     s.take_profit = _tick(entry + d * target, tick)
@@ -204,9 +212,13 @@ def build(
     swing = [b.low for b in m1[-15:]] if d > 0 else [b.high for b in m1[-15:]]
     edge = min(swing) if d > 0 else max(swing)
     if (s.stop_loss - edge) * d > 0:
-        s.notes.append(f"SL sits inside the last 15 min range ({edge:,.1f}): noise can hit it")
+        s.notes.append(
+            f"Tight stop: price was at {edge:,.1f} in the last 15 minutes, past this stop"
+        )
     if a5 and dist < a5:
-        s.notes.append(f"SL distance {dist:,.1f} is under one 5m ATR ({a5:,.1f})")
+        s.notes.append(
+            f"Tight stop: a normal 5m candle moves {a5:,.1f} points, the stop is {dist:,.1f} away"
+        )
     if s.rr_after_fees < sp.min_rr_after_fees:
         s.status = "skip"
         s.reason = f"fees leave R:R {s.rr_after_fees:.2f}: widen the stop on the Risk page"

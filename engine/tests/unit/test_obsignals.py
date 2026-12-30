@@ -19,9 +19,9 @@ def test_signal_card() -> None:
          "note": "Manual idea"}  # fmt: skip
     att = alert_message("important", "signal.ob", "SELL idea BTCUSD", "", p)["attachments"][0]
     t = att["text"]
-    assert "| :octagonal_sign: **Stop-loss** | 45,500.0 | +400 (1R) |" in t
-    assert "| :moneybag: Target 2 | 43,500.0 | \u22121,600 (4R) |" in t
-    assert "value area 44,000 to 46,000 (POC 45,000)" in t and att["color"] != ""
+    assert "stop **45,500.0** (+400)" in t
+    assert "second target **43,500.0** (\u22121,600)" in t
+    assert "4h trend: **down**" in t and att["color"] != ""
 
 
 def test_zone_rejections_either_side_are_near_misses(monkeypatch) -> None:
@@ -89,7 +89,7 @@ def test_near_miss_card_tells_the_story() -> None:
     assert "30m **supply order block at 45,800.0 to 45,950.0** (formed 14 Dec" in t
     assert "**rejected at 45,920.0**" in t
     assert "Skipped by the strategy:** entry outside the 3-day value area" in t
-    assert ":mag: **Source:** 30m OB zones; the OB zones strategy skipped it" in t
+    assert "near miss (one rule failed)" in t
     assert "(value area then 46,246.0 to 47,900.0)" in t and "**Enter at your own risk.**" in t
     assert att["color"] == "#f59e0b"
 
@@ -119,7 +119,7 @@ def test_reversal_card() -> None:
     att = alert_message("info", "signal.reversal", "Trend reversal UP?", "", p)["attachments"][0]
     t = att["text"]
     assert "**Possible trend reversal**: 30m downtrend broken" in t
-    assert "Against the 4h trend (down)" in t and "| :dart: **Entry** (limit) | **45,900.0** |" in t
+    assert "Against the 4h trend (down)" in t and "entry **45,900.0**" in t
     assert att["color"] == "#2563eb"
 
 

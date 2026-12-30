@@ -61,7 +61,7 @@ def test_the_card_has_the_same(kind):
     assert a["title"] == "🟢 STRONG BUY BTC at 87,500.0 · stop 86,900.0"
     assert (
         a["text"].startswith(":point_right: **What to do:** **BUY now**")
-        and "the stop follows from | 88,900.0" in a["text"]
+        and "the stop follows the price from **88,900.0**" in a["text"]
     )
 
 
@@ -74,6 +74,13 @@ def test_the_title_is_the_call_and_a_wait_never_reads_as_a_buy_or_sell():
     assert S.headline("signal.confluence", {**p, **sell, "strong": True}).startswith("🔴 STRONG")
     assert S.headline("signal.zone", p) == "🟡 WAIT · Gold: a zone broke, no trade yet"
     assert S.headline("kill.auto", p) is None
+    made_up = {**p, **sell, "target_2r": 450}  # stored for a trade without a target
+    assert "target" not in S.headline("signal.strong", made_up)
+    assert (
+        "450.0"
+        not in alert_message("info", "signal.strong", "", "", made_up)["attachments"][0]["text"]
+    )
+    assert "take profit" not in S.body("signal.strong", made_up)
 
     a = alert_message("important", "signal.confluence", "PROBABLE SELL", "", {**p, **wait})
     a = a["attachments"][0]
@@ -88,13 +95,14 @@ def test_the_title_is_the_call_and_a_wait_never_reads_as_a_buy_or_sell():
 @pytest.mark.parametrize(
     "status,title",
     [
-        ("ready", "🟢 BUY BTC · Pullback setup is ready"),
+        ("ready", "🟢 BUY BTC at 50,000.0 · stop 49,900.0 · target 50,200.0"),
         ("wait", "🟡 WAIT · BTC: BUY only when the trigger comes"),
         ("skip", "⚪ NO TRADE · BTC"),
     ],
 )
 def test_setups_say_buy_wait_or_no_trade(status, title):
-    s = {"symbol": "BTCUSD", "side": "buy", "status": status}
+    s = {"symbol": "BTCUSD", "side": "buy", "status": status, "entry": 50_000,
+         "stop_loss": 49_900, "take_profit": 50_200}  # fmt: skip
     assert S.headline("setup", {"setup": s}) == title
 
 

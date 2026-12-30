@@ -137,6 +137,8 @@ class Settings(BaseSettings):
 
     # Phase 4: alerts (all optional; a channel without credentials is skipped and logged)
     mattermost_webhook_url: str = ""  # incoming webhook; Slack-compatible URLs also work
+    # Mattermost's own address (https://chat.<domain>): alerts get a chart picture; empty = none
+    mattermost_site_url: str = ""
     mattermost_command_token: str = ""  # slash command token(s), comma-separated (API only)
     # TradeArena user whose authenticator code confirms orders placed from Mattermost
     mattermost_trader: str = ""

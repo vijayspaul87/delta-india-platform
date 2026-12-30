@@ -210,4 +210,4 @@ def test_claude_signal_card():
     assert att["color"] == GREEN and att["title"].startswith(":brain:")
     assert "**Claude's BUY** by ob_zones_7m: back into a fresh demand zone." in att["text"]
     assert "timeframe rules would wait: 1h RSI 72" in att["text"]
-    assert "50,400.0" in att["text"] and "strategy of the week" in att["text"]
+    assert "50,800.0" in att["text"] and "by ob_zones_7m" in att["text"]

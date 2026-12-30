@@ -211,15 +211,49 @@ def _fields(body: str) -> tuple[list[dict[str, Any]], str]:
     return fields, "\n".join(rest)
 
 
+def _picture_first(att: dict[str, Any], chart: str | None) -> list[dict[str, Any]]:
+    """The card, or with a picture: title and picture, then the text and buttons (inside one
+    card Mattermost always prints the picture last)."""
+    if not chart:
+        return [att]
+    head: dict[str, Any] = {k: att[k] for k in ("fallback", "color", "title") if k in att}
+    rest = {k: v for k, v in att.items() if k != "title"}
+    return [{**head, "image_url": chart}, rest]
+
+
+def _short(card: str) -> str:
+    """The timeframe card without its table, and its bullet points on one line."""
+    out: list[str] = []
+    for line in card.splitlines():
+        t = line.strip()
+        if not t or t.startswith("|"):
+            continue
+        if t.startswith("- "):
+            if out and out[-1].startswith("\u2022 "):
+                out[-1] += " · " + t[2:]
+            else:
+                out.append("\u2022 " + t[2:])
+            continue
+        out.append(t)
+    return "\n".join(out)
+
+
 def alert_message(
-    severity: str, kind: str, title: str, body: str, payload: dict[str, Any]
+    severity: str,
+    kind: str,
+    title: str,
+    body: str,
+    payload: dict[str, Any],
+    chart: str | None = None,
 ) -> dict[str, Any]:
+    """`chart`: the address of the alert's picture (engine/common/alertchart.py)."""
     if kind == "setup" and isinstance(payload.get("setup"), dict):
         return setup_message(
             payload["setup"],
             payload.get("mm_actions"),
             payload.get("size"),
             live=payload.get("live"),
+            chart=chart,
         )
     icon = ICON.get(kind.split(":")[0], ":information_source:")
     color = color_for(kind, severity, payload)
@@ -331,6 +365,8 @@ def alert_message(
         att["title"] = signaltext.headline(kind, payload) or f"{icon} {title}"
         e, sl = num(payload.get("entry")), num(payload.get("stop"))
         t2, t4 = num(payload.get("target_2r")), num(payload.get("target_4r"))
+        if e and t2 and signaltext.no_target(float(e), float(t2)):
+            t2 = t4 = None  # stored for a trade that has none
         tf = num(payload.get("trail_from"))
         do = signaltext.call(kind, payload)
         verb = "buy" if payload.get("side") == "buy" else "sell"
@@ -342,51 +378,50 @@ def alert_message(
         elif kind in signaltext.WEAK:
             act = f"a weak **{do}** idea at your own risk. Skip it unless your own view agrees."
         else:
-            act = f"**{do} now** at the entry below, with its stop-loss. Your call: not placed."
+            act = f"**{do} now**, with its stop-loss. Your call: nothing is placed."
         who = (f":point_right: **What to do:** {act}\n"
                f":label: **Strategy:** {signaltext.strategy(kind, payload)}")  # fmt: skip
 
         def pts(v: Decimal | None) -> str:
             return f"{v - e:+,.0f}".replace("-", "\u2212") if v is not None and e else ""
 
-        va = payload.get("value_area") or {}
-        rows = [
-            "| | Price | From entry |",
-            "|:---|---:|---:|",
-            f"| :dart: **Entry** (limit) | **{e:,.1f}** | |" if e else "",
-            f"| :octagonal_sign: **Stop-loss** | {sl:,.1f} | {pts(sl)} (1R) |" if sl else "",
-            f"| :moneybag: Target 1 | {t2:,.1f} | {pts(t2)} (2R) |" if t2 else "",
-            f"| :moneybag: Target 2 | {t4:,.1f} | {pts(t4)} (4R) |" if t4 else "",
-            f"| :door: **Exit**: the stop follows from | {tf:,.1f} | {pts(tf)} |" if tf else "",
+        # the levels in one line: a BUY / SELL has entry, stop and target in its title already
+        first = [
+            f"entry **{e:,.1f}**" if e else "",
+            f"stop **{sl:,.1f}** ({pts(sl)})" if sl else "",
+            f"target **{t2:,.1f}** ({pts(t2)})" if t2 else "",
         ]
-        if do == "WAIT" and any(rows[2:]):
-            rows[0] = f"_If you still {verb}, at your own risk:_\n\n{rows[0]}"
+        bits = [
+            *(first if do == "WAIT" or not payload.get("symbol") else []),
+            f"second target **{t4:,.1f}** ({pts(t4)})" if t4 else "",
+            f"the stop follows the price from **{tf:,.1f}**" if tf else "",
+        ]
+        levels = " · ".join(x for x in bits if x)
+        if levels:
+            levels = f":dart: {levels}"
+            if do == "WAIT":
+                levels = f"_If you still {verb}, at your own risk:_\n{levels}"
         zone = payload.get("zone") or {}
         story = ""
         sure = "Probable" if do != "WAIT" else "Not confirmed:"
         if kind == "signal.confluence":
             side = "BUY" if payload.get("side") == "buy" else "SELL"
             story = (
-                (
-                    f":rotating_light: **STRONG probable {side}**"
-                    if payload.get("strong") and do != "WAIT"
-                    else f":dart: **{sure} {side}**"
-                )
-                + f": {payload.get('why', '')}.\n\n"
-                "| Check | | Detail |\n|:---|:---:|:---|\n"
-                + "\n".join(
-                    f"| {c.get('name')}{' (x2)' if c.get('weight') == 2 else ''}"
-                    f" | {':white_check_mark:' if c.get('ok') else ':x:'} | {c.get('detail')} |"
-                    for c in payload.get("checklist") or []
-                )
-                + "\n"
-            )
+                f":rotating_light: **STRONG probable {side}**"
+                if payload.get("strong") and do != "WAIT"
+                else f":dart: **{sure} {side}**"
+            ) + f": {payload.get('why', '')}."
+            checks = payload.get("checklist") or []
+            if checks:
+                bad = [f"{c.get('name')} ({c.get('detail')})" for c in checks if not c.get("ok")]
+                story += f"\n:white_check_mark: {len(checks) - len(bad)} of {len(checks)} checks"
+                story += f" · :x: {', '.join(bad)}" if bad else ""
         elif kind == "signal.frvp":
             side = "BUY" if payload.get("side") == "buy" else "SELL"
             story = f":bar_chart: **FRVP POC retest, {side}**: {payload.get('why', '')}."
         elif kind == "signal.zone":
             story = f":construction: **Zone broken**: {payload.get('why', '')}."
-            rows = []  # nothing to trade yet: the retest decides
+            levels = ""  # nothing to trade yet: the retest decides
         elif kind == "signal.failed":
             story = f":leftwards_arrow_with_hook: **Reversal failed**: {payload.get('why', '')}."
         elif kind == "signal.retest":
@@ -418,26 +453,8 @@ def alert_message(
                 f" {zone.get('top'):,}**{formed}; price came back into it and was"
                 f" **rejected at {e:,.1f}**."
             )
-        source = {
-            "signal.ob": "OB zones strategy rules on the 7m chart (every rule met)",
-            "signal.near": "30m OB zones; the OB zones strategy skipped it",
-            "signal.reversal": "30m market structure (swing highs / lows)",
-            "signal.failed": "30m market structure (swing highs / lows)",
-            "signal.zone": "30m supply / demand zones",
-            "signal.retest": f"the retest of a {payload.get('after') or 'missed idea'}",
-            "signal.claude": "Claude, every 10 min, by the strategy of the week only",
-            "signal.strong": "conviction score: trends (4h and 1h must agree), level, Claude,"
-            " funding; 4h stop (manual trades)",
-            "signal.calm": "a STRONG idea in a calm month, while an earlier STRONG still runs",
-            "signal.frvp": "the chart's FRVP 1 (volume profile of the last big swing)",
-            "signal.confluence": "the chart's indicators on 30m (trend, EMAs, structure,"
-            " zones / trend lines / value area, candle, RSI)",
-        }.get(kind, "")
-        info = f"4h trend: **{payload.get('trend', '?')}**"
-        if source:
-            info = f":mag: **Source:** {source} · " + info
-        if va:
-            info += f" · value area {va.get('val'):,} to {va.get('vah'):,} (POC {va.get('poc'):,})"
+        info = f"4h trend: **{payload['trend']}**" if payload.get("trend") else ""
+        info = "" if payload.get("verdict_card") else info  # it counts the timeframes
         why = ""
         if kind in ("signal.reversal", "signal.retest", "signal.failed"):
             why = (
@@ -464,23 +481,21 @@ def alert_message(
                 f" \u2192 **{g.get('do')}**"
             )
         # what to do first, then the levels, then why (engine/analysis/verdict.py: timeframes)
-        call = payload.get("verdict_card") or ""
+        call = _short(payload.get("verdict_card") or "")
         also = payload.get("also") or []
         if call and also:
             call += "\n:heavy_plus_sign: **Also seen:** " + " · ".join(also)
         parts = [
             who,
-            "",
-            *(r for r in rows if r),
-            "",
+            levels,
             story,
-            *(["", call, ""] if call else []),
+            call,
             guide,
             info,
             why,
-            f"_{payload.get('note', '')}_",
+            f"_{payload['note']}_" if payload.get("note") else "",
         ]
-        att["text"] = "\n".join(parts)
+        att["text"] = "\n".join(p for p in parts if p)
     elif kind in ("bot.open", "bot.close") and payload.get("strategy_name"):
         att["title"] = f"{icon} {title}"
         e, sl, tp = (
@@ -639,7 +654,7 @@ def alert_message(
     if isinstance(payload.get("mm_actions"), list):
         att["actions"] = payload["mm_actions"]
     att["footer"] = f"TradeArena · {kind}"
-    return {"attachments": [att]}
+    return {"attachments": _picture_first(att, chart)}
 
 
 def trend_message(r: Any) -> dict[str, Any]:
@@ -717,6 +732,7 @@ def setup_message(
     size: int | None = None,
     *,
     live: bool | None = None,
+    chart: str | None = None,
 ) -> dict[str, Any]:
     """An entry setup card (engine.analysis.entry.Setup.to_dict()) with optional buttons.
     `live`: what Place order sends (real money or testnet)."""
@@ -729,65 +745,46 @@ def setup_message(
         "title": title,
     }
     lines = []
-    if s.get("status") in ("ready", "wait"):  # the strategy (engine/analysis/entry.py)
-        lines.append(":label: **Strategy:** Pullback setups (3m EMA)")
-    if s.get("trigger"):
-        lines.append(f"**Trigger:** {s['trigger']}")
     if s.get("reason"):
         lines.append(f"**Why not:** {s['reason']}")
+    if s.get("trigger"):
+        lines.append(f":bulb: **Why:** {s['trigger']}")
     if s.get("status") in ("ready", "wait", "skip") and s.get("entry"):
-        rr, rrf = s.get("rr", 0), s.get("rr_after_fees", 0)
         entry, sl, tp = float(s["entry"]), float(s["stop_loss"]), float(s["take_profit"])
-        risk = abs(entry - sl) or 1.0
-
-        def dist(v: float) -> str:
-            return f"{v - entry:+,.1f}".replace("-", "\u2212")  # a real minus sign
-
-        lines += [
-            "",
-            "| | Price | From entry |",
-            "|:---|---:|---:|",
-            f"| :dart: **Entry** (limit) | **{entry:,.1f}** | |",
-            f"| :round_pushpin: Now | {float(s.get('price') or 0):,.1f} |"
-            f" {dist(float(s.get('price') or entry))} |",
-            f"| :octagonal_sign: **Stop-loss** | {sl:,.1f} | {dist(sl)} (1R) |",
-            f"| :moneybag: **Take-profit** | {tp:,.1f} | {dist(tp)}"
-            f" ({abs(tp - entry) / risk:.1f}R) |",
-            "",
-            "| Risk : Reward | After fees | Size |",
-            "|:---:|:---:|:---:|",
-            f"| **1 : {rr:.1f}** | 1 : {rrf:.2f} |"
-            f" {f'**{size}** contracts' if size else '0 · Place order is off'} |",
-        ]
-        rows = []
-        if actions:
-            where = (
-                "**LIVE · real money** on Delta"
-                if live
-                else "testnet (demo money)"
-                if live is False
-                else "your Delta account"
+        if s.get("status") != "ready":  # a READY title has them
+            lines.append(
+                f":dart: entry **{entry:,.1f}** · stop **{sl:,.1f}** · target **{tp:,.1f}**"
             )
-            rows.append((
-                ":inbox_tray: **Place order**",
-                f"{where} · {size} contracts (Risk page default) · asks for your code"
-                if size
-                else "**off** (Default order size is 0). To place real orders from"
-                " Mattermost: app → Risk → Order size → set a small **Default order size**"
-                " (e.g. 10 to 50). Paper trading is not affected.",
-            ))  # fmt: skip
-        if rows:
-            lines += ["", "| | |", "|:---|:---|"] + [f"| {a} | {b} |" for a, b in rows]
-    if s.get("notes"):
-        lines.append("")
-    lines += [f"- {n}" for n in s.get("notes", [])]
+        lines.append(
+            f":scales: Lose **{abs(entry - sl):,.0f}** points or make **{abs(tp - entry):,.0f}**"
+            f" (1 : {s.get('rr_after_fees', 0):.2f} after fees)"
+        )
+        if s.get("basis"):
+            lines.append(f":straight_ruler: **Stop and target:** {s['basis']}")
+    lines += [f":warning: {n}" for n in s.get("notes", [])]
+    if actions:
+        where = (
+            "**LIVE · real money** on Delta"
+            if live
+            else "testnet (demo money)"
+            if live is False
+            else "your Delta account"
+        )
+        lines.append(
+            f":inbox_tray: **Place order:** {where} · {size} contracts · asks for your code"
+            if size
+            else ":inbox_tray: **Place order is off:** your Default order size is 0 (Risk page)"
+        )
+    tail = []
+    if s.get("status") in ("ready", "wait"):  # the strategy (engine/analysis/entry.py)
+        tail.append("Pullback setups (3m EMA)")
     if s.get("valid_until"):
-        vu = datetime.fromtimestamp(int(s["valid_until"]), UTC)
-        ist = vu + timedelta(hours=5, minutes=30)
-        lines += ["", f"_:hourglass_flowing_sand: Valid until {vu:%H:%M} UTC ({ist:%H:%M} IST)"
-                  f" · id `{s.get('id', '')}`_"]  # fmt: skip
+        ist = datetime.fromtimestamp(int(s["valid_until"]), UTC) + timedelta(hours=5, minutes=30)
+        tail.append(f"valid until {ist:%H:%M} IST")
+    if tail:
+        lines.append(f"_{' · '.join(tail)}_")
     att["text"] = "\n".join(lines)
     att["footer"] = "Rule-based setup, not advice."
     if actions:
         att["actions"] = actions
-    return {"attachments": [att]}
+    return {"attachments": _picture_first(att, chart)}

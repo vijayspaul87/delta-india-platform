@@ -73,9 +73,8 @@ def test_confluence_card_has_the_checklist() -> None:
     att = alert_message("important", "signal.confluence", "PROBABLE SELL", "", p)["attachments"][0]
     t = att["text"]
     assert ":dart: **Probable SELL**: 7/8 agree at the LH trend line 45,778." in t
-    assert "| 4h trend (x2) | :white_check_mark: | down |" in t
-    assert "| RSI room | :x: | RSI 30 |" in t and "| :dart: **Entry** (limit)" in t
-    assert ":mag: **Source:** the chart's indicators on 30m" in t
+    assert "1 of 2 checks · :x: RSI room (RSI 30)" in t and ":dart: entry **" in t
+    assert "|" not in t  # no tables: the picture shows the levels
 
 
 def test_strong_tier() -> None:

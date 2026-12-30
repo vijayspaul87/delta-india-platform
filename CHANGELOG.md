@@ -3,6 +3,13 @@
 ## [Unreleased]
 
 ### Changed
+- **Trade alerts on Mattermost are now a picture and a few lines.** Each BUY, SELL or WAIT with levels shows the last 60
+  candles with entry, stop (red) and target (green) drawn on them; a trade without a fixed target shows an arrow. The
+  tables are gone: levels, risk in points, the reason and which checks failed are one line each. Setup alerts now say that
+  their stop and target come from the Risk page, not from the chart, and warn when the stop is tight. The picture is drawn
+  when you look (engine/common/alertchart.py), from the candles up to the alert; Mattermost's own image proxy fetches it
+  inside the server, for signed-in readers only, so nothing new is on the internet. Needs `MATTERMOST_SITE_URL` in `.env`
+  (already used by Mattermost); without it the alerts come without pictures. Jarvis: `entry_setup`. New package: resvg-py.
 - **Alerts say BUY, SELL or WAIT first, everywhere.** The title on Mattermost, the phone and in the app is now the call with its
   levels: "🟢 BUY BTC at 48,732.5 · stop ... · target ...", "🔴 SELL Gold ...", "🟡 WAIT · BTC: don't buy yet". A WAIT no longer
   carries "PROBABLE SELL" in its title. The Mattermost card starts with "What to do", then the levels, then the reasons. Weak

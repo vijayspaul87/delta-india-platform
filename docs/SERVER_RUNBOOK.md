@@ -205,6 +205,8 @@ Access application**: Mattermost's own login protects it (turn on MFA, no open s
    Notifications go through Mattermost's free test push service (no delivery guarantee);
    `MATTERMOST_PUSH_CONTENTS=generic` hides the text in the notification itself.
 6. Test: Settings → Alerts → send a test alert. Backups include the `mattermost` database.
+   Trade alerts carry a chart picture when `MATTERMOST_SITE_URL` is set: Mattermost fetches it from
+   `http://api:8000/integrations/mattermost/chart/...` itself (its image proxy is on in the compose file).
 7. `/trend` bot (BTC / ETH chart read in the channel): Mattermost → Integrations → Slash
    Commands → Add: trigger word `trend`, Request URL
    `http://api:8000/integrations/mattermost/command`, method POST, autocomplete on (hint

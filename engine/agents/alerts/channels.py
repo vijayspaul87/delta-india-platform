@@ -12,7 +12,8 @@ from typing import Any
 import asyncpg
 import httpx
 
-from engine.common import jsonx, signaltext
+from engine.common import alertchart, jsonx, signaltext
+from engine.common.bus import RedisBus
 from engine.common.config import Settings
 from engine.common.mmformat import alert_message
 
@@ -62,10 +63,11 @@ def _err(e: Exception) -> str:
 class Mattermost:
     """Mattermost incoming webhook (Integrations -> Incoming Webhooks). The URL itself is the
     secret. Colour-coded Slack-compatible attachments (engine/common/mmformat.py), so a Slack
-    webhook URL works too."""
+    webhook URL works too. With `bus` a trade idea gets its picture (alertchart.py)."""
 
-    def __init__(self, s: Settings, http: httpx.AsyncClient) -> None:
+    def __init__(self, s: Settings, http: httpx.AsyncClient, bus: RedisBus | None = None) -> None:
         self.url, self.http = s.mattermost_webhook_url, http
+        self.bus, self.api_url, self.site_url = bus, s.api_internal_url, s.mattermost_site_url
         self.btc_url = s.mattermost_btc_webhook_url
         self.ideas_url = s.mattermost_ideas_webhook_url
         self.ideas_channel = s.mattermost_ideas_channel.strip().lstrip("~")
@@ -80,7 +82,8 @@ class Mattermost:
             url = self.ideas_url
         if not url:
             return NOT_CONFIGURED
-        msg = alert_message(a.severity, a.kind, a.title, a.body, a.payload)
+        chart = await alertchart.link(self.bus, self.api_url, self.site_url, a.kind, a.payload)
+        msg = alert_message(a.severity, a.kind, a.title, a.body, a.payload, chart)
         if btc and self.btc_channel and url == self.url:
             msg["channel"] = self.btc_channel
         if idea and self.ideas_channel:

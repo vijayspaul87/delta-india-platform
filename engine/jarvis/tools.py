@@ -508,6 +508,25 @@ async def lot_value(c: Ctx, a: dict[str, Any]) -> str:
     return "\n".join(lots.text(f) for f in got) or "No product data yet."
 
 
+async def entry_setup(c: Ctx, a: dict[str, Any]) -> str:
+    """The pullback setup of the setup alerts, now (engine/analysis/entry.py). Read-only."""
+    from engine.analysis.entry import load_setup
+
+    sym = _sym(a)
+    s, _ = await load_setup(c.pool, sym)
+    if not s.entry:
+        return f"{sym}: no pullback setup now ({s.reason or 'nothing to trade'})."
+    side = "buy" if s.side == "buy" else "sell"
+    return "\n".join([
+        f"{sym} pullback setup: {s.status}, {side} at {s.entry:,.1f}, stop {s.stop_loss:,.1f},"
+        f" target {s.take_profit:,.1f}, reward to risk after fees {s.rr_after_fees:.2f}.",
+        f"Why: {s.trigger or s.reason}.",
+        f"Stop and target: {s.basis}.",
+        *s.notes,
+        "Not proven: the bot that traded these setups was removed on 2026-12-26.",
+    ])  # fmt: skip
+
+
 async def bot_journey(c: Ctx, a: dict[str, Any]) -> str:
     """Each bot's phase and settings history (engine/analysis/botjourney.py). Read-only."""
     from engine.analysis import botjourney
@@ -1703,6 +1722,9 @@ TOOLS: tuple[Tool, ...] = (
     Tool("lot_value", "read", "What one lot is worth and how many lots make $1 when the price moves"
          " $1.00 or one price step, from Delta's product data, with Delta's lot limit. Use it for:"
          " how many lots for a dollar.", _obj({"symbol": SYM}), lot_value),
+    Tool("entry_setup", "read", "The pullback setup of the Mattermost setup alerts right now: buy"
+         " or sell, entry, stop, target, why, and how the stop and target were set.",
+         _obj({"symbol": SYM}, ["symbol"]), entry_setup),
     Tool("bot_journey", "read", "Which phase each bot is in (trading on paper, being tested,"
          " setting just changed, proving the new setting, waiting for the owner) and the history of"
          " its settings: who changed what and when, and whether the paper trades went better or"

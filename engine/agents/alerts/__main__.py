@@ -30,7 +30,7 @@ async def main() -> None:
         agent = AlertAgent(
             pool,
             bus,
-            mattermost=Mattermost(s, http),
+            mattermost=Mattermost(s, http, bus),
             webpush=WebPush(s, pool),
             ntfy=Ntfy(s, http),
             healthchecks=Healthchecks(s, http),
