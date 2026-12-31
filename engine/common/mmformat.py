@@ -61,6 +61,7 @@ ICON = {
     "signal.again": ":repeat:",
     "signal.confirm": ":white_check_mark:",
     "strong.turned": ":arrows_counterclockwise:",
+    "strong.stop": ":lock:",
     "signal.retest": ":rotating_light:",
     "signal.zone": ":construction:",
     "signal.failed": ":leftwards_arrow_with_hook:",

@@ -35,6 +35,7 @@ from engine.analysis import (
     ideareplay,
     keylevels,
     scoreboard,
+    stopalert,
     verdict,
     widestop,
 )
@@ -651,6 +652,11 @@ class SetupsAgent:
             except Exception:
                 self.stats["errors"] += 1
                 log.exception("confirmation test failed")
+            try:  # the plan's stop of a running STRONG has moved: words only
+                await stopalert.check(self.pool, self.bus)
+            except Exception:
+                self.stats["errors"] += 1
+                log.exception("stop alert failed")
             try:
                 await self.calm_paper()
             except Exception:

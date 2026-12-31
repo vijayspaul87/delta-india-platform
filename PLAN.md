@@ -223,6 +223,8 @@ class Strategy:
   Reversal notice (2026-12-31, `engine/analysis/trendturn.py`, alert `strong.turned`, sent by the reviewer's 10-minute round): a closed
   4h candle with the trend against the running STRONG, once per trade; information only. Leaving or switching there was tested and is worse.
   The MACD pane (12 / 26 / 9, 2026-12-28) is information only too (docs/strategies/macd.md). Jarvis: `macd` (read).
+  Stop alert (2026-12-31, `engine/analysis/stopalert.py`, alert `strong.stop`, checked every minute by the setups agent): the stop of a
+  running STRONG passed the entry, then once per further first risk. It names the owner's own stop on Delta. Words only.
   Second chance (2026-12-31, `engine/analysis/secondchance.py`, alert `signal.again`): the first time the 1h trend comes back during a
   running STRONG, a new entry with its own stop; `in_trade` (a live position or a waiting entry order) keeps it in the app.
   Confirmation test (2026-12-31, `engine/analysis/confirm.py`, tables `confirm_settings` / `confirm_watches`, migration 0092): STRONG once

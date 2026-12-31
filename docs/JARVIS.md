@@ -349,6 +349,7 @@ tool, and safe / propose actions by tier). For the features of 2026-12-20:
 | Trade box (chart layer "Trade box") | `trade_box` (free answer: "trade box on gold"): the running STRONG or PROBABLE with entry, stop, target and points | the switch: "show / hide the trade box" | - (information only) |
 | One signal (chart layer "One signal", on from the start) | `trade_box` | the switch: "hide the noise", "clean chart", "show everything" | - (information only; it places nothing) |
 | Reversal notice (4h trend turned against a running STRONG) | `trade_box` says it | - (one notice per trade, nothing to switch) | - (closes nothing) |
+| Stop alert (a running STRONG's stop passed the entry, then each further first risk) | `trade_box` says the stop | - (a few per trade, nothing to switch) | - (moves nothing) |
 | Second chance into a running STRONG (missed entries) | `trade_box` says it | - (one per trade) | - (places nothing) |
 | Confirmation test (paper only) | `confirm_test` (free answer: "confirmation test on gold") | - (alerts and paper results only; the owner sets it on the chart) | - |
 | MACD pane (chart layer "MACD") | `macd` (free answer: "what does the MACD say on gold") | the switch: "show / hide macd" | - (information only) |

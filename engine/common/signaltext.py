@@ -37,9 +37,10 @@ NEWS = {
     "news.major": "news",
     "market.checkin": "Claude's view of the market",
     "strong.turned": "a turn of the 4h trend during a running trade",
+    "strong.stop": "the stop of a running trade",
 }
 WEAK = ("signal.near", "signal.reversal")  # skipped by the strategy, or early: own risk
-PLAIN = ("strong.turned", "deadman.pause_failed")  # these bring their own words
+PLAIN = ("strong.turned", "strong.stop", "deadman.pause_failed")  # these bring their own words
 ICON = {"BUY": "🟢", "SELL": "🔴", "WAIT": "🟡"}
 
 

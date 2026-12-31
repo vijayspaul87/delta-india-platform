@@ -62,6 +62,7 @@ Jarvis's own book stays paper until the owner turns it live.
   layer with its own signs belongs in its `NOISE` list. A PROBABLE against a running STRONG is not sent (alertroute.against).
 - Reversal notice (engine/analysis/trendturn.py, `strong.turned`): 4h trend against the running STRONG; never make it close the trade
   (tested, worse: strong_4h.md section 7).
+- Stop alert (engine/analysis/stopalert.py, `strong.stop`): tells the owner the plan's stop moved; words only, it never moves a stop
 - Second chance (engine/analysis/secondchance.py, `signal.again`): one new entry per running STRONG, off the phone when the owner is in
   that symbol (positions / orders). Tested: strong_4h.md section 8; only the first dip, later ones are worse.
 - Confirmation test (engine/analysis/confirm.py): beside STRONG, with STRONG's stop; chart and phone alerts, never an order. It replaces

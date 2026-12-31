@@ -16,6 +16,9 @@
   still stops the old version, so do that one with no open orders.
 
 ### Added
+- **Stop alerts for a running STRONG.** The phone and Mattermost say when its stop has passed the entry ("🔒 BTC: the STRONG BUY's stop is now
+  48,986.7"), and again each time it has moved as far as the first risk. If you hold the trade, it says where your own stop on Delta is and
+  whether to move it. It moves no stop itself.
 - **Confirmed STRONG signals (paper test) on the chart and the phone.** A second signal beside STRONG: it watches a STRONG alert and says BUY or
   SELL only once a closed 7m candle agrees (price, EMA 13/20/50/150, RSI), or cancels it. It keeps STRONG's own stop. The chart marks it "✅
   BUY" and shows "🧪 Test: Watching ..." in the top box; the confirmed ones and how they ended go to the phone and Mattermost. The RSI
