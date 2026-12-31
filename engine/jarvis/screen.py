@@ -86,9 +86,9 @@ full true for full screen / maximised; draw true when the owner asks to draw or 
 (Jarvis draws them); trend/zones/va/ob/smc/strong/patterns/macd/box/one "on" or "off" when
 asked to show or hide trendlines, supply-demand zones, value area / volume profile, order blocks,
 smart money (SMC, fair value gaps, BOS / CHoCH, liquidity sweeps), STRONG or calm-month signals,
-reversal patterns (double top, head and shoulders), the MACD, the trade box (the green and red box of the
-running alert), else "unchanged"; one "on" for a clean chart with one signal only (hide the noise),
-"off" to bring all the layers back.
+reversal patterns (double top, head and shoulders), the MACD, the trade box (the green and red box
+of the running alert), else "unchanged"; one "on" for a clean chart with one signal only (hide the
+noise), "off" to bring all the layers back.
 kind "page": go to a page: / dashboard or home, /positions, /history (closed trades, P&L),
 /orders, /news (and calendar), /journal, /strategies, /review (weekly review),
 /multichart, /risk, /settings,
