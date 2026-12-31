@@ -85,21 +85,6 @@ export class TradeBoxPrimitive implements ISeriesPrimitive<Time> {
       const [W, H] = [bitmapSize.width, bitmapSize.height];
       if (left >= W) return;
       const tr = vr * textScale();
-      if (s.run !== null) {
-        // no target: an arrow out of the box
-        const [x, y] = [Math.min(left + 24 * hr, W - 120 * hr), (series.priceToCoordinate(s.run) ?? 0) * vr];
-        const tip = y - (s.up ? 1 : -1) * 34 * vr;
-        const back = tip + (s.up ? 1 : -1) * 9 * vr;
-        ctx.strokeStyle = BOX_GREEN;
-        ctx.lineWidth = Math.round(3 * hr);
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.lineTo(x, tip);
-        ctx.moveTo(x - 7 * hr, back);
-        ctx.lineTo(x, tip);
-        ctx.lineTo(x + 7 * hr, back);
-        ctx.stroke();
-      }
       if (this.words === "none") return;
       ctx.font = `bold ${Math.round(11 * tr)}px system-ui, sans-serif`;
       ctx.textBaseline = "middle";

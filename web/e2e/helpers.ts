@@ -39,6 +39,8 @@ export async function login(page: Page): Promise<void> {
         "ta.sounds",
         JSON.stringify({ sound: true, vibrate: true, popups: "critical" }),
       );
+    // ...and for charts with their layers on (a device starts with One signal; its own test)
+    localStorage.setItem("ta.chart.one-signal.v1", localStorage.getItem("ta.chart.one-signal.v1") ?? "1");
     // ...and for charts without the live FRVP (on by default now; its own test turns it on)
     if (localStorage.getItem("ta.chart.livefrvp") === null)
       localStorage.setItem("ta.chart.livefrvp", "0");

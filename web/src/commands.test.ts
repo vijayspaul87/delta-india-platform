@@ -168,3 +168,25 @@ describe("guessCommand / yesNo / commandFrom", () => {
     expect(commandFrom({ kind: "chart", symbol: "ETHUSD", res: "9m" })).toMatchObject({ symbol: "BTCUSD", res: null });
   });
 });
+
+describe("one signal", () => {
+  const one = (t: string) => {
+    const c = parseCommand(t);
+    return c?.kind === "chart" ? c.overlays.one : undefined;
+  };
+  it("asks for the clean chart, or for all the layers", () => {
+    for (const t of ["show only one signal", "hide the noise", "open the clean chart", "hide all the arrows"])
+      expect(one(t), t).toBe(true);
+    for (const t of ["show everything", "show all my layers", "hide one signal"]) expect(one(t), t).toBe(false);
+    expect(one("open btc chart with zones")).toBeUndefined();
+    expect(parseCommand("is there one signal today?")).toBeNull();
+  });
+  it("switches the layers off and back on", () => {
+    localStorage.clear();
+    localStorage.setItem("ta.chart.smc", "1");
+    applyOverlays({ one: true });
+    expect(localStorage.getItem("ta.chart.smc")).toBe("0");
+    applyOverlays({ one: false });
+    expect(localStorage.getItem("ta.chart.smc")).toBe("1");
+  });
+});

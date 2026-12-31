@@ -541,7 +541,7 @@ test("chart indicator: built timeframes, probability table, settings saved on th
     /Big trend \(about \d+ (hours?|days?)\): /,
   );
   await expect(page.getByTestId("indicator-table")).toContainText("Short trend: ");
-  await expect(page.getByTestId("trend-read")).toHaveText(/^(WAIT|Leans BUY|Leans SELL): /);
+  await expect(page.getByTestId("trend-read")).toHaveText(/^BUY: ⚡ STRONG from 50,000, running /);
   await page.getByTestId("indicators-menu").click();
   for (const label of ["EMA 13", "EMA 20", "EMA 50", "EMA 150", "RSI 14"])
     await expect(page.getByLabel(label)).toBeChecked();
@@ -2071,6 +2071,26 @@ test("trade box: the running alert, with a switch that is kept", async ({ page }
   await chip.click();
   await page.reload();
   await expect(chip).toHaveAttribute("aria-pressed", "false");
+  errs.check();
+});
+
+test("one signal: how a device starts, and the layers come back", async ({ page }) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await page.setViewportSize({ width: 1400, height: 860 });
+  await page.evaluate(() => localStorage.setItem("ta.chart.one-signal.v1", "")); // a new device
+  await page.goto("/app/chart/BTCUSD?res=1m");
+  const chip = (name: RegExp) => page.getByTestId("chart-rail").getByRole("button", { name });
+  await expect(chip(/(Show|Hide) One signal/)).toHaveAttribute("aria-pressed", "true");
+  await expect(chip(/(Show|Hide) Trade box/)).toHaveAttribute("aria-pressed", "true");
+  for (const other of ["Strong", "Patterns", "Ideas", "SMC", "Zones", "Value area", "Auto trend"])
+    await expect(chip(new RegExp(`(Show|Hide) ${other}`))).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByTestId("trend-read")).toHaveText(/^BUY: ⚡ STRONG from 50,000/);
+  await chip(/(Show|Hide) One signal/).click();
+  await expect(chip(/(Show|Hide) Zones/)).toHaveAttribute("aria-pressed", "true");
+  await expect(chip(/(Show|Hide) SMC/)).toHaveAttribute("aria-pressed", "false");
+  await page.reload();
+  await expect(chip(/(Show|Hide) One signal/)).toHaveAttribute("aria-pressed", "false");
   errs.check();
 });
 

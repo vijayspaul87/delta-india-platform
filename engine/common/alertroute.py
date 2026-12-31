@@ -5,7 +5,8 @@ While it is on (the default), the phone and Mattermost get only the STRONG (4h) 
 confluence at 8 of 8, or 7 of 8 with an OB idea or a retest) buys and sells, and how those ended.
 Every other trade idea (pullback setups, OB zones, weaker confluence, Claude's signal, any WAIT) is
 still made, graded and learned from as before; it just stays in the app: Settings > Alerts and
-Bot > Ideas. Nothing else is touched: fills, stops, the kill switch, position, risk, price, news
+Bot > Ideas. So does a PROBABLE against a running STRONG trade: one direction at a time.
+Nothing else is touched: fills, stops, the kill switch, position, risk, price, news
 and server alerts always go out. It places and changes no trade."""
 
 from __future__ import annotations
@@ -37,6 +38,17 @@ def name(kind: str) -> str:
     return "Pullback setups" if kind == "setup" else signaltext.STRATEGY.get(kind, kind)
 
 
+async def against(pool: Any, payload: dict[str, Any]) -> bool:
+    """A PROBABLE the other way round while a STRONG (4h) trade runs: one direction at a time."""
+    from engine.analysis import strongsignals
+
+    if not payload.get("symbol"):
+        return False
+    rows = await strongsignals.signals(pool, str(payload["symbol"]))
+    going = [r["side"] for r in rows if r["status"] == "open"]
+    return bool(going) and going[-1] != payload.get("side")
+
+
 async def enabled(pool: Any) -> bool:
     return bool(await pool.fetchval("SELECT strong_only FROM alert_route WHERE id = 1"))
 
@@ -45,7 +57,8 @@ async def kept(pool: Any, kind: str, payload: dict[str, Any]) -> bool:
     """Does this alert stay in the app? A result goes where its own alert went."""
     if not is_idea(kind):
         return False  # before any query: a database problem never holds a safety alert
-    if best(kind, payload):
+    top = best(kind, payload)
+    if top and not (probable(kind, payload) and await against(pool, payload)):
         return False
     if not await enabled(pool):
         return False
@@ -104,7 +117,9 @@ async def board(pool: Any) -> dict[str, Any]:
 def text(b: dict[str, Any]) -> str:
     out = [
         "Only STRONG and PROBABLE alerts: ON. The phone and Mattermost get only those buys and"
-        " sells and how they ended. Other trade ideas stay in the app, and are still graded."
+        " sells and how they ended; a PROBABLE against a running STRONG trade stays in the app,"
+        " so there is one direction at a time. Other trade ideas stay in the app"
+        " and are still graded."
         if b["strong_only"]
         else "Only STRONG and PROBABLE alerts: OFF. Every trade idea goes to Mattermost,"
         " and the important ones to the phone."

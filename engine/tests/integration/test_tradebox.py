@@ -1,9 +1,10 @@
 """The trade box: the newest STRONG or PROBABLE still running, and when it goes away."""
 
 import json
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 from engine.analysis import tradebox, verdict
+from engine.common import alertroute
 from engine.jarvis import tools as T
 from engine.tests.integration.test_market_journal import NOW, candles
 from engine.tests.integration.test_verdict_grade import v
@@ -58,3 +59,27 @@ async def test_the_newest_running_one_wins(pg_pool):
     assert b and b["kind"] == "strong"
     moved = tradebox.text("BTCUSD", b | {"stop": 50_300.0})
     assert "keeps 300.0 points" in moved
+
+
+async def test_one_direction_at_a_time(pg_pool):
+    """A PROBABLE against the running STRONG stays in the app and never takes over the box."""
+    await candles(pg_pool, NOW, 60, px=50_000, step=0)
+    sell = {"id": "p", "symbol": "BTCUSD", "side": "sell", "strong": True,
+            "verdict": {"call": "SELL"}}  # fmt: skip
+    assert not await alertroute.kept(pg_pool, "signal.confluence", sell)  # nothing runs
+    ex = {"stop0": "49700", "atr": "200", "mult": 5, "after_r": 1, "be_r": 0}
+    at = datetime.now(UTC) - timedelta(minutes=30)
+    await call(pg_pool, "s", at, source="signal.strong", stop=49_700, target=500_000, exits=ex)
+    assert await alertroute.kept(pg_pool, "signal.confluence", sell)
+    buy = sell | {"side": "buy", "verdict": {"call": "BUY"}}
+    assert not await alertroute.kept(pg_pool, "signal.confluence", buy)
+    assert not await alertroute.kept(pg_pool, "signal.confluence", sell | {"symbol": "XAUTUSD"})
+    # a new STRONG is always sent, whatever runs
+    assert not await alertroute.kept(pg_pool, "signal.strong", sell)
+    await call(pg_pool, "p", at + timedelta(minutes=10), side="sell", word="SELL",
+               stop=50_200, target=49_600)  # fmt: skip
+    b = await tradebox.box(pg_pool, "BTCUSD")
+    assert b and (b["kind"], b["side"]) == ("strong", "buy")
+    # every idea to the phone again: then this one too
+    await alertroute.switch(pg_pool, False, "t")
+    assert not await alertroute.kept(pg_pool, "signal.confluence", sell)

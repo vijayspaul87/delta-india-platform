@@ -21,8 +21,6 @@ export interface BoxShape {
   up: boolean;
   zones: { a: number; b: number; good: boolean }[];
   levels: { price: number; text: string; short: string; color: string }[];
-  /** no target: an arrow from here says "let it run" */
-  run: number | null;
 }
 
 const NAME = { strong: "⚡ STRONG", calm: "💎 STRONG", probable: "★ PROBABLE" } as const;
@@ -51,7 +49,6 @@ export function boxShape(b: TradeBox): BoxShape {
     short: `Stop ${fmtPx(b.stop)} (${kept > 0 ? "+" : "−"}${fmtPx(Math.abs(kept))})`,
     color: kept > 0 ? BOX_GREEN : BOX_RED,
   });
-  let run: number | null = null;
   if (b.target !== null) {
     zones.push({ a: b.entry, b: b.target, good: true });
     levels.push({
@@ -69,7 +66,28 @@ export function boxShape(b: TradeBox): BoxShape {
       short: `Follows ${fmtPx(b.trail_from)}`,
       color: BOX_GREEN,
     });
-    run = b.trail_from;
-  } else run = kept > 0 ? b.stop : b.entry;
-  return { from: b.time, up, zones, levels, run };
+  }
+  return { from: b.time, up, zones, levels };
+}
+
+/** The one answer at the top of the chart: the running trade, else WAIT. The same trade as the box
+ * and the alerts, so nothing on the chart says the opposite. `box` undefined: not loaded yet. */
+export function headline(
+  box: TradeBox | null | undefined,
+  price: number | null,
+): { call: "BUY" | "SELL" | "WAIT" | null; text: string; late: string | null } {
+  if (box === undefined) return { call: null, text: "signal not loaded yet", late: null };
+  if (box === null) return { call: "WAIT", text: "no STRONG or PROBABLE trade now", late: null };
+  const d = box.side === "buy" ? 1 : -1;
+  const call = d > 0 ? "BUY" : "SELL";
+  const text = `${NAME[box.kind]} from ${fmtPx(box.entry)}, running`;
+  if (price === null) return { call, text, late: null };
+  const made = (price - box.entry) * d;
+  const risk = (price - box.stop) * d; // what joining at this price would risk
+  const late = risk > 1.25 * Math.abs(box.entry - box.stop0);
+  return {
+    call,
+    text: `${text} ${made >= 0 ? "+" : "−"}${fmtPx(Math.abs(made))} points`,
+    late: late ? `Late to start now: its stop is ${fmtPx(risk)} points away` : null,
+  };
 }

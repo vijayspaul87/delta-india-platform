@@ -3,6 +3,7 @@ import { post } from "./api";
 import { canSpeak, listen, speak } from "./voice";
 import { isIndic, toEnglish } from "./indic";
 import { stepTextSize } from "./textSize";
+import { setOne } from "./oneSignal";
 
 // Jarvis screen commands: "open BTC 7 minute chart full screen with trendlines",
 // "go to positions". Read in the browser (no AI, instant), before a question goes to Jarvis.
@@ -11,7 +12,7 @@ import { stepTextSize } from "./textSize";
 // Hindi and Kannada (in their scripts) are read through indic.ts into the same English words;
 // what Jarvis says back ("Opening …", "Did you mean …?") is in the owner's language (sayIn).
 
-export type Overlays = { trend?: boolean; zones?: boolean; va?: boolean; ob?: boolean; smc?: boolean; big?: boolean; strong?: boolean; patterns?: boolean; macd?: boolean; box?: boolean };
+export type Overlays = { trend?: boolean; zones?: boolean; va?: boolean; ob?: boolean; smc?: boolean; big?: boolean; strong?: boolean; patterns?: boolean; macd?: boolean; box?: boolean; one?: boolean };
 
 export type Command =
   | {
@@ -28,7 +29,7 @@ export type Command =
   | { kind: "text"; by: -1 | 0 | 1; say: string };
 
 /** The chart page's own switches (Charts.tsx), set before the chart opens. */
-export const OVERLAY_KEYS: Record<keyof Overlays, string> = {
+export const OVERLAY_KEYS: Record<Exclude<keyof Overlays, "one">, string> = {
   trend: "ta.chart.trendlines",
   zones: "ta.chart.zones",
   va: "ta.chart.va",
@@ -118,7 +119,7 @@ const PHRASE_WORDS = new Set(
     "the a an my me of on for with and in ka ki ke wala vala par pe aur bhi now please full screen big bada chart charts graph " +
     "candles candle candlestick candlesticks page screen tab section view trend trendline trendlines line lines tl tls " +
     "auto zone zones supply demand value area vah poc volume profile order orders block blocks ob signals sup res support " +
-    "bit coin resistance s r minute minutes min mins m h hr hrs hour hours hourly daily day ghanta ghante minit half"
+    "clean simple one single signal bit coin resistance s r minute minutes min mins m h hr hrs hour hours hourly daily day ghanta ghante minit half"
   ).split(" "),
 );
 function screenPhrase(t: string): boolean {
@@ -196,6 +197,13 @@ function readCommand(raw: string, strict: boolean): Command | null {
   const patterns = wants(t, /\b((chart |reversal )?patterns?|(double|triple) (tops?|bottoms?)|head and shoulders?|wedges?)\b/);
   const macd = wants(t, /\bmacd\b/);
   const box = wants(t, /\b(trade|profit|risk|target|entry|green and red) box(es)?\b/);
+  // "one signal", "clean chart", "hide the noise"; "show everything" brings the layers back
+  const one = /\bhide (the |all (the )?)?(noise|everything|layers|signals|arrows)\b/.test(t)
+    ? true
+    : /\bshow (everything|all (the |my )?(layers|signals|arrows))\b/.test(t)
+      ? false
+      : wants(t, /\b((one|single) signal|(clean|simple) (chart|view))\b/);
+  if (one !== undefined) overlays.one = one;
   // "plot / draw trendlines": Jarvis draws its own lines (kept as drawings); "show trendlines"
   // or "auto trend": the chart's automatic lines
   const draw = !!trend && /\b(plot|draw|put|add|lagao|laga do|bana do|banao|mark)\b/.test(t) && !/auto ?trend/.test(t);
@@ -232,7 +240,7 @@ export function chartCommand(c: { symbol: string; res: string | null; full: bool
     `Opening the ${name}${c.res ? ` ${c.res}` : ""} chart${c.full ? " full screen" : ""}`,
     ...(c.draw ? ["drawing trendlines"] : []),
     ...Object.entries(c.overlays).map(
-      ([k, on]) => `${on ? "with" : "without"} ${{ trend: "trendlines", zones: "zones", va: "value area", ob: "order blocks", smc: "smart money", big: "big orders", strong: "strong signals", patterns: "reversal patterns", macd: "the MACD", box: "the trade box" }[k]}`,
+      ([k, on]) => k === "one" ? (on ? "with one signal only" : "with all your layers") : `${on ? "with" : "without"} ${{ trend: "trendlines", zones: "zones", va: "value area", ob: "order blocks", smc: "smart money", big: "big orders", strong: "strong signals", patterns: "reversal patterns", macd: "the MACD", box: "the trade box" }[k]}`,
     ),
   ];
   return { kind: "chart", ...c, say: bits.join(", ") };
@@ -267,6 +275,7 @@ const LAYER_SAY: Record<keyof Overlays, { hi: string; kn: string }> = {
   patterns: { hi: "रिवर्सल पैटर्न", kn: "ರಿವರ್ಸಲ್ ಪ್ಯಾಟರ್ನ್" },
   macd: { hi: "MACD", kn: "MACD" },
   box: { hi: "ट्रेड बॉक्स", kn: "ಟ್ರೇಡ್ ಬಾಕ್ಸ್" },
+  one: { hi: "सिर्फ़ एक सिग्नल", kn: "ಒಂದೇ ಸಿಗ್ನಲ್" },
 };
 
 /** "hi" / "kn" for a speech language ("hi-IN"), else "en". */
@@ -362,7 +371,8 @@ export function chartPath(c: { symbol: string; res: string | null; full: boolean
 export function applyOverlays(o: Overlays, store: Pick<Storage, "setItem"> = localStorage): void {
   for (const [k, on] of Object.entries(o) as [keyof Overlays, boolean][]) {
     try {
-      store.setItem(OVERLAY_KEYS[k], on ? "1" : "0");
+      if (k === "one") setOne(on);
+      else store.setItem(OVERLAY_KEYS[k], on ? "1" : "0");
     } catch {
       /* storage blocked */
     }

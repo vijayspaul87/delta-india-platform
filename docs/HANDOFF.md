@@ -58,7 +58,8 @@ Jarvis's own book stays paper until the owner turns it live.
   judge at 30+ closed trades beside `conviction_4h`. Don't tune its window. Chart: "Strong" layer. Alert wording:
   engine/common/signaltext.py (a new signal kind needs a name there; a test checks).
 - Trade box on the charts (2026-12-31, engine/analysis/tradebox.py, web/src/indicator/tradeBox.ts): the running STRONG or
-  PROBABLE as a green and red box.
+  PROBABLE as a green and red box. "One signal" (web/src/oneSignal.ts) is how every chart starts: all other layers off; a new
+  layer with its own signs belongs in its `NOISE` list. A PROBABLE against a running STRONG is not sent (alertroute.against).
 - Only STRONG and PROBABLE alerts (2026-12-31, engine/common/alertroute.py, migration 0091), on by default: PROBABLE = the best 30m
   confluence (`is_strong`); STRONG = the 4h alert only. No setup or weaker idea reaches
   the phone or Mattermost; "no alerts" is therefore normal between those. Switch: Settings > Alerts.

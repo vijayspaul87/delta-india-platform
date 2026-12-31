@@ -33,6 +33,7 @@ import {
 } from "../api";
 import { baseResolution, bucketStart, mergeBase, RES_MIN } from "../chartTime";
 import { trendWords, type Way } from "../trendBox";
+import { NOISE, setOne, startOne } from "../oneSignal";
 import { IndicatorPanel } from "../components/IndicatorPanel";
 import { BandsPrimitive, bandFor } from "../indicator/bands";
 import {
@@ -83,7 +84,7 @@ import { bigMarkers, wallLines, type BigFlow } from "../bigflow";
 import { obLines, obMarkers, type ObSignals } from "../obSignals";
 import { strongLines, strongMarkers, type StrongBoard } from "../strongSignals";
 import { TradeBoxPrimitive } from "../indicator/tradeBox";
-import { boxShape, type TradeBox } from "../tradeBox";
+import { BOX_GREEN, BOX_RED, boxShape, headline, type TradeBox } from "../tradeBox";
 import {
   patternDrawings,
   patternLines,
@@ -269,6 +270,8 @@ function showRecent(c: IChartApi | null, n: number): void {
 /** What each "Show:" chip draws and what to do with it: on hover, and as a note when it is
  * switched on. */
 export const LAYER_NOTE: Record<string, string> = {
+  "One signal":
+    "Only the running STRONG or PROBABLE trade: one arrow, its entry, stop and target, and the same answer in the box at the top. Your trades and drawings stay. Switched off: the layers you had before come back. A layer can also be added on its own.",
   Trades:
     "Your trades: arrow = entry (L long / S short, size), dashed line to the exit, bold result (green win, red loss).",
   Signals:
@@ -278,7 +281,7 @@ export const LAYER_NOTE: Record<string, string> = {
   Strong:
     "The STRONG alerts: the 4h and the 1h trend agree. ⚡ arrow = STRONG alerts; 💎 square = the same idea in a calm month (the last 28 days quieter than usual), its own paper bot. Each says BUY or SELL with the entry; ● EXIT = where it ended and its result in R; grey ● WAIT = held back (often: the 1h does not agree yet). Lines for the one running: entry, stop, and from where the stop follows the price (there is no target). Being tested on paper, not proven.",
   "Trade box":
-    "The newest STRONG or PROBABLE alert that is still running, as on the Mattermost picture: green = what it can make, red = what it can lose, with entry, stop and target in price and points (before fees). STRONG has no target: green goes up to where the stop starts to follow, and the arrow means let it run. The box goes away when the trade is over. Ideas, not proven; you place every order.",
+    "The newest STRONG or PROBABLE alert that is still running, as on the Mattermost picture: green = what it can make, red = what it can lose, with entry, stop and target in price and points (before fees). STRONG has no target: green goes up to where the stop starts to follow, and the trade runs until the stop is hit. The box goes away when the trade is over. Ideas, not proven; you place every order.",
   Patterns:
     "Major reversal shapes on this timeframe: double / triple top and bottom (M / W), head & shoulders, wedges. Red = points down, green = points up, grey = failed. forming? = not complete until a candle closes through the dashed line. The brackets say what this shape made on average before, after fees (R = the risk to its stop). Information, not a signal: over years of prices these shapes did no better than random entries. Use them with the 4h and 1h trend.",
   MACD:
@@ -730,6 +733,7 @@ export function Charts({
   const [mark, setMark] = useState(false);
   const [showInd, setShowInd] = useState(true);
   // value area (VAH / POC / VAL) and OB zones buy / sell ideas on 7m candles
+  useState(() => startOne()); // before the switches below are read
   const [showVA, setShowVA] = useState(() => loadFlag(VA_KEY));
   const [showOB, setShowOB] = useState(() => loadFlag(OB_KEY));
   const [showStrong, setShowStrong] = useState(() => loadFlag(STRONG_KEY));
@@ -761,10 +765,11 @@ export function Charts({
   const strongData =
     showStrong && strongq.data?.symbol === sym ? strongq.data : undefined;
   const boxq = useQuery<{ symbol: string; box: TradeBox | null }>(
-    showBox ? `/market/trade-box${qs({ symbol: sym })}` : null,
+    `/market/trade-box${qs({ symbol: sym })}`, // the line at the top needs it too
     { pollMs: 60_000 },
   );
-  const boxData = showBox && boxq.data?.symbol === sym ? boxq.data.box : null;
+  const running = boxq.data?.symbol === sym ? boxq.data.box : undefined;
+  const boxData = (showBox && running) || null;
   const patq = useQuery<PatternBoard>(
     showPat ? `/market/patterns${qs({ symbol: sym, resolution: res })}` : null,
     { pollMs: 60_000 },
@@ -1222,9 +1227,20 @@ export function Charts({
       showSig && result && view ? indicatorMarkers(view, result, settings) : [];
     const obMarks =
       showOB && obq.data ? obMarkers(obq.data.signals, minutes) : [];
-    const strongMarks = strongData
-      ? strongMarkers(strongData.signals, minutes)
-      : [];
+    // the running trade has one arrow, and its words are on the box
+    const at = boxData && bucketStart(boxData.time, minutes);
+    const strongMarks = (strongData ? strongMarkers(strongData.signals, minutes) : []).map((m) =>
+      m.time === at && m.size === 2 ? { ...m, text: "" } : m,
+    );
+    if (boxData && !strongMarks.some((m) => m.time === at && m.size === 2))
+      strongMarks.push({
+        time: at as UTCTimestamp,
+        position: boxData.side === "buy" ? "belowBar" : "aboveBar",
+        shape: boxData.side === "buy" ? "arrowUp" : "arrowDown",
+        color: boxData.side === "buy" ? BOX_GREEN : BOX_RED,
+        size: 2,
+        text: "",
+      });
     // your own trades keep every word; the others are thinned where they would overlap
     const signs = [
       ...indMarks,
@@ -1254,6 +1270,7 @@ export function Charts({
     showSig,
     obq.data,
     strongData,
+    boxData,
     pats,
     smcData,
     bigData,
@@ -1618,6 +1635,8 @@ export function Charts({
     );
   };
 
+  const lastPx = Number(view?.at(-1)?.close);
+  const call = headline(running, Number.isFinite(lastPx) ? lastPx : null);
   const need = warmupBars(settings);
   const have = bars?.length ?? 0;
   const t = result?.table;
@@ -1705,6 +1724,25 @@ export function Charts({
   );
   // Jarvis commands ("open BTC 7 minute chart and plot trendlines", src/commands.ts): the
   // timeframe, the layers, and Jarvis's own trend lines, saved as drawings to keep or delete
+  const noise: Record<keyof typeof NOISE, [boolean, (on: boolean) => void]> = {
+    [SIG_KEY]: [showSig, setShowSig],
+    [STRONG_KEY]: [showStrong, setShowStrong],
+    [PAT_KEY]: [showPat, setShowPat],
+    [OB_KEY]: [showOB, setShowOB],
+    [SMC_KEY]: [showSmc, setShowSmc],
+    [BIG_KEY]: [showBig, setShowBig],
+    [ZONES_KEY]: [showZones, setShowZones],
+    [VA_KEY]: [showVA, setShowVA],
+    [LIVE_FRVP_KEY]: [liveFrvp, setLiveFrvp],
+    [TL_KEY]: [showTL, setShowTL],
+    [TABLE_KEY]: [showTable, setShowTable],
+  };
+  const one = showBox && Object.values(noise).every(([on]) => !on);
+  const oneSignal = (on: boolean) => {
+    setOne(on);
+    setShowBox(loadFlag(BOX_KEY));
+    for (const [k, [, set]] of Object.entries(noise)) set(loadFlag(k, NOISE[k]));
+  };
   const [drawWant, setDrawWant] = useState<string | null>(null); // the timeframe to draw on
   const onCmd = useRef<() => void>(() => undefined);
   const onDraw = useRef<() => void>(() => undefined);
@@ -1716,6 +1754,7 @@ export function Charts({
       const r = c.res && cfg.resolutions.includes(c.res) ? c.res : res;
       if (r !== res) setRes(r);
       const o = c.overlays;
+      if (o.one !== undefined) oneSignal(o.one);
       if (o.trend !== undefined) flag(TL_KEY, setShowTL, o.trend);
       if (o.zones !== undefined) flag(ZONES_KEY, setShowZones, o.zones);
       if (o.va !== undefined) flag(VA_KEY, setShowVA, o.va);
@@ -1946,6 +1985,7 @@ export function Charts({
   };
   // the "Show" layers: name, short form (the full screen's icon rail), on, set
   const layers = [
+    ["One signal", "1", one, oneSignal],
     [
       "Trades",
       "T",
@@ -2811,17 +2851,18 @@ export function Charts({
                 <>
                   <div
                     data-testid="trend-read"
-                    title="What the two trends below say together. A reading of the chart, not a proven signal."
+                    title="The running STRONG or PROBABLE trade, the same as the alerts. An idea, not proven: you place every order."
                   >
-                    <b
-                      className={
-                        trend.read === "BUY" ? "pos" : trend.read === "SELL" ? "neg" : "warn"
-                      }
-                    >
-                      {trend.read === "WAIT" ? "WAIT" : `Leans ${trend.read}`}
+                    <b className={call.call === "BUY" ? "pos" : call.call === "SELL" ? "neg" : "warn"}>
+                      {call.call ?? "…"}
                     </b>
-                    : {trend.why}
+                    : {call.text}
                   </div>
+                  {call.late && (
+                    <div className="warn" data-testid="trend-late">
+                      {call.late}
+                    </div>
+                  )}
                   <div
                     title={`The Bayesian score of the slow trend: ${trend.pct}% one-sided. Not the chance that a trade wins. It turns late.`}
                   >

@@ -41,6 +41,8 @@ async def box(pool: Any, symbol: str, now: datetime | None = None) -> dict[str, 
     going = [x for x in (await strongsignals.signals(pool, symbol, now=now))
              if x["status"] == "open"]  # fmt: skip
     found = [await _probable(pool, symbol, now)]
+    if going and found[0] and found[0]["side"] != going[-1]["side"]:
+        found = []  # against the running STRONG: one direction at a time (alertroute.against)
     if going:
         s = going[-1]
         found.append({k: s[k] for k in ("kind", "side", "time", "entry", "stop0", "stop",

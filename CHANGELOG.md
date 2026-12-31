@@ -12,6 +12,13 @@
   still stops the old version, so do that one with no open orders.
 
 ### Added
+- **One signal on the chart.** Every device now starts with only the running STRONG or PROBABLE trade: one arrow, its entry,
+  stop and target. The smart money marks, old ideas, zones, patterns and auto lines are switched off, not removed: the chip
+  **One signal** (or "show everything" to Jarvis) brings back the layers you had; "hide the noise" cleans the chart again. Your own
+  trades and drawings always stay, and so do the EMAs and the RSI.
+- **The box at the top gives the same answer as the alert.** It says BUY, SELL or WAIT from the running trade and how many points it
+  made, and "Late to start now" with the distance to its stop. Before, it judged the trend by itself and could say WAIT during a BUY.
+- **One direction at a time.** A PROBABLE against a running STRONG (4h) trade stays in the app: no alert, no box. It is still graded.
 - **The trade box on the charts.** The newest STRONG or PROBABLE alert that is still running is drawn on every timeframe as on the
   Mattermost picture: green = what it can make, red = what it can lose, with entry, stop and target in price and points (before
   fees). STRONG has no target, so its green goes up to where the stop starts to follow and an arrow says let it run; once the

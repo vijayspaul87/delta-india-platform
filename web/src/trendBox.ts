@@ -2,14 +2,12 @@ import type { Pattern } from "./patterns";
 
 export type Way = "up" | "down" | "mixed";
 
-/** What the trend box says: the slow trend, the last candles, and what the two mean together. */
+/** What the trend box says: the slow trend and the last candles. */
 export interface TrendWords {
   big: Way | null; // null: too few candles to say
   pct: number; // of the side it leans to
   span: string; // how far back the slow trend looks
   now: Way;
-  read: "BUY" | "SELL" | "WAIT";
-  why: string;
 }
 
 /** "about 2 days", "about 14 hours" */
@@ -33,18 +31,12 @@ export function trendWords(
       : posterior < 0.45
         ? "down"
         : "mixed";
-  const base = {
+  return {
     big,
     pct: Math.round(Math.max(posterior, 1 - posterior) * 100),
     span: spanWords(o.bars * o.minutes),
     now,
   };
-  if (big === null) return { ...base, read: "WAIT", why: "too few candles for the big trend" };
-  if (big === "mixed" || now === "mixed") return { ...base, read: "WAIT", why: "no clear trend" };
-  if (big !== now) return { ...base, read: "WAIT", why: "big and short trend disagree" };
-  return big === "up"
-    ? { ...base, read: "BUY", why: "both trends are up" }
-    : { ...base, read: "SELL", why: "both trends are down" };
 }
 
 /** A pattern as advice: what it suggests now, or that it is over and to be ignored. */
