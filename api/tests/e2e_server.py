@@ -592,6 +592,14 @@ async def seed_review(pool: asyncpg.Pool) -> None:
     )
 
 
+def today_s(ago_min: float, now: datetime | None = None) -> float:
+    """`ago_min` minutes (at most 96) as seconds back that never reach into yesterday (UTC): the
+    screen counts today's thoughts, so just after midnight they all move closer to now."""
+    now = now or datetime.now(UTC)
+    since = (now - now.replace(hour=0, minute=0, second=0, microsecond=0)).total_seconds()
+    return min(ago_min * 60, since * ago_min / 96)
+
+
 async def seed_jarvis(pool: asyncpg.Pool) -> None:
     """Jarvis: a finished thought with its steps, your question, a running one, memory."""
 
@@ -599,11 +607,11 @@ async def seed_jarvis(pool: asyncpg.Pool) -> None:
         return await pool.fetchval(
             "INSERT INTO jarvis_tasks (created_at, origin, trigger_kind, title, prompt, model,"
             " status, rounds, cost_usd, answer, started_at, finished_at) VALUES"
-            " (now() - make_interval(mins => $1), $2, $3, $4, 'p', $5, $6, $7, $8, $9,"
-            " now() - make_interval(mins => $1),"
-            " CASE WHEN $6 = 'done' THEN now() - make_interval(mins => $1) + interval '40 s' END)"
+            " (now() - make_interval(secs => $1), $2, $3, $4, 'p', $5, $6, $7, $8, $9,"
+            " now() - make_interval(secs => $1),"
+            " CASE WHEN $6 = 'done' THEN now() - make_interval(secs => $1) + interval '40 s' END)"
             " RETURNING id",
-            ago, origin, kind, title, model, status, rounds, cost, answer,
+            today_s(ago), origin, kind, title, model, status, rounds, cost, answer,
         )  # fmt: skip
 
     t1 = await task(95, "event", "loss_streak", "Losing streak: OB bands BTCUSD 4 losses in a"
@@ -644,8 +652,8 @@ async def seed_jarvis(pool: asyncpg.Pool) -> None:
     for tid, ago, kind, title, detail, cost in steps:
         await pool.execute(
             "INSERT INTO jarvis_steps (task_id, ts, kind, title, detail, cost_usd) VALUES"
-            " ($1, now() - make_interval(mins => $2), $3, $4, $5::jsonb, $6)",
-            tid, ago, kind, title, jsonx.dumps(detail).decode() if detail else None, cost,
+            " ($1, now() - make_interval(secs => $2), $3, $4, $5::jsonb, $6)",
+            tid, today_s(ago), kind, title, jsonx.dumps(detail).decode() if detail else None, cost,
         )  # fmt: skip
     sells = {"expect": "loses", "symbol": "BTCUSD", "side": "sell", "hour_from": 0, "hour_to": 3}
     pull = {"expect": "loses", "symbol": "BTCUSD", "setup": "pullback"}
@@ -681,9 +689,10 @@ async def seed_jarvis(pool: asyncpg.Pool) -> None:
     )
     await pool.execute(
         "INSERT INTO jarvis_steps (task_id, ts, kind, title, detail) VALUES ($1, now() -"
-        " interval '94 minutes', 'act', 'doubt_alert_kind({\"kind\": \"signal.smc\"}) -> Smart"
+        " make_interval(secs => $3), 'act', 'doubt_alert_kind({\"kind\": \"signal.smc\"}) -> Smart"
         " money alerts say WAIT', $2::jsonb)",
         t1, jsonx.dumps({"tool": "doubt_alert_kind", "tier": "safe", "change": cid}).decode(),
+        today_s(94),
     )  # fmt: skip
     await pool.execute(
         "INSERT INTO jarvis_proposals (task_id, kind, symbol, args, title, why, evidence) VALUES"
