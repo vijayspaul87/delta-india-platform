@@ -106,3 +106,21 @@ solana. Everything is judged on closed candles.
 - The trade counts hardly fall because a refused idea is usually followed by an accepted one hours later: this mostly
   moves the entry, and as in section 4 the exact entry matters little.
 - So the score stays as it is. Don't add these as points; the calm month is still the only filter worth its paper test.
+
+## 7. Better entries, and switching sides when the 4h trend reverses (2026-12-31)
+Owner: "sell below and buy top in the favour of trend; if there is trend reversal then the signals in reversal direction". Rules
+and pass mark written down first (better in total and per trade, worst run not deeper); prices and costs as in section 4.
+
+| R per trade | BTC 2020-23 | BTC last 2 years | Gold | ETH | BTC + gold (t) | Total | Worst run |
+|---|---|---|---|---|---|---|---|
+| **STRONG as now** | +0.20 | +0.28 | +0.52 | +0.13 | **+0.26 (1.6) x 324** | **+84R** | -19R |
+| leave when the 4h trend turns against it | +0.11 | +0.22 | +0.12 | +0.14 | +0.15 (1.1) | +60R | -17R |
+| leave and turn round on a STRONG of the other side | +0.11 | +0.23 | +0.11 | +0.14 | +0.15 (1.1) | +60R | -17R |
+| wait up to 24 h for a price 0.5 ATR(4h) better | +0.29 | +0.15 | +0.06 | +0.13 | +0.21 (1.2) | +70R | -30R |
+| the same, 1 ATR better | +0.27 | +0.44 | -0.16 | +0.09 | +0.28 (1.6) | +79R | -20R |
+| enter only after 0.5 ATR more with the trend | +0.20 | +0.07 | +0.04 | +0.12 | +0.14 (0.9) | +47R | -21R |
+| 0.5 ATR better, and turn round | +0.24 | +0.21 | -0.01 | +0.14 | +0.20 (1.3) | +76R | -17R |
+| 0.5 ATR more, and turn round | +0.12 | +0.10 | +0.05 | +0.11 | +0.11 (0.8) | +42R | -17R |
+
+None passes. A 4h turn against a running trade is often a dip the trade survives; turning round pays the costs twice and gives up
+some of the big winners. The reversal is still traded: once the old stop is hit, the next STRONG can be the other side. No change.
