@@ -486,7 +486,7 @@ class AlertAgent:
         results: dict[str, str] = {}
         routes = self.routes[sev]
         if await self._kept(kind, payload):  # a weaker trade idea: in the app only
-            routes, results = [], dict(alertroute.KEPT)
+            routes, results = [], alertroute.kept_note(payload)
         sent = await asyncio.gather(*(ch.send(alert) for _, ch in routes),
                                     return_exceptions=True)  # fmt: skip
         for (name, _), res in zip(routes, sent, strict=True):

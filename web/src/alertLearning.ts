@@ -28,6 +28,7 @@ export interface Learning {
 
 const KINDS: Record<string, string> = {
   "signal.strong": "STRONG",
+  "signal.again": "Second chance",
   "signal.claude": "Claude",
   "signal.confluence": "Confluence",
   "signal.ob": "OB zones",

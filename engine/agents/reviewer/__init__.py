@@ -260,7 +260,7 @@ class ReviewerAgent:
     async def convictions(self, now: datetime) -> list[Any]:
         """Every 10 minutes: the conviction score for both sides of each symbol (conviction.py).
         A STRONG one is reviewed by Claude before it goes to the phone, when the AI is on."""
-        from engine.analysis import conviction, trendturn
+        from engine.analysis import conviction, secondchance, trendturn
         from engine.analysis.trend import load_report
 
         if not await self.bus.redis.set(
@@ -271,6 +271,7 @@ class ReviewerAgent:
         ):  # fmt: skip
             return []
         await trendturn.check(self.pool, self.bus, self.checkin_symbols(), ALERTS, now)
+        await secondchance.check(self.pool, self.bus, self.checkin_symbols(), ALERTS, now)
         reports = {}
         for sym in self.checkin_symbols():
             try:

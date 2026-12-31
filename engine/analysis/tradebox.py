@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from engine.analysis import strongsignals, trendturn, verdict
+from engine.analysis import secondchance, strongsignals, trendturn, verdict
 from engine.analysis.marketjournal import _bars
 
 WORD = {"strong": "STRONG", "calm": "STRONG (calm month)", "probable": "PROBABLE"}
@@ -33,7 +33,7 @@ async def _probable(pool: Any, symbol: str, now: datetime) -> dict[str, Any] | N
         return None
     return {"kind": "probable", "side": r["idea_side"], "time": int(r["created_at"].timestamp()),
             "entry": entry, "stop0": stop, "stop": stop, "target": target,
-            "trail_from": None, "turned": False}  # fmt: skip
+            "trail_from": None, "turned": False, "again": None}  # fmt: skip
 
 
 async def box(pool: Any, symbol: str, now: datetime | None = None) -> dict[str, Any] | None:
@@ -47,7 +47,9 @@ async def box(pool: Any, symbol: str, now: datetime | None = None) -> dict[str, 
         s = going[-1]
         keys = ("kind", "side", "time", "entry", "stop0", "stop", "trail_from")
         turned = await trendturn.turned(pool, symbol, s, now) is not None
-        found.append({k: s[k] for k in keys} | {"target": None, "turned": turned})
+        found.append({k: s[k] for k in keys} | {
+            "target": None, "turned": turned,
+            "again": await secondchance.latest(pool, symbol, s["time"])})  # fmt: skip
     return max((x for x in found if x), key=lambda x: x["time"], default=None)
 
 
@@ -65,6 +67,9 @@ def text(symbol: str, b: dict[str, Any] | None) -> str:
     when = datetime.fromtimestamp(b["time"], UTC)
     turn = (" The 4h trend has turned against it; the stop still decides, tested: leaving at the"
             " turn made less." if b.get("turned") else "")  # fmt: skip
+    if a := b.get("again"):
+        turn += (f" Second chance to enter at {datetime.fromtimestamp(a['time'], UTC):%d %b %H:%M}"
+                 f" UTC: {a['entry']:,.1f}, stop {a['stop']:,.1f}.")  # fmt: skip
     return (f"{symbol}: {WORD[b['kind']]} {b['side'].upper()} from {when:%d %b %H:%M} UTC, entry"
             f" {b['entry']:,.1f}, {stop}, {goal}.{turn} Before fees; an idea,"
             " not proven.")  # fmt: skip

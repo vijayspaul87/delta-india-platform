@@ -21,6 +21,7 @@ STRATEGY = {
     "signal.claude": "Claude's signal",
     "signal.strong": "STRONG alerts (4h, trailing)",
     "signal.calm": "STRONG, calm month (4h, trailing)",
+    "signal.again": "Second chance into a running STRONG (4h, trailing)",
 }
 
 
@@ -113,6 +114,8 @@ def headline(kind: str, p: dict[str, Any]) -> str | None:
     grade = "STRONG " if kind in ("signal.strong", "signal.calm") else ""
     if kind == "signal.confluence" and p.get("strong"):
         grade = "PROBABLE "
+    if kind == "signal.again":
+        grade = "SECOND CHANCE "
     out = f"{ICON[do]} {grade}{do} {name}"
     out += " (weak idea)" if kind in WEAK else ""
     entry, stop, target = _num(p.get("entry")), _num(p.get("stop")), _num(p.get("target_2r"))

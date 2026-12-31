@@ -62,6 +62,8 @@ Jarvis's own book stays paper until the owner turns it live.
   layer with its own signs belongs in its `NOISE` list. A PROBABLE against a running STRONG is not sent (alertroute.against).
 - Reversal notice (engine/analysis/trendturn.py, `strong.turned`): 4h trend against the running STRONG; never make it close the trade
   (tested, worse: strong_4h.md section 7).
+- Second chance (engine/analysis/secondchance.py, `signal.again`): one new entry per running STRONG, off the phone when the owner is in
+  that symbol (positions / orders). Tested: strong_4h.md section 8; only the first dip, later ones are worse.
 - Only STRONG and PROBABLE alerts (2026-12-31, engine/common/alertroute.py, migration 0091), on by default: PROBABLE = the best 30m
   confluence (`is_strong`); STRONG = the 4h alert only. No setup or weaker idea reaches
   the phone or Mattermost; "no alerts" is therefore normal between those. Switch: Settings > Alerts.

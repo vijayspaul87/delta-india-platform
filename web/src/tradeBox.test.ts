@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boxShape, headline, type TradeBox } from "./tradeBox";
+import { boxShape, headline, secondChance, type TradeBox } from "./tradeBox";
 
 const box = (p: Partial<TradeBox>): TradeBox => ({
   kind: "probable", side: "buy", time: 3600, entry: 100, stop0: 90, stop: 90, target: 120, trail_from: null, ...p,
@@ -57,6 +57,14 @@ describe("the one answer at the top", () => {
   it("says it when the 4h trend turned against the trade", () => {
     expect(headline({ ...strong, turned: true }, 50000).turned).toBe("4h trend turned down: don't start a new BUY");
     expect(headline(strong, 50000).turned).toBeUndefined();
+  });
+  it("a second chance shows while it is news and its stop holds", () => {
+    const b = { ...strong, again: { time: 1000, entry: 50900, stop: 49700 } };
+    expect(secondChance(b, 51000, 2000)).toBe("Second chance: BUY near 50,900 · stop 49,700");
+    expect(secondChance(b, 51000, 1000 + 5 * 3600)).toBeNull();
+    expect(secondChance(b, 49600, 2000)).toBeNull();
+    expect(secondChance({ ...b, turned: true }, 51000, 2000)).toBeNull();
+    expect(secondChance(strong, 51000, 2000)).toBeNull();
   });
   it("WAIT without a trade, and never WAIT for an answer that is missing", () => {
     expect(headline(null, 1).call).toBe("WAIT");

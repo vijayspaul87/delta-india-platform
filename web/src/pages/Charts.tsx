@@ -84,7 +84,7 @@ import { bigMarkers, wallLines, type BigFlow } from "../bigflow";
 import { obLines, obMarkers, type ObSignals } from "../obSignals";
 import { strongLines, strongMarkers, type StrongBoard } from "../strongSignals";
 import { TradeBoxPrimitive } from "../indicator/tradeBox";
-import { BOX_GREEN, BOX_RED, boxShape, headline, type TradeBox } from "../tradeBox";
+import { BOX_GREEN, BOX_RED, boxShape, headline, secondChance, type TradeBox } from "../tradeBox";
 import {
   patternDrawings,
   patternLines,
@@ -1637,6 +1637,7 @@ export function Charts({
 
   const lastPx = Number(view?.at(-1)?.close);
   const call = headline(running, Number.isFinite(lastPx) ? lastPx : null);
+  const again = secondChance(running, Number.isFinite(lastPx) ? lastPx : null, Number(view?.at(-1)?.time ?? 0));
   const need = warmupBars(settings);
   const have = bars?.length ?? 0;
   const t = result?.table;
@@ -2863,7 +2864,12 @@ export function Charts({
                       ⚠️ {call.turned}
                     </div>
                   )}
-                  {call.late && !call.turned && (
+                  {again && (
+                    <div className={running?.side === "buy" ? "pos" : "neg"} data-testid="second-chance" title="For when you missed the first entry: a new trade with its own stop. An idea, not proven.">
+                      ↻ {again}
+                    </div>
+                  )}
+                  {call.late && !call.turned && !again && (
                     <div className="warn" data-testid="trend-late">
                       {call.late}
                     </div>

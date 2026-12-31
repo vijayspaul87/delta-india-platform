@@ -244,6 +244,8 @@ describe("urgent pop-ups", () => {
     expect(pop("signal.strong", { verdict: { call: "BUY" } })?.title).toBe("t");
     expect(toUrgent(ev("signal.strong", { title: "t", verdict: { call: "BUY" } }), 0, "critical", true)?.title).toBe("t");
     expect(pop("signal.strong", { verdict: { call: "WAIT" } })).toBeNull();
+    expect(pop("signal.again", { verdict: { call: "BUY" } })?.title).toBe("t");
+    expect(pop("signal.again", { verdict: { call: "BUY" }, in_trade: "you have a live BUY open" })).toBeNull();
     expect(pop("signal.confluence", { strong: true, verdict: { call: "SELL" } })?.title).toBe("t");
     expect(pop("signal.confluence", { strong: true, verdict: { call: "WAIT" } })).toBeNull();
     for (const k of ["setup", "signal.ob", "signal.confluence", "signal.claude", "signal.result"]) {

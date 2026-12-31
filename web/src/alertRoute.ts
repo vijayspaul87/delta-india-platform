@@ -7,10 +7,11 @@ export interface AlertRoute {
   last_sent: { ts: string; title: string } | null;
 }
 
-const STRONG = ["signal.strong", "signal.calm"];
+const STRONG = ["signal.strong", "signal.calm", "signal.again"];
 
 /** A STRONG or PROBABLE buy or sell (not one that says WAIT). */
 export function isBest(kind: string, d: Record<string, unknown>): boolean {
+  if (d.in_trade) return false; // a second chance, and you are in that symbol already
   const v = d.verdict as { call?: string } | undefined;
   return (STRONG.includes(kind) || (kind === "signal.confluence" && d.strong === true)) && v?.call !== "WAIT";
 }

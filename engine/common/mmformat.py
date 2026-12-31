@@ -58,6 +58,7 @@ ICON = {
     "signal.claude": ":brain:",
     "signal.strong": ":zap:",
     "signal.calm": ":gem:",
+    "signal.again": ":repeat:",
     "strong.turned": ":arrows_counterclockwise:",
     "signal.retest": ":rotating_light:",
     "signal.zone": ":construction:",
@@ -147,7 +148,7 @@ def color_for(kind: str, severity: str, payload: dict[str, Any]) -> str:
     if kind == "signal.result":
         return {"passed": GREEN, "failed": RED}.get(str(payload.get("result")), GREY)
     v = payload.get("verdict")
-    if kind in ("signal.strong", "signal.calm"):
+    if kind in ("signal.strong", "signal.calm", "signal.again"):
         return GREEN if payload.get("side") == "buy" else RED
     if kind.startswith("signal.") and isinstance(v, dict) and v.get("call"):
         # the clear call decides the colour: green BUY, red SELL, amber WAIT
@@ -363,6 +364,7 @@ def alert_message(
         "signal.claude",
         "signal.strong",
         "signal.calm",
+        "signal.again",
     ):
         att["title"] = signaltext.headline(kind, payload) or f"{icon} {title}"
         e, sl = num(payload.get("entry")), num(payload.get("stop"))

@@ -323,7 +323,10 @@ def record_line(rows: list[dict[str, Any]], source: str, call: str) -> str:
         n = r["graded"] if r else 0
         return f"Track record: {n} graded so far (shown from {MIN_RECORD})"
     pct = round(r["target"] / r["graded"] * 100)
-    if kind == "follow" and source == "signal.strong":  # no target: right = ended in profit
+    if kind == "follow" and source in (
+        "signal.strong",
+        "signal.again",
+    ):  # no target: right = ended in profit
         return f"Track record: {r['target']} of {r['graded']} ended in profit ({pct}%)"
     if kind == "follow":
         return (

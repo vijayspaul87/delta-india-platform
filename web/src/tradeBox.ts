@@ -12,6 +12,19 @@ export interface TradeBox {
   trail_from: number | null;
   /** the 4h trend has turned against this STRONG trade (engine/analysis/trendturn.py) */
   turned?: boolean;
+  /** a new entry into this running trade, for who missed it (engine/analysis/secondchance.py) */
+  again?: { time: number; entry: number; stop: number } | null;
+}
+
+const AGAIN_S = 4 * 3600;
+
+/** The second chance while it is news (4 h) and its stop is not hit: the line in the top box. */
+export function secondChance(box: TradeBox | null | undefined, price: number | null, now: number): string | null {
+  const a = box?.again;
+  if (!box || !a || box.turned || price === null || now - a.time > AGAIN_S) return null;
+  const d = box.side === "buy" ? 1 : -1;
+  if ((price - a.stop) * d <= 0) return null;
+  return `Second chance: ${d > 0 ? "BUY" : "SELL"} near ${fmtPx(a.entry)} · stop ${fmtPx(a.stop)}`;
 }
 
 export const BOX_GREEN = "#16a34a";

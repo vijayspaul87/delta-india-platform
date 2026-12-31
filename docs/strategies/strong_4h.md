@@ -124,3 +124,21 @@ and pass mark written down first (better in total and per trade, worst run not d
 
 None passes. A 4h turn against a running trade is often a dip the trade survives; turning round pays the costs twice and gives up
 some of the big winners. The reversal is still traded: once the old stop is hit, the next STRONG can be the other side. No change.
+
+## 8. A second chance to enter a STRONG that already runs (2026-12-31)
+Owner: "if I have missed the trade in the direction, can I get other signals in the trend to enter again". Rules and pass mark
+written down first: at least the STRONG's own R per trade on BTC + gold, above zero in three of four markets, and better than
+simply joining late. Every entry is a new trade with its own 1.5 ATR(4h) stop and 5 ATR trail, 4 h or more after the STRONG, with the
+4h trend still on its side.
+
+| R per trade (trades) | BTC 2020-23 | BTC last 2 years | Gold | ETH | BTC + gold (t) | Worst run |
+|---|---|---|---|---|---|---|
+| the STRONG itself | +0.20 (194) | +0.28 (98) | +0.52 (32) | +0.13 (201) | +0.26 (1.6) | -19R |
+| **1h trend lost and back, first time** | +0.38 (127) | +0.13 (69) | +0.42 (22) | +0.20 (132) | **+0.31 (1.6)** | -18R |
+| the same, every time | +0.12 (166) | +0.19 (110) | +0.25 (35) | +0.09 (172) | +0.16 (1.0) | -36R |
+| back at the 4h EMA 20, first time | +0.05 (113) | -0.02 (62) | +0.84 (17) | +0.30 (107) | +0.10 (0.5) | -18R |
+| the same, every time | -0.07 (162) | +0.09 (101) | +0.58 (26) | +0.14 (138) | +0.04 (0.3) | -35R |
+| joining 24 h late at any price | +0.50 (126) | -0.04 (64) | +0.18 (19) | +0.32 (118) | +0.30 (1.5) | -19R |
+
+The first dip passes, but only just: it is as good as the STRONG and no better than joining a day late (+0.31 against +0.30), which
+says the running trend matters more than the exact entry. Not proven (t 1.6). About 7 of 10 STRONG trades had one.
