@@ -58,6 +58,7 @@ ICON = {
     "signal.claude": ":brain:",
     "signal.strong": ":zap:",
     "signal.calm": ":gem:",
+    "strong.turned": ":arrows_counterclockwise:",
     "signal.retest": ":rotating_light:",
     "signal.zone": ":construction:",
     "signal.failed": ":leftwards_arrow_with_hook:",
@@ -83,6 +84,7 @@ ICON = {
     "test": ":bell:",
 }
 HIDE = {
+    "body",  # the text of the card already
     "pnl",  # shown once, formatted, as the PnL field
     "severity",
     "agent",

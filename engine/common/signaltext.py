@@ -34,8 +34,10 @@ NEWS = {
     "econ.event": "a news event",
     "news.major": "news",
     "market.checkin": "Claude's view of the market",
+    "strong.turned": "a turn of the 4h trend during a running trade",
 }
 WEAK = ("signal.near", "signal.reversal")  # skipped by the strategy, or early: own risk
+PLAIN = ("strong.turned", "deadman.pause_failed")  # these bring their own words
 ICON = {"BUY": "🟢", "SELL": "🔴", "WAIT": "🟡"}
 
 
@@ -182,6 +184,8 @@ def body(kind: str, p: dict[str, Any]) -> str | None:
     """The text for a signal or a bot's trade; None for every other alert."""
     if kind in STRATEGY and p.get("symbol"):
         return signal(kind, p)
+    if kind in PLAIN and p.get("body"):
+        return str(p["body"])
     if kind in ("bot.open", "bot.close") and p.get("strategy_name"):
         return bot(kind, p)
     return None

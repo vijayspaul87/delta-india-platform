@@ -10,6 +10,8 @@ export interface TradeBox {
   stop: number;
   target: number | null;
   trail_from: number | null;
+  /** the 4h trend has turned against this STRONG trade (engine/analysis/trendturn.py) */
+  turned?: boolean;
 }
 
 export const BOX_GREEN = "#16a34a";
@@ -75,13 +77,16 @@ export function boxShape(b: TradeBox): BoxShape {
 export function headline(
   box: TradeBox | null | undefined,
   price: number | null,
-): { call: "BUY" | "SELL" | "WAIT" | null; text: string; late: string | null } {
+): { call: "BUY" | "SELL" | "WAIT" | null; text: string; late: string | null; turned?: string } {
   if (box === undefined) return { call: null, text: "signal not loaded yet", late: null };
   if (box === null) return { call: "WAIT", text: "no STRONG or PROBABLE trade now", late: null };
   const d = box.side === "buy" ? 1 : -1;
   const call = d > 0 ? "BUY" : "SELL";
   const text = `${NAME[box.kind]} from ${fmtPx(box.entry)}, running`;
-  if (price === null) return { call, text, late: null };
+  const turned = box.turned
+    ? { turned: `4h trend turned ${d > 0 ? "down" : "up"}: don't start a new ${call}` }
+    : {};
+  if (price === null) return { call, text, late: null, ...turned };
   const made = (price - box.entry) * d;
   const risk = (price - box.stop) * d; // what joining at this price would risk
   const late = risk > 1.25 * Math.abs(box.entry - box.stop0);
@@ -89,5 +94,6 @@ export function headline(
     call,
     text: `${text} ${made >= 0 ? "+" : "−"}${fmtPx(Math.abs(made))} points`,
     late: late ? `Late to start now: its stop is ${fmtPx(risk)} points away` : null,
+    ...turned,
   };
 }

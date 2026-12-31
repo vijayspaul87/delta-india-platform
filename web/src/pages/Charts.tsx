@@ -2858,7 +2858,12 @@ export function Charts({
                     </b>
                     : {call.text}
                   </div>
-                  {call.late && (
+                  {call.turned && (
+                    <div className="warn" data-testid="trend-turned" title="The app keeps the trade until its stop is hit: leaving at every turn made less in tests.">
+                      ⚠️ {call.turned}
+                    </div>
+                  )}
+                  {call.late && !call.turned && (
                     <div className="warn" data-testid="trend-late">
                       {call.late}
                     </div>

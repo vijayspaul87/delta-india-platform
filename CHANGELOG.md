@@ -12,6 +12,9 @@
   still stops the old version, so do that one with no open orders.
 
 ### Added
+- **Reversal notice.** When a 4h candle closes with the trend against a STRONG trade that is still running, you get one message on the
+  phone and Mattermost: how the trade stands, its stop, and that the app keeps it until that stop is hit. It closes and opens nothing. The
+  box at the top of the chart shows it too, and Jarvis knows it ("trade box on bitcoin").
 - **One signal on the chart.** Every device now starts with only the running STRONG or PROBABLE trade: one arrow, its entry,
   stop and target. The smart money marks, old ideas, zones, patterns and auto lines are switched off, not removed: the chip
   **One signal** (or "show everything" to Jarvis) brings back the layers you had; "hide the noise" cleans the chart again. Your own

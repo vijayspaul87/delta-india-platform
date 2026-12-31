@@ -54,6 +54,10 @@ describe("the one answer at the top", () => {
     const h = headline(box({ side: "sell", stop: 110, stop0: 110, target: 80 }), 95);
     expect(h).toEqual({ call: "SELL", text: "★ PROBABLE from 100, running +5 points", late: "Late to start now: its stop is 15 points away" });
   });
+  it("says it when the 4h trend turned against the trade", () => {
+    expect(headline({ ...strong, turned: true }, 50000).turned).toBe("4h trend turned down: don't start a new BUY");
+    expect(headline(strong, 50000).turned).toBeUndefined();
+  });
   it("WAIT without a trade, and never WAIT for an answer that is missing", () => {
     expect(headline(null, 1).call).toBe("WAIT");
     expect(headline(undefined, 1).call).toBeNull();

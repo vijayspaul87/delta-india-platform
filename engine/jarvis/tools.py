@@ -1906,7 +1906,7 @@ TOOLS: tuple[Tool, ...] = (
          chart_patterns),
     Tool("trade_box", "read", "The green and red box on the chart: the newest STRONG or PROBABLE"
          " alert still running, with entry, stop, target (or from where the stop follows) in price"
-         " and points, or none. Information only.",
+         " and points, and whether the 4h trend has turned against it, or none. Information only.",
          _obj({"symbol": SYM}), trade_box),
     Tool("macd", "read", "MACD (12, 26, 9) as the chart's MACD pane shows it: over or under its"
          " signal line, growing or fading, over or under zero, the last cross. Without a"

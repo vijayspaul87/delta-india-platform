@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from engine.analysis import strongsignals, verdict
+from engine.analysis import strongsignals, trendturn, verdict
 from engine.analysis.marketjournal import _bars
 
 WORD = {"strong": "STRONG", "calm": "STRONG (calm month)", "probable": "PROBABLE"}
@@ -33,7 +33,7 @@ async def _probable(pool: Any, symbol: str, now: datetime) -> dict[str, Any] | N
         return None
     return {"kind": "probable", "side": r["idea_side"], "time": int(r["created_at"].timestamp()),
             "entry": entry, "stop0": stop, "stop": stop, "target": target,
-            "trail_from": None}  # fmt: skip
+            "trail_from": None, "turned": False}  # fmt: skip
 
 
 async def box(pool: Any, symbol: str, now: datetime | None = None) -> dict[str, Any] | None:
@@ -45,8 +45,9 @@ async def box(pool: Any, symbol: str, now: datetime | None = None) -> dict[str, 
         found = []  # against the running STRONG: one direction at a time (alertroute.against)
     if going:
         s = going[-1]
-        found.append({k: s[k] for k in ("kind", "side", "time", "entry", "stop0", "stop",
-                                        "trail_from")} | {"target": None})  # fmt: skip
+        keys = ("kind", "side", "time", "entry", "stop0", "stop", "trail_from")
+        turned = await trendturn.turned(pool, symbol, s, now) is not None
+        found.append({k: s[k] for k in keys} | {"target": None, "turned": turned})
     return max((x for x in found if x), key=lambda x: x["time"], default=None)
 
 
@@ -62,5 +63,8 @@ def text(symbol: str, b: dict[str, Any] | None) -> str:
             if b["target"] is not None
             else f"no target, the stop follows the price from {b['trail_from']:,.1f}")  # fmt: skip
     when = datetime.fromtimestamp(b["time"], UTC)
+    turn = (" The 4h trend has turned against it; the stop still decides, tested: leaving at the"
+            " turn made less." if b.get("turned") else "")  # fmt: skip
     return (f"{symbol}: {WORD[b['kind']]} {b['side'].upper()} from {when:%d %b %H:%M} UTC, entry"
-            f" {b['entry']:,.1f}, {stop}, {goal}. Before fees; an idea, not proven.")  # fmt: skip
+            f" {b['entry']:,.1f}, {stop}, {goal}.{turn} Before fees; an idea,"
+            " not proven.")  # fmt: skip
