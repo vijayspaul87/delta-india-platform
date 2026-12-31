@@ -5,12 +5,13 @@ A second signal beside the STRONG alerts, which stay as they are:
 - BUY: a closed 7m candle ends above that price with EMA 13 > 20 > 50 > 150, the 50 rising and
   RSI 14 over the level (60). SELL is the mirror image, with RSI under 100 minus the level.
 - CANCELLED: the signal's stop trades first, or `candles` (30) closed candles pass.
-- The new stop is just beyond the lowest low (highest high) since the WATCH; the exit is STRONG's.
+- The stop stays the signal's own (owner's choice after the backtest: a stop at the low since the
+  signal was hit by normal noise); the exit is STRONG's.
 
-PAPER ONLY. It has its own tables, sends no alert, and no bot, order, risk check or kill switch
-reads it. Backtest: worse than STRONG at 30, 60 and 90 candles, because the new stop is so close
-(docs/strategies/confirm_signal.md). Only closed candles count, and a decision once made is stored
-and never worked out again, so nothing repaints."""
+PAPER ONLY. It has its own tables, and no bot, order, risk check or kill switch reads it. A
+confirmed BUY or SELL and its end go to the chart, the phone and Mattermost, named a paper test
+(docs/strategies/confirm_signal.md: about as good as STRONG, not proven better). Only closed candles
+count, and a decision once made is stored and never worked out again, so nothing repaints."""
 
 from __future__ import annotations
 
@@ -18,10 +19,13 @@ import json
 import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from typing import Any
 
 from engine.analysis import verdict
+from engine.common.trading.livepnl import NAMES
 from engine.common.trading.products import product_info
+from engine.common.trading.streams import ALERTS
 from engine.strategies.ta import Bar, bucket_start, change, ema, resample, rma
 
 log = logging.getLogger(__name__)
@@ -29,10 +33,11 @@ log = logging.getLogger(__name__)
 MINUTES = 7
 EMAS = (13, 20, 50, 150)
 RSI_N = 14
-BEYOND = 0.0002  # how far past the lowest low the new stop goes: 0.02 %
+SOURCE = "signal.confirm"
 WARMUP = timedelta(days=5)  # over 1,000 candles of 7m before the signal
-FRESH_S = 1800  # a STRONG older than this is not picked up any more (after a long stop)
-SHOW = timedelta(hours=4)  # a finished one stays on the chart this long
+FRESH_S = 1800  # older than this is not picked up or sent any more (after a long stop)
+SHOW = timedelta(hours=4)  # a finished one stays in the top box this long
+DAYS = 60  # and on the chart
 
 
 @dataclass(frozen=True)
@@ -91,11 +96,7 @@ def decide(side: str, price: float, stop: float, since: int, level: float, limit
         if (b.close - price) * d > 0 and strong and slope > 0 and (
             fast[0] > fast[1] > fast[2] > fast[3]
         ):  # fmt: skip
-            part = [x for x in after if x.time < shut]
-            part = part or [b]  # it closed within a minute of the signal
-            edge = min(x.low for x in part) if d > 0 else max(x.high for x in part)
-            return Decision("open", seen, shut, b.close, round(edge * (1 - d * BEYOND), 1),
-                            f"confirmed on candle {seen}")  # fmt: skip
+            return Decision("open", seen, shut, b.close, stop, f"confirmed on candle {seen}")
     if broke is not None and seen < limit:
         return Decision("cancelled", seen, broke, note="its stop was hit first")
     if seen >= limit:
@@ -140,7 +141,7 @@ async def _start(pool: Any, now: datetime) -> None:
         )  # fmt: skip
 
 
-async def _look(pool: Any, w: Any, now: datetime) -> None:
+async def _look(pool: Any, bus: Any, w: Any, now: datetime) -> None:
     rows = await pool.fetch(
         "SELECT ts, open, high, low, close FROM candles WHERE symbol = $1 AND resolution = '1m'"
         " AND NOT is_mark AND ts >= $2 AND ts < $3 ORDER BY ts",
@@ -165,10 +166,41 @@ async def _look(pool: Any, w: Any, now: datetime) -> None:
         " new_stop = $6, note = $7 WHERE id = $1 AND state = 'watch'",
         w["id"], x.state, x.seen, at, x.entry, x.stop, x.note,
     )  # fmt: skip
+    if x.state != "open" or x.at is None or now.timestamp() - x.at > FRESH_S:
+        return
+    try:
+        await _say(pool, bus, w, x)
+    except Exception:  # not sent: the next round decides the same and tries again
+        await pool.execute("UPDATE confirm_watches SET state = 'watch' WHERE id = $1", w["id"])
+        raise
 
 
-async def _finish(pool: Any, w: Any, now: datetime) -> None:
+async def _say(pool: Any, bus: Any, w: Any, x: Decision) -> None:
+    """The confirmed BUY or SELL to the phone and Mattermost. An alert: it places nothing."""
+    from engine.analysis import conviction as C
+    from engine.analysis.secondchance import in_trade
+
+    word = "BUY" if w["side"] == "buy" else "SELL"
+    c = C.Conviction(w["symbol"], w["side"], C.STRONG, [], float(x.entry or 0), w["stop"], w["atr"])
+    plan = C.exit_words(c, await C._cost(pool, c))
+    why = (f"the STRONG {word} from {w['price']:,.1f} got a closed 7m candle beyond it, with the"
+           f" averages in order and RSI {'over' if word == 'BUY' else 'under'}"
+           f" {w['rsi'] if word == 'BUY' else 100 - w['rsi']:g}")  # fmt: skip
+    v = {"call": word, "idea_side": w["side"], "confidence": "high", "why": "", "frames": []}
+    aid = f"confirm:{w['symbol']}:{int(w['since'].timestamp())}"
+    await bus.publish_json(ALERTS, SOURCE, {
+        "severity": "important", "agent": aid, "id": aid, "verdict": v,
+        "title": f"CONFIRMED {word} {NAMES.get(w['symbol'], w['symbol'])} at {c.entry:,.1f}",
+        "symbol": w["symbol"], "side": w["side"], "entry": c.entry, "stop": c.stop,
+        "risk_points": abs(c.entry - c.stop), "why": why, "exit_plan": plan,
+        "trail_from": C.trail_from(c), "already": await in_trade(pool, w["symbol"]),
+        "verdict_card": f":test_tube: **Paper test:** {why}.\n\n:door: **Exit:** {plan}",
+    })  # fmt: skip
+
+
+async def _finish(pool: Any, bus: Any, w: Any, now: datetime) -> None:
     """The paper result: STRONG's own exit from the new entry and stop."""
+    from engine.agents.setups.bot import far_target, paper_exit_trail
     from engine.analysis.conviction import TRAIL_AFTER_R, TRAIL_ATR
     from engine.analysis.marketjournal import _bars
 
@@ -179,26 +211,61 @@ async def _finish(pool: Any, w: Any, now: datetime) -> None:
     ex = {"stop0": str(w["new_stop"]), "atr": str(w["atr"]), "mult": TRAIL_ATR,
           "after_r": TRAIL_AFTER_R, "be_r": 0}  # fmt: skip
     how, px, note = verdict.judge_trail(w["side"], w["entry"], ex, bars)
-    if how == "time" and now < end:
-        return  # still running
+    if how == "time" and now < end:  # still running: where its stop is now
+        pairs = [(Decimal(str(b["high"])), Decimal(str(b["low"]))) for b in bars]
+        e = Decimal(str(w["entry"]))
+        at = paper_exit_trail(w["side"], e, far_target(w["side"], e), ex, pairs)[2]
+        await pool.execute(
+            "UPDATE confirm_watches SET stop_now = $2 WHERE id = $1", w["id"], round(float(at), 1)
+        )
+        return
     fee = (await product_info(pool, w["symbol"]))["taker"]
+    r = verdict.after_fees(w["side"], w["entry"], w["new_stop"], px, fee, fee)
     await pool.execute(
-        "UPDATE confirm_watches SET state = 'closed', closed_at = $2, r = $3, note = $4"
+        "UPDATE confirm_watches SET state = 'closed', closed_at = $2, r = $3, note = $4, exit = $5"
         " WHERE id = $1 AND state = 'open'",
-        w["id"], now, verdict.after_fees(w["side"], w["entry"], w["new_stop"], px, fee, fee), note,
+        w["id"], now, r, note, round(px, 1),
     )  # fmt: skip
+    word, name = "BUY" if w["side"] == "buy" else "SELL", NAMES.get(w["symbol"], w["symbol"])
+    aid = f"confirm:{w['symbol']}:{int(w['since'].timestamp())}"
+    try:
+        await bus.publish_json(ALERTS, "signal.result", {
+            "severity": "important", "agent": aid, "id": f"result:{SOURCE}:{aid}",
+            "title": f"{'✅' if r > 0 else '❌'} ENDED · CONFIRMED {word} {name} from"
+                     f" {w['entry']:,.1f}: out at {px:,.1f} ({r:+.1f}R)",
+            "symbol": w["symbol"], "side": w["side"], "result": "passed" if r > 0 else "failed",
+            "reason": f"{note}. If you took it and are still in, the plan says it is over.",
+            "alert_title": f"CONFIRMED {word} {name} at {w['entry']:,.1f} (paper test)",
+        })  # fmt: skip
+    except Exception:
+        await pool.execute("UPDATE confirm_watches SET state = 'open' WHERE id = $1", w["id"])
+        raise
 
 
-async def check(pool: Any, now: datetime | None = None) -> None:
-    """Once a minute: new WATCHes, then where each one stands. Writes only its own tables."""
+async def check(pool: Any, bus: Any, now: datetime | None = None) -> None:
+    """Once a minute: new WATCHes, then where each one stands. Writes only its own tables and
+    sends alerts; it never trades."""
     now = now or datetime.now(UTC)
     await _start(pool, now)
     for state, step in (("watch", _look), ("open", _finish)):
         for w in await pool.fetch("SELECT * FROM confirm_watches WHERE state = $1", state):
             try:
-                await step(pool, w, now)
+                await step(pool, bus, w, now)
             except Exception:
                 log.exception("confirmation test failed: %s", w["symbol"])
+
+
+def _row(w: Any) -> dict[str, Any]:
+    def at(k: str) -> int | None:
+        return None if w[k] is None else int(w[k].timestamp())
+
+    return {
+        "side": w["side"], "state": w["state"], "time": at("since"), "price": w["price"],
+        "stop": w["stop"], "seen": w["seen"], "candles": w["candles"], "entry": w["entry"],
+        "stop_now": w["new_stop"] if w["stop_now"] is None else w["stop_now"],
+        "decided": at("decided_at"), "closed": at("closed_at"), "exit": w["exit"], "r": w["r"],
+        "note": w["note"],
+    }  # fmt: skip
 
 
 async def board(pool: Any, symbol: str, now: datetime | None = None) -> dict[str, Any]:
@@ -208,6 +275,10 @@ async def board(pool: Any, symbol: str, now: datetime | None = None) -> dict[str
         "SELECT * FROM confirm_watches WHERE symbol = $1 AND (state IN ('watch', 'open')"
         " OR coalesce(closed_at, decided_at) > $2) ORDER BY since DESC LIMIT 1",
         symbol, now - SHOW,
+    )  # fmt: skip
+    past = await pool.fetch(
+        "SELECT * FROM confirm_watches WHERE symbol = $1 AND since > $2 ORDER BY since",
+        symbol, now - timedelta(days=DAYS),
     )  # fmt: skip
     rec = await pool.fetchrow(
         "SELECT count(*) AS watched, count(*) FILTER (WHERE w.state = 'cancelled') AS cancelled,"
@@ -219,11 +290,8 @@ async def board(pool: Any, symbol: str, now: datetime | None = None) -> dict[str
     return {
         "symbol": symbol,
         "settings": await settings(pool),
-        "watch": w and {
-            "side": w["side"], "state": w["state"], "time": int(w["since"].timestamp()),
-            "price": w["price"], "stop": w["stop"], "seen": w["seen"], "candles": w["candles"],
-            "entry": w["entry"], "new_stop": w["new_stop"], "r": w["r"], "note": w["note"],
-        },
+        "watch": w and _row(w),
+        "signals": [_row(x) for x in past],
         "record": {k: round(float(v), 2) if k in ("r", "strong_r") else int(v)
                    for k, v in dict(rec).items()},
     }  # fmt: skip
@@ -239,13 +307,14 @@ def text(b: dict[str, Any]) -> str:
         now = {
             "watch": f"watching {w['price']:,.1f} for a {word}, {w['seen']} of {w['candles']}"
                      f" candles, cancelled if {w['stop']:,.1f} trades",
-            "open": f"{word} confirmed at {w['entry'] or 0:,.1f}, stop {w['new_stop'] or 0:,.1f}",
+            "open": f"{word} confirmed at {w['entry'] or 0:,.1f}, stop now"
+                    f" {w['stop_now'] or 0:,.1f}",
             "cancelled": f"the {word} from {w['price']:,.1f} was cancelled: {w['note']}",
             "closed": f"the {word} ended at {w['r'] or 0:+.2f}R",
         }[w["state"]]  # fmt: skip
-    return (f"Confirmation test on {b['symbol']} (paper only, no alerts, no orders): {now}."
+    return (f"Confirmation test on {b['symbol']} (a paper test: alerts, no orders): {now}."
             f" RSI level {s['rsi']:g}, at most {s['candles']} closed 7m candles. So far"
             f" {r['watched']} STRONG signals watched, {r['cancelled']} cancelled, {r['closed']}"
             f" finished for {r['r']:+.1f}R; the same STRONG signals without it:"
-            f" {r['strong_closed']} finished for {r['strong_r']:+.1f}R. On old prices it did worse"
-            " than STRONG.")  # fmt: skip
+            f" {r['strong_closed']} finished for {r['strong_r']:+.1f}R. On old prices it did about"
+            " as well as STRONG; not proven better.")  # fmt: skip

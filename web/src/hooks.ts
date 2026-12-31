@@ -130,6 +130,33 @@ export function useQuery<T>(path: string | null, opts: { topics?: Topic[]; pollM
   return { data, error, loading, reload, set };
 }
 
+/** Calls `reload` when the live line is back after a drop, or the page is looked at again after
+ * AWAY_MS: what came in between was never received. */
+export const AWAY_MS = 30_000;
+export function useCatchUp(reload: () => void): void {
+  const connected = useLive((s) => s.connected);
+  const was = useRef(connected); // the first connection is not a drop
+  const dropped = useRef(false);
+  useEffect(() => {
+    if (!connected) {
+      dropped.current = was.current;
+      return;
+    }
+    was.current = true;
+    if (dropped.current) reload();
+    dropped.current = false;
+  }, [connected, reload]);
+  useEffect(() => {
+    let hidden = document.hidden ? Date.now() : 0;
+    const look = () => {
+      if (document.hidden) hidden = Date.now();
+      else if (hidden && Date.now() - hidden > AWAY_MS) reload();
+    };
+    document.addEventListener("visibilitychange", look);
+    return () => document.removeEventListener("visibilitychange", look);
+  }, [reload]);
+}
+
 export function useDebounced<T>(value: T, ms: number): T {
   const [v, setV] = useState(value);
   useEffect(() => {

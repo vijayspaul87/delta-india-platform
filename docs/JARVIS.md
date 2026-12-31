@@ -350,7 +350,7 @@ tool, and safe / propose actions by tier). For the features of 2026-12-20:
 | One signal (chart layer "One signal", on from the start) | `trade_box` | the switch: "hide the noise", "clean chart", "show everything" | - (information only; it places nothing) |
 | Reversal notice (4h trend turned against a running STRONG) | `trade_box` says it | - (one notice per trade, nothing to switch) | - (closes nothing) |
 | Second chance into a running STRONG (missed entries) | `trade_box` says it | - (one per trade) | - (places nothing) |
-| Confirmation test (paper only) | `confirm_test` (free answer: "confirmation test on gold") | - (paper; the owner sets it on the chart) | - |
+| Confirmation test (paper only) | `confirm_test` (free answer: "confirmation test on gold") | - (alerts and paper results only; the owner sets it on the chart) | - |
 | MACD pane (chart layer "MACD") | `macd` (free answer: "what does the MACD say on gold") | the switch: "show / hide macd" | - (information only) |
 | Reversal patterns (chart layer "Patterns") | `chart_patterns` (free answer: "any double top on gold", "chart patterns"): forming or complete, the level it needs, target, where it is wrong, result, its past record; the screen command "show reversal patterns" | none needed: it only draws | none |
 | What the alerts learned from their own results (daily, Bot -> Ideas) | `alert_learning` (free answer: "what did the alerts learn", "how many ideas were right"): right / failed / missed / loss avoided and R per kind and symbol, doubted kinds, lessons | `doubt_alert_kind` (a kind, or `kind:symbol`); lessons switch on by themselves after later calls prove them (undo) | `alert_trust` (a doubted kind back) |

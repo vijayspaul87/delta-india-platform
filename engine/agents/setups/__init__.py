@@ -646,8 +646,8 @@ class SetupsAgent:
             except Exception:
                 self.stats["errors"] += 1
                 log.exception("conviction paper check failed")
-            try:  # the confirmation test: paper only, its own tables
-                await confirm.check(self.pool)
+            try:  # the confirmation test: paper and alerts, never an order
+                await confirm.check(self.pool, self.bus)
             except Exception:
                 self.stats["errors"] += 1
                 log.exception("confirmation test failed")

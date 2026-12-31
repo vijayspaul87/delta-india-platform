@@ -92,4 +92,24 @@ describe("live connection told to log in (4401)", () => {
     expect(r.lost).toHaveBeenCalledTimes(1);
     expect(r.sockets).toBe(1);
   });
+  it("a phone that slept: a silent connection is replaced at once, a good one is kept", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("window", { location: { protocol: "https:", host: "x" } });
+    vi.stubGlobal("WebSocket", FakeWs);
+    live.start();
+    const first = FakeWs.all[0]! as unknown as WebSocket & { readyState: number };
+    live.wake();
+    expect(FakeWs.all.length).toBe(1); // still connecting
+    first.readyState = 1;
+    first.onopen!({} as Event);
+    live.wake();
+    expect(FakeWs.all.length).toBe(1);
+    await vi.advanceTimersByTimeAsync(60_000);
+    live.wake();
+    expect(FakeWs.all.length).toBe(2);
+    expect(live.getState().connected).toBe(false);
+    first.onclose!({ code: 1006 } as CloseEvent); // the old one's late goodbye changes nothing
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(FakeWs.all.length).toBe(2);
+  });
 });

@@ -7,7 +7,7 @@ export interface AlertRoute {
   last_sent: { ts: string; title: string } | null;
 }
 
-const STRONG = ["signal.strong", "signal.calm", "signal.again"];
+const STRONG = ["signal.strong", "signal.calm", "signal.again", "signal.confirm"];
 
 /** A STRONG or PROBABLE buy or sell (not one that says WAIT). */
 export function isBest(kind: string, d: Record<string, unknown>): boolean {

@@ -22,6 +22,7 @@ STRATEGY = {
     "signal.strong": "STRONG alerts (4h, trailing)",
     "signal.calm": "STRONG, calm month (4h, trailing)",
     "signal.again": "Second chance into a running STRONG (4h, trailing)",
+    "signal.confirm": "Confirmation test (paper): STRONG, then the 7m candles agree",
 }
 
 
@@ -116,6 +117,8 @@ def headline(kind: str, p: dict[str, Any]) -> str | None:
         grade = "PROBABLE "
     if kind == "signal.again":
         grade = "SECOND CHANCE "
+    if kind == "signal.confirm":
+        grade = "CONFIRMED "
     out = f"{ICON[do]} {grade}{do} {name}"
     out += " (weak idea)" if kind in WEAK else ""
     entry, stop, target = _num(p.get("entry")), _num(p.get("stop")), _num(p.get("target_2r"))
@@ -123,7 +126,8 @@ def headline(kind: str, p: dict[str, Any]) -> str | None:
         target = None
     out += f" at {entry:,.1f}" if entry else ""
     out += f" · stop {stop:,.1f}" if stop else ""
-    return out + (f" · target {target:,.1f}" if target else "")
+    out += f" · target {target:,.1f}" if target else ""
+    return out + (" (paper test)" if kind == "signal.confirm" else "")
 
 
 def no_call(kind: str) -> str | None:
@@ -154,6 +158,8 @@ def signal(kind: str, p: dict[str, Any]) -> str:
     elif t2:
         out.append(f"Exit: take profit at {t2:,.1f} (2R)"
                    + (f", then {t4:,.1f} (4R)" if t4 else ""))  # fmt: skip
+    if p.get("already"):
+        out.append(f"Already in: {p['already']}. Don't add to it for this.")
     if p.get("why") and do != "WAIT":
         out.append(f"Why: {p['why']}")
     if p.get("review"):

@@ -33,6 +33,7 @@ IDEA_KINDS = (
     "signal.strong",  # conviction score: strong / medium trades for manual use (conviction.py)
     "signal.calm",  # a STRONG idea in a calm month while another STRONG runs
     "signal.again",  # a new entry into a running STRONG, for who missed it (secondchance.py)
+    "signal.confirm",  # a STRONG that closed 7m candles agree with: a paper test (confirm.py)
     "signal.claude",  # Claude's BUY / SELL by the strategy of the week (marketjournal.py)
     "signal.result",  # how a call turned out: passed / failed and why
 )

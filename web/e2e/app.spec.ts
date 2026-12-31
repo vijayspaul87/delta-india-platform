@@ -2394,7 +2394,7 @@ test("the confirmation test: its settings are saved, its line is on the chart", 
   await page.setViewportSize({ width: 1400, height: 860 });
   await page.route("**/market/confirm?**", async (r) => {
     const j = await (await r.fetch()).json();
-    const w = { side: "buy", state: "watch", time: 1, price: 50000, stop: 49700, seen: 12, candles: 30, entry: null, new_stop: null, r: null, note: "" };
+    const w = { side: "buy", state: "watch", time: 1, price: 50000, stop: 49700, seen: 12, candles: 30, entry: null, stop_now: null, decided: null, closed: null, exit: null, r: null, note: "" };
     await r.fulfill({ json: { ...j, watch: w } });
   });
   await page.goto("/app/chart/BTCUSD?res=7m");
@@ -2410,4 +2410,25 @@ test("the confirmation test: its settings are saved, its line is on the chart", 
   await expect.poll(async () => (await (await page.request.get("/market/confirm")).json()).settings.candles).toBe(60);
   await expect(form.getByRole("button", { name: "Save" })).toBeDisabled();
   errs.check();
+});
+
+test("chart: the candles missed while the line was down are loaded again", async ({ page }) => {
+  let drop: () => Promise<void> = async () => undefined;
+  await page.routeWebSocket(/\/stream/, (ws) => {
+    ws.connectToServer();
+    drop = () => ws.close();
+  });
+  let loads = 0;
+  page.on("request", (r) => {
+    const u = new URL(r.url());
+    if (u.pathname === "/market/candles" && u.searchParams.get("resolution") === "7m" && u.searchParams.get("limit") !== "2") loads += 1;
+  });
+  await login(page);
+  await page.goto("/app/chart/BTCUSD?res=7m");
+  await expect(page.getByTestId("trend-read")).toBeVisible();
+  await expect.poll(() => loads).toBe(1);
+  await page.waitForTimeout(500); // the first connection is not a drop
+  expect(loads).toBe(1);
+  await drop();
+  await expect.poll(() => loads, { timeout: 10_000 }).toBe(2);
 });

@@ -3,6 +3,8 @@
 ## [Unreleased]
 
 ### Fixed
+- The chart could keep an old last price after the phone slept or the connection dropped, because the missed candles were never loaded. They are
+  now loaded again when the line is back or you return to the page, and a dead connection is replaced at once.
 - **An update or restart no longer touches live orders.** Until now Delta's safety timer kept running while the app restarted, and
   after 30 seconds Delta cancelled every open order, stop-losses included. A planned stop now switches the timer off as its last
   act, so orders and stops stay, and the start switches it on again. After a crash or a lost connection Delta still cancels
@@ -12,10 +14,11 @@
   still stops the old version, so do that one with no open orders.
 
 ### Added
-- **Confirmation test (paper only).** A second signal beside STRONG: it watches a STRONG alert and says BUY or SELL only once a closed 7m
-  candle agrees (price, EMA 13/20/50/150, RSI), or cancels it. It shows as "🧪 Test: Watching ..." in the box at the top of the chart; the
-  RSI level and the candle limit are in the chart's Indicators menu. No alerts, no orders. On old prices it did worse than STRONG, so STRONG
-  stays as it is (docs/strategies/confirm_signal.md).
+- **Confirmed STRONG signals (paper test) on the chart and the phone.** A second signal beside STRONG: it watches a STRONG alert and says BUY or
+  SELL only once a closed 7m candle agrees (price, EMA 13/20/50/150, RSI), or cancels it. It keeps STRONG's own stop. The chart marks it "✅
+  BUY" and shows "🧪 Test: Watching ..." in the top box; the confirmed ones and how they ended go to the phone and Mattermost. The RSI
+  level and candle limit are in the chart's Indicators menu. It places no orders. On old prices about as good as STRONG, not proven better
+  (docs/strategies/confirm_signal.md).
 - **SECOND CHANCE alert: missed a STRONG?** When a STRONG trade is still running, the 1h trend dips and comes back, you get one new BUY or
   SELL with its own stop. It goes to the phone and Mattermost only if you have no live position and no entry order waiting on that symbol;
   if you are in already, it stays in the app. Once per STRONG, graded like the others, and shown in the box at the top of the chart. On

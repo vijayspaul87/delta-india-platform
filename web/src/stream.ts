@@ -115,6 +115,9 @@ export function reduce(s: LiveState, msg: Record<string, unknown>): LiveState {
 type CandleListener = (data: Record<string, unknown>) => void;
 type EventListener = (e: LiveEvent) => void;
 
+/** Prices come every few seconds and the server answers a ping every 25 s. */
+const SILENT_MS = 35_000;
+
 class Live {
   state: LiveState = initialState();
   private ws: WebSocket | null = null;
@@ -126,6 +129,7 @@ class Live {
   private retry = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private wanted = false;
+  private heardAt = 0;
   onUnauthorized: (() => void) | null = null;
 
   subscribe = (cb: () => void) => {
@@ -161,6 +165,18 @@ class Live {
     this.ws = null;
   }
 
+  /** The page is looked at again. A phone that slept often keeps a dead connection that never says
+   * it closed, or waits up to 30 s for the next try: connect at once. */
+  wake() {
+    if (!this.wanted) return;
+    const old = this.ws;
+    if (old && (old.readyState === 0 || Date.now() - this.heardAt < SILENT_MS)) return;
+    if (this.timer) clearTimeout(this.timer);
+    this.connect();
+    old?.close();
+    if (this.state.connected) this.set({ ...this.state, connected: false, since: Date.now(), marks: {} });
+  }
+
   private connect() {
     const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
     const ws = new WebSocket(`${proto}//${window.location.host}/stream`);
@@ -168,6 +184,7 @@ class Live {
     let pinger: ReturnType<typeof setInterval> | null = null;
     ws.onopen = () => {
       this.retry = 0;
+      this.heardAt = Date.now();
       this.set({ ...this.state, connected: true, since: Date.now() });
       this.sendCandleSubs();
       pinger = setInterval(
@@ -176,6 +193,7 @@ class Live {
       );
     };
     ws.onmessage = (m) => {
+      this.heardAt = Date.now();
       let msg: Record<string, unknown>;
       try {
         msg = JSON.parse(String(m.data));
@@ -277,6 +295,10 @@ class Live {
 }
 
 export const live = new Live();
+if (typeof document !== "undefined")
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) live.wake();
+  });
 
 export function useLive<T>(select: (s: LiveState) => T): T {
   return useSyncExternalStore(live.subscribe, () => select(live.getState()));

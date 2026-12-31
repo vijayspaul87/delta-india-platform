@@ -45,5 +45,15 @@ About as good as STRONG with fewer trades: not clearly better, not proven. On ET
 **The trade that started this**, on Delta's prices, with the signal between about 21:00 and 21:30 India time: 30 candles cancels it and
 misses the rally to 51,720; 60 or 90 buys at 48,882 at 03:33 with the stop at 48,153. STRONG's own stop was never touched.
 
-What runs: `engine/analysis/confirm.py`, a paper test with the owner's rules beside STRONG (30 candles, RSI 60, both set on the chart).
-It decided the same as this backtest on every one of the 130 old signals compared. It sends nothing and trades nothing.
+## What runs
+
+`engine/analysis/confirm.py`, beside STRONG. Owner, after seeing these results (31 December): keep the **original stop**, show the signals
+on the chart and send them to the phone. So it is the last table's version that runs (30 candles, RSI 60; both are set on the chart).
+
+- Confirmed: "✅ BUY" on the 7m candle that closed, and an alert to the phone and Mattermost named a paper test, with entry, stop and
+  exit plan; it says so when you are in that symbol already. Its end is sent too. A WATCH or a cancel only shows in the box on the chart.
+- A confirmation older than 30 minutes (the server was off) is not sent.
+- It places nothing: no bot, order, risk check or kill switch reads it.
+
+With the first rule (stop at the low) its decisions were the same as this backtest's on all 130 old signals compared. The moment and price of
+the entry did not change since; only the stop did.

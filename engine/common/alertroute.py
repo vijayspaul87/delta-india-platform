@@ -6,7 +6,8 @@ confluence at 8 of 8, or 7 of 8 with an OB idea or a retest) buys and sells, and
 Every other trade idea (pullback setups, OB zones, weaker confluence, Claude's signal, any WAIT) is
 still made, graded and learned from as before; it just stays in the app: Settings > Alerts and
 Bot > Ideas. So does a PROBABLE against a running STRONG trade: one direction at a time. A second
-chance into a running STRONG is sent too, unless the owner is in that symbol already.
+chance into a running STRONG is sent too, unless the owner is in that symbol already;
+so is a confirmed STRONG (the paper test, confirm.py) and its end.
 Nothing else is touched: fills, stops, the kill switch, position, risk, price, news
 and server alerts always go out. It places and changes no trade."""
 
@@ -16,7 +17,7 @@ from typing import Any
 
 from engine.common import signaltext
 
-STRONG = ("signal.strong", "signal.calm", "signal.again")
+STRONG = ("signal.strong", "signal.calm", "signal.again", "signal.confirm")
 RESULT = "signal.result"
 KEPT = {"app": "skipped: only STRONG and PROBABLE are sent"}  # alert_log.channels of a kept idea
 

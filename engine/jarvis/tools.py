@@ -1918,7 +1918,8 @@ TOOLS: tuple[Tool, ...] = (
          _obj({"symbol": SYM}), trade_box),
     Tool("confirm_test", "read", "The confirmation test: STRONG signals that wait for closed 7m"
          " candles to agree (watching, confirmed or cancelled), and its paper results beside"
-         " STRONG's. Paper only; the owner sets the RSI level and candle limit on the chart.",
+         " STRONG's. Alerts and paper only;"
+         " the owner sets the RSI level and candle limit on the chart.",
          _obj({"symbol": SYM}), confirm_test),
     Tool("macd", "read", "MACD (12, 26, 9) as the chart's MACD pane shows it: over or under its"
          " signal line, growing or fading, over or under zero, the last cross. Without a"

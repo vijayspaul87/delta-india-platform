@@ -85,7 +85,7 @@ import { obLines, obMarkers, type ObSignals } from "../obSignals";
 import { strongLines, strongMarkers, type StrongBoard } from "../strongSignals";
 import { TradeBoxPrimitive } from "../indicator/tradeBox";
 import { BOX_GREEN, BOX_RED, boxShape, headline, secondChance, type TradeBox } from "../tradeBox";
-import { confirmLine, type ConfirmBoard } from "../confirmTest";
+import { confirmLine, confirmMarkers, type ConfirmBoard } from "../confirmTest";
 import { ConfirmSettings } from "../components/ConfirmSettings";
 import {
   patternDrawings,
@@ -114,7 +114,7 @@ import { CHART_CMD_EVENT, takeChartCommand } from "../commands";
 import { Card, Dropdown, ErrorText } from "../components/ui";
 import { decimalsOf, num, pct, price } from "../format";
 import { KillSwitch } from "../components/KillSwitch";
-import { useMark, useQuery } from "../hooks";
+import { useCatchUp, useMark, useQuery } from "../hooks";
 import { Clock } from "../components/Clock";
 import { DockSlot } from "../components/DockSlot";
 import { ChartOrderCard, PositionPnl, TodayPnl } from "../components/ChartOrderCard";
@@ -822,6 +822,7 @@ export function Charts({
   const product = products.data?.find((p) => p.symbol === sym);
   const candlePath = `/market/candles${qs({ symbol: sym, resolution: res, mark, limit: LIMIT })}`;
   const candles = useQuery<Candle[]>(candlePath);
+  useCatchUp(candles.reload); // the candles missed while the phone slept or the line was down
   // a timeframe seen before draws at once from memory while the fresh candles load
   const candleData = candles.data ?? CANDLE_CACHE.get(candlePath);
   useEffect(() => {
@@ -1250,6 +1251,7 @@ export function Charts({
       ...indMarks,
       ...obMarks,
       ...strongMarks,
+      ...(confirmData ? confirmMarkers(confirmData.signals, minutes, !showStrong) : []),
       ...patternMarkers(pats),
       ...smcMarkers(smcData, minutes),
       ...bigMarkers(bigData, minutes),
@@ -1275,6 +1277,8 @@ export function Charts({
     obq.data,
     strongData,
     boxData,
+    confirmData,
+    showStrong,
     pats,
     smcData,
     bigData,
@@ -2872,7 +2876,7 @@ export function Charts({
                     </div>
                   )}
                   {confirmLine(confirmData) && (
-                    <div className="muted" data-testid="confirm-line" title="A paper test beside the STRONG alert: it waits for closed 7m candles to agree. No alerts, no orders. Worse than STRONG on old prices.">
+                    <div className="muted" data-testid="confirm-line" title="A paper test beside the STRONG alert: it waits for closed 7m candles to agree. It places no orders, and is not proven better than STRONG.">
                       🧪 Test: {confirmLine(confirmData)}
                     </div>
                   )}

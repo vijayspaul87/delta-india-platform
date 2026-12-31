@@ -59,6 +59,7 @@ ICON = {
     "signal.strong": ":zap:",
     "signal.calm": ":gem:",
     "signal.again": ":repeat:",
+    "signal.confirm": ":white_check_mark:",
     "strong.turned": ":arrows_counterclockwise:",
     "signal.retest": ":rotating_light:",
     "signal.zone": ":construction:",
@@ -148,7 +149,7 @@ def color_for(kind: str, severity: str, payload: dict[str, Any]) -> str:
     if kind == "signal.result":
         return {"passed": GREEN, "failed": RED}.get(str(payload.get("result")), GREY)
     v = payload.get("verdict")
-    if kind in ("signal.strong", "signal.calm", "signal.again"):
+    if kind in ("signal.strong", "signal.calm", "signal.again", "signal.confirm"):
         return GREEN if payload.get("side") == "buy" else RED
     if kind.startswith("signal.") and isinstance(v, dict) and v.get("call"):
         # the clear call decides the colour: green BUY, red SELL, amber WAIT
@@ -365,6 +366,7 @@ def alert_message(
         "signal.strong",
         "signal.calm",
         "signal.again",
+        "signal.confirm",
     ):
         att["title"] = signaltext.headline(kind, payload) or f"{icon} {title}"
         e, sl = num(payload.get("entry")), num(payload.get("stop"))
@@ -381,6 +383,11 @@ def alert_message(
             act = f"nothing yet, don't {verb}. Why: {doubt}."
         elif kind in signaltext.WEAK:
             act = f"a weak **{do}** idea at your own risk. Skip it unless your own view agrees."
+        elif payload.get("already"):
+            act = f"nothing: {payload['already']}. Don't add to it for this."
+        elif kind == "signal.confirm":
+            act = (f"a **{do}** by a paper test, not proven better than STRONG. Your call:"
+                   " nothing is placed.")  # fmt: skip
         else:
             act = f"**{do} now**, with its stop-loss. Your call: nothing is placed."
         who = (f":point_right: **What to do:** {act}\n"

@@ -226,7 +226,8 @@ class Strategy:
   Second chance (2026-12-31, `engine/analysis/secondchance.py`, alert `signal.again`): the first time the 1h trend comes back during a
   running STRONG, a new entry with its own stop; `in_trade` (a live position or a waiting entry order) keeps it in the app.
   Confirmation test (2026-12-31, `engine/analysis/confirm.py`, tables `confirm_settings` / `confirm_watches`, migration 0092): STRONG once
-  closed 7m candles agree. Paper only, no alert, no bot, no order; backtested worse than STRONG.
+  closed 7m candles agree. It keeps STRONG's stop. Chart and phone alerts
+  (`signal.confirm`, migration 0093), paper results, no bot, no order; backtested about as good as STRONG, not better.
 - **Alert text** (`engine/common/signaltext.py`): every signal's phone text is call, strategy, entry, stop, exit, why.
 - **Older-prices score** (`engine/analysis/longcheck.py`): the weekly tune-up also backtests each
   strategy's live settings on the prices before its window (`strategy_tuneups.base.older`, with the
