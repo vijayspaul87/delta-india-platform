@@ -109,8 +109,8 @@ class Settings(BaseSettings):
     md_private_feed: bool = True
 
     # Phase 3: trading
-    exec_heartbeat_ttl_ms: int = Field(default=30_000, ge=5_000)  # Delta dead-man TTL
-    exec_local_deadman_s: float = Field(default=30.0, gt=0)  # bus lost this long -> cancel all
+    exec_heartbeat_ttl_ms: int = Field(default=60_000, ge=5_000)  # Delta dead-man TTL
+    exec_local_deadman_s: float = Field(default=60.0, gt=0)  # bus lost this long -> cancel all
     recon_interval_s: float = Field(default=5.0, gt=0)
     recon_mismatch_alert_after: int = Field(default=2, ge=1)  # consecutive position mismatches
     recon_mismatch_kill_after: int = Field(default=6, ge=1)  # ... before the kill switch fires

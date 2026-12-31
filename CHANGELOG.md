@@ -7,7 +7,8 @@
   after 30 seconds Delta cancelled every open order, stop-losses included. A planned stop now switches the timer off as its last
   act, so orders and stops stay, and the start switches it on again. After a crash or a lost connection Delta still cancels
   open orders, and an unfinished kill switch keeps the timer on. If Delta does not accept the switch-off you get a critical
-  alert to check your stops. `server.sh down` leaves orders on Delta too, and says so. The first update that brings this
+  alert to check your stops. After a crash or a lost connection the app now has 60 seconds to come back, not 30 (your choice;
+  set in infra/docker-compose.yml, an older `EXEC_...` line in `.env` no longer counts). `server.sh down` leaves orders on Delta too, and says so. The first update that brings this
   still stops the old version, so do that one with no open orders.
 
 ### Added

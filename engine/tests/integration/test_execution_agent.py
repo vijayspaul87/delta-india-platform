@@ -356,6 +356,19 @@ async def test_a_last_ack_never_arrives_after_the_switch_off(pg_pool, bus, exch)
     assert sent[-1] == 0 and len(sent) > 2 and fake.heartbeat_expires_at is None
 
 
+async def test_a_crash_leaves_60_seconds():
+    """The defaults, and the compose file that overrides an older .env with 30."""
+    from pathlib import Path
+
+    from engine.common.config import Settings
+
+    f = Settings.model_fields
+    assert f["exec_heartbeat_ttl_ms"].default == 60_000
+    assert f["exec_local_deadman_s"].default == 60
+    compose = (Path(__file__).parents[3] / "infra/docker-compose.yml").read_text()
+    assert 'EXEC_HEARTBEAT_TTL_MS: "60000"' in compose and 'EXEC_LOCAL_DEADMAN_S: "60"' in compose
+
+
 async def test_the_deadman_stays_on_when_it_must(pg_pool, bus, exch):
     fake, client = exch
     agent = make_agent(pg_pool, bus, client)

@@ -123,6 +123,10 @@ services:
     environment:
       <<: *engine-env
       AGENT_ROLE: execution       # the ONLY service that receives the trade key
+      # Delta cancels all open orders when Execution crashed or hung this long (owner: 60 s), and
+      # Execution does so itself with Redis gone this long. Set here: older .env files say 30.
+      EXEC_HEARTBEAT_TTL_MS: "60000"
+      EXEC_LOCAL_DEADMAN_S: "60"
       DELTA_READ_API_KEY: ""
       DELTA_READ_API_SECRET: ""
 

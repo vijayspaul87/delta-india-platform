@@ -51,6 +51,7 @@ from engine.common.trading.streams import ALERTS, APPROVED, CONTROL, EXECUTION_G
 
 KILL_POLL_S = 10.0  # how often the database is asked whether a flatten is wanted
 STOP_WAIT_S = 5.0  # a planned stop: longest wait for the last heartbeat, then for Delta
+HEARTBEAT_S = 10.0  # often, so a crash leaves nearly the whole TTL to come back
 BUS_PING_S = 3.0  # how often the bus is asked "are you there" (the local dead-man's clock)
 
 log = logging.getLogger(__name__)
@@ -89,9 +90,9 @@ class ExecutionAgent:
         products: ProductCache | None = None,
         consumer: str = "exec-1",
         heartbeat_id: str = "delta-india-exec",
-        heartbeat_ttl_ms: int = 30_000,
+        heartbeat_ttl_ms: int = 60_000,
         deadman_contract_types: list[str] | None = None,
-        local_deadman_s: float = 30.0,
+        local_deadman_s: float = 60.0,
         lookup_attempts: int = 4,
         lookup_delay_s: float = 1.0,
         sweep_interval_s: float = 5.0,
@@ -613,7 +614,7 @@ class ExecutionAgent:
         self.last_heartbeat_ack = time.time()
 
     async def _heartbeat_loop(self) -> None:
-        interval = self.heartbeat_ttl_ms / 1000 / 3
+        interval = min(HEARTBEAT_S, self.heartbeat_ttl_ms / 1000 / 3)
         while not self._stop.is_set():
             bus_age = time.monotonic() - self._bus_ok_at
             if not self.deadman_registered:

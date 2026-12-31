@@ -427,7 +427,7 @@ class Strategy:
 - **Idempotency**: every intent has a client order ID; never double-send.
 - Handles partial fills, rejects, retries with backoff, rate-limit budget (shared weighted limiter).
 - Tags every order with origin: `manual` | `<strategy_name>` | `external`.
-- **Dead-man switch**: if heartbeat to exchange/bus is lost beyond threshold → cancel all open orders (also check Delta's own cancel-on-disconnect option in docs). A planned stop is not a loss (owner, 2026-12-31: a restart must not touch live orders): Execution's last act is `ttl: 0`, Delta's documented way to disable the heartbeat, and the next start arms it again. It stays armed after a crash, with the bus lost, or with a kill switch flatten unfinished; if Delta does not take the `ttl: 0` the critical alert `deadman.pause_failed` says to check the stops.
+- **Dead-man switch**: if heartbeat to exchange/bus is lost beyond threshold → cancel all open orders (also check Delta's own cancel-on-disconnect option in docs). A planned stop is not a loss (owner, 2026-12-31: a restart must not touch live orders): Execution's last act is `ttl: 0`, Delta's documented way to disable the heartbeat, and the next start arms it again. After a crash or with the bus lost, orders are cancelled after 60 s (owner, 2026-12-31; it was 30), set on the execution service in the compose file. It stays armed after a crash, with the bus lost, or with a kill switch flatten unfinished; if Delta does not take the `ttl: 0` the critical alert `deadman.pause_failed` says to check the stops.
 
 ### 4.6 Reconciliation agent
 - Every few seconds: compare DB state vs exchange (orders, positions, wallet).
