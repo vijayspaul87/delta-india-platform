@@ -3,6 +3,8 @@
 ## [Unreleased]
 
 ### Fixed
+- The stop of a running STRONG stayed at its first level on the chart (and in Jarvis and the reversal notice) when the paper bot had not taken that
+  signal. It is now worked out from the prices, so it moves up as the plan in the alert says.
 - The chart could keep an old last price after the phone slept or the connection dropped, because the missed candles were never loaded. They are
   now loaded again when the line is back or you return to the page, and a dead connection is replaced at once.
 - **An update or restart no longer touches live orders.** Until now Delta's safety timer kept running while the app restarted, and

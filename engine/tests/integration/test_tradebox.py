@@ -83,3 +83,32 @@ async def test_one_direction_at_a_time(pg_pool):
     # every idea to the phone again: then this one too
     await alertroute.switch(pg_pool, False, "t")
     assert not await alertroute.kept(pg_pool, "signal.confluence", sell)
+
+
+async def test_the_stop_moves_without_a_paper_trade(pg_pool):
+    """The owner's trade of 30 December: 820 points of risk, 2,857 points up, no paper trade."""
+    ex = {"stop0": "48042.5", "atr": str(820 / 1.5), "mult": 5, "after_r": 1, "be_r": 0}
+    await call(pg_pool, "s", NOW, source="signal.strong", entry=48_862.5, stop=48_042.5,
+               target=500_000, exits=ex)  # fmt: skip
+    ts = NOW.replace(second=0, microsecond=0)
+    bar = (
+        "INSERT INTO candles (symbol, resolution, is_mark, ts, open, high, low, close, source)"
+        " VALUES ('BTCUSD','1m',false,$1,$2,$2,$3,$3,'t')"
+    )
+    await pg_pool.execute(bar, ts + timedelta(minutes=5), 49_600, 48_900)
+    b = await tradebox.box(pg_pool, "BTCUSD", NOW + timedelta(minutes=8))
+    assert b and b["stop"] == 48_042.5  # not 1R up yet
+    await pg_pool.execute(bar, ts + timedelta(minutes=10), 51_720, 49_600)
+    await pg_pool.execute(bar, ts + timedelta(minutes=20), 49_700, 49_400)  # it never moves back
+    b = await tradebox.box(pg_pool, "BTCUSD", NOW + timedelta(minutes=30))
+    assert b and (b["stop"], b["stop0"]) == (48_986.7, 48_042.5)
+    assert "keeps 124.2 points" in tradebox.text("BTCUSD", b)
+
+
+async def test_the_stop_of_a_sell_moves_down(pg_pool):
+    ex = {"stop0": "50300", "atr": "200", "mult": 5, "after_r": 1, "be_r": 0}
+    await call(pg_pool, "s", NOW, source="signal.strong", word="SELL", side="sell", entry=50_000,
+               stop=50_300, target=1, exits=ex)  # fmt: skip
+    await candles(pg_pool, NOW + timedelta(minutes=2), 60, px=50_000, step=-25)
+    b = await tradebox.box(pg_pool, "BTCUSD", NOW + timedelta(minutes=62))
+    assert b and b["stop"] < 50_000

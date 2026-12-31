@@ -51,6 +51,30 @@ def _row(kind: str, r: Any) -> dict[str, Any]:
     }
 
 
+async def _stop_now(pool: Any, symbol: str, s: dict[str, Any], x: dict[str, Any],
+                    now: datetime) -> float:  # fmt: skip
+    """Where the stop of a running signal is, from the 1m candles since it (the exits of
+    bot.paper_exit_trail). Not only from its paper trade: a STRONG the paper bot skipped has none,
+    and its stop would seem never to move (owner's chart, 2026-12-31)."""
+    up = s["side"] == "buy"
+    d, start = 1 if up else -1, datetime.fromtimestamp(s["time"] // 60 * 60 + 60, UTC)
+    best = await pool.fetchval(
+        f"SELECT {'max(high)' if up else 'min(low)'} FROM candles WHERE symbol = $1"  # noqa: S608
+        " AND resolution = '1m' AND NOT is_mark AND ts >= $2 AND ts < $3",
+        symbol, start, now,
+    )  # fmt: skip
+    if best is None:
+        return float(s["stop"])
+    gain, risk = (float(best) - s["entry"]) * d, abs(s["entry"] - s["stop0"])
+    stops = [s["stop"]]
+    if float(x.get("be_r") or 0) > 0 and gain >= float(x["be_r"]) * risk:
+        stops.append(s["entry"])
+    behind = float(x.get("mult") or 0) * float(x.get("atr") or 0)
+    if behind > 0 and gain >= float(x.get("after_r") or 0) * risk:
+        stops.append(round(float(best) - d * behind, 1))
+    return float(max(stops) if up else min(stops))
+
+
 async def signals(pool: Any, symbol: str, days: int = DAYS,
                   now: datetime | None = None) -> list[dict[str, Any]]:  # fmt: skip
     """The signals of `days`, oldest first."""
@@ -74,9 +98,18 @@ async def signals(pool: Any, symbol: str, days: int = DAYS,
         " ORDER BY filled_at",
         symbol, since, CALM_STRATEGY, NOT_A_TRADE,
     )  # fmt: skip
-    out = [_row("calm", r) for r in quiet]
+    now = now or datetime.now(UTC)
+
+    async def row(kind: str, r: Any) -> dict[str, Any]:
+        s = _row(kind, r)
+        if s["status"] == "open":
+            x = json.loads(r["exits"]) if isinstance(r["exits"], str) else (r["exits"] or {})
+            s["stop"] = await _stop_now(pool, symbol, s, x, now)
+        return s
+
+    out = [await row("calm", r) for r in quiet]
     twin = [(s["time"], s["side"]) for s in out]
-    out += [s for s in (_row("strong", r) for r in strong)
+    out += [s for s in [await row("strong", r) for r in strong]
             if not any(side == s["side"] and abs(t - s["time"]) <= SAME_S
                        for t, side in twin)]  # fmt: skip
     return sorted(out, key=lambda s: s["time"])
