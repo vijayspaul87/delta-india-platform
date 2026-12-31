@@ -14,6 +14,7 @@ import { ClaudePlan } from "../components/ClaudePlan";
 import { RupeeSettings } from "../components/RupeeSettings";
 import { TextSizeCard } from "../components/TextSize";
 import { SoundSettings } from "../components/SoundSettings";
+import { StrongOnly } from "../components/StrongOnly";
 import {
   Badge,
   Card,
@@ -537,6 +538,7 @@ function Alerts({ cfg }: { cfg: AppConfig }) {
         </div>
         <ErrorText error={a.error} />
       </Card>
+      <StrongOnly />
       <SoundSettings />
       <Card title="Routing (server settings)">
         <table>

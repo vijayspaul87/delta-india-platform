@@ -86,6 +86,12 @@ async def undo(pool: Any, cid: int, actor: str) -> tuple[bool, str]:
         if not await evolve.switch(pool, True, actor):
             return False, "Self-improvement is on already."
         return await _done(pool, ch, cid, actor)
+    elif ch["tool"] == "strong_alerts_only":  # every idea goes to the phone again
+        from engine.common import alertroute
+
+        if not await alertroute.switch(pool, False, actor):
+            return False, "STRONG only alerts are off already."
+        return await _done(pool, ch, cid, actor)
     elif ch["tool"] == "position_plan":
         table, where, args = "position_plans", "symbol = $1", [sym]
         keys = ["side", "trail", "partial"]

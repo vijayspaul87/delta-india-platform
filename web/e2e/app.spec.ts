@@ -641,6 +641,13 @@ test("passkeys: add with step-up, sign in with it, devices and alerts settings",
   await page.getByRole("tab", { name: "Alerts" }).click();
   await expect(page.getByTestId("push-state")).toHaveText("off");
   await expect(page.getByText("E2E seeded alert")).toBeVisible();
+  // only STRONG ideas reach the phone, until the owner turns it off
+  const strong = page.locator(".card", { hasText: "STRONG only alerts" });
+  await expect(strong.getByTestId("strong-only")).toContainText("Weaker ideas stay in the app");
+  await strong.getByRole("button", { name: "Turn off" }).click();
+  await expect(strong.getByTestId("strong-only")).toContainText("Every trade idea goes to Mattermost");
+  await strong.getByRole("button", { name: "Turn on" }).click();
+  await expect(strong.getByTestId("strong-only")).toContainText("Weaker ideas stay in the app");
   await page.getByRole("button", { name: "Send test alert" }).click();
   await expect(page.getByText(/Test important alert queued/)).toBeVisible();
   errs.check();

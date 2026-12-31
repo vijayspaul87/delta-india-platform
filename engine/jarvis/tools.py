@@ -663,6 +663,27 @@ async def pause_self_improvement(c: Ctx, a: dict[str, Any]) -> str:
     return f"Self-improvement is off (change #{c.change}); the paper bots use their own exits."
 
 
+async def phone_alerts(c: Ctx, a: dict[str, Any]) -> str:
+    """Which trade ideas reach the phone (engine/common/alertroute.py). Read-only."""
+    from engine.common import alertroute
+
+    return alertroute.text(await alertroute.board(c.pool))
+
+
+async def strong_alerts_only(c: Ctx, a: dict[str, Any]) -> str:
+    """Only STRONG ideas to the phone and Mattermost (undo on the Jarvis screen)."""
+    from engine.common import alertroute
+
+    reason = str(a.get("reason") or "").strip()[:200]
+    if len(reason) < 5:
+        return "Refused: give the reason."
+    if not await alertroute.switch(c.pool, True, c.actor):
+        return "STRONG only alerts are on already."
+    await record(c, "strong_alerts_only", None, f"STRONG only alerts switched on: {reason}",
+                 {"strong_only": False}, {"strong_only": True})  # fmt: skip
+    return f"STRONG only alerts are on (change #{c.change}); other ideas stay in the app."
+
+
 async def research_notes(c: Ctx, a: dict[str, Any]) -> str:
     """The nightly research session (engine/analysis/research.py): last night's ideas, tested."""
     from engine.analysis import research
@@ -1046,7 +1067,14 @@ async def propose(c: Ctx, a: dict[str, Any]) -> str:
             return "Self-improvement is on already."
         pid = await evolve.propose_on(c.pool, c.bus, why)
         return f"Card #{pid} is waiting for the owner." if pid else "That card is waiting already."
-    return "Unknown kind: risk_limits, plan_off or self_improve."
+    if kind == "all_alerts":
+        from engine.common import alertroute
+
+        if not await alertroute.enabled(c.pool):
+            return "Every trade idea goes to the phone already."
+        pid = await alertroute.propose_off(c.pool, c.bus, why)
+        return f"Card #{pid} is waiting for the owner." if pid else "That card is waiting already."
+    return "Unknown kind: risk_limits, plan_off, self_improve or all_alerts."
 
 
 async def suggest_build(c: Ctx, a: dict[str, Any]) -> str:
@@ -1771,6 +1799,10 @@ TOOLS: tuple[Tool, ...] = (
          " switch): on or off, the exit change each paper bot is testing on new trades, what was"
          " kept, dropped or taken back, and the rules it cannot change.",
          _obj(), self_improvement),
+    Tool("phone_alerts", "read", "Which trade ideas reach the owner's phone and Mattermost: STRONG"
+         " only (the default) or all, how many ideas of each kind stayed in the app in 7 days, and"
+         " the last STRONG that was sent. Use it for 'why did I get no alert'.",
+         _obj(), phone_alerts),
     Tool("strong_signals", "read", "STRONG and calm-month signals of a symbol, as the chart's"
          " Strong layer shows them: BUY / SELL / WAIT now, entry, stop, exit and result of each,"
          " and whether the last 28 days were calmer than usual (the calm-month paper bot,"
@@ -1971,10 +2003,12 @@ TOOLS: tuple[Tool, ...] = (
               ["id", "reason"]), paper_undo),
     Tool("propose", "propose", "Ask the OWNER for what only they may do: risk_limits (a looser"
          " guard value), plan_off (trail or part profit off for a position), self_improve (switch"
-         " the paper-only self-improvement engine on). Puts a card on"
+         " the paper-only self-improvement engine on), all_alerts (send every trade idea to the"
+         " phone again, not only STRONG). Puts a card on"
          " their screen and in Mattermost; they approve with a code or reject. Changes nothing by"
          " itself.",
-         _obj({"kind": {"type": "string", "enum": ["risk_limits", "plan_off", "self_improve"]},
+         _obj({"kind": {"type": "string", "enum": ["risk_limits", "plan_off", "self_improve",
+                                                   "all_alerts"]},
                "symbol": SYM, "why": {"type": "string"}, "evidence": {"type": "string"},
                "changes": {"type": "object", "description": "risk_limits: guard -> new value"
                            f" ({', '.join(GUARD_KEYS)})"},
@@ -2045,6 +2079,11 @@ TOOLS: tuple[Tool, ...] = (
          " go back to their own exits, a running test stops. Logged with an undo. Switching it on"
          " is the owner's (propose, kind self_improve).",
          _obj({"reason": {"type": "string"}}, ["reason"]), pause_self_improvement),
+    Tool("strong_alerts_only", "safe", "Send only STRONG buys and sells to the phone and"
+         " Mattermost; the other trade ideas stay in the app and are still graded. Fills, stops,"
+         " risk and price alerts always go out. Logged with an undo. Sending every idea again is"
+         " the owner's (propose, kind all_alerts).",
+         _obj({"reason": {"type": "string"}}, ["reason"]), strong_alerts_only),
     Tool("doubt_alert_kind", "safe", "Make one alert kind's BUY / SELL calls say WAIT (e.g."
          " signal.reversal, or signal.reversal:XAUTUSD for one symbol, when alert_learning shows"
          " it loses). Less risk; logged"

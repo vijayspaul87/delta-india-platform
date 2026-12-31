@@ -12,7 +12,7 @@ from typing import Any
 import asyncpg
 import httpx
 
-from engine.common import alertchart, jsonx, signaltext
+from engine.common import alertchart, alertroute, jsonx, signaltext
 from engine.common.bus import RedisBus
 from engine.common.config import Settings
 from engine.common.mmformat import alert_message
@@ -149,7 +149,9 @@ class WebPush:
             keys = sub["keys"] if isinstance(sub["keys"], dict) else jsonx.loads(sub["keys"])
             info = {"endpoint": sub["endpoint"], "keys": keys}
             try:
-                await asyncio.to_thread(self._push, info, payload, a.severity)
+                # a STRONG buy or sell wakes a sleeping phone like a critical alert does
+                urgency = "critical" if a.kind in alertroute.STRONG else a.severity
+                await asyncio.to_thread(self._push, info, payload, urgency)
                 ok += 1
             except Exception as e:  # pywebpush.WebPushException carries .response
                 status = getattr(getattr(e, "response", None), "status_code", None)

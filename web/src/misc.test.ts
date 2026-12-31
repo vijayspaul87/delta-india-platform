@@ -239,6 +239,18 @@ describe("urgent pop-ups", () => {
     expect(toUrgent(info, 0, "all")?.title).toBe("SETUP short BTCUSD");
     expect(toUrgent(ev("kill.manual", { severity: "critical", title: "KILL" }), 0, "critical")?.critical).toBe(true);
   });
+  it("STRONG only: weaker ideas and WAITs do not interrupt, everything else does", () => {
+    const pop = (kind: string, d: Record<string, unknown>, only = true) => toUrgent(ev(kind, { title: "t", ...d }), 0, "all", only);
+    expect(pop("signal.strong", { verdict: { call: "BUY" } })?.title).toBe("t");
+    expect(toUrgent(ev("signal.strong", { title: "t", verdict: { call: "BUY" } }), 0, "critical", true)?.title).toBe("t");
+    expect(pop("signal.strong", { verdict: { call: "WAIT" } })).toBeNull();
+    for (const k of ["setup", "signal.ob", "signal.confluence", "signal.claude", "signal.result"]) {
+      expect(pop(k, {})).toBeNull();
+      expect(pop(k, {}, false)?.title).toBe("t");
+    }
+    expect(pop("kill.auto", { severity: "critical" })?.critical).toBe(true);
+    expect(pop("bot.close", {})?.title).toBe("t");
+  });
   it("pops economic calendar and BTC move alerts", () => {
     const c = toUrgent(ev("econ.event", { severity: "important", title: "US CPI m/m in 5 min", events: "CPI m/m: forecast 0.3%", note: "Spreads widen." }));
     expect(c?.title).toBe("US CPI m/m in 5 min");

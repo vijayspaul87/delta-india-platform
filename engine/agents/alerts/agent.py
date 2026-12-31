@@ -31,7 +31,7 @@ from engine.agents.alerts.channels import Alert
 from engine.agents.alerts.pnlticker import Ticker
 from engine.agents.alerts.summary import build_summary
 from engine.agents.alerts.weekly import build_weekly
-from engine.common import hoststats, jsonx, signaltext
+from engine.common import alertroute, hoststats, jsonx, signaltext
 from engine.common.bus import RedisBus
 from engine.common.trading.limits import LimitStore
 from engine.common.trading.pricealerts import check_price_alerts
@@ -482,9 +482,12 @@ class AlertAgent:
         self._recent[key] = now
         alert = Alert(sev, kind, title, body, payload)
         results: dict[str, str] = {}
-        sent = await asyncio.gather(*(ch.send(alert) for _, ch in self.routes[sev]),
+        routes = self.routes[sev]
+        if await self._kept(kind, payload):  # a weaker trade idea: in the app only
+            routes, results = [], dict(alertroute.KEPT)
+        sent = await asyncio.gather(*(ch.send(alert) for _, ch in routes),
                                     return_exceptions=True)  # fmt: skip
-        for (name, _), res in zip(self.routes[sev], sent, strict=True):
+        for (name, _), res in zip(routes, sent, strict=True):
             results[name] = res if isinstance(res, str) else f"error: {type(res).__name__}"
         if any(r == "sent" or r.startswith("sent ") for r in results.values()):
             self.stats["sent"] += 1
@@ -502,6 +505,14 @@ class AlertAgent:
         )
         log.info("alert", extra={"severity": sev, "kind": kind, "channels": results})
         return results
+
+    async def _kept(self, kind: str, payload: dict[str, Any]) -> bool:
+        """STRONG only alerts (alertroute.py); when it cannot tell, the alert goes out."""
+        try:
+            return await alertroute.kept(self.pool, kind, payload)
+        except Exception:
+            log.exception("strong-only check failed; sending", extra={"kind": kind})
+            return False
 
     async def price_alerts(self) -> None:
         """Price alerts set on the chart: one notification each when the mark crosses it."""

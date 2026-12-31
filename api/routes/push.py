@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, HttpUrl
 
 from api.deps import Ctx, ctx
-from engine.common import jsonx
+from engine.common import alertroute, jsonx
 from engine.common.trading.streams import ALERTS
 
 router = APIRouter(prefix="/push", tags=["alerts"])
@@ -38,6 +38,25 @@ async def vapid_public_key(c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B0
     if not key:
         raise HTTPException(404, {"error": "web_push_not_configured"})
     return {"key": key}
+
+
+class RouteBody(BaseModel):
+    strong_only: bool
+
+
+@router.get("/route")
+async def alert_route(c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
+    """Which trade ideas leave the app: STRONG only, or all of them."""
+    return await alertroute.board(c.st.pool)
+
+
+@router.put("/route")
+async def set_alert_route(body: RouteBody, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
+    """Notifications only, no trade changes: no step-up."""
+    if await alertroute.switch(c.st.pool, body.strong_only, c.actor):
+        await c.audit("alerts.route", "phone", before={"strong_only": not body.strong_only},
+                      after={"strong_only": body.strong_only})  # fmt: skip
+    return await alertroute.board(c.st.pool)
 
 
 @router.post("/subscribe")

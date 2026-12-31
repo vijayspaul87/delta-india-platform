@@ -49,7 +49,8 @@ export interface JProposal {
     | "plan_off"
     | "strategy_params"
     | "alert_trust"
-    | "self_improve";
+    | "self_improve"
+    | "all_alerts";
   symbol: string;
   title: string;
   why: string;

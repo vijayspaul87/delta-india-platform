@@ -570,3 +570,71 @@ def test_a_locked_phone_gets_the_pnl_at_high_urgency(monkeypatch):
     monkeypatch.setattr(pywebpush, "webpush", lambda **k: got.update(k))
     WebPush(Settings(), None)._push({}, "{}", "pnl", 300)  # type: ignore[arg-type]
     assert got["headers"] == {"Urgency": "high"} and got["ttl"] == 300
+
+
+async def test_strong_only_keeps_weaker_ideas_in_the_app(pg_pool, bus):
+    """The owner's phone and Mattermost: STRONG buys and sells, their results, and every safety
+    alert. The rest is logged in the app; switched off, everything goes out again."""
+    from engine.common import alertroute
+
+    agent, ch = make(pg_pool, bus)
+
+    async def send(kind, **d):
+        n = len(ch["mattermost"].got)
+        await agent.handle("alerts", kind, {"severity": "important", "symbol": "BTCUSD", **d})
+        return len(ch["mattermost"].got) > n
+
+    idea = {"side": "buy", "entry": 48862.5, "stop": 47900}
+    assert await send("signal.strong", id="s1", agent="1", verdict={"call": "BUY"}, **idea)
+    assert await send("signal.calm", id="c1", agent="2", verdict={"call": "BUY"}, **idea)
+    assert [a.kind for a in ch["webpush"].got] == ["signal.strong", "signal.calm"]
+    assert not await send("signal.strong", id="s2", agent="3", verdict={"call": "WAIT"}, **idea)
+    for i, kind in enumerate(("signal.confluence", "signal.claude", "signal.ob", "signal.zone")):
+        assert not await send(kind, id=f"x{i}", agent=kind, verdict={"call": "BUY"}, **idea)
+    assert not await send("setup", agent="setup:1", title="READY long BTCUSD",
+                          setup={"symbol": "BTCUSD", "side": "buy", "status": "ready"})  # fmt: skip
+    # a result goes where its own alert went
+    assert await send("signal.result", id="result:signal.strong:s1", agent="r1", title="passed")
+    assert not await send("signal.result", id="result:signal.strong:s2", agent="r2", title="x")
+    assert not await send("signal.result", id="result:signal.strong:gone", agent="r3", title="x")
+    assert not await send("signal.result", id="result:signal.ob:x2", agent="r4", title="x")
+    # never held: safety, trades, prices, news
+    for kind in ("kill.auto", "bot.close", "price_alert", "econ.event", "btc.move", "feed.down"):
+        assert await send(kind, agent=kind, title="t"), kind
+    b = await alertroute.board(pg_pool)
+    assert b["strong_only"] and {k["kind"]: k["n"] for k in b["kept"]} == {
+        "signal.strong": 1, "signal.confluence": 1, "signal.claude": 1, "signal.ob": 1,
+        "signal.zone": 1, "setup": 1}  # fmt: skip
+    assert "BTC" in b["last_strong"]["title"] and "ON" in alertroute.text(b)
+    row = await pg_pool.fetchval("SELECT channels FROM alert_log WHERE kind = 'setup'")
+    assert jsonx.loads(row) == alertroute.KEPT
+    # a database problem never swallows an alert
+    pool, agent.pool = agent.pool, None
+    assert await agent._kept("signal.ob", {}) is False
+    agent.pool = pool
+    assert await alertroute.switch(pg_pool, False, "user:x")
+    assert not await alertroute.switch(pg_pool, False, "user:x")
+    assert await send("signal.ob", id="y", agent="late", verdict={"call": "BUY"}, **idea)
+
+
+async def test_jarvis_strong_only(pg_pool, bus):
+    """Jarvis sees it, may switch it on (undo), and only asks to switch it off."""
+    from engine.common import alertroute
+    from engine.jarvis import changes
+    from engine.jarvis import tools as T
+
+    c = T.Ctx(pool=pg_pool, bus=bus)
+    why = {"reason": "the weaker ideas keep losing"}
+    assert "ON" in (await T.run_tool(c, "phone_alerts", {}))[1]
+    assert "on already" in (await T.run_tool(c, "strong_alerts_only", why))[1]
+    ask = {"kind": "all_alerts", "why": "the owner wants every idea"}
+    assert "waiting for the owner" in (await T.run_tool(c, "propose", ask))[1]
+    assert await alertroute.enabled(pg_pool)  # a card changes nothing
+    await alertroute.switch(pg_pool, False, "user:x")
+    assert "already" in (await T.run_tool(c, "propose", ask))[1]
+    assert "are on" in (await T.run_tool(c, "strong_alerts_only", why))[1]
+    cid = await pg_pool.fetchval("SELECT max(id) FROM jarvis_changes")
+    assert await changes.adds_risk(pg_pool, await pg_pool.fetchrow(
+        "SELECT * FROM jarvis_changes WHERE id = $1", cid)) is None  # fmt: skip
+    assert (await changes.undo(pg_pool, cid, "user:x"))[0]
+    assert not await alertroute.enabled(pg_pool)

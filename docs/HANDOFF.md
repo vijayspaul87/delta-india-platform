@@ -57,6 +57,8 @@ Jarvis's own book stays paper until the owner turns it live.
 - STRONG, calm month (2026-12-28, engine/analysis/calm.py, `conviction_calm`, docs/strategies/calm_month.md): paper;
   judge at 30+ closed trades beside `conviction_4h`. Don't tune its window. Chart: "Strong" layer. Alert wording:
   engine/common/signaltext.py (a new signal kind needs a name there; a test checks).
+- STRONG only alerts (2026-12-31, engine/common/alertroute.py, migration 0091), on by default: no setup or weaker idea reaches
+  the phone or Mattermost; "no alerts" is therefore normal between STRONG ones. Switch: Settings > Alerts.
 - STRONG needs 4h AND 1h (2026-12-28, `needs_1h`); else a WAIT. The 1h alone or as the base trend was tested and is worse:
   docs/strategies/strong_4h.md sections 4-5, do not re-test on the same prices.
 - Exit scoreboard (2026-12-27, engine/analysis/scoreboard.py): shows, never decides. Don't let evolve.py use it.

@@ -205,6 +205,10 @@ class Strategy:
   closes is at or below its one-year median; not known (under 90 days of it) = no trade. STRONG's exits, never tuned
   by the self-improvement engine. The reviewer agent downloads the hourly history once a day (public prices). Alert
   `signal.calm` only when an earlier STRONG runs and this bot is free; otherwise the STRONG alert says "calm month".
+- **STRONG only alerts** (`engine/common/alertroute.py`, table `alert_route`, `GET/PUT /push/route`, migration 0091;
+  owner, 2026-12-31), ON by default: the Alert agent sends `signal.strong` / `signal.calm` that say BUY or SELL, and
+  their results; every other `setup` / `signal.*` is only logged (`alert_log.channels` = `{app: skipped ...}`), graded and
+  learned from as before. No other kind is ever held, and an alert goes out when the check fails.
 - **STRONG on the chart** (`engine/analysis/strongsignals.py`, `GET /market/strong-signals`): both strategies' signals
   with entry, stop, exit, result and BUY / SELL / WAIT now. Jarvis: `strong_signals` (read).
 - **Reversal patterns on the chart** (`engine/analysis/chartpatterns.py`, `GET /market/patterns`): information only, no

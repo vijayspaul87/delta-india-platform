@@ -25,6 +25,7 @@ def test_tools_only_read_take_risk_away_tune_paper_trade_own_book_or_ask():
         "tighten_my_guards",
         "pause_strategy",
         "pause_self_improvement",
+        "strong_alerts_only",
         "doubt_alert_kind",
     }  # backtest_all only reads candles (lab.py)
     # doubting an alert kind only ever makes its calls WAIT; trusting again is the owner's card,
@@ -310,6 +311,8 @@ def test_signal_records_are_free_brain_rules():
         ("show me the conviction board", "conviction_board"),
         ("what did the alerts learn", "alert_learning"),
         ("is self improvement on", "self_improvement"),
+        ("are only strong alerts on", "phone_alerts"),
+        ("no alerts today", "phone_alerts"),
         ("show the scoreboard", "exit_scoreboard"),
         ("which exit is ahead", "exit_scoreboard"),
         ("how are the bots improving themselves", "self_improvement"),

@@ -116,3 +116,21 @@ async def test_self_improvement_switch(api):
     assert (await api.c.get("/review/evolve")).json()["on"] is True
     after = await api.pool.fetch("SELECT name, state, params, paper_params FROM strategies")
     assert before == after  # no strategy setting, live or paper, is touched
+
+
+async def test_strong_only_alerts_switch(api):
+    assert (await api.c.get("/push/route")).status_code == 401
+    await api.create_user()
+    await api.login()
+    r = (await api.c.get("/push/route")).json()
+    assert r["strong_only"] is True and r["kept"] == [] and r["last_strong"] is None
+    from engine.common import alertroute
+
+    pid = await alertroute.propose_off(api.pool, None, "the owner wants every idea again")
+    assert (await api.req("POST", f"/jarvis/proposals/{pid}/approve")).status_code == 200
+    assert (await api.c.get("/push/route")).json()["strong_only"] is False
+    for _ in range(2):
+        r = await api.req("PUT", "/push/route", json={"strong_only": True})
+        assert r.json()["strong_only"] is True
+    n = await api.pool.fetchval("SELECT count(*) FROM audit_log WHERE action = 'alerts.route'")
+    assert n == 1

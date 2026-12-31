@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { isStrong, isWeakerIdea, type AlertRoute } from "../alertRoute";
+import { useQuery } from "../hooks";
 import { live, type LiveEvent } from "../stream";
 import { loadPrefs, play, type PopupLevel } from "../sounds";
 import { safeLink } from "./MarketNews";
@@ -41,12 +43,15 @@ export function toUrgent(
   e: LiveEvent,
   now = Date.now(),
   level: PopupLevel = "critical",
+  strongOnly = false,
 ): Urgent | null {
   if (e.stream !== "alerts") return null;
   const d = e.data;
+  if (strongOnly && isWeakerIdea(e.kind, d)) return null;
   const critical =
     d.severity === "critical" ||
     (e.kind === "news.major" && d.critical === true) ||
+    isStrong(e.kind, d) ||
     POP_KINDS.includes(e.kind);
   const wanted =
     critical ||
@@ -99,11 +104,13 @@ export function toUrgent(
 /** Pop-ups for urgent things (critical alerts, critical news); they stay until dismissed. */
 export function UrgentPopups() {
   const [items, setItems] = useState<Urgent[]>([]);
+  const route = useQuery<AlertRoute>("/push/route", { pollMs: 300_000 });
+  const strongOnly = route.data?.strong_only ?? true;
   useEffect(
     () =>
       live.onEvent((e) => {
         const prefs = loadPrefs();
-        const u = toUrgent(e, Date.now(), prefs.popups);
+        const u = toUrgent(e, Date.now(), prefs.popups, strongOnly);
         if (!u) return;
         setItems((xs) => [u, ...xs].slice(0, MAX));
         if (!ORDER_SOUNDED.includes(u.kind))
@@ -115,7 +122,7 @@ export function UrgentPopups() {
             AUTO_HIDE_MS,
           );
       }),
-    [],
+    [strongOnly],
   );
   if (!items.length) return null;
   return (

@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Added
+- **STRONG only alerts** (your choice, on from the start). Your phone and Mattermost now get only the STRONG buys and sells and
+  how those ended. Pullback setups, OB zones, confluence, Claude's signal, other weaker ideas and a STRONG that says WAIT stay
+  in the app (Settings > Alerts, Bot > Ideas) and are graded and learned from as before; they no longer pop up in the app
+  either. Fills, stops, bot trades, the kill switch, risk, price, news and server alerts always go out. A STRONG alert is
+  sent to the phone at high urgency, so a sleeping phone gets it at once. The switch is in Settings > Alerts, with what
+  was kept back in 7 days. Jarvis: `phone_alerts` (read), `strong_alerts_only` (safe, undo), an `all_alerts` card to send
+  everything again. Migration 0091.
+
 ### Changed
 - **7m everywhere, 3m nowhere** (your choice). OB zones and the pullback setup alerts now time their entries on 7m candles, and
   3m is gone from the charts, the Strategies page and Jarvis. A chart panel saved on 3m opens on 7m. Your saved settings
