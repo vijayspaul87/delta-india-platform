@@ -1284,6 +1284,13 @@ async def trade_box(c: Ctx, a: dict[str, Any]) -> str:
     return tradebox.text(sym, await tradebox.box(c.pool, sym))
 
 
+async def confirm_test(c: Ctx, a: dict[str, Any]) -> str:
+    """The paper test that waits for 7m candles (engine/analysis/confirm.py). Read-only."""
+    from engine.analysis import confirm
+
+    return confirm.text(await confirm.board(c.pool, _sym(a)))
+
+
 async def macd(c: Ctx, a: dict[str, Any]) -> str:
     """The chart's MACD pane as words, on closed candles."""
     from engine.analysis import macd as mc
@@ -1909,6 +1916,10 @@ TOOLS: tuple[Tool, ...] = (
          " and points, whether the 4h trend has turned against it, and its second"
          " chance to enter for who missed it, or none. Information only.",
          _obj({"symbol": SYM}), trade_box),
+    Tool("confirm_test", "read", "The confirmation test: STRONG signals that wait for closed 7m"
+         " candles to agree (watching, confirmed or cancelled), and its paper results beside"
+         " STRONG's. Paper only; the owner sets the RSI level and candle limit on the chart.",
+         _obj({"symbol": SYM}), confirm_test),
     Tool("macd", "read", "MACD (12, 26, 9) as the chart's MACD pane shows it: over or under its"
          " signal line, growing or fading, over or under zero, the last cross. Without a"
          " resolution: 15m, 1h and 4h. Its crosses lost money after fees on old prices"

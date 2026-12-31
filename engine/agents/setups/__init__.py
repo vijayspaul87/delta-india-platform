@@ -29,6 +29,7 @@ from engine.agents.setups.monitor import TradeMonitor
 from engine.analysis import (
     alertlearn,
     challenge,
+    confirm,
     evolve,
     ideadesk,
     ideareplay,
@@ -645,6 +646,11 @@ class SetupsAgent:
             except Exception:
                 self.stats["errors"] += 1
                 log.exception("conviction paper check failed")
+            try:  # the confirmation test: paper only, its own tables
+                await confirm.check(self.pool)
+            except Exception:
+                self.stats["errors"] += 1
+                log.exception("confirmation test failed")
             try:
                 await self.calm_paper()
             except Exception:

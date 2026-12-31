@@ -2387,3 +2387,27 @@ test("dashboard: the missed ideas card, and its link to the whole table", async 
   await expect(page.getByTestId("missed-ideas")).toBeVisible();
   errs.check();
 });
+
+test("the confirmation test: its settings are saved, its line is on the chart", async ({ page }) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await page.setViewportSize({ width: 1400, height: 860 });
+  await page.route("**/market/confirm?**", async (r) => {
+    const j = await (await r.fetch()).json();
+    const w = { side: "buy", state: "watch", time: 1, price: 50000, stop: 49700, seen: 12, candles: 30, entry: null, new_stop: null, r: null, note: "" };
+    await r.fulfill({ json: { ...j, watch: w } });
+  });
+  await page.goto("/app/chart/BTCUSD?res=7m");
+  await expect(page.getByTestId("confirm-line")).toHaveText("🧪 Test: Watching 50,000 (BUY, candle 12 of 30)");
+  await page.getByTestId("chart-rail").getByRole("button", { name: "Indicators and settings" }).click();
+  await page.getByRole("button", { name: /^Indicators \(/ }).click();
+  const form = page.getByTestId("confirm-settings");
+  await expect(form).toContainText("paper only");
+  await form.getByLabel(/Cancel after/).fill("2");
+  await expect(form.getByRole("button", { name: "Save" })).toBeDisabled();
+  await form.getByLabel(/Cancel after/).fill("60");
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect.poll(async () => (await (await page.request.get("/market/confirm")).json()).settings.candles).toBe(60);
+  await expect(form.getByRole("button", { name: "Save" })).toBeDisabled();
+  errs.check();
+});

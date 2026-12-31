@@ -85,6 +85,8 @@ import { obLines, obMarkers, type ObSignals } from "../obSignals";
 import { strongLines, strongMarkers, type StrongBoard } from "../strongSignals";
 import { TradeBoxPrimitive } from "../indicator/tradeBox";
 import { BOX_GREEN, BOX_RED, boxShape, headline, secondChance, type TradeBox } from "../tradeBox";
+import { confirmLine, type ConfirmBoard } from "../confirmTest";
+import { ConfirmSettings } from "../components/ConfirmSettings";
 import {
   patternDrawings,
   patternLines,
@@ -768,6 +770,8 @@ export function Charts({
     `/market/trade-box${qs({ symbol: sym })}`, // the line at the top needs it too
     { pollMs: 60_000 },
   );
+  const confirmq = useQuery<ConfirmBoard>(`/market/confirm${qs({ symbol: sym })}`, { pollMs: 60_000 });
+  const confirmData = confirmq.data?.symbol === sym ? confirmq.data : undefined;
   const running = boxq.data?.symbol === sym ? boxq.data.box : undefined;
   const boxData = (showBox && running) || null;
   const patq = useQuery<PatternBoard>(
@@ -2574,6 +2578,9 @@ export function Charts({
                     />{" "}
                     RSI {RSI_LEN}
                   </label>
+                  {confirmData && (
+                    <ConfirmSettings key={sym} board={confirmData} onSaved={confirmq.reload} />
+                  )}
                 </div>
               </Dropdown>
               <Dropdown
@@ -2862,6 +2869,11 @@ export function Charts({
                   {call.turned && (
                     <div className="warn" data-testid="trend-turned" title="The app keeps the trade until its stop is hit: leaving at every turn made less in tests.">
                       ⚠️ {call.turned}
+                    </div>
+                  )}
+                  {confirmLine(confirmData) && (
+                    <div className="muted" data-testid="confirm-line" title="A paper test beside the STRONG alert: it waits for closed 7m candles to agree. No alerts, no orders. Worse than STRONG on old prices.">
+                      🧪 Test: {confirmLine(confirmData)}
                     </div>
                   )}
                   {again && (

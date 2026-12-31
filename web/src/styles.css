@@ -6453,3 +6453,9 @@ header.top button.kill {
   border-radius: 10px;
   color: var(--warn);
 }
+
+/* the paper confirmation test, in the chart's Indicators menu */
+.confirm-settings { display: grid; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); max-width: 260px; }
+form.confirm-settings label { display: flex; flex-direction: row; margin: 0; text-align: left; align-items: center; justify-content: space-between; gap: 8px; }
+form.confirm-settings input { width: 72px; min-width: 72px; margin: 0; }
+.confirm-settings p { margin: 0; white-space: normal; }

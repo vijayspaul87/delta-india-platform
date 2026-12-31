@@ -12,6 +12,10 @@
   still stops the old version, so do that one with no open orders.
 
 ### Added
+- **Confirmation test (paper only).** A second signal beside STRONG: it watches a STRONG alert and says BUY or SELL only once a closed 7m
+  candle agrees (price, EMA 13/20/50/150, RSI), or cancels it. It shows as "🧪 Test: Watching ..." in the box at the top of the chart; the
+  RSI level and the candle limit are in the chart's Indicators menu. No alerts, no orders. On old prices it did worse than STRONG, so STRONG
+  stays as it is (docs/strategies/confirm_signal.md).
 - **SECOND CHANCE alert: missed a STRONG?** When a STRONG trade is still running, the 1h trend dips and comes back, you get one new BUY or
   SELL with its own stop. It goes to the phone and Mattermost only if you have no live position and no entry order waiting on that symbol;
   if you are in already, it stays in the app. Once per STRONG, graded like the others, and shown in the box at the top of the chart. On

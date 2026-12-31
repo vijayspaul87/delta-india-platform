@@ -515,6 +515,34 @@ async def strong_signals_route(
     return await strongsignals.board(c.st.pool, symbol.upper(), days)
 
 
+class ConfirmBody(BaseModel):
+    rsi: float = Field(ge=50, le=80)
+    candles: int = Field(ge=5, le=200)
+
+
+@router.get("/market/confirm")
+async def confirm_route(
+    symbol: str = Query("BTCUSD", max_length=20),
+    c: Ctx = Depends(ctx),  # noqa: B008
+) -> dict[str, Any]:
+    """The confirmation test (engine/analysis/confirm.py): paper only, beside STRONG."""
+    from engine.analysis import confirm
+
+    return await confirm.board(c.st.pool, symbol.upper())
+
+
+@router.put("/market/confirm-settings")
+async def confirm_settings_route(body: ConfirmBody, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
+    """The RSI level and candle limit of the next WATCH. Paper only: no step-up."""
+    from engine.analysis import confirm
+
+    before = await confirm.settings(c.st.pool)
+    await confirm.set_settings(c.st.pool, body.rsi, body.candles, c.actor)
+    after = await confirm.settings(c.st.pool)
+    await c.audit("confirm.settings", None, before=before, after=after)
+    return after
+
+
 @router.get("/market/trade-box")
 async def trade_box_route(
     symbol: str = Query("BTCUSD", max_length=20),

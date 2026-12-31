@@ -404,3 +404,15 @@ async def test_reversal_patterns_for_the_chart(api):
     assert (d["minutes"], p["kind"], p["side"], p["status"]) == (5, "double_top", "sell", "running")
     assert p["target"] < p["entry"] < p["level"] < p["stop"]
     assert p["record"]["n"] > 0
+
+
+async def test_confirmation_test_settings(api):
+    await api.create_user()
+    await api.login()
+    b = (await api.c.get("/market/confirm?symbol=btcusd")).json()
+    assert b["settings"] == {"rsi": 60, "candles": 30} and b["watch"] is None
+    ok = await api.req("PUT", "/market/confirm-settings", json={"rsi": 62.5, "candles": 60})
+    assert ok.status_code == 200 and ok.json() == {"rsi": 62.5, "candles": 60}
+    for bad in ({"rsi": 40, "candles": 30}, {"rsi": 60, "candles": 2}, {"rsi": 60}):
+        assert (await api.req("PUT", "/market/confirm-settings", json=bad)).status_code == 422
+    assert (await api.c.get("/market/confirm")).json()["settings"]["candles"] == 60
