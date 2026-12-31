@@ -46,7 +46,7 @@ export function deadmanStatus(
     return {
       state: "ok",
       label: "Dead-man on",
-      detail: "Delta will cancel open orders if Execution stops.",
+      detail: "Delta will cancel open orders if Execution crashes or hangs. An update or restart keeps them.",
     };
   }
   const err = typeof h.deadman_error === "string" ? h.deadman_error : "";

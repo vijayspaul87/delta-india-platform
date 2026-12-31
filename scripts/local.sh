@@ -15,7 +15,7 @@
 #                                        (does not restart the market data agent)
 #   bash scripts/local.sh trade ARGS     trading CLI, e.g.: trade place BTCUSD buy 1 --limit 49000
 #   bash scripts/local.sh kill           KILL SWITCH: cancel all orders, close all positions
-#   bash scripts/local.sh trading-down   stop the trading agents (dead-man cancels orders)
+#   bash scripts/local.sh trading-down   stop the trading agents (orders on Delta stay)
 #   bash scripts/local.sh keycheck       key/secret lengths and stray characters (never the values),
 #                                        as .env has them and as the execution container sees them
 #

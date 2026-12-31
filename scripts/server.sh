@@ -248,6 +248,8 @@ case "${1:-}" in
   down)
     "${COMPOSE[@]}" --profile trading --profile control stop risk execution reconciliation \
       strategy_runner api alerts news setups reviewer jarvis
+    echo "Orders and stop-losses that rest on Delta stay there, but nothing trails or manages them now."
+    echo "To cancel and close everything instead: bash scripts/server.sh kill"
     ;;
   add-user)
     [[ -n "${2:-}" ]] || { echo "usage: server.sh add-user NAME"; exit 1; }

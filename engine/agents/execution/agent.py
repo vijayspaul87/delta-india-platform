@@ -8,6 +8,8 @@
 - Dead-man switches:
     exchange  Delta heartbeat (cancel_orders when not acknowledged within the TTL). Acks stop
               if this agent hangs, crashes, loses the network, or loses the Redis bus.
+              A planned stop (update, restart) switches it off first, so resting orders and
+              stop-losses stay on Delta; the next start switches it on again.
     local     if the bus is unreachable for `local_deadman_s`, cancel all orders via REST.
 - Kill switch: cancel all orders, then close every position with reduce-only market orders.
 """
@@ -48,6 +50,7 @@ from engine.common.trading.state import upsert_order
 from engine.common.trading.streams import ALERTS, APPROVED, CONTROL, EXECUTION_GROUP, OUTCOMES
 
 KILL_POLL_S = 10.0  # how often the database is asked whether a flatten is wanted
+STOP_WAIT_S = 5.0  # a planned stop: longest wait for the last heartbeat, then for Delta
 BUS_PING_S = 3.0  # how often the bus is asked "are you there" (the local dead-man's clock)
 
 log = logging.getLogger(__name__)
@@ -121,6 +124,7 @@ class ExecutionAgent:
         self._stop = asyncio.Event()
         self._bus_ok_at = time.monotonic()
         self._local_deadman_fired = False
+        self._flatten_wanted = False  # as last read from the kill switch
         self.deadman_registered = False
         self.deadman_error: str | None = None  # last registration failure, for the UI
         self.last_heartbeat_ack: float | None = None
@@ -141,9 +145,9 @@ class ExecutionAgent:
         await self.recover()
         await self._kill_poll()  # a flatten asked for while we were down
 
+        beat = asyncio.create_task(self._heartbeat_loop(), name="exec_heartbeat")
         tasks = [
             asyncio.create_task(self._consume(), name="exec_consume"),
-            asyncio.create_task(self._heartbeat_loop(), name="exec_heartbeat"),
             asyncio.create_task(self._every(1.0, self._local_deadman_check)),
             asyncio.create_task(self._every(BUS_PING_S, self._bus_ping)),
             asyncio.create_task(self._every(KILL_POLL_S, self._kill_poll)),
@@ -156,9 +160,47 @@ class ExecutionAgent:
         for t in tasks:
             t.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
-        # The exchange heartbeat is deliberately NOT disabled here: once acks stop, Delta
-        # cancels open orders after the TTL. Nothing should rest on the book unattended.
-        log.info("execution agent stopped; dead-man will cancel open orders after TTL")
+        # the heartbeat ends by itself: an ack cut off half-way could still reach Delta after
+        # the switch-off below and start the timer again
+        await asyncio.wait([beat], timeout=STOP_WAIT_S)
+        beat.cancel()
+        await asyncio.gather(beat, return_exceptions=True)
+        await self.pause_deadman()
+        log.info("execution agent stopped")
+
+    async def pause_deadman(self) -> bool:
+        """A planned stop must not cost the owner a stop-loss: ttl 0 disables Delta's timer
+        (docs: Deadman Switch), so resting orders stay. A crash never gets here: then Delta
+        cancels them after the TTL. Left on when the bus is lost or a kill is not finished."""
+        if not self.deadman_registered:
+            return False
+        try:
+            st = await asyncio.wait_for(get_kill_state(self.pool), timeout=2.0)
+            self._flatten_wanted = st.active and st.flatten_wanted
+        except Exception:  # the database stops too: what was read last counts
+            log.warning("kill switch not readable while stopping", exc_info=True)
+        lost = time.monotonic() - self._bus_ok_at >= self.local_deadman_s
+        if self._flatten_wanted or self._local_deadman_fired or lost:
+            log.warning("stopping with the dead-man ON", extra={"kill": self._flatten_wanted})
+            return False
+        error = ""
+        for _ in range(3):
+            try:
+                await asyncio.wait_for(
+                    self.rest.ack_heartbeat(self.heartbeat_id, 0), timeout=STOP_WAIT_S
+                )
+                log.info("exchange dead-man off for a planned stop; open orders stay")
+                return True
+            except Exception as e:
+                error = str(e)[:300] or type(e).__name__
+                log.warning("could not switch the dead-man off", exc_info=True)
+                await asyncio.sleep(0.5)
+        await self._alert("deadman.pause_failed", {
+            "error": error, "ttl_s": self.heartbeat_ttl_ms // 1000,
+            "body": "Execution stopped but Delta's timer is still on: if it is not back within"
+            f" {self.heartbeat_ttl_ms // 1000} s, Delta cancels all open orders, stop-losses too."
+            " Check your stops on Delta."})  # fmt: skip
+        return False
 
     async def recover(self) -> None:
         """Intents left in `submitting` by a crash: we cannot know whether the request went
@@ -499,7 +541,8 @@ class ExecutionAgent:
         """Flatten when the kill switch asks for it and it is not done yet. Read from the
         database, so it happens (and is retried until flat) even if the bus message is lost."""
         st = await get_kill_state(self.pool)
-        if st.active and st.flatten_wanted:
+        self._flatten_wanted = st.active and st.flatten_wanted
+        if self._flatten_wanted:
             await self.kill(st.reason or "kill switch", wanted_only=True)
 
     async def kill(self, reason: str, *, wanted_only: bool = False) -> dict[str, Any] | None:

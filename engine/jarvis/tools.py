@@ -793,6 +793,13 @@ async def health(c: Ctx, a: dict[str, Any]) -> str:
         for name in AGENTS:
             h = await c.bus.health(name)
             out.append(f"- {name}: {'running' if h else 'NOT REPORTING'}")
+            if name == "execution" and h:
+                out.append(
+                    "  Delta's dead-man timer is on: a crash cancels open orders after its time,"
+                    " a planned update or restart keeps them, stop-losses included"
+                    if h.get("deadman_registered")
+                    else f"  Delta's dead-man timer is NOT on: {h.get('deadman_error') or '?'}"
+                )
     return "\n".join(out)
 
 

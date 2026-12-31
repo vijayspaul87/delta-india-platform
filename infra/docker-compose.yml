@@ -119,6 +119,7 @@ services:
     <<: *engine
     profiles: [trading]
     command: ["python", "-m", "engine.agents.execution"]
+    stop_grace_period: 40s        # time to switch Delta's dead-man off, so orders stay
     environment:
       <<: *engine-env
       AGENT_ROLE: execution       # the ONLY service that receives the trade key

@@ -1,6 +1,7 @@
 """Execution agent against the fake exchange + real Postgres/Redis (PLAN.md §12 Phase 3)."""
 
 import asyncio
+import time
 import uuid
 
 import pytest
@@ -311,6 +312,83 @@ async def test_run_loop_consumes_approved_and_kill(pg_pool, bus, exch):
     finally:
         agent.stop()
         await task
+
+
+async def ran(agent, seconds=0.3, before_stop=None):
+    """The agent runs, then stops as for an update (SIGTERM)."""
+    task = asyncio.create_task(agent.run())
+    await asyncio.sleep(seconds)
+    if before_stop:
+        await before_stop()
+    agent.stop()
+    await asyncio.wait_for(task, 20)
+
+
+async def test_a_restart_keeps_the_orders_and_arms_the_deadman_again(pg_pool, bus, exch):
+    fake, client = exch
+    fake.external_order("BTCUSD", "buy", 1, "49000")
+    await ran(make_agent(pg_pool, bus, client, heartbeat_ttl_ms=600))
+    assert fake.heartbeat_expires_at is None
+    assert not fake.check_heartbeat(time.monotonic() + 3600)  # a long update: nothing fires
+    assert fake.open_orders()
+    armed = []
+
+    async def look():
+        armed.append(fake.heartbeat_expires_at)
+
+    await ran(make_agent(pg_pool, bus, client, heartbeat_ttl_ms=600), before_stop=look)
+    assert armed[0] is not None and fake.open_orders()
+
+
+async def test_a_last_ack_never_arrives_after_the_switch_off(pg_pool, bus, exch):
+    fake, client = exch
+    agent = make_agent(pg_pool, bus, client, heartbeat_ttl_ms=300)
+    real, sent = client.ack_heartbeat, []
+
+    async def slow(hid, ttl):
+        await asyncio.sleep(0.1)
+        r = await real(hid, ttl)
+        sent.append(ttl)
+        return r
+
+    client.ack_heartbeat = slow
+    await ran(agent, 0.45)
+    assert sent[-1] == 0 and len(sent) > 2 and fake.heartbeat_expires_at is None
+
+
+async def test_the_deadman_stays_on_when_it_must(pg_pool, bus, exch):
+    fake, client = exch
+    agent = make_agent(pg_pool, bus, client)
+    await agent.register_deadman()
+    # a kill switch that still has to flatten
+    await set_kill_state(pg_pool, True, actor="t", reason="test", flatten=True)
+    assert not await agent.pause_deadman() and fake.heartbeat_expires_at is not None
+    await set_kill_state(pg_pool, False, actor="t", reason="test")
+    # the bus is lost
+    agent._bus_ok_at -= 3600
+    assert not await agent.pause_deadman() and fake.heartbeat_expires_at is not None
+    agent._bus_ok()
+    assert await agent.pause_deadman() and fake.heartbeat_expires_at is None
+
+
+async def test_delta_refuses_the_switch_off_and_the_owner_is_told(pg_pool, bus, exch):
+    _, client = exch
+    agent = make_agent(pg_pool, bus, client)
+    await agent.register_deadman()
+
+    async def boom(hid, ttl):
+        raise RuntimeError("Delta API error 503")
+
+    client.ack_heartbeat = boom
+    told = []
+
+    async def alert(kind, data):
+        told.append((kind, data["body"]))
+
+    agent._alert = alert
+    assert not await agent.pause_deadman()
+    ((kind, body),) = told
+    assert kind == "deadman.pause_failed" and "Check your stops" in body
 
 
 async def test_trade_key_required(pg_pool, bus):

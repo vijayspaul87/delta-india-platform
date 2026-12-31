@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Fixed
+- **An update or restart no longer touches live orders.** Until now Delta's safety timer kept running while the app restarted, and
+  after 30 seconds Delta cancelled every open order, stop-losses included. A planned stop now switches the timer off as its last
+  act, so orders and stops stay, and the start switches it on again. After a crash or a lost connection Delta still cancels
+  open orders, and an unfinished kill switch keeps the timer on. If Delta does not accept the switch-off you get a critical
+  alert to check your stops. `server.sh down` leaves orders on Delta too, and says so. The first update that brings this
+  still stops the old version, so do that one with no open orders.
+
 ### Added
 - **The trade box on the charts.** The newest STRONG or PROBABLE alert that is still running is drawn on every timeframe as on the
   Mattermost picture: green = what it can make, red = what it can lose, with entry, stop and target in price and points (before
