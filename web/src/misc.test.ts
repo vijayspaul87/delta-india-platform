@@ -239,11 +239,13 @@ describe("urgent pop-ups", () => {
     expect(toUrgent(info, 0, "all")?.title).toBe("SETUP short BTCUSD");
     expect(toUrgent(ev("kill.manual", { severity: "critical", title: "KILL" }), 0, "critical")?.critical).toBe(true);
   });
-  it("STRONG only: weaker ideas and WAITs do not interrupt, everything else does", () => {
+  it("STRONG and PROBABLE only: weaker ideas and WAITs do not interrupt, everything else does", () => {
     const pop = (kind: string, d: Record<string, unknown>, only = true) => toUrgent(ev(kind, { title: "t", ...d }), 0, "all", only);
     expect(pop("signal.strong", { verdict: { call: "BUY" } })?.title).toBe("t");
     expect(toUrgent(ev("signal.strong", { title: "t", verdict: { call: "BUY" } }), 0, "critical", true)?.title).toBe("t");
     expect(pop("signal.strong", { verdict: { call: "WAIT" } })).toBeNull();
+    expect(pop("signal.confluence", { strong: true, verdict: { call: "SELL" } })?.title).toBe("t");
+    expect(pop("signal.confluence", { strong: true, verdict: { call: "WAIT" } })).toBeNull();
     for (const k of ["setup", "signal.ob", "signal.confluence", "signal.claude", "signal.result"]) {
       expect(pop(k, {})).toBeNull();
       expect(pop(k, {}, false)?.title).toBe("t");
@@ -439,13 +441,13 @@ describe("OB ideas on the chart", () => {
     const d = { minutes: 7, trend: "down" as const, value_area: null, signals: [fr], last_bar: null };
     expect(obLines(d, true, true, fr.close_time + 60).map((l) => l.price)).toContain(45500);
   });
-  it("a retest is a bold probable BUY / SELL with its levels", () => {
+  it("a retest is a bold BUY / SELL with its levels", () => {
     const rt = { ...sig, status: "retest" as const, why: "held" };
     const [m] = obMarkers([rt], 7);
-    expect(m!.text).toBe("PROBABLE SELL 45,100 (retest)");
+    expect(m!.text).toBe("RETEST SELL 45,100");
     expect(m!.size).toBe(2);
     const d = { minutes: 7, trend: "down" as const, value_area: null, signals: [rt], last_bar: null };
-    expect(obLines(d, false, true, rt.close_time + 60)[0]!.title).toBe("PROBABLE SELL idea entry");
+    expect(obLines(d, false, true, rt.close_time + 60)[0]!.title).toBe("RETEST SELL idea entry");
   });
   it("a confluence idea: a star marker with its score, and its levels", () => {
     const cf = { ...sig, status: "confluence" as const, score: 7, max: 8 };

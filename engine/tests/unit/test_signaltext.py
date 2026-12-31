@@ -71,7 +71,10 @@ def test_the_title_is_the_call_and_a_wait_never_reads_as_a_buy_or_sell():
     levels = " at 4,500.0 · stop 4,510.0 · target 4,480.0"
     assert S.headline("signal.ob", {**p, **sell}) == "🔴 SELL Gold" + levels
     assert S.headline("signal.near", {**p, **sell}) == "🔴 SELL Gold (weak idea)" + levels
-    assert S.headline("signal.confluence", {**p, **sell, "strong": True}).startswith("🔴 STRONG")
+    assert S.headline("signal.confluence", {**p, **sell, "strong": True}) == (
+        "🔴 PROBABLE SELL Gold" + levels
+    )
+    assert S.headline("signal.confluence", {**p, **sell}) == "🔴 SELL Gold" + levels
     assert S.headline("signal.zone", p) == "🟡 WAIT · Gold: a zone broke, no trade yet"
     assert S.headline("kill.auto", p) is None
     made_up = {**p, **sell, "target_2r": 450}  # stored for a trade without a target

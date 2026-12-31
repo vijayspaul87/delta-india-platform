@@ -496,9 +496,9 @@ async def test_ob_signal_alerts_once_per_fresh_signal(api, monkeypatch):
     ]  # fmt: skip
     # the clear call first: every timeframe agrees with the BUY
     assert cc["verdict"]["call"] == "BUY" and cc["verdict"]["agree"] == 4
-    # 7/8 with an OB idea on the same side within 2 h: STRONG
+    # 7/8 with an OB idea on the same side within 2 h: PROBABLE
     assert cc["strong"] and cc["title"] == (
-        "🟢 BUY 4/4 · STRONG PROBABLE BUY BTCUSD (30m confluence 7/8): 45,000.0"
+        "🟢 BUY 4/4 · PROBABLE BUY BTCUSD (30m confluence 7/8): 45,000.0"
     )
     card = alert_message("important", "signal.confluence", cc["title"], "", cc)
     att = card["props"]["attachments"][0] if "props" in card else card["attachments"][0]

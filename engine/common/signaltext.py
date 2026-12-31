@@ -107,8 +107,11 @@ def headline(kind: str, p: dict[str, Any]) -> str | None:
         return (
             f"{ICON['WAIT']} WAIT · {name}: don't {'buy' if p.get('side') == 'buy' else 'sell'} yet"
         )
-    strong = kind in ("signal.strong", "signal.calm") or p.get("strong")
-    out = f"{ICON[do]} {'STRONG ' if strong else ''}{do} {name}"
+    # STRONG is only ever the 4h alert; the best 30m confluence ideas are PROBABLE
+    grade = "STRONG " if kind in ("signal.strong", "signal.calm") else ""
+    if kind == "signal.confluence" and p.get("strong"):
+        grade = "PROBABLE "
+    out = f"{ICON[do]} {grade}{do} {name}"
     out += " (weak idea)" if kind in WEAK else ""
     entry, stop, target = _num(p.get("entry")), _num(p.get("stop")), _num(p.get("target_2r"))
     if entry and target and no_target(entry, target):

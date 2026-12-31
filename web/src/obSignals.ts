@@ -101,14 +101,14 @@ export function obMarkers(
         text: `FALSE BREAK ${buy ? "BUY" : "SELL"} ${fmtPx(s.entry)}`,
       };
     if (s.status === "retest")
-      // a missed idea's level retested and held: a probable BUY / SELL, bold colours
+      // a missed idea's level retested and held: a BUY / SELL, bold colours
       return {
         time,
         position: buy ? "belowBar" : "aboveBar",
         shape: buy ? "arrowUp" : "arrowDown",
         color: buy ? "#15803d" : "#b91c1c",
         size: 2,
-        text: `PROBABLE ${buy ? "BUY" : "SELL"} ${fmtPx(s.entry)} (retest)`,
+        text: `RETEST ${buy ? "BUY" : "SELL"} ${fmtPx(s.entry)}`,
       };
     if (s.status === "reversal")
       // a possible 30m trend reversal (a change of character): blue, own risk
@@ -188,7 +188,7 @@ export function obLines(
   const last = ideas[ideas.length - 1]; // entry / stop / target lines: ideas and retests
   if (showOB && last && now - last.close_time <= freshS) {
     const tag =
-      (last.status === "retest" ? "PROBABLE " : "") +
+      (last.status === "retest" ? "RETEST " : "") +
       (last.side === "buy" ? "BUY" : "SELL");
     out.push(
       { price: last.entry, title: `${tag} idea entry`, color: "#2563eb" },

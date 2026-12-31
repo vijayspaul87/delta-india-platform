@@ -1,10 +1,12 @@
-"""STRONG only alerts: which trade ideas leave the app (owner, 2026-12-31; table alert_route).
+"""Only STRONG and PROBABLE alerts: which trade ideas leave the app (owner, 2026-12-31; table
+alert_route).
 
-While it is on (the default), the phone and Mattermost get only the STRONG buys and sells and how
-those ended. Every other trade idea (pullback setups, OB zones, confluence, Claude's signal, a
-STRONG that says WAIT ...) is still made, graded and learned from as before; it just stays in the
-app: Settings > Alerts and Bot > Ideas. Nothing else is touched: fills, stops, the kill switch,
-position, risk, price, news and server alerts always go out. It places and changes no trade."""
+While it is on (the default), the phone and Mattermost get only the STRONG (4h) and PROBABLE (30m
+confluence at 8 of 8, or 7 of 8 with an OB idea or a retest) buys and sells, and how those ended.
+Every other trade idea (pullback setups, OB zones, weaker confluence, Claude's signal, any WAIT) is
+still made, graded and learned from as before; it just stays in the app: Settings > Alerts and
+Bot > Ideas. Nothing else is touched: fills, stops, the kill switch, position, risk, price, news
+and server alerts always go out. It places and changes no trade."""
 
 from __future__ import annotations
 
@@ -14,11 +16,21 @@ from engine.common import signaltext
 
 STRONG = ("signal.strong", "signal.calm")
 RESULT = "signal.result"
-KEPT = {"app": "skipped: only STRONG alerts are sent"}  # alert_log.channels of a kept idea
+KEPT = {"app": "skipped: only STRONG and PROBABLE are sent"}  # alert_log.channels of a kept idea
 
 
 def is_idea(kind: str) -> bool:
     return kind == "setup" or kind.startswith("signal.")
+
+
+def probable(kind: str, payload: dict[str, Any]) -> bool:
+    """The best confluence ideas (agents/setups is_strong)."""
+    return kind == "signal.confluence" and bool(payload.get("strong"))
+
+
+def best(kind: str, payload: dict[str, Any]) -> bool:
+    """A STRONG or PROBABLE buy or sell (not one that says WAIT)."""
+    return (kind in STRONG or probable(kind, payload)) and signaltext.call(kind, payload) != "WAIT"
 
 
 def name(kind: str) -> str:
@@ -33,7 +45,7 @@ async def kept(pool: Any, kind: str, payload: dict[str, Any]) -> bool:
     """Does this alert stay in the app? A result goes where its own alert went."""
     if not is_idea(kind):
         return False  # before any query: a database problem never holds a safety alert
-    if kind in STRONG and signaltext.call(kind, payload) != "WAIT":
+    if best(kind, payload):
         return False
     if not await enabled(pool):
         return False
@@ -41,7 +53,7 @@ async def kept(pool: Any, kind: str, payload: dict[str, Any]) -> bool:
         return True
     _, _, rest = str(payload.get("id") or "").partition(":")  # result:<kind>:<alert id>
     source, _, aid = rest.partition(":")
-    return source not in STRONG or not await pool.fetchval(
+    return not await pool.fetchval(
         "SELECT 1 FROM alert_log WHERE kind = $1 AND payload->>'id' = $2"
         " AND NOT channels ? 'app' LIMIT 1",
         source, aid,
@@ -62,12 +74,12 @@ async def propose_off(pool: Any, bus: Any, why: str) -> int | None:
     from engine.analysis.tuneup import _propose
 
     return await _propose(pool, bus, "all_alerts", "alerts", {"strong_only": False},
-                          "Send every trade idea to the phone again, not only STRONG",
+                          "Send every trade idea to the phone again, not only STRONG and PROBABLE",
                           why, why)  # fmt: skip
 
 
 async def board(pool: Any) -> dict[str, Any]:
-    """The switch, what it kept in the app in 7 days, and the last STRONG that was sent."""
+    """The switch, what it kept in the app in 7 days, and the last trade alert that was sent."""
     sw = await pool.fetchrow("SELECT * FROM alert_route WHERE id = 1")
     rows = await pool.fetch(
         "SELECT kind, count(*) AS n FROM alert_log WHERE channels ? 'app' AND kind <> $1"
@@ -75,8 +87,9 @@ async def board(pool: Any) -> dict[str, Any]:
         RESULT,
     )
     last = await pool.fetchrow(
-        "SELECT ts, title FROM alert_log WHERE kind = ANY($1::text[]) AND NOT channels ? 'app'"
-        " ORDER BY id DESC LIMIT 1",
+        "SELECT ts, title FROM alert_log WHERE (kind = ANY($1::text[]) OR (kind ="
+        " 'signal.confluence' AND payload->>'strong' = 'true')) AND NOT channels ? 'app'"
+        " AND coalesce(channels->>'mattermost', '') <> 'merged' ORDER BY id DESC LIMIT 1",
         list(STRONG),
     )
     return {
@@ -84,23 +97,23 @@ async def board(pool: Any) -> dict[str, Any]:
         "changed_at": sw["changed_at"].isoformat(),
         "changed_by": sw["changed_by"],
         "kept": [{"kind": r["kind"], "name": name(r["kind"]), "n": int(r["n"])} for r in rows],
-        "last_strong": last and {"ts": last["ts"].isoformat(), "title": last["title"]},
+        "last_sent": last and {"ts": last["ts"].isoformat(), "title": last["title"]},
     }
 
 
 def text(b: dict[str, Any]) -> str:
     out = [
-        "STRONG only alerts are ON: the phone and Mattermost get only STRONG buys and sells and"
-        " how they ended. Other trade ideas stay in the app, and are still graded."
+        "Only STRONG and PROBABLE alerts: ON. The phone and Mattermost get only those buys and"
+        " sells and how they ended. Other trade ideas stay in the app, and are still graded."
         if b["strong_only"]
-        else "STRONG only alerts are OFF: every trade idea goes to Mattermost, and the important"
-        " ones to the phone."
+        else "Only STRONG and PROBABLE alerts: OFF. Every trade idea goes to Mattermost,"
+        " and the important ones to the phone."
     ]
     if b["kept"]:
         out.append("Kept in the app in 7 days: "
                    + ", ".join(f"{k['name']} {k['n']}" for k in b["kept"]) + ".")  # fmt: skip
-    last = b["last_strong"]
-    out.append(f"Last STRONG sent: {last['title']} ({last['ts'][:16].replace('T', ' ')} UTC)."
-               if last else "No STRONG alert was sent yet.")  # fmt: skip
+    last = b["last_sent"]
+    out.append(f"Last one sent: {last['title']} ({last['ts'][:16].replace('T', ' ')} UTC)."
+               if last else "None was sent yet.")  # fmt: skip
     out.append("Fills, stops, kill switch, risk, price and news alerts always go out.")
     return "\n".join(out)

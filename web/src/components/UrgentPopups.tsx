@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { isStrong, isWeakerIdea, type AlertRoute } from "../alertRoute";
+import { isBest, isWeakerIdea, type AlertRoute } from "../alertRoute";
 import { useQuery } from "../hooks";
 import { live, type LiveEvent } from "../stream";
 import { loadPrefs, play, type PopupLevel } from "../sounds";
@@ -51,7 +51,7 @@ export function toUrgent(
   const critical =
     d.severity === "critical" ||
     (e.kind === "news.major" && d.critical === true) ||
-    isStrong(e.kind, d) ||
+    isBest(e.kind, d) ||
     POP_KINDS.includes(e.kind);
   const wanted =
     critical ||

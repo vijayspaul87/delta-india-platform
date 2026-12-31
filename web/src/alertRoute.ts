@@ -4,18 +4,18 @@ export interface AlertRoute {
   changed_at: string;
   changed_by: string;
   kept: { kind: string; name: string; n: number }[];
-  last_strong: { ts: string; title: string } | null;
+  last_sent: { ts: string; title: string } | null;
 }
 
 const STRONG = ["signal.strong", "signal.calm"];
 
-/** A STRONG buy or sell (not a STRONG that says WAIT). */
-export function isStrong(kind: string, d: Record<string, unknown>): boolean {
+/** A STRONG or PROBABLE buy or sell (not one that says WAIT). */
+export function isBest(kind: string, d: Record<string, unknown>): boolean {
   const v = d.verdict as { call?: string } | undefined;
-  return STRONG.includes(kind) && v?.call !== "WAIT";
+  return (STRONG.includes(kind) || (kind === "signal.confluence" && d.strong === true)) && v?.call !== "WAIT";
 }
 
-/** Any other trade idea, or how one ended: it does not interrupt while STRONG only is on. */
+/** Any other trade idea, or how one ended: it does not interrupt while the switch is on. */
 export function isWeakerIdea(kind: string, d: Record<string, unknown>): boolean {
-  return (kind === "setup" || kind.startsWith("signal.")) && !isStrong(kind, d);
+  return (kind === "setup" || kind.startsWith("signal.")) && !isBest(kind, d);
 }

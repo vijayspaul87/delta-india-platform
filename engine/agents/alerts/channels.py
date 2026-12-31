@@ -149,8 +149,8 @@ class WebPush:
             keys = sub["keys"] if isinstance(sub["keys"], dict) else jsonx.loads(sub["keys"])
             info = {"endpoint": sub["endpoint"], "keys": keys}
             try:
-                # a STRONG buy or sell wakes a sleeping phone like a critical alert does
-                urgency = "critical" if a.kind in alertroute.STRONG else a.severity
+                # a STRONG or PROBABLE buy or sell wakes a sleeping phone like a critical alert does
+                urgency = "critical" if alertroute.best(a.kind, a.payload) else a.severity
                 await asyncio.to_thread(self._push, info, payload, urgency)
                 ok += 1
             except Exception as e:  # pywebpush.WebPushException carries .response

@@ -593,6 +593,14 @@ async def test_strong_only_keeps_weaker_ideas_in_the_app(pg_pool, bus):
         assert not await send(kind, id=f"x{i}", agent=kind, verdict={"call": "BUY"}, **idea)
     assert not await send("setup", agent="setup:1", title="READY long BTCUSD",
                           setup={"symbol": "BTCUSD", "side": "buy", "status": "ready"})  # fmt: skip
+    # PROBABLE: the best confluence ideas, unless they say WAIT
+    sell = {**idea, "side": "sell", "strong": True}
+    assert await send("signal.confluence", id="p1", agent="p1", verdict={"call": "SELL"}, **sell)
+    assert ch["webpush"].got[-1].title.startswith("🔴 PROBABLE SELL BTC")
+    assert not await send("signal.confluence", id="p2", agent="p2", verdict={"call": "WAIT"},
+                          **sell)  # fmt: skip
+    assert await send("signal.result", id="result:signal.confluence:p1", agent="r5", title="x")
+    assert not await send("signal.result", id="result:signal.confluence:p2", agent="r6", title="x")
     # a result goes where its own alert went
     assert await send("signal.result", id="result:signal.strong:s1", agent="r1", title="passed")
     assert not await send("signal.result", id="result:signal.strong:s2", agent="r2", title="x")
@@ -603,11 +611,28 @@ async def test_strong_only_keeps_weaker_ideas_in_the_app(pg_pool, bus):
         assert await send(kind, agent=kind, title="t"), kind
     b = await alertroute.board(pg_pool)
     assert b["strong_only"] and {k["kind"]: k["n"] for k in b["kept"]} == {
-        "signal.strong": 1, "signal.confluence": 1, "signal.claude": 1, "signal.ob": 1,
+        "signal.strong": 1, "signal.confluence": 2, "signal.claude": 1, "signal.ob": 1,
         "signal.zone": 1, "setup": 1}  # fmt: skip
-    assert "BTC" in b["last_strong"]["title"] and "ON" in alertroute.text(b)
+    assert "BTC" in b["last_sent"]["title"] and "ON" in alertroute.text(b)
     row = await pg_pool.fetchval("SELECT channels FROM alert_log WHERE kind = 'setup'")
     assert jsonx.loads(row) == alertroute.KEPT
+    # a weaker idea that stayed in the app never silences a PROBABLE one; one that was sent does
+    from engine.agents.setups import SetupsAgent
+
+    setups = SetupsAgent(pg_pool, bus, ["ETHUSD"], "http://x")
+    eth = {
+        "severity": "important",
+        "symbol": "ETHUSD",
+        "side": "buy",
+        "entry": 3000.0,
+        "stop": 2990,
+    }
+    await agent.handle("alerts", "signal.ob", {**eth, "id": "e1", "agent": "e1"})
+    assert await setups._said_lately("ETHUSD", "buy", 3001)
+    assert not await setups._said_lately("ETHUSD", "buy", 3001, sent=True)
+    await agent.handle("alerts", "signal.confluence", {**eth, "id": "e2", "agent": "e2",
+                                                      "strong": True})  # fmt: skip
+    assert await setups._said_lately("ETHUSD", "buy", 3001, sent=True)
     # a database problem never swallows an alert
     pool, agent.pool = agent.pool, None
     assert await agent._kept("signal.ob", {}) is False
@@ -626,13 +651,13 @@ async def test_jarvis_strong_only(pg_pool, bus):
     c = T.Ctx(pool=pg_pool, bus=bus)
     why = {"reason": "the weaker ideas keep losing"}
     assert "ON" in (await T.run_tool(c, "phone_alerts", {}))[1]
-    assert "on already" in (await T.run_tool(c, "strong_alerts_only", why))[1]
+    assert "sent already" in (await T.run_tool(c, "strong_alerts_only", why))[1]
     ask = {"kind": "all_alerts", "why": "the owner wants every idea"}
     assert "waiting for the owner" in (await T.run_tool(c, "propose", ask))[1]
     assert await alertroute.enabled(pg_pool)  # a card changes nothing
     await alertroute.switch(pg_pool, False, "user:x")
     assert "already" in (await T.run_tool(c, "propose", ask))[1]
-    assert "are on" in (await T.run_tool(c, "strong_alerts_only", why))[1]
+    assert "are sent (change" in (await T.run_tool(c, "strong_alerts_only", why))[1]
     cid = await pg_pool.fetchval("SELECT max(id) FROM jarvis_changes")
     assert await changes.adds_risk(pg_pool, await pg_pool.fetchrow(
         "SELECT * FROM jarvis_changes WHERE id = $1", cid)) is None  # fmt: skip

@@ -90,7 +90,7 @@ async def undo(pool: Any, cid: int, actor: str) -> tuple[bool, str]:
         from engine.common import alertroute
 
         if not await alertroute.switch(pool, False, actor):
-            return False, "STRONG only alerts are off already."
+            return False, "Every trade idea is sent already."
         return await _done(pool, ch, cid, actor)
     elif ch["tool"] == "position_plan":
         table, where, args = "position_plans", "symbol = $1", [sym]

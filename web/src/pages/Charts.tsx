@@ -366,7 +366,7 @@ export const REVERSAL_GUIDE: [string, string, string, string][] = [
     "down",
     "the retest of that broken high holds",
     "reversal confirmed",
-    "PROBABLE BUY ✅ (alert)",
+    "BUY idea ✅",
   ],
   [
     "down",
@@ -384,7 +384,7 @@ export const REVERSAL_GUIDE: [string, string, string, string][] = [
     "up",
     "the retest of that broken low is rejected",
     "reversal confirmed",
-    "PROBABLE SELL ✅ (alert)",
+    "SELL idea ✅",
   ],
   [
     "up",

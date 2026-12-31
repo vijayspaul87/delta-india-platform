@@ -74,8 +74,8 @@ async def setup_buttons(bus: RedisBus, s: Setup, action_url: str) -> list[dict[s
 
 
 def is_strong(s: dict[str, Any], signals: list[dict[str, Any]]) -> bool:
-    """A STRONG confluence idea: 8 of 8, or 7 of 8 with an OB idea or a retest on the same
-    side within 2 hours."""
+    """A PROBABLE buy or sell (the best confluence ideas): 8 of 8, or 7 of 8 with an OB idea or a
+    retest on the same side within 2 hours."""
     if (s.get("score") or 0) >= 8:
         return True
     if (s.get("score") or 0) < 7:
@@ -282,8 +282,9 @@ class SetupsAgent:
                 strong = conf and is_strong(s, res["signals"])
                 if conf:
                     title = (
-                        f"{'STRONG ' if strong else ''}PROBABLE {'BUY' if long else 'SELL'}"
-                        f" {sym} (30m confluence {s.get('score')}/{s.get('max')}):"
+                        f"{'PROBABLE ' if strong else ''}{'BUY' if long else 'SELL'}"
+                        f"{'' if strong else ' idea'} {sym}"
+                        f" (30m confluence {s.get('score')}/{s.get('max')}):"
                         f" {s['entry']:,.1f}"
                     )
                 elif fr:
@@ -304,7 +305,7 @@ class SetupsAgent:
                     )
                 elif retest:
                     title = (
-                        f"PROBABLE {'BUY' if long else 'SELL'} {sym}: retest held at"
+                        f"RETEST {'BUY' if long else 'SELL'} {sym}: held at"
                         f" {s['entry']:,.1f} (after the {s.get('after', 'missed idea')})"
                     )
                 elif rev:
@@ -324,7 +325,9 @@ class SetupsAgent:
                 if not brk:
                     if not lead:
                         merged = "a stronger signal on the same candle says the same"
-                    elif await self._said_lately(sym, s["side"], s["entry"]):
+                    elif await self._said_lately(
+                        sym, s["side"], s["entry"], sent=bool(strong and v and v["call"] != "WAIT")
+                    ):
                         merged = "the same call went out within the hour"
                 if merged:  # not sent again; marked so it is never sent later either
                     await self.pool.execute(
@@ -465,20 +468,23 @@ class SetupsAgent:
 
         self._tuning = asyncio.create_task(go())
 
-    async def _said_lately(self, sym: str, side: str, entry: float) -> bool:
+    async def _said_lately(self, sym: str, side: str, entry: float, sent: bool = False) -> bool:
         """A signal alert for the same symbol and side, entry within SAME_PCT, sent in the last
-        SAME_S: a new one would say the same thing again."""
+        SAME_S: a new one would say the same thing again. `sent`: only one that left the app
+        counts, so a weaker idea kept there never silences a PROBABLE (alertroute.py)."""
         return bool(
             await self.pool.fetchval(
                 "SELECT 1 FROM alert_log WHERE kind LIKE 'signal.%' AND kind <> 'signal.zone'"
                 " AND ts > now() - make_interval(secs => $4) AND payload->>'symbol' = $1"
                 " AND payload->>'side' = $2 AND coalesce(channels->>'mattermost', '') <> 'merged'"
-                " AND abs((payload->>'entry')::float8 - $3) <= $3 * $5 / 100 LIMIT 1",
+                " AND abs((payload->>'entry')::float8 - $3) <= $3 * $5 / 100"
+                " AND NOT ($6 AND channels ? 'app') LIMIT 1",
                 sym,
                 side,
                 float(entry),
                 float(SAME_S),
                 SAME_PCT,
+                sent,
             )
         )
 

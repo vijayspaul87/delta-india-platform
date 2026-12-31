@@ -46,7 +46,7 @@ IDEA_KINDS = {
 LABELS = {
     "all": "All missed ideas",
     "confluence": "Confluence",
-    "confluence_strong": "Confluence STRONG",
+    "confluence_strong": "PROBABLE (best confluence)",
     "missed_near": "Near miss",
     "missed_reversal": "Reversal",
     "missed_retest": "Retest",

@@ -72,7 +72,7 @@ def test_confluence_card_has_the_checklist() -> None:
          "note": "Confluence"}  # fmt: skip
     att = alert_message("important", "signal.confluence", "PROBABLE SELL", "", p)["attachments"][0]
     t = att["text"]
-    assert ":dart: **Probable SELL**: 7/8 agree at the LH trend line 45,778." in t
+    assert ":dart: **SELL idea**: 7/8 agree at the LH trend line 45,778." in t
     assert "1 of 2 checks · :x: RSI room (RSI 30)" in t and ":dart: entry **" in t
     assert "|" not in t  # no tables: the picture shows the levels
 

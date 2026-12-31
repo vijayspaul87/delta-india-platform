@@ -243,7 +243,7 @@ REVERSAL_GUIDE: dict[tuple[str, str], tuple[str, str]] = {
         "closed above the last lower high: the down trend may be turning up",
         "no new sells; wait for the retest of the broken high",
     ),
-    ("down", "retest"): ("the retest of the broken high held: reversal confirmed", "PROBABLE BUY"),
+    ("down", "retest"): ("the retest of the broken high held: reversal confirmed", "BUY idea"),
     ("down", "failed"): (
         "closed back below the broken high: a false break",
         "the down trend goes on: SELL",
@@ -252,7 +252,7 @@ REVERSAL_GUIDE: dict[tuple[str, str], tuple[str, str]] = {
         "closed below the last higher low: the up trend may be turning down",
         "no new buys; wait for the retest of the broken low",
     ),
-    ("up", "retest"): ("the retest of the broken low held: reversal confirmed", "PROBABLE SELL"),
+    ("up", "retest"): ("the retest of the broken low held: reversal confirmed", "SELL idea"),
     ("up", "failed"): (
         "closed back above the broken low: a false break",
         "the up trend goes on: BUY",

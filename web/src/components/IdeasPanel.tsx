@@ -46,7 +46,7 @@ type Stats = { closed: number; wins: number; total_pnl: Dec; open: number };
 /** The kinds of idea alerts: name, short label, what it is. */
 export const IDEA_TYPES = [
   ["confluence", "Confluence", "Most of the chart's indicators agree on 30m (scored out of 8, 6+ sent)"],
-  ["confluence_strong", "Confluence STRONG", "8/8, or 7/8 with an OB idea or a retest (a subset of Confluence)"],
+  ["confluence_strong", "PROBABLE", "8/8, or 7/8 with an OB idea or a retest (the best Confluence ideas; sent to your phone)"],
   ["missed_near", "Near miss", "An OB zone rejection the strategy skipped (one rule failed)"],
   ["missed_reversal", "Reversal", "A possible 30m trend reversal (change of character)"],
   ["missed_retest", "Retest", "A missed idea's level came back and held"],
@@ -100,7 +100,7 @@ export function ideaTotals(ideas: Idea[]) {
   };
 }
 
-/** The ideas shown for a filter: one type, "strong" (STRONG confluence only) or all. */
+/** The ideas shown for a filter: one type, "strong" (PROBABLE only) or all. */
 export function filterIdeas(ideas: Idea[], f: string): Idea[] {
   if (f === "all") return ideas;
   if (f === "confluence_strong")
@@ -413,7 +413,7 @@ export function IdeasPanel({
                         {i.strong && (
                           <span
                             className="conf-strong"
-                            title="STRONG: 8/8, or 7/8 with an OB idea or a retest"
+                            title="PROBABLE: 8/8, or 7/8 with an OB idea or a retest"
                           >
                             {" "}
                             ★

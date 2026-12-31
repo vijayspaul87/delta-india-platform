@@ -177,7 +177,7 @@ def test_retest_card() -> None:
          "note": "Retest confirmed"}  # fmt: skip
     att = alert_message("important", "signal.retest", "PROBABLE SELL", "", p)["attachments"][0]
     t = att["text"]
-    assert ":rotating_light: **Probable SELL**: the near miss was retested and held" in t
+    assert ":rotating_light: **RETEST SELL**: the near miss was retested and held" in t
     assert "With the 4h trend" in t and att["color"] not in ("", "#f59e0b")
 
 

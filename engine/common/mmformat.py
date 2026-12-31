@@ -403,13 +403,14 @@ def alert_message(
                 levels = f"_If you still {verb}, at your own risk:_\n{levels}"
         zone = payload.get("zone") or {}
         story = ""
-        sure = "Probable" if do != "WAIT" else "Not confirmed:"
         if kind == "signal.confluence":
             side = "BUY" if payload.get("side") == "buy" else "SELL"
             story = (
-                f":rotating_light: **STRONG probable {side}**"
+                f":rotating_light: **PROBABLE {side}**"
                 if payload.get("strong") and do != "WAIT"
-                else f":dart: **{sure} {side}**"
+                else f":dart: **{side} idea**"
+                if do != "WAIT"
+                else f":dart: **Not confirmed: {side}**"
             ) + f": {payload.get('why', '')}."
             checks = payload.get("checklist") or []
             if checks:
@@ -426,8 +427,9 @@ def alert_message(
             story = f":leftwards_arrow_with_hook: **Reversal failed**: {payload.get('why', '')}."
         elif kind == "signal.retest":
             side = "BUY" if payload.get("side") == "buy" else "SELL"
+            word = "RETEST" if do != "WAIT" else "Not confirmed:"
             story = (
-                f":rotating_light: **{sure} {side}**: the {payload.get('after', 'missed idea')}"
+                f":rotating_light: **{word} {side}**: the {payload.get('after', 'missed idea')}"
                 f" was retested and held: {payload.get('why', '')}."
             )
         elif kind == "signal.claude":

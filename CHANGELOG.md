@@ -3,10 +3,12 @@
 ## [Unreleased]
 
 ### Added
-- **STRONG only alerts** (your choice, on from the start). Your phone and Mattermost now get only the STRONG buys and sells and
-  how those ended. Pullback setups, OB zones, confluence, Claude's signal, other weaker ideas and a STRONG that says WAIT stay
-  in the app (Settings > Alerts, Bot > Ideas) and are graded and learned from as before; they no longer pop up in the app
-  either. Fills, stops, bot trades, the kill switch, risk, price, news and server alerts always go out. A STRONG alert is
+- **Only STRONG and PROBABLE alerts** (your choice, on from the start). Your phone and Mattermost now get only the STRONG (4h)
+  and PROBABLE (30m) buys and sells and how those ended. PROBABLE is the new name of "STRONG PROBABLE": confluence at 8 of 8,
+  or 7 of 8 with an OB idea or a retest, so STRONG always means the 4h alert. Retests are now called RETEST, not PROBABLE. A
+  weaker idea kept in the app no longer counts as "already said" and holds back a PROBABLE one. Pullback setups, OB zones,
+  weaker confluence, Claude's signal and anything that says WAIT stay in the app (Settings > Alerts, Bot > Ideas) and are graded and learned from as before; they no longer pop up in the app
+  either. Fills, stops, bot trades, the kill switch, risk, price, news and server alerts always go out. Both are
   sent to the phone at high urgency, so a sleeping phone gets it at once. The switch is in Settings > Alerts, with what
   was kept back in 7 days. Jarvis: `phone_alerts` (read), `strong_alerts_only` (safe, undo), an `all_alerts` card to send
   everything again. Migration 0091.

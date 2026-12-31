@@ -123,7 +123,7 @@ async def test_strong_only_alerts_switch(api):
     await api.create_user()
     await api.login()
     r = (await api.c.get("/push/route")).json()
-    assert r["strong_only"] is True and r["kept"] == [] and r["last_strong"] is None
+    assert r["strong_only"] is True and r["kept"] == [] and r["last_sent"] is None
     from engine.common import alertroute
 
     pid = await alertroute.propose_off(api.pool, None, "the owner wants every idea again")
