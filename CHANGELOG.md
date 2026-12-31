@@ -3,6 +3,12 @@
 ## [Unreleased]
 
 ### Added
+- **The trade box on the charts.** The newest STRONG or PROBABLE alert that is still running is drawn on every timeframe as on the
+  Mattermost picture: green = what it can make, red = what it can lose, with entry, stop and target in price and points (before
+  fees). STRONG has no target, so its green goes up to where the stop starts to follow and an arrow says let it run; once the
+  stop has passed the entry, the part it keeps is green. A WAIT gets no box, and the box goes when the trade is over. Switch:
+  "Trade box" in the chart's Show list (on from the start). It replaces that alert's own thin lines. Jarvis: `trade_box`
+  (read) and "show / hide the trade box" (saying or typing "hide ..." now works for every chart layer; it was not understood). New: `GET /market/trade-box`.
 - **Only STRONG and PROBABLE alerts** (your choice, on from the start). Your phone and Mattermost now get only the STRONG (4h)
   and PROBABLE (30m) buys and sells and how those ended. PROBABLE is the new name of "STRONG PROBABLE": confluence at 8 of 8,
   or 7 of 8 with an OB idea or a retest, so STRONG always means the 4h alert. Retests are now called RETEST, not PROBABLE. A

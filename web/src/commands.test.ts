@@ -59,6 +59,10 @@ describe("parseCommand", () => {
     expect(parseCommand("show reversal patterns on the gold 1 hour chart")).toMatchObject({ symbol: "XAUTUSD", res: "1h", overlays: { patterns: true } });
     expect(parseCommand("show macd on the gold 1 hour chart")).toMatchObject({ symbol: "XAUTUSD", res: "1h", overlays: { macd: true } });
     expect(parseCommand("what does the macd say on btc?")).toBeNull();
+    expect(parseCommand("hide the trade box on the btc chart")).toMatchObject({ symbol: "BTCUSD", overlays: { box: false } });
+    expect(parseCommand("hide macd on gold")).toMatchObject({ symbol: "XAUTUSD", overlays: { macd: false } });
+    expect(parseCommand("show the trade box on gold")).toMatchObject({ overlays: { box: true } });
+    expect(parseCommand("hide the positions page")).toBeNull();
     expect(parseCommand("open btc chart without patterns")).toMatchObject({ overlays: { patterns: false } });
     expect(parseCommand("open btc chart with strong signals")).toMatchObject({ overlays: { strong: true } });
     expect(parseCommand("show fvg on btc chart")).toMatchObject({ overlays: { smc: true } });

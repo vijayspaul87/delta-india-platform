@@ -369,6 +369,10 @@ async def test_strong_signals_for_the_chart(api):
     assert (s["kind"], s["entry"], s["stop"], s["exit"]) == ("strong", 50000, 50300, None)
     assert (s["trail_from"], s["trail_points"]) == (49300, 1000)
     assert (await api.c.get("/market/strong-signals?days=0")).status_code == 422
+    box = (await api.c.get("/market/trade-box?symbol=btcusd")).json()["box"]
+    assert (box["kind"], box["side"], box["stop"], box["target"]) == ("strong", "sell", 50300, None)
+    none = (await api.c.get("/market/trade-box?symbol=XAUTUSD")).json()
+    assert none == {"symbol": "XAUTUSD", "box": None}
 
 
 async def test_reversal_patterns_for_the_chart(api):

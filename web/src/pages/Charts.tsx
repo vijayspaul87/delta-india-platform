@@ -82,6 +82,8 @@ import {
 import { bigMarkers, wallLines, type BigFlow } from "../bigflow";
 import { obLines, obMarkers, type ObSignals } from "../obSignals";
 import { strongLines, strongMarkers, type StrongBoard } from "../strongSignals";
+import { TradeBoxPrimitive } from "../indicator/tradeBox";
+import { boxShape, type TradeBox } from "../tradeBox";
 import {
   patternDrawings,
   patternLines,
@@ -168,6 +170,7 @@ const TOOL_GLYPH: Record<Tool, string> = {
 
 const VA_KEY = "ta.chart.va";
 const STRONG_KEY = "ta.chart.strong"; // STRONG and calm-month signals
+const BOX_KEY = "ta.chart.box"; // the running STRONG / PROBABLE trade as a green and red box
 const MACD_KEY = "ta.chart.macd"; // the MACD pane; a multi-chart panel (small) keeps its own choice
 const MACD_PANEL_KEY = "ta.chart.macd.panel";
 const PAT_KEY = "ta.chart.patterns"; // reversal patterns on the chart's own timeframe
@@ -274,6 +277,8 @@ export const LAYER_NOTE: Record<string, string> = {
     "OB ideas (7m): green ▲ BUY / red ▼ SELL = every strategy rule met, with entry, stop and 2R / 4R lines. Grey ● = a zone rejection the strategy skipped (reason shown). Blue REVERSAL = a 30m trend change. ★ BUY / SELL (6/8…) = the chart's indicators agree (30m checklist). Amber POC BUY / SELL = with the 4h trend, a pullback to the FRVP 1 POC rejected. Ideas only: your call, your risk.",
   Strong:
     "The STRONG alerts: the 4h and the 1h trend agree. ⚡ arrow = STRONG alerts; 💎 square = the same idea in a calm month (the last 28 days quieter than usual), its own paper bot. Each says BUY or SELL with the entry; ● EXIT = where it ended and its result in R; grey ● WAIT = held back (often: the 1h does not agree yet). Lines for the one running: entry, stop, and from where the stop follows the price (there is no target). Being tested on paper, not proven.",
+  "Trade box":
+    "The newest STRONG or PROBABLE alert that is still running, as on the Mattermost picture: green = what it can make, red = what it can lose, with entry, stop and target in price and points (before fees). STRONG has no target: green goes up to where the stop starts to follow, and the arrow means let it run. The box goes away when the trade is over. Ideas, not proven; you place every order.",
   Patterns:
     "Major reversal shapes on this timeframe: double / triple top and bottom (M / W), head & shoulders, wedges. Red = points down, green = points up, grey = failed. forming? = not complete until a candle closes through the dashed line. The brackets say what this shape made on average before, after fees (R = the risk to its stop). Information, not a signal: over years of prices these shapes did no better than random entries. Use them with the 4h and 1h trend.",
   MACD:
@@ -728,6 +733,7 @@ export function Charts({
   const [showVA, setShowVA] = useState(() => loadFlag(VA_KEY));
   const [showOB, setShowOB] = useState(() => loadFlag(OB_KEY));
   const [showStrong, setShowStrong] = useState(() => loadFlag(STRONG_KEY));
+  const [showBox, setShowBox] = useState(() => loadFlag(BOX_KEY));
   const [showPat, setShowPat] = useState(() => loadFlag(PAT_KEY));
   const macdKey = rail ? MACD_PANEL_KEY : MACD_KEY;
   // on by default where there is room for one more pane
@@ -754,6 +760,11 @@ export function Charts({
   );
   const strongData =
     showStrong && strongq.data?.symbol === sym ? strongq.data : undefined;
+  const boxq = useQuery<{ symbol: string; box: TradeBox | null }>(
+    showBox ? `/market/trade-box${qs({ symbol: sym })}` : null,
+    { pollMs: 60_000 },
+  );
+  const boxData = showBox && boxq.data?.symbol === sym ? boxq.data.box : null;
   const patq = useQuery<PatternBoard>(
     showPat ? `/market/patterns${qs({ symbol: sym, resolution: res })}` : null,
     { pollMs: 60_000 },
@@ -880,7 +891,9 @@ export function Charts({
   const [move, setMove] = useState<Move | null>(null);
   const [moving, setMoving] = useState(false);
   const [slots] = useState(() => new LabelSlots()); // the zones' and lines' names share the room
+  const corner = useRef<HTMLDivElement>(null); // the trend box: no label goes under it
   const bands = useRef(new BandsPrimitive(slots));
+  const tradeBox = useRef(new TradeBoxPrimitive(slots));
   const tradeLines = useRef(new TradeLinesPrimitive());
   const rsiZones = useRef(new RsiZonesPrimitive());
   const drawPrim = useRef(new DrawingsPrimitive(slots));
@@ -970,6 +983,11 @@ export function Charts({
     if (!box.current) return;
     // a phone: smaller axis text and short labels, so the price scale leaves the candles room
     const short = shortNames(rail);
+    slots.keepClear(() => {
+      const a = corner.current?.getBoundingClientRect();
+      const b = box.current?.getBoundingClientRect();
+      return a && b ? [a.left - b.left, a.top - b.top, a.width, a.height] : [0, 0, 0, 0];
+    });
     const c = createChart(box.current, {
       autoSize: true,
       layout: {
@@ -1011,6 +1029,7 @@ export function Charts({
     series.current.attachPrimitive(bands.current);
     series.current.attachPrimitive(tradeLines.current);
     series.current.attachPrimitive(drawPrim.current);
+    series.current.attachPrimitive(tradeBox.current); // last: its words stay over the trend lines
     for (const e of EMAS) {
       emaSeries.current.set(
         e.len,
@@ -1101,7 +1120,7 @@ export function Charts({
       lines.current = [];
       obPx.current = [];
     };
-  }, [rail]);
+  }, [rail, slots]);
 
   useEffect(() => {
     const d = decimalsOf(product?.tick_size);
@@ -1246,7 +1265,10 @@ export function Charts({
     const s = series.current;
     if (!s) return;
     obPx.current.forEach((l) => s.removePriceLine(l));
-    obPx.current = obLines(obq.data, showVA, showOB, Date.now() / 1000).map(
+    // the box has its own words: the same trade's lines are not written a second time
+    const lines = obLines(obq.data, showVA, showOB, Date.now() / 1000);
+    const twice = boxData?.kind === "probable" && lines.some((l) => l.title.endsWith("idea entry") && l.price === boxData.entry);
+    obPx.current = (twice ? lines.filter((l) => !/idea/.test(l.title)) : lines).map(
       (l) =>
         s.createPriceLine({
           price: l.price,
@@ -1257,7 +1279,7 @@ export function Charts({
           axisLabelVisible: showLabels,
         }),
     );
-  }, [obq.data, showVA, showOB, sym, showLabels]);
+  }, [obq.data, showVA, showOB, sym, showLabels, boxData]);
 
   // the STRONG or calm-month signal that is running: entry, stop, where the stop follows
   const strongPx = useRef<IPriceLine[]>([]);
@@ -1265,7 +1287,8 @@ export function Charts({
     const s = series.current;
     if (!s) return;
     strongPx.current.forEach((l) => s.removePriceLine(l));
-    strongPx.current = strongLines(strongData?.running).map((l) =>
+    const boxed = !!boxData && boxData.time === strongData?.running?.time;
+    strongPx.current = strongLines(boxed ? null : strongData?.running).map((l) =>
       s.createPriceLine({
         price: l.price,
         color: l.color,
@@ -1275,7 +1298,13 @@ export function Charts({
         axisLabelVisible: showLabels,
       }),
     );
-  }, [strongData, sym, showLabels]);
+  }, [strongData, sym, showLabels, boxData]);
+
+  // the running STRONG or PROBABLE trade as a green and red box, from its own candle
+  useEffect(() => {
+    const at = boxData && { ...boxData, time: bucketStart(boxData.time, minutes) };
+    tradeBox.current.set(at && boxShape(at), !showLabels ? "none" : shortNames(rail) ? "short" : "full");
+  }, [boxData, minutes, showLabels, rail]);
 
   // the newest reversal pattern without a result: the level it needs, or its target and stop
   const patPx = useRef<IPriceLine[]>([]);
@@ -1695,6 +1724,7 @@ export function Charts({
       if (o.big !== undefined) flag(BIG_KEY, setShowBig, o.big);
       if (o.patterns !== undefined) flag(PAT_KEY, setShowPat, o.patterns);
       if (o.macd !== undefined) flag(macdKey, setShowMacd, o.macd);
+      if (o.box !== undefined) flag(BOX_KEY, setShowBox, o.box);
       if (o.strong !== undefined) flag(STRONG_KEY, setShowStrong, o.strong);
       if (c.draw) setDrawWant(r);
     };
@@ -1929,6 +1959,7 @@ export function Charts({
       showStrong,
       (on: boolean) => flag(STRONG_KEY, setShowStrong, on),
     ],
+    ["Trade box", "Bx", showBox, (on: boolean) => flag(BOX_KEY, setShowBox, on)],
     ["Patterns", "Pt", showPat, (on: boolean) => flag(PAT_KEY, setShowPat, on)],
     ["MACD", "MC", showMacd, (on: boolean) => flag(macdKey, setShowMacd, on)],
     ["Ideas", "I", showOB, (on: boolean) => flag(OB_KEY, setShowOB, on)],
@@ -2773,6 +2804,7 @@ export function Charts({
           {((showInd && t) || patNote) && (
             <div
               className="indicator-table"
+              ref={corner}
               data-testid={showInd && t ? "indicator-table" : "chart-corner"}
             >
               {showInd && trend && (

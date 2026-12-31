@@ -1,0 +1,75 @@
+import { fmtPx } from "./obSignals";
+
+/** GET /market/trade-box (engine/analysis/tradebox.py): the running STRONG or PROBABLE trade. */
+export interface TradeBox {
+  kind: "strong" | "calm" | "probable";
+  side: "buy" | "sell";
+  time: number;
+  entry: number;
+  stop0: number;
+  stop: number;
+  target: number | null;
+  trail_from: number | null;
+}
+
+export const BOX_GREEN = "#16a34a";
+export const BOX_RED = "#dc2626";
+const BLUE = "#2563eb";
+
+export interface BoxShape {
+  from: number;
+  up: boolean;
+  zones: { a: number; b: number; good: boolean }[];
+  levels: { price: number; text: string; short: string; color: string }[];
+  /** no target: an arrow from here says "let it run" */
+  run: number | null;
+}
+
+const NAME = { strong: "⚡ STRONG", calm: "💎 STRONG", probable: "★ PROBABLE" } as const;
+
+/** What to draw: green = what it can make (or already keeps), red = what it can lose. */
+export function boxShape(b: TradeBox): BoxShape {
+  const up = b.side === "buy";
+  const d = up ? 1 : -1;
+  const kept = (b.stop - b.entry) * d; // over 0: the stop has moved past the entry
+  const zones: BoxShape["zones"] = [];
+  const levels: BoxShape["levels"] = [
+    {
+      price: b.entry,
+      text: `${NAME[b.kind]} ${up ? "BUY" : "SELL"} ${fmtPx(b.entry)}`,
+      short: `${up ? "BUY" : "SELL"} ${fmtPx(b.entry)}`,
+      color: BLUE,
+    },
+  ];
+  if (kept !== 0) zones.push({ a: b.entry, b: b.stop, good: kept > 0 });
+  levels.push({
+    price: b.stop,
+    text:
+      kept > 0
+        ? `Stop ${fmtPx(b.stop)} · keeps ${fmtPx(kept)} points`
+        : `Stop ${fmtPx(b.stop)} · lose ${fmtPx(-kept)} points`,
+    short: `Stop ${fmtPx(b.stop)} (${kept > 0 ? "+" : "−"}${fmtPx(Math.abs(kept))})`,
+    color: kept > 0 ? BOX_GREEN : BOX_RED,
+  });
+  let run: number | null = null;
+  if (b.target !== null) {
+    zones.push({ a: b.entry, b: b.target, good: true });
+    levels.push({
+      price: b.target,
+      text: `Target ${fmtPx(b.target)} · make ${fmtPx((b.target - b.entry) * d)} points`,
+      short: `Target ${fmtPx(b.target)} (+${fmtPx((b.target - b.entry) * d)})`,
+      color: BOX_GREEN,
+    });
+  } else if (b.stop === b.stop0 && b.trail_from !== null) {
+    // the stop has not moved yet: green up to where it starts to follow the price
+    zones.push({ a: b.entry, b: b.trail_from, good: true });
+    levels.push({
+      price: b.trail_from,
+      text: `No target · stop follows from ${fmtPx(b.trail_from)}`,
+      short: `Follows ${fmtPx(b.trail_from)}`,
+      color: BOX_GREEN,
+    });
+    run = b.trail_from;
+  } else run = kept > 0 ? b.stop : b.entry;
+  return { from: b.time, up, zones, levels, run };
+}

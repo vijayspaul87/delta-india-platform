@@ -1304,7 +1304,7 @@ test("chart drawings: trend line, horizontal line and box; kept after reload; se
   await expect(page.getByTestId("draw-hint")).toContainText("second point");
   await click(0.5, 0.35);
   await page.getByTestId("draw-menu").click();
-  await page.getByRole("button", { name: "Box" }).click();
+  await page.getByRole("button", { name: "Box", exact: true }).click();
   await click(0.55, 0.4);
   await click(0.7, 0.5);
   await expect(page.getByTestId("draw-hint")).toContainText("Selected");
@@ -2049,6 +2049,22 @@ test("strong signals: on the chart from the start, with a switch", async ({ page
     "strong BUY open",
   ]);
   const chip = page.getByTestId("chart-rail").getByRole("button", { name: /(Show|Hide) Strong/ });
+  await expect(chip).toHaveAttribute("aria-pressed", "true");
+  await chip.click();
+  await page.reload();
+  await expect(chip).toHaveAttribute("aria-pressed", "false");
+  errs.check();
+});
+
+test("trade box: the running alert, with a switch that is kept", async ({ page }) => {
+  const errs = watchErrors(page);
+  await login(page);
+  await page.setViewportSize({ width: 1400, height: 860 });
+  const answered = page.waitForResponse(/\/market\/trade-box\?/);
+  await page.goto("/app/chart/BTCUSD?res=1m");
+  const { box } = await (await answered).json();
+  expect([box.kind, box.side, box.entry, box.target]).toEqual(["strong", "buy", 50000, null]);
+  const chip = page.getByTestId("chart-rail").getByRole("button", { name: /(Show|Hide) Trade box/ });
   await expect(chip).toHaveAttribute("aria-pressed", "true");
   await chip.click();
   await page.reload();

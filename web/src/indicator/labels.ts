@@ -4,6 +4,12 @@ import type { SeriesMarker, Time } from "lightweight-charts";
  * a new frame; the drawings after them take the free places, so no name lands on another. */
 export class LabelSlots {
   private used: [number, number, number, number][] = [];
+  /** the trend box's place on the chart now, in CSS pixels: [left, top, width, height] */
+  corner: () => [number, number, number, number] | null = () => null;
+
+  keepClear(corner: LabelSlots["corner"]): void {
+    this.corner = corner;
+  }
 
   /** `reserve`: a box nothing may be printed on (the trend box in the corner). */
   begin(reserve?: [number, number, number, number]): void {

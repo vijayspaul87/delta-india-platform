@@ -215,6 +215,8 @@ class Strategy:
   with entry, stop, exit, result and BUY / SELL / WAIT now. Jarvis: `strong_signals` (read).
 - **Reversal patterns on the chart** (`engine/analysis/chartpatterns.py`, `GET /market/patterns`): information only, no
   alert, score or trade uses them (docs/strategies/chart_patterns.md). Jarvis: `chart_patterns` (read).
+  The trade box (2026-12-31, `engine/analysis/tradebox.py`, `GET /market/trade-box`) draws the newest running STRONG or
+  PROBABLE as a green and red box on every timeframe; information only, it places nothing. Jarvis: `trade_box` (read).
   The MACD pane (12 / 26 / 9, 2026-12-28) is information only too (docs/strategies/macd.md). Jarvis: `macd` (read).
 - **Alert text** (`engine/common/signaltext.py`): every signal's phone text is call, strategy, entry, stop, exit, why.
 - **Older-prices score** (`engine/analysis/longcheck.py`): the weekly tune-up also backtests each

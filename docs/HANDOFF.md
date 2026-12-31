@@ -57,6 +57,8 @@ Jarvis's own book stays paper until the owner turns it live.
 - STRONG, calm month (2026-12-28, engine/analysis/calm.py, `conviction_calm`, docs/strategies/calm_month.md): paper;
   judge at 30+ closed trades beside `conviction_4h`. Don't tune its window. Chart: "Strong" layer. Alert wording:
   engine/common/signaltext.py (a new signal kind needs a name there; a test checks).
+- Trade box on the charts (2026-12-31, engine/analysis/tradebox.py, web/src/indicator/tradeBox.ts): the running STRONG or
+  PROBABLE as a green and red box.
 - Only STRONG and PROBABLE alerts (2026-12-31, engine/common/alertroute.py, migration 0091), on by default: PROBABLE = the best 30m
   confluence (`is_strong`); STRONG = the 4h alert only. No setup or weaker idea reaches
   the phone or Mattermost; "no alerts" is therefore normal between those. Switch: Settings > Alerts.

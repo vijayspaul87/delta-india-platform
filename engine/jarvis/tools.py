@@ -1269,6 +1269,14 @@ async def chart_patterns(c: Ctx, a: dict[str, Any]) -> str:
                              " better than random entries.")  # fmt: skip
 
 
+async def trade_box(c: Ctx, a: dict[str, Any]) -> str:
+    """The chart's green and red box as words (engine/analysis/tradebox.py). Read-only."""
+    from engine.analysis import tradebox
+
+    sym = _sym(a)
+    return tradebox.text(sym, await tradebox.box(c.pool, sym))
+
+
 async def macd(c: Ctx, a: dict[str, Any]) -> str:
     """The chart's MACD pane as words, on closed candles."""
     from engine.analysis import macd as mc
@@ -1889,6 +1897,10 @@ TOOLS: tuple[Tool, ...] = (
          _obj({"symbol": SYM, "resolution": {"type": "string", "enum": [
              "1m", "5m", "7m", "10m", "15m", "30m", "1h", "2h", "4h", "1d"]}}, ["symbol"]),
          chart_patterns),
+    Tool("trade_box", "read", "The green and red box on the chart: the newest STRONG or PROBABLE"
+         " alert still running, with entry, stop, target (or from where the stop follows) in price"
+         " and points, or none. Information only.",
+         _obj({"symbol": SYM}), trade_box),
     Tool("macd", "read", "MACD (12, 26, 9) as the chart's MACD pane shows it: over or under its"
          " signal line, growing or fading, over or under zero, the last cross. Without a"
          " resolution: 15m, 1h and 4h. Its crosses lost money after fees on old prices"

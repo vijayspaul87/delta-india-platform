@@ -69,7 +69,8 @@ export class BandsPrimitive implements ISeriesPrimitive<Time> {
       const hr = scope.horizontalPixelRatio;
       const vr = scope.verticalPixelRatio;
       const right = scope.bitmapSize.width;
-      this.slots.begin([0, 0, 340 * hr, 72 * vr]); // the trend box in the corner
+      const k = this.slots.corner() ?? [0, 0, 340, 72]; // the trend box in the corner
+      this.slots.begin([k[0] * hr, k[1] * vr, k[2] * hr, k[3] * vr]);
       const named: [string, number, number][] = [];
       for (const b of this.bands) {
         const x = ts.timeToCoordinate(b.from as Time);

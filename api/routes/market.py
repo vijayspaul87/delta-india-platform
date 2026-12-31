@@ -515,6 +515,19 @@ async def strong_signals_route(
     return await strongsignals.board(c.st.pool, symbol.upper(), days)
 
 
+@router.get("/market/trade-box")
+async def trade_box_route(
+    symbol: str = Query("BTCUSD", max_length=20),
+    c: Ctx = Depends(ctx),  # noqa: B008
+) -> dict[str, Any]:
+    """The newest STRONG or PROBABLE buy or sell still running, for the green and red box on the
+    chart; `box` is null when none runs (engine/analysis/tradebox.py)."""
+    from engine.analysis import tradebox
+
+    sym = symbol.upper()
+    return {"symbol": sym, "box": await tradebox.box(c.st.pool, sym)}
+
+
 @router.get("/market/ob-signals")
 async def ob_signals_route(
     symbol: str = Query("BTCUSD", max_length=20),

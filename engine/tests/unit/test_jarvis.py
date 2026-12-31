@@ -313,6 +313,7 @@ def test_signal_records_are_free_brain_rules():
         ("is self improvement on", "self_improvement"),
         ("are only strong alerts on", "phone_alerts"),
         ("no alerts today", "phone_alerts"),
+        ("show the trade box on btc", "trade_box"),
         ("show the scoreboard", "exit_scoreboard"),
         ("which exit is ahead", "exit_scoreboard"),
         ("how are the bots improving themselves", "self_improvement"),

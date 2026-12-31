@@ -11,7 +11,7 @@ import { stepTextSize } from "./textSize";
 // Hindi and Kannada (in their scripts) are read through indic.ts into the same English words;
 // what Jarvis says back ("Opening …", "Did you mean …?") is in the owner's language (sayIn).
 
-export type Overlays = { trend?: boolean; zones?: boolean; va?: boolean; ob?: boolean; smc?: boolean; big?: boolean; strong?: boolean; patterns?: boolean; macd?: boolean };
+export type Overlays = { trend?: boolean; zones?: boolean; va?: boolean; ob?: boolean; smc?: boolean; big?: boolean; strong?: boolean; patterns?: boolean; macd?: boolean; box?: boolean };
 
 export type Command =
   | {
@@ -38,6 +38,7 @@ export const OVERLAY_KEYS: Record<keyof Overlays, string> = {
   strong: "ta.chart.strong",
   patterns: "ta.chart.patterns",
   macd: "ta.chart.macd",
+  box: "ta.chart.box",
 };
 
 const RESOLUTIONS = ["1m", "5m", "7m", "10m", "15m", "30m", "1h", "2h", "4h", "1d"];
@@ -157,7 +158,8 @@ function readCommand(raw: string, strict: boolean): Command | null {
     if (text) return text;
   }
   const polite = POLITE.test(t);
-  const verb = VERB.test(t);
+  const hiding = /^hide\b/.test(t); // "hide the macd": a command for a chart layer only
+  const verb = hiding || VERB.test(t);
   // Hindi / Kannada put the question word anywhere ("ಬಿಟ್‌ಕಾಯಿನ್ ಟ್ರೆಂಡ್ ಏನು" = "btc trend what")
   const question =
     (QUESTION.test(t) || (isIndic(raw) && !verb && /\b(why|how|how much|when|where|what|kya|kyun|kaise)\b/.test(t))) && !polite;
@@ -193,6 +195,7 @@ function readCommand(raw: string, strict: boolean): Command | null {
   const strong = wants(t, /\b(strong (signals?|alerts?|calls?)|calm (month )?(signals?|alerts?|calls?))\b/);
   const patterns = wants(t, /\b((chart |reversal )?patterns?|(double|triple) (tops?|bottoms?)|head and shoulders?|wedges?)\b/);
   const macd = wants(t, /\bmacd\b/);
+  const box = wants(t, /\b(trade|profit|risk|target|entry|green and red) box(es)?\b/);
   // "plot / draw trendlines": Jarvis draws its own lines (kept as drawings); "show trendlines"
   // or "auto trend": the chart's automatic lines
   const draw = !!trend && /\b(plot|draw|put|add|lagao|laga do|bana do|banao|mark)\b/.test(t) && !/auto ?trend/.test(t);
@@ -205,6 +208,8 @@ function readCommand(raw: string, strict: boolean): Command | null {
   if (strong !== undefined) overlays.strong = strong;
   if (patterns !== undefined) overlays.patterns = patterns;
   if (macd !== undefined) overlays.macd = macd;
+  if (box !== undefined) overlays.box = box;
+  if (hiding && !Object.keys(overlays).length) return null;
   const symbol = SYMBOLS.find(([re]) => re.test(t))?.[1] ?? null;
   const page = PAGES.find(([re]) => re.test(t));
 
@@ -227,7 +232,7 @@ export function chartCommand(c: { symbol: string; res: string | null; full: bool
     `Opening the ${name}${c.res ? ` ${c.res}` : ""} chart${c.full ? " full screen" : ""}`,
     ...(c.draw ? ["drawing trendlines"] : []),
     ...Object.entries(c.overlays).map(
-      ([k, on]) => `${on ? "with" : "without"} ${{ trend: "trendlines", zones: "zones", va: "value area", ob: "order blocks", smc: "smart money", big: "big orders", strong: "strong signals", patterns: "reversal patterns", macd: "the MACD" }[k]}`,
+      ([k, on]) => `${on ? "with" : "without"} ${{ trend: "trendlines", zones: "zones", va: "value area", ob: "order blocks", smc: "smart money", big: "big orders", strong: "strong signals", patterns: "reversal patterns", macd: "the MACD", box: "the trade box" }[k]}`,
     ),
   ];
   return { kind: "chart", ...c, say: bits.join(", ") };
@@ -261,6 +266,7 @@ const LAYER_SAY: Record<keyof Overlays, { hi: string; kn: string }> = {
   strong: { hi: "स्ट्रॉन्ग सिग्नल", kn: "ಸ್ಟ್ರಾಂಗ್ ಸಿಗ್ನಲ್" },
   patterns: { hi: "रिवर्सल पैटर्न", kn: "ರಿವರ್ಸಲ್ ಪ್ಯಾಟರ್ನ್" },
   macd: { hi: "MACD", kn: "MACD" },
+  box: { hi: "ट्रेड बॉक्स", kn: "ಟ್ರೇಡ್ ಬಾಕ್ಸ್" },
 };
 
 /** "hi" / "kn" for a speech language ("hi-IN"), else "en". */
