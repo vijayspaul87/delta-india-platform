@@ -1359,6 +1359,8 @@ test("manual orders get the default stop-loss and take-profit unless changed", a
   await expect(bracket).toBeChecked();
   const sl = () => page.locator('input[name="sl"]').inputValue().then(Number);
   const tp = () => page.locator('input[name="tp"]').inputValue().then(Number);
+  // the stop fills in once the Risk page's settings are there (until then no order can be sent)
+  await expect(page.getByRole("button", { name: "Review buy order" })).toBeEnabled();
   // buy: stop 0.5% below (testnet default), take-profit at 1:2 above
   expect(Math.abs((await sl()) / mark - 0.995)).toBeLessThan(0.0006);
   expect(Math.abs((await tp()) / mark - 1.01)).toBeLessThan(0.0006);
