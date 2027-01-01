@@ -2,7 +2,8 @@
 thought and hands it to Jarvis (not to the alerts stream, so Mattermost only sees Jarvis's
 verdict, not every touch):
 
-- chart.move: gold moved >= JARVIS_GOLD_MOVE_PCT in 15 min (bitcoin has btc.move already).
+- chart.move: gold moved >= JARVIS_GOLD_MOVE_PCT in 15 min (bitcoin has btc.move from the
+  news agent: its own trigger, the same kind of answer).
 - chart.level: the price is inside a STRONG key level's zone (+- JARVIS_LEVEL_PAD_PCT); once
   per level per LEVEL_QUIET_H.
 - chart.regime: a symbol's regime zone changed (checked hourly; UNKNOWN never counts).

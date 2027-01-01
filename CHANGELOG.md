@@ -3,6 +3,8 @@
 ## [Unreleased]
 
 ### Fixed
+- Jarvis's view of a fast bitcoin move now reaches the phone and Mattermost, in the same message as the move (so that message can come up to
+  `ALERT_JARVIS_WAIT_S`, 90 s, later; the pop-up in the app still comes at once). It was worked out before but never sent, while gold's was.
 - The stop of a running STRONG stayed at its first level on the chart (and in Jarvis and the reversal notice) when the paper bot had not taken that
   signal. It is now worked out from the prices, so it moves up as the plan in the alert says.
 - The chart could keep an old last price after the phone slept or the connection dropped, because the missed candles were never loaded. They are

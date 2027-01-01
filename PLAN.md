@@ -692,7 +692,8 @@ docs/JARVIS.md.
   once a minute, events go to on_event directly, not to ALERTS): chart.move (gold, 15 min,
   JARVIS_GOLD_MOVE_PCT 0.6), chart.level (strong key_levels zone +- JARVIS_LEVEL_PAD_PCT 0.1,
   quiet 6 h per level), chart.regime (hourly, zone stored in redis, UNKNOWN ignored).
-  Answers of setup_* / chart_* thoughts are posted as jarvis.answer. bot.open carries
+  Answers of setup_* / chart_* thoughts are posted as jarvis.answer; btc.move (news agent) is trigger
+  chart_move_BTCUSD, its view goes inside the held btc.move message. bot.open carries
   strategy and trade_id.
 - Trading by stages (docs/JARVIS.md §8). Stage 1 built: engine/jarvis/book.py, tool
   `take_trade` (tier trade; bot_trades strategy 'jarvis', mode paper via open_paper_trade;

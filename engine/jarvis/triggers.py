@@ -180,12 +180,24 @@ def match(kind: str, data: dict[str, Any]) -> Trigger | None:
             " key_levels and market first. You cannot change it. Answer for the owner's ears in"
             " at most three short plain sentences (read aloud), with the prices.",
         )
-    if kind == "btc.move" or (kind == "news.major" and data.get("critical")):
+    if kind == "btc.move":  # named like gold's chart.move, so its view reaches the owner too
+        return Trigger(
+            f"chart_move_{data.get('symbol') or 'BTCUSD'}",
+            False,
+            f"Chart: {title}",
+            f"{facts}\n\nBitcoin moved fast. Look at the 4h trend, the key levels, the regime and"
+            " the open trades on it. Is this a setup (bounce, break, pullback) or noise? Answer"
+            " in three short lines for a phone: **Read:** what the chart says; **If:** the"
+            " trigger that would make it a trade and where the stop goes; **Books:** whether an"
+            " open trade or book is exposed. Act only if a book is exposed to a danger its stops"
+            " cannot handle.",
+        )
+    if kind == "news.major" and data.get("critical"):
         return Trigger(
             f"market_{kind}",
             False,
             f"Market: {title}",
-            f"{facts}\n\nA big market move or major news. Follow the scenario playbook (short:"
+            f"{facts}\n\nMajor news. Follow the scenario playbook (short:"
             " the owner reads it on a phone). Check the open trades and the bots against"
             " it and the key levels. Act only if a book is exposed to a danger it"
             " cannot handle with its stops.",

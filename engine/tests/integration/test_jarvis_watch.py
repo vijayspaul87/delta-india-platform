@@ -6,8 +6,10 @@ and the verdict is posted for Mattermost; JARVIS_SETUP_REVIEW=false turns that o
 from datetime import UTC, datetime, timedelta
 
 from engine.agents.jarvis import JarvisAgent
+from engine.common.mmformat import alert_message
 from engine.common.trading.streams import ALERTS
 from engine.jarvis import engine as E
+from engine.jarvis import triggers
 from engine.tests.integration.test_jarvis_agent import FakeClaude, settings, text
 from engine.tests.integration.test_jarvis_desk import candles
 
@@ -133,3 +135,26 @@ async def test_the_owners_own_positions_are_checked_and_watched(pg_pool, bus):
     assert await agent.on_event("position.opened", {"title": "x", "symbol": "BTCUSD"}) is None
     off = JarvisAgent(settings(jarvis_positions=False), pg_pool, bus, client=fake)
     assert await off.on_event("position.opened", {"title": "x", "symbol": "XAUTUSD"}) is None
+
+
+async def test_a_fast_bitcoin_move_gets_jarvis_view_like_gold(pg_pool, bus):
+    """It was thought about but never posted, so the owner heard about gold only (2027-01-01)."""
+    fake = FakeClaude([[text("**Read:** a flush into 48,900, the 4h trend is still up")]])
+    agent = JarvisAgent(settings(), pg_pool, bus, client=fake, block_ms=10)
+    await bus.ensure_group(ALERTS, "test")
+    move = {"title": "BTC down -1.20% in 15 min (now 49,000)", "symbol": "BTCUSD",
+            "change_pct": -1.2, "price": "49000", "severity": "important"}  # fmt: skip
+    assert triggers.comments_on("btc.move", move)
+    tid = await agent.on_event("btc.move", move, "77-0")
+    t = await pg_pool.fetchrow("SELECT * FROM jarvis_tasks WHERE id = $1", tid)
+    assert t["trigger_kind"] == "chart_move_BTCUSD" and "take_trade" not in t["prompt"]
+    await agent.thinker.work(tid)
+    assert await agent.post(tid)
+    msgs = await bus.read_group("test", "t", [ALERTS], count=10, block_ms=10)
+    [ans] = [d for _, _, k, d in msgs if k == "jarvis.answer"]
+    assert "4h trend is still up" in ans["note"]
+    assert ans["for_alert"] == "77-0"  # inside the BTC message, not a second one
+    assert str(alert_message("important", "btc.move", move["title"], "",
+                             move | {"jarvis": ans["note"]})).count("still up") == 1  # fmt: skip
+    # major news stays as it was: its own message, no view added
+    assert not triggers.comments_on("news.major", {"title": "x", "critical": True})
