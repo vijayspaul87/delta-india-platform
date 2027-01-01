@@ -279,6 +279,9 @@ class Strategy:
   `strategy_params` card, else a model switch of the last day, else a paper change that can be
   undone). Once a day by a Redis nx key; not sent after 06:30 UTC. Reads only. Jarvis:
   `morning_verdict` (read).
+- **Quality trades only** (`engine/analysis/paperquality.py`, `GET/PUT /bot/paper-quality`, Bot -> Overview, migration 0094, on by
+  default): a new paper trade is allowed only for the strategies that earned on old and new prices, one at a time per symbol
+  (STRONG goes first). The rest are logged and scored. It is never asked for a live trade.
 - **Quality book** (`engine/analysis/qualitybook.py`, `GET /bot/quality`, Bot -> Overview): a
   selection of existing paper trades (MTF trend, Club), one open per symbol, first filled first;
   no second ledger, no daily quota. Members are those positive before AND inside the tuning period

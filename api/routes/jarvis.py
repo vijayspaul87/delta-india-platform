@@ -27,7 +27,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
 from api.deps import Ctx, ctx
-from engine.analysis import evolve
+from engine.analysis import evolve, paperquality
 from engine.analysis.record import readiness
 from engine.common import alertroute, claudecli, claudeusage
 from engine.common.models import cost
@@ -917,6 +917,11 @@ async def approve(pid: int, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B
         return {"id": pid, "status": "approved", "changed": args}
     if r["kind"] == "all_alerts":  # what is sent to the phone; no trade changes
         await alertroute.switch(c.st.pool, False, c.actor)
+        await _decide(c, pid, "approved", json.dumps(args))
+        await c.audit("jarvis.approve", str(pid), title=r["title"])
+        return {"id": pid, "status": "approved", "changed": args}
+    if r["kind"] == "paper_all":  # paper only
+        await paperquality.switch(c.st.pool, False, c.actor)
         await _decide(c, pid, "approved", json.dumps(args))
         await c.audit("jarvis.approve", str(pid), title=r["title"])
         return {"id": pid, "status": "approved", "changed": args}

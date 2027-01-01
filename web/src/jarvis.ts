@@ -50,7 +50,8 @@ export interface JProposal {
     | "strategy_params"
     | "alert_trust"
     | "self_improve"
-    | "all_alerts";
+    | "all_alerts"
+    | "paper_all";
   symbol: string;
   title: string;
   why: string;

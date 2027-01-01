@@ -74,6 +74,9 @@ SEEDS: list[tuple[str, re.Pattern[str]]] = [
                                   r"\bleft (my|the) trades? alone\b")),
     ("lot_value", re.compile(r"\blots?\b.*\b(worth|value)\b|\b(worth|value) of (a|1|one) lot\b|"
                              r"\bhow many lots\b.*(\$|\bdollars?\b)")),
+    ("paper_quality", re.compile(r"\bquality (trades? )?only\b|"
+                                 r"\bonly (the )?(quality|best) (trades?|bots?)\b|"
+                                 r"\b(few(er)?|no|less) paper trades?\b")),
     ("phone_alerts", re.compile(r"\b(strong[- ]only|only (strong|probable))\b|"
                                 r"\b(which|what)\b.*\balerts?\b.*\b(phone|mattermost)\b|"
                                 r"\bno (strong |probable )?alerts?\b")),

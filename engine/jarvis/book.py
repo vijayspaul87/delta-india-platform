@@ -119,6 +119,11 @@ async def open_trade(
         raise Refused("the owner turned your book off")
     if not live and not settings.jarvis_paper:
         raise Refused("your paper book is turned off (JARVIS_PAPER=false)")
+    if not live:
+        from engine.analysis import paperquality
+
+        if why := await paperquality.block(pool, STRATEGY, symbol):
+            raise Refused(why)
     now = now or datetime.now(UTC)
     price = await last_price(pool, symbol)
     if price is None:

@@ -26,6 +26,7 @@ def test_tools_only_read_take_risk_away_tune_paper_trade_own_book_or_ask():
         "pause_strategy",
         "pause_self_improvement",
         "strong_alerts_only",
+        "paper_quality_only",
         "doubt_alert_kind",
     }  # backtest_all only reads candles (lab.py)
     # doubting an alert kind only ever makes its calls WAIT; trusting again is the owner's card,
@@ -313,6 +314,8 @@ def test_signal_records_are_free_brain_rules():
         ("is self improvement on", "self_improvement"),
         ("are only strong alerts on", "phone_alerts"),
         ("no alerts today", "phone_alerts"),
+        ("no paper trades today", "paper_quality"),
+        ("are only quality trades on", "paper_quality"),
         ("show the trade box on btc", "trade_box"),
         ("show the scoreboard", "exit_scoreboard"),
         ("which exit is ahead", "exit_scoreboard"),

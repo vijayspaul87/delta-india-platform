@@ -19,7 +19,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from engine.analysis import worstdrop
+from engine.analysis import paperquality, worstdrop
 from engine.common import jsonx
 from engine.strategies.registry import KEPT, strategy_name
 
@@ -78,11 +78,14 @@ async def members(pool: Any) -> list[dict[str, Any]]:
             [*MEMBERS, *WATCHED],
         )
     }
+    only = paperquality.BEST if await paperquality.enabled(pool) else (*MEMBERS, *WATCHED)
     out = []
     for n in (*MEMBERS, *WATCHED):
         r = rows.get(n)
         on = r is not None and r["state"] == "paper" and not r["paused"]
-        if on:
+        if on and n not in only:
+            on, why = False, "waiting: quality trades only"
+        elif on:
             why = ""
         elif r is None:
             why = "not set up"

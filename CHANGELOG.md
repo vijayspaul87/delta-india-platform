@@ -18,6 +18,9 @@
   still stops the old version, so do that one with no open orders.
 
 ### Added
+- **Quality trades only, on paper (on by default).** Only STRONG (4h) and Confluence with room open paper trades; OB zones, OB bands, STRONG calm
+  month, Claude's ideas and Jarvis's own paper trades wait. Bot -> Overview shows what was held back and whether it would have lost or won, with
+  the switch. Live settings and live trades are not touched.
 - **Stop alerts for a running STRONG.** The phone and Mattermost say when its stop has passed the entry ("🔒 BTC: the STRONG BUY's stop is now
   48,986.7"), and again each time it has moved as far as the first risk. If you hold the trade, it says where your own stop on Delta is and
   whether to move it. It moves no stop itself.

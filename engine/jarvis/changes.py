@@ -92,6 +92,12 @@ async def undo(pool: Any, cid: int, actor: str) -> tuple[bool, str]:
         if not await alertroute.switch(pool, False, actor):
             return False, "Every trade idea is sent already."
         return await _done(pool, ch, cid, actor)
+    elif ch["tool"] == "paper_quality_only":  # every paper bot may trade again
+        from engine.analysis import paperquality
+
+        if not await paperquality.switch(pool, False, actor):
+            return False, "Every paper bot may trade already."
+        return await _done(pool, ch, cid, actor)
     elif ch["tool"] == "position_plan":
         table, where, args = "position_plans", "symbol = $1", [sym]
         keys = ["side", "trail", "partial"]

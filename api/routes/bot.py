@@ -24,6 +24,7 @@ from engine.analysis import (
     ideareplay,
     oldyears,
     paper,
+    paperquality,
     qualitybook,
 )
 from engine.analysis.entry import StrategyParams
@@ -196,6 +197,24 @@ async def bot_quality(
     """The quality book (engine/analysis/qualitybook.py): paper trades of the strategies that held
     up out of sample, one position per symbol, R after fees. Read-only."""
     return await qualitybook.board(c.st.pool, days)
+
+
+class PaperQualityBody(BaseModel):
+    on: bool
+
+
+@router.get("/bot/paper-quality")
+async def paper_quality(c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
+    """Quality trades only on paper: who may trade and what was held back."""
+    return await paperquality.board(c.st.pool)
+
+
+@router.put("/bot/paper-quality")
+async def set_paper_quality(body: PaperQualityBody, c: Ctx = Depends(ctx)) -> dict[str, Any]:  # noqa: B008
+    """Paper only, no live setting is touched: no step-up."""
+    if await paperquality.switch(c.st.pool, body.on, c.actor):
+        await c.audit("paper.quality", "paper", before={"on": not body.on}, after={"on": body.on})
+    return await paperquality.board(c.st.pool)
 
 
 @router.get("/bot/old-years")

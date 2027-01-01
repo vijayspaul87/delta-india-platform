@@ -25,7 +25,9 @@ def _dsn_with_db(dsn: str, db: str) -> str:
 
 
 async def bots_on(pool):
-    """Switch the bots stopped by migration 0078 back on: the tests of what they do need them."""
+    """Switch the bots stopped by migration 0078, or held back by "quality trades only" (0094), on:
+    the tests of what they do need them."""
+    await pool.execute("UPDATE paper_quality SET on_ = false")
     await pool.execute(
         "UPDATE strategies SET paused = false WHERE updated_by = 'owner: fewer bots'"
     )

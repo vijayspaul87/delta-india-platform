@@ -11,6 +11,7 @@ import {
 } from "../components/ui";
 import { BotAnalysis } from "../components/BotAnalysis";
 import { EntryTags } from "../components/EntryTags";
+import { PaperQuality } from "../components/PaperQuality";
 import { QualityBook } from "../components/QualityBook";
 import { noTarget } from "../paperStats";
 import { BotJourney } from "../components/BotJourney";
@@ -781,6 +782,7 @@ export function BotPage() {
           <StrategyLibrary b={b} onDone={q.reload} />
         )}
         {tab === "overview" && <BotJourney />}
+        {tab === "overview" && <PaperQuality />}
         {tab === "overview" && <QualityBook />}
         {tab === "overview" && <OldYears />}
         {tab === "overview" && <EntryTags />}

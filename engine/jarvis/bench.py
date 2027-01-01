@@ -97,6 +97,7 @@ CASES: tuple[Case, ...] = (
     C("What does the trade box on the bitcoin chart show?", "trade_box"),
     C("How is the confirmation test doing on bitcoin?", "confirm_test"),
     C("Which trade ideas reach my phone?", "phone_alerts"),
+    C("Which bots may trade on paper now?", "paper_quality"),
     C("Which way of leaving our paper trades is ahead over all the ideas?", "exit_scoreboard"),
     C("Is bitcoin's month calm, and what do the strong signals say now?", "strong_signals"),
     C("Is there a double top or any reversal pattern on gold on the 1 hour?", "chart_patterns"),

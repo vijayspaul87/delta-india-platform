@@ -684,6 +684,27 @@ async def strong_alerts_only(c: Ctx, a: dict[str, Any]) -> str:
     return f"Only STRONG and PROBABLE alerts are sent (change #{c.change})."
 
 
+async def paper_quality(c: Ctx, a: dict[str, Any]) -> str:
+    """Which strategies may open paper trades (engine/analysis/paperquality.py). Read-only."""
+    from engine.analysis import paperquality
+
+    return paperquality.text(await paperquality.board(c.pool))
+
+
+async def paper_quality_only(c: Ctx, a: dict[str, Any]) -> str:
+    """Only the best strategies open paper trades (undo on the Jarvis screen)."""
+    from engine.analysis import paperquality
+
+    reason = str(a.get("reason") or "").strip()[:200]
+    if len(reason) < 5:
+        return "Refused: give the reason."
+    if not await paperquality.switch(c.pool, True, c.actor):
+        return "Only the quality strategies trade on paper already."
+    await record(c, "paper_quality_only", None, f"Quality trades only on paper: {reason}",
+                 {"on": False}, {"on": True})  # fmt: skip
+    return f"Only the quality strategies trade on paper now (change #{c.change})."
+
+
 async def research_notes(c: Ctx, a: dict[str, Any]) -> str:
     """The nightly research session (engine/analysis/research.py): last night's ideas, tested."""
     from engine.analysis import research
@@ -1081,7 +1102,14 @@ async def propose(c: Ctx, a: dict[str, Any]) -> str:
             return "Every trade idea goes to the phone already."
         pid = await alertroute.propose_off(c.pool, c.bus, why)
         return f"Card #{pid} is waiting for the owner." if pid else "That card is waiting already."
-    return "Unknown kind: risk_limits, plan_off, self_improve or all_alerts."
+    if kind == "paper_all":
+        from engine.analysis import paperquality
+
+        if not await paperquality.enabled(c.pool):
+            return "Every paper bot may trade already."
+        pid = await paperquality.propose_off(c.pool, c.bus, why)
+        return f"Card #{pid} is waiting for the owner." if pid else "That card is waiting already."
+    return "Unknown kind: risk_limits, plan_off, self_improve, all_alerts or paper_all."
 
 
 async def suggest_build(c: Ctx, a: dict[str, Any]) -> str:
@@ -1825,6 +1853,10 @@ TOOLS: tuple[Tool, ...] = (
          " STRONG and PROBABLE (the default) or all, how many ideas of each kind stayed in the"
          " app in 7 days, and the last one sent. Use it for 'why did I get no alert'.",
          _obj(), phone_alerts),
+    Tool("paper_quality", "read", "Quality trades only: which strategies may open paper trades now"
+         " and what was held back (would it have hit its stop or target). Use it for 'why are there"
+         " so few paper trades'.",
+         _obj(), paper_quality),
     Tool("strong_signals", "read", "STRONG and calm-month signals of a symbol, as the chart's"
          " Strong layer shows them: BUY / SELL / WAIT now, entry, stop, exit and result of each,"
          " and whether the last 28 days were calmer than usual (the calm-month paper bot,"
@@ -2036,11 +2068,12 @@ TOOLS: tuple[Tool, ...] = (
     Tool("propose", "propose", "Ask the OWNER for what only they may do: risk_limits (a looser"
          " guard value), plan_off (trail or part profit off for a position), self_improve (switch"
          " the paper-only self-improvement engine on), all_alerts (send every trade idea to the"
-         " phone again, not only STRONG and PROBABLE). Puts a card on"
+         " phone again, not only STRONG and PROBABLE), paper_all (let every paper bot trade"
+         " again, not only the best two). Puts a card on"
          " their screen and in Mattermost; they approve with a code or reject. Changes nothing by"
          " itself.",
          _obj({"kind": {"type": "string", "enum": ["risk_limits", "plan_off", "self_improve",
-                                                   "all_alerts"]},
+                                                   "all_alerts", "paper_all"]},
                "symbol": SYM, "why": {"type": "string"}, "evidence": {"type": "string"},
                "changes": {"type": "object", "description": "risk_limits: guard -> new value"
                            f" ({', '.join(GUARD_KEYS)})"},
@@ -2116,6 +2149,11 @@ TOOLS: tuple[Tool, ...] = (
          " stops, risk and price alerts always go out. Has an undo. Sending every idea again"
          " is the owner's (propose, kind all_alerts).",
          _obj({"reason": {"type": "string"}}, ["reason"]), strong_alerts_only),
+    Tool("paper_quality_only", "safe", "Let only the strategies that earned on old and new prices"
+         " open PAPER trades; the others' signals are still logged and scored. Live is not touched."
+         " Has an undo. Letting every paper bot trade again is the owner's (propose, kind"
+         " paper_all).",
+         _obj({"reason": {"type": "string"}}, ["reason"]), paper_quality_only),
     Tool("doubt_alert_kind", "safe", "Make one alert kind's BUY / SELL calls say WAIT (e.g."
          " signal.reversal, or signal.reversal:XAUTUSD for one symbol, when alert_learning shows"
          " it loses). Less risk; logged"

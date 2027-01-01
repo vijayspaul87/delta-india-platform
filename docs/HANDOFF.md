@@ -22,6 +22,9 @@ Jarvis's own book stays paper until the owner turns it live.
 
 ## What is built (pointers, newest first)
 
+- **Quality trades only on paper** (engine/analysis/paperquality.py, migration 0094, on by default; owner, 2027-01-02): only `conviction_4h` and
+  `confluence_wide` open paper trades; other bots, Claude's ideas and Jarvis's paper book wait, their signals scored in `entry_blocks`. Paper
+  only: entry_block asks it for mode 'paper' alone.
 - **7m is the entry timeframe, 3m is used nowhere** (the owner, 2026-12-30; migration 0090): the chart's choices, Jarvis,
   OB zones and the pullback alerts (engine/analysis/entry.py: 7m EMA, 15m filter). Don't bring 3m back. The study of ways to
   set the pullback stop (fixed %, ATR, own or lower timeframe swing, on 3m to 1h, 2020 to 2026) lost after fees with every one of them.

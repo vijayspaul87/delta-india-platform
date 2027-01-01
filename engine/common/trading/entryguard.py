@@ -382,8 +382,14 @@ async def entry_block(
 ) -> str | None:
     """Why an automated entry must wait, or None. Paper takes every trade it can (more data,
     no money at risk): the news blackout (its fills there would be unreal) and the side guard
-    (don't keep fighting the move) apply, not the circuit breaker."""
-    blocked = await news_blackout(pool, lim, now)
+    (don't keep fighting the move) apply, not the circuit breaker; and the owner's "quality
+    trades only" switch (engine/analysis/paperquality.py), which is for paper alone."""
+    blocked = None
+    if mode == "paper":  # the owner's switch: only the strategies that earned on old and new prices
+        from engine.analysis import paperquality
+
+        blocked = await paperquality.block(pool, strategy, symbol)
+    blocked = blocked or await news_blackout(pool, lim, now)
     if not blocked and symbol and side:
         blocked = await side_guard(pool, symbol, side, now)
     if not blocked and symbol:
